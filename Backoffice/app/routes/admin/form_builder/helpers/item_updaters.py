@@ -61,7 +61,7 @@ def _block_close_to_br(html: str, tag: str) -> str:
 def sanitize_blank_body_html(html: str) -> str:
     """
     Sanitize HTML produced by the Blank/Note rich-text body editor.
-    Allows bold, italic, colour spans, and hyperlinks (http/https/mailto only).
+    Allows bold, italic, text colour (including colour painted onto b/i/a), and hyperlinks (http/https/mailto only).
     Normalizes Excel/contenteditable line breaks (\n, <div>, <p>) into <br>.
     """
     if not html or not isinstance(html, str):
@@ -111,6 +111,10 @@ def sanitize_blank_body_html(html: str) -> str:
 
         SAFE_SCHEMES = {'http', 'https', 'mailto', ''}
 
+        # execCommand('foreColor') paints the existing <b>/<i>/<a>, not a new
+        # <span>. Keep style on those tags; CSSSanitizer still allows only color.
+        _color_style_tags = {'span', 'b', 'strong', 'em', 'i', 'a', 'font'}
+
         def _allowed_attrs(tag, name, value):
             if tag == 'a':
                 if name == 'href':
@@ -118,9 +122,11 @@ def sanitize_blank_body_html(html: str) -> str:
                         return urlparse(value).scheme.lower() in SAFE_SCHEMES
                     except Exception:
                         return False
+                if name == 'style':
+                    return True
                 return name in ('target', 'rel')
-            if tag == 'span':
-                return name == 'style'
+            if tag in _color_style_tags and name == 'style':
+                return True
             if tag == 'font':
                 return name == 'color'
             return False

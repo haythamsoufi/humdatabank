@@ -15,14 +15,17 @@
  * Backend bleach sanitization remains the source of truth on save.
  */
 
-/** Insert stored markup through the shared sanitizer (SafeDom via Utils). */
+/**
+ * Load stored blank-body HTML into the editor.
+ * SafeDom strips every style attribute, which drops text colour on reload.
+ * Use the same allowlist as paste (b/i/span/a/br plus colour).
+ */
 function setSanitizedEditorHtml(editor, html) {
     if (!editor) return;
-    if (window.Utils && typeof window.Utils.setSanitizedHtml === 'function') {
-        window.Utils.setSanitizedHtml(editor, html || '');
-        return;
-    }
     editor.replaceChildren();
+    const built = buildSanitizedBlankBody(html || '');
+    if (!built || !built.childNodes.length) return;
+    editor.append(...Array.from(built.childNodes));
 }
 
 /** Escape plain text and turn newlines into <br>. */
@@ -47,14 +50,29 @@ function extractColor(el) {
     return color || null;
 }
 
+/** Keep only values the CSSOM accepts as a colour (drops url()/expression()). */
+function safeCssColor(value) {
+    if (!value) return null;
+    const probe = document.createElement('span');
+    try {
+        probe.style.color = value;
+    } catch (_e) {
+        return null;
+    }
+    return probe.style.color || null;
+}
+
 /**
- * Sanitize clipboard HTML (especially MS Word / Outlook) down to the same
- * allowlist the backend bleach sanitizer accepts:
- *   b/strong, i/em, span[style=color], font[color], br, a[href]
- * Block elements (p/div/li/…) become line breaks between their content.
+ * Sanitize blank-body HTML (editor reload and MS Word / Outlook paste) down to
+ * the same allowlist the backend bleach sanitizer accepts:
+ *   b/strong, i/em, span/font colour, br, a[href]
+ * Colour on an existing bold/italic/link tag is kept (execCommand paints the
+ * tag itself). Block elements (p/div/li/…) become line breaks.
+ * Returns a detached element whose children are safe to move into the editor.
  */
-function sanitizeClipboardHtml(html) {
-    if (!html) return '';
+function buildSanitizedBlankBody(html) {
+    const result = document.createElement('div');
+    if (!html) return result;
 
     // Word wraps the useful bit between these markers
     const start = html.indexOf('<!--StartFragment-->');
@@ -67,13 +85,19 @@ function sanitizeClipboardHtml(html) {
     try {
         doc = new DOMParser().parseFromString(`<div id="__blank_paste_root">${html}</div>`, 'text/html');
     } catch (_e) {
-        return plainTextToSafeHtml(html.replace(/<[^>]+>/g, ''));
+        result.innerHTML = plainTextToSafeHtml(html.replace(/<[^>]+>/g, ''));
+        return result;
     }
     const root = doc.getElementById('__blank_paste_root') || doc.body;
-    if (!root) return '';
+    if (!root) return result;
 
     const BLOCK = new Set(['p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'section', 'article', 'header', 'footer']);
     const SKIP = new Set(['script', 'style', 'meta', 'link', 'xml', 'head', 'title', 'noscript']);
+
+    function applyColor(el, source) {
+        const color = safeCssColor(extractColor(source));
+        if (color) el.style.color = color;
+    }
 
     function walk(node, out) {
         if (!node) return;
@@ -104,8 +128,10 @@ function sanitizeClipboardHtml(html) {
         let wrapper = null;
         if (tag === 'b' || tag === 'strong') {
             wrapper = document.createElement('b');
+            applyColor(wrapper, node);
         } else if (tag === 'i' || tag === 'em') {
             wrapper = document.createElement('i');
+            applyColor(wrapper, node);
         } else if (tag === 'a') {
             const href = (node.getAttribute('href') || '').trim();
             if (/^(https?:|mailto:)/i.test(href)) {
@@ -113,9 +139,10 @@ function sanitizeClipboardHtml(html) {
                 wrapper.setAttribute('href', href);
                 wrapper.setAttribute('target', '_blank');
                 wrapper.setAttribute('rel', 'noopener noreferrer');
+                applyColor(wrapper, node);
             }
         } else if (tag === 'span' || tag === 'font') {
-            const color = extractColor(node);
+            const color = safeCssColor(extractColor(node));
             if (color) {
                 wrapper = document.createElement('span');
                 wrapper.style.color = color;
@@ -150,9 +177,25 @@ function sanitizeClipboardHtml(html) {
         Array.from(node.childNodes).forEach((c) => walk(c, out));
     }
 
-    const result = document.createElement('div');
     Array.from(root.childNodes).forEach((c) => walk(c, result));
-    return result.innerHTML.replace(/(?:<br\s*\/?>)+\s*$/i, '');
+    while (result.lastChild) {
+        const last = result.lastChild;
+        if (last.nodeType === Node.TEXT_NODE && !(last.textContent || '').trim()) {
+            result.removeChild(last);
+            continue;
+        }
+        if (last.nodeType === 1 && last.tagName === 'BR') {
+            result.removeChild(last);
+            continue;
+        }
+        break;
+    }
+    return result;
+}
+
+function sanitizeClipboardHtml(html) {
+    if (!html) return '';
+    return buildSanitizedBlankBody(html).innerHTML.replace(/(?:<br\s*\/?>)+\s*$/i, '');
 }
 
 /**

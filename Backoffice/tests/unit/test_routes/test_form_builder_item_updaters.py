@@ -1237,3 +1237,31 @@ class TestSanitizeBlankBodyHtml:
 
         once = 'First.<br><br><b>Second</b>'
         assert sanitize_blank_body_html(once) == once
+
+    def test_preserves_text_colour_painted_onto_bold(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import sanitize_blank_body_html
+
+        # execCommand('foreColor') on already-bold text sets style on <b>, not a span.
+        html = '<b style="color: rgb(37, 99, 235);">These two indicators</b>'
+        out = sanitize_blank_body_html(html)
+        assert out == '<b style="color: rgb(37, 99, 235);">These two indicators</b>'
+
+    def test_preserves_text_colour_on_italic_and_link(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import sanitize_blank_body_html
+
+        italic = sanitize_blank_body_html('<i style="color:#dc2626">note</i>')
+        assert 'color:#dc2626' in italic or 'color: #dc2626' in italic
+        link = sanitize_blank_body_html(
+            '<a href="https://example.org" style="color:#16a34a">docs</a>'
+        )
+        assert 'https://example.org' in link
+        assert 'color:#16a34a' in link or 'color: #16a34a' in link
+
+    def test_drops_non_colour_css_on_bold(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import sanitize_blank_body_html
+
+        html = '<b style="color: rgb(37, 99, 235); background: url(javascript:alert(1))">x</b>'
+        out = sanitize_blank_body_html(html)
+        assert 'javascript' not in out
+        assert 'background' not in out
+        assert 'rgb(37, 99, 235)' in out

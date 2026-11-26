@@ -3618,6 +3618,9 @@ a.btn.entry-form-doc-library-btn {
 }
 
 /* ── Blank/Note body text: style inline HTML produced by the rich-text editor ── */
+[data-item-type="blank"] > .entry-form-item-hint {
+    margin-top: 0.5rem;
+}
 [data-item-type="blank"] p a,
 .blank-body-rendered a {
     color: #2563eb;

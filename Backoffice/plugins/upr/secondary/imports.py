@@ -243,6 +243,22 @@ def _year_window(round_year: int | None) -> set[int] | None:
     return {round_year - 1, round_year, round_year + 1}
 
 
+# Gap first: the appeal workbook's yearly amount columns (2027, 2028) and the
+# secretariat requirement are not the figure this snapshot stores.
+_EAS_AMOUNT_ALIASES = (
+    "sec_funding_gap",
+    "funding_gap",
+    "gap",
+    "value",
+    "amount",
+    "amount_(chf)",
+    "amount_chf",
+    "eas",
+    "sprm",
+    "chf",
+)
+
+
 def _is_national_society_donor(row: dict[str, Any]) -> bool:
     """True when the row is a PNS donor, or when donor type is not present."""
     donor_type = pick(row, "donor_type", "type", "donor_category")
@@ -413,19 +429,7 @@ def import_eas_sprm_ops(
                 skipped_year += 1
                 continue
         iso3 = resolve_iso3(row, name_map=name_map)
-        value = _num(
-            pick(
-                row,
-                "value",
-                "amount",
-                "amount_(chf)",
-                "amount_chf",
-                "eas",
-                "sprm",
-                "chf",
-                str(year or ""),
-            )
-        )
+        value = _num(pick(row, *_EAS_AMOUNT_ALIASES))
         if not iso3:
             label = str(
                 pick(row, "geographical_focus", "country", "country_name", "host") or ""
@@ -441,7 +445,8 @@ def import_eas_sprm_ops(
         cols = ", ".join(column_names(uploaded)[:16]) or "(none)"
         detail = f" Unresolved: {', '.join(unresolved)}." if unresolved else ""
         raise ValueError(
-            f"No EAs SPRM/OPS rows found. Need iso3+value (or Geographical focus + Amount (CHF)). "
+            "No EAs SPRM/OPS rows found. Need iso3 + sec_funding_gap "
+            "(or value / Amount (CHF)). Year columns such as 2027 are ignored. "
             f"Columns seen: {cols}.{detail}"
         )
     payload = {

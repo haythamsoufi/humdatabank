@@ -1,0 +1,95 @@
+{
+  "round": "P27",
+  "rows": [
+    {
+      "iso3": "AFG",
+      "value": 31811386.760007
+    },
+    {
+      "iso3": "BGD",
+      "value": 98035265.91
+    },
+    {
+      "iso3": "CMR",
+      "value": 8527696.38
+    },
+    {
+      "iso3": "COD",
+      "value": 14213578.08
+    },
+    {
+      "iso3": "COL",
+      "value": 4037632.67
+    },
+    {
+      "iso3": "CUB",
+      "value": 11858247.590005001
+    },
+    {
+      "iso3": "IRN",
+      "value": 111977718.2
+    },
+    {
+      "iso3": "JAM",
+      "value": 5492077.340008995
+    },
+    {
+      "iso3": "LBN",
+      "value": 67017334.14
+    },
+    {
+      "iso3": "LKA",
+      "value": 6311303.98
+    },
+    {
+      "iso3": "MDG",
+      "value": 3777818.91
+    },
+    {
+      "iso3": "MMR",
+      "value": 57410896.730022
+    },
+    {
+      "iso3": "MOZ",
+      "value": 4077087.830003
+    },
+    {
+      "iso3": "NPL",
+      "value": 66233.33001799975
+    },
+    {
+      "iso3": "PHL",
+      "value": 10711389.870003
+    },
+    {
+      "iso3": "SDN",
+      "value": 31405616.9000001
+    },
+    {
+      "iso3": "SOM",
+      "value": 12416807.739999998
+    },
+    {
+      "iso3": "VEN",
+      "value": 26781639.290029004
+    },
+    {
+      "iso3": "YEM",
+      "value": 14739461.32
+    }
+  ],
+  "source_file": "EAs other data sources_P27.xlsx",
+  "stats": {
+    "kept_countries": 19,
+    "skipped_year": 0,
+    "unresolved_countries": [],
+    "uploaded_rows": 25,
+    "year_window": [
+      2026,
+      2027,
+      2028
+    ]
+  },
+  "updated_at": "2026-11-26T09:43:35Z",
+  "year": 2027
+}

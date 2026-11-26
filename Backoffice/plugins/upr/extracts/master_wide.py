@@ -380,17 +380,20 @@ def pivot_master_wide(
             sprm = eas_value if plan_year == year else None
             if sprm:
                 cells[_eas_sprm_attr(year)] = _clean(sprm)
-            ifrc_new, year_new = compute_new_totals(
-                hns_total=totals.get("HNS"),
-                ifrc_total=totals.get("IFRC"),
-                ifrc_subtotal=funding.get((year, "IFRC", "Total")),
-                pns_total=pns_sum,
-                eas_sprm=sprm,
-            )
-            if ifrc_new is not None:
-                cells[_ifrc_new_total_attr(year)] = _clean(ifrc_new)
-            if year_new is not None:
-                cells[_new_total_attr(year)] = _clean(year_new)
+            # New Total is the round's planning year only (P27 → 2027).
+            # Horizon years keep Total FR and the entity totals.
+            if year == plan_year:
+                ifrc_new, year_new = compute_new_totals(
+                    hns_total=totals.get("HNS"),
+                    ifrc_total=totals.get("IFRC"),
+                    ifrc_subtotal=funding.get((year, "IFRC", "Total")),
+                    pns_total=pns_sum,
+                    eas_sprm=sprm,
+                )
+                if ifrc_new is not None:
+                    cells[_ifrc_new_total_attr(year)] = _clean(ifrc_new)
+                if year_new is not None:
+                    cells[_new_total_attr(year)] = _clean(year_new)
 
         for (year, entity, area), value in funding.items():
             cells[_funding_attr(entity, year, area)] = _clean(value)
@@ -412,10 +415,18 @@ def pivot_master_wide(
     for entity in ("HNS", "IFRC"):
         for year in years:
             areas = sorted({a for (y, e, a) in fund_hns_ifrc if y == year and e == entity}, key=_area_sort_key)
-            columns.extend(_funding_attr(entity, year, a) for a in areas)
-    for year in years:
-        columns.append(_eas_sprm_attr(year))
-        columns.append(_ifrc_new_total_attr(year))
+            if entity != "IFRC":
+                columns.extend(_funding_attr(entity, year, a) for a in areas)
+                continue
+            # EAs, then EAs SPRM/OPS, then the other areas, then Total, then New Total.
+            eas_areas = [area for area in areas if str(area).upper().startswith("EA")]
+            total_areas = [area for area in areas if str(area).strip().upper() == "TOTAL"]
+            middle = [area for area in areas if area not in eas_areas and area not in total_areas]
+            columns.extend(_funding_attr(entity, year, area) for area in eas_areas)
+            columns.append(_eas_sprm_attr(year))
+            columns.extend(_funding_attr(entity, year, area) for area in middle)
+            columns.extend(_funding_attr(entity, year, area) for area in total_areas)
+            columns.append(_ifrc_new_total_attr(year))
     for year in years:
         columns.extend(_pns_attr(name, year) for name in sorted({n for (y, n) in pns_names if y == year}))
     columns.extend(f"Total PNSs {year}" for year in years)

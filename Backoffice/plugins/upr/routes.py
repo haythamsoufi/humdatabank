@@ -350,6 +350,9 @@ def secondary_upload(source_id: str):
         else:
             return json_bad_request(f"Upload is not supported for {source_id}.")
         return json_ok(result=result, settings=upr_settings_status())
+    except ValueError as error:
+        current_app.logger.warning("UPR secondary upload rejected for %s: %s", source_id, error)
+        return json_bad_request(str(error))
     except Exception as error:
         current_app.logger.exception("UPR secondary upload failed for %s", source_id)
         return json_bad_request("The request could not be completed.")

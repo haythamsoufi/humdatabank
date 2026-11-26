@@ -11,7 +11,7 @@
   'inform_climate': 'Auto-fetch DRMCK Climate Change Excel (upload optional)',
   'hdi': 'UNDP HDR HDI (upload optional)',
   'multilateral': 'Per round — iso3+ns, or GO pledges Excel (Geographical focus + Donor name)',
-  'eas_sprm_ops': 'Per round — iso3+value, or Geographical focus + Amount (CHF)',
+  'eas_sprm_ops': 'Per round — iso3 + funding gap (sec_funding_gap), or Geographical focus + Amount (CHF)',
 } %}
 
 {% macro status_pill(status) -%}
@@ -46,7 +46,7 @@
                     <th scope="col" class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">Rows</th>
                     <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Last updated</th>
                     <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Edition</th>
-                    <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Actions</th>
+                    <th scope="col" class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 whitespace-nowrap">Actions</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 bg-white">
@@ -91,35 +91,35 @@
                     <td class="px-4 py-3 text-right font-medium text-gray-900 tabular-nums">{{ src.row_count or 0 }}</td>
                     <td class="px-4 py-3 text-gray-700 break-all max-w-[12rem]">{{ src.updated_at or "—" }}</td>
                     <td class="px-4 py-3 text-gray-700 truncate max-w-[8rem]" title="{{ src.edition or '' }}">{{ src.edition or "—" }}</td>
-                    <td class="px-4 py-3">
-                        <div class="flex flex-wrap items-center gap-1.5">
+                    <td class="px-4 py-3 whitespace-nowrap">
+                        <div class="inline-flex flex-nowrap items-center gap-0.5">
                             {% if can_refresh %}
                             <button type="button"
-                                    class="inline-flex items-center justify-center w-8 h-8 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-md"
+                                    class="inline-flex items-center justify-center p-1 text-gray-500 hover:text-indigo-600 transition-colors"
                                     data-secondary-action="refresh" data-source-id="{{ src_id }}"
                                     title="Refresh" aria-label="Refresh">
-                                <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                                <i class="fas fa-sync-alt fa-fw" aria-hidden="true"></i>
                             </button>
                             {% endif %}
                             <button type="button"
-                                    class="inline-flex items-center justify-center w-8 h-8 text-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-md"
+                                    class="inline-flex items-center justify-center p-1 text-gray-500 hover:text-blue-600 transition-colors"
                                     data-secondary-action="open-preview"
                                     data-source-id="{{ src_id }}"
                                     data-source-label="{{ src.label }}"
                                     data-needs-round="{{ '1' if is_round else '0' }}"
                                     data-default-round="{{ (rounds[0].round if rounds else '') }}"
                                     title="Preview" aria-label="Preview">
-                                <i class="fas fa-table" aria-hidden="true"></i>
+                                <i class="fas fa-table fa-fw" aria-hidden="true"></i>
                             </button>
                             {% if can_upload %}
                             <button type="button"
-                                    class="inline-flex items-center justify-center w-8 h-8 text-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-md"
+                                    class="inline-flex items-center justify-center p-1 text-gray-500 hover:text-gray-800 transition-colors"
                                     data-secondary-action="open-upload"
                                     data-source-id="{{ src_id }}"
                                     data-source-label="{{ src.label }}"
                                     data-needs-round="{{ '1' if is_round else '0' }}"
                                     title="Upload" aria-label="Upload">
-                                <i class="fas fa-upload" aria-hidden="true"></i>
+                                <i class="fas fa-upload fa-fw" aria-hidden="true"></i>
                             </button>
                             {% endif %}
                             <span class="text-xs text-gray-400" data-action-status></span>
@@ -137,7 +137,7 @@
                                         <th class="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Round</th>
                                         <th class="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">Rows</th>
                                         <th class="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">Updated</th>
-                                        <th class="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">Actions</th>
+                                        <th class="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500 whitespace-nowrap">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-100">
@@ -146,25 +146,25 @@
                                         <td class="px-3 py-2 font-medium text-gray-900">{{ round.round }}</td>
                                         <td class="px-3 py-2 text-right tabular-nums text-gray-800">{{ round.row_count or 0 }}</td>
                                         <td class="px-3 py-2 text-gray-600 break-all">{{ round.updated_at or "—" }}</td>
-                                        <td class="px-3 py-2">
-                                            <div class="flex items-center justify-end gap-1.5">
+                                        <td class="px-3 py-2 whitespace-nowrap">
+                                            <div class="inline-flex flex-nowrap items-center justify-end gap-0.5">
                                                 <button type="button"
-                                                        class="inline-flex items-center justify-center w-8 h-8 text-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-md"
+                                                        class="inline-flex items-center justify-center p-1 text-gray-500 hover:text-blue-600 transition-colors"
                                                         data-secondary-action="open-preview"
                                                         data-source-id="{{ src_id }}"
                                                         data-source-label="{{ src.label }}"
                                                         data-needs-round="1"
                                                         data-default-round="{{ round.round }}"
                                                         title="Preview" aria-label="Preview">
-                                                    <i class="fas fa-table" aria-hidden="true"></i>
+                                                    <i class="fas fa-table fa-fw" aria-hidden="true"></i>
                                                 </button>
                                                 <button type="button"
-                                                        class="inline-flex items-center justify-center w-8 h-8 text-sm bg-white border border-gray-300 hover:bg-red-50 text-red-600 rounded-md"
+                                                        class="inline-flex items-center justify-center p-1 text-gray-500 hover:text-red-600 transition-colors"
                                                         data-secondary-action="delete-round"
                                                         data-kind="{{ src_id }}"
                                                         data-round="{{ round.round }}"
                                                         title="Delete" aria-label="Delete">
-                                                    <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                                                    <i class="fas fa-trash-alt fa-fw" aria-hidden="true"></i>
                                                 </button>
                                             </div>
                                         </td>

@@ -230,9 +230,9 @@
       notes: "GO pledges Excel works: filters to National Society donors and maps country names to ISO3. Set Round (e.g. P27).",
     },
     eas_sprm_ops: {
-      required: "iso3 + value  — or —  Geographical focus + Amount (CHF)",
-      optional: "Aliases for value: amount, amount_chf, eas, sprm; Year window same as multilateral",
-      notes: "CHF amounts; multiple rows for the same country are summed. Set Round in this dialog (e.g. P27).",
+      required: "iso3 + sec_funding_gap  — or —  iso3 + value  — or —  Geographical focus + Amount (CHF)",
+      optional: "Gap aliases: funding_gap, gap. Simple sheets: value, amount, amount_chf, eas, sprm",
+      notes: "CHF gap. Appeal rows for the same country are summed. Year columns (2027, 2028), the funding requirement, and top-ups are ignored. Set Round in this dialog (e.g. P27).",
     },
   };
 

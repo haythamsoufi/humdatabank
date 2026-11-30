@@ -46,19 +46,23 @@ def _clean(v: Any) -> str:
 
 
 def _to_date(v: Any) -> Optional[str]:
+    """yyyy-mm-dd, '' when empty, None when not a date. Excel's zero date (a formula on an empty cell, shown as
+    1900-01-00 or 1899-12-30) counts as empty."""
     if v is None or v == '':
         return ''
     if isinstance(v, dt.datetime):
-        return v.date().isoformat()
-    if isinstance(v, dt.date):
-        return v.isoformat()
-    s = str(v).strip()
-    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%Y-%m-%d %H:%M:%S'):
-        try:
-            return dt.datetime.strptime(s[:19] if ' ' in s else s, fmt).date().isoformat()
-        except ValueError:
-            continue
-    return None
+        v = v.date()
+    if not isinstance(v, dt.date):
+        s = str(v).strip()
+        for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%Y-%m-%d %H:%M:%S'):
+            try:
+                v = dt.datetime.strptime(s[:19] if ' ' in s else s, fmt).date()
+                break
+            except ValueError:
+                continue
+        else:
+            return None
+    return '' if v.year <= 1900 else v.isoformat()
 
 
 def _to_number(v: Any) -> Optional[str]:

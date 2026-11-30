@@ -164,7 +164,7 @@ def _section(
     config = {"display_mode": "summary"} if name == "Project information" else {}
     existing = (
         FormSection.query.filter_by(version_id=version.id, archived=False)
-        .filter(FormSection.name == name)
+        .filter(db.func.lower(FormSection.name) == name.lower())
         .first()
     )
     if existing:

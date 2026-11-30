@@ -28,6 +28,8 @@ FOCAL_GROUP_CODE = "group_nsd_focal_points"
 FOCAL_GROUP_NAME = "NSD Focal Points"
 PM_GROUP_CODE = "group_nsd_pms"
 PM_GROUP_NAME = "NSD PMs"
+TEAM_GROUP_CODE = "group_nsd_team"
+TEAM_GROUP_NAME = "NSD Team"
 
 # Permission role so PMs can open Explore Data → NSD funds / My projects
 PM_OVERVIEW_ROLE_CODE = "nsd_pm_overview"
@@ -97,7 +99,7 @@ def ensure_access_group(code: str, name: str, description: str = "") -> RbacRole
 
 
 def ensure_nsd_access_groups() -> Dict[str, RbacRole]:
-    """Ensure both NSD contact Access Groups exist. Keys: ``focal``, ``pm``."""
+    """Ensure the NSD Access Groups exist. Keys: ``focal``, ``pm``, ``team``."""
     return {
         "focal": ensure_access_group(
             FOCAL_GROUP_CODE,
@@ -108,6 +110,12 @@ def ensure_nsd_access_groups() -> Dict[str, RbacRole]:
             PM_GROUP_CODE,
             PM_GROUP_NAME,
             "IFRC project managers for NSD CBF projects. Audience: all report slots (quarters + Final).",
+        ),
+        "team": ensure_access_group(
+            TEAM_GROUP_CODE,
+            TEAM_GROUP_NAME,
+            "NSD staff who follow every NSD project (with the role Admin: NSD funds). Audience: every report. "
+            "Members are added by hand.",
         ),
     }
 
@@ -245,7 +253,8 @@ def sync_nsd_audience_on_assignment(
 ) -> None:
     """Set NSD Access Group audience for a project-cycle assignment.
 
-    Only the two NSD groups are managed; any other audience groups are left alone.
+    Only the NSD groups are managed; any other audience groups are left alone.
+    - every cycle: NSD Team
     - Final cycles: Focal Points + PMs
     - Quarter cycles: PMs only
     """
@@ -253,8 +262,8 @@ def sync_nsd_audience_on_assignment(
     from app.utils.common.datetime_helpers import utcnow
 
     groups = ensure_nsd_access_groups()
-    managed = {int(groups["focal"].id), int(groups["pm"].id)}
-    desired = set()
+    managed = {int(groups["focal"].id), int(groups["pm"].id), int(groups["team"].id)}
+    desired = {int(groups["team"].id)}
     if allow_focal:
         desired.add(int(groups["focal"].id))
     if allow_pm:

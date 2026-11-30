@@ -97,6 +97,8 @@ def _permission_catalog() -> List[Tuple[str, str, str]]:
 
         # Assignment management (admin screens)
         ("admin.assignments.view", "View assignments (admin)", "View assignments management screens"),
+        ("admin.projects.view_all", "Open every project",
+         "Open the reports of every project (entity type project), without access to its country"),
         ("admin.assignments.create", "Create assignments (admin)", "Create assignments"),
         ("admin.assignments.edit", "Edit assignment details (admin)", "Edit assignment main details: template, period, name, due dates, data owner, activate/close"),
         ("admin.assignments.delete", "Delete assignments (admin)", "Delete assignments"),

@@ -69,6 +69,10 @@ def _rbac_cache_set(g, cache_attr: str, key: Any, value: Any) -> None:
         current_app.logger.debug("RBAC cache set failed: %s", e, exc_info=True)
 
 
+# Opens every project (entity type ``project``) and nothing else of its country.
+PROJECTS_VIEW_ALL_PERMISSION = "admin.projects.view_all"
+
+
 class AuthorizationService:
     """Unified authorization service for all access control decisions."""
 
@@ -948,6 +952,9 @@ class AuthorizationService:
             if AuthorizationService.has_global_country_scope(user):
                 return True
         elif AuthorizationService.has_rbac_permission(user, "admin.organization.manage"):
+            return True
+        # Portfolio teams (e.g. NSD) follow every project without access to its country's other assignments.
+        if entity_type == "project" and AuthorizationService.has_rbac_permission(user, PROJECTS_VIEW_ALL_PERMISSION):
             return True
 
         from app.models.core import UserEntityPermission

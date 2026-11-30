@@ -26,3 +26,26 @@ def register_cli(app):
         result = run_slot_migration(dry_run=dry_run)
         click.echo(f"dry_run={result['dry_run']}")
         click.echo(f"slots: {result['slots']}")
+
+    @app.cli.command("nsd-sync-audience")
+    @with_appcontext
+    def nsd_sync_audience():
+        """Apply the NSD Access Groups (focal points, PMs, NSD Team) to every NSD report cycle."""
+        from app import db
+        from app.models.assignments import AssignedForm
+        from app.models.projects import Project
+        from app.services.projects.service import parse_cycle_slot
+        from plugins.nsd_projects.constants import FINAL_SLOT
+        from plugins.nsd_projects.importer import restrictions
+
+        cycles = (
+            db.session.query(AssignedForm)
+            .join(Project, Project.id == AssignedForm.project_id)
+            .filter(AssignedForm.scope == "project_cycle", Project.portfolio == "NSD")
+            .all()
+        )
+        for af in cycles:
+            slot = parse_cycle_slot(af.period_name)
+            restrictions.sync_nsd_audience_on_assignment(af.id, allow_focal=(slot == FINAL_SLOT), allow_pm=True)
+        db.session.commit()
+        click.echo(f"cycles: {len(cycles)}")

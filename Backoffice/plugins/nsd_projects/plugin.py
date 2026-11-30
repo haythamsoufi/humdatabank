@@ -287,7 +287,7 @@ class NsdProjectsPlugin(BasePlugin):
         return types
 
     def project_report_audience(self, project, slot: str):
-        """Final reports include focal points; every NSD cycle includes project managers."""
+        """Final reports include focal points; every NSD cycle includes project managers and the NSD team."""
         if (getattr(project, "portfolio", None) or "").strip() != "NSD":
             return []
         from plugins.nsd_projects.constants import FINAL_SLOT, parse_quarter_slot
@@ -297,7 +297,7 @@ class NsdProjectsPlugin(BasePlugin):
         if label != FINAL_SLOT and not parse_quarter_slot(label):
             return []
         groups = ensure_nsd_access_groups()
-        role_ids = [int(groups["pm"].id)]
+        role_ids = [int(groups["pm"].id), int(groups["team"].id)]
         if label == FINAL_SLOT:
             role_ids.insert(0, int(groups["focal"].id))
         return role_ids
@@ -325,7 +325,7 @@ class NsdProjectsPlugin(BasePlugin):
                 description="Opens the NSD project overview and master import. Who may open an NSD report is an "
                             "Access Group on that assignment, not this role.",
                 permission_codes=[
-                    NSD_ADMIN_PERMISSION, NSD_PM_PERMISSION,
+                    NSD_ADMIN_PERMISSION, NSD_PM_PERMISSION, "admin.projects.view_all",
                     "admin.assignments.view", "admin.assignments.edit", "admin.assignments.entities.status",
                     "assignment.view", "assignment.enter", "assignment.submit",
                     "assignment.approve", "assignment.reopen",

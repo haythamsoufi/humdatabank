@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from app.models.projects import Project
-from app.services.organization.authorization_service import AuthorizationService
+from app.services.organization.authorization_service import (
+    PROJECTS_VIEW_ALL_PERMISSION,
+    AuthorizationService,
+)
 
+# Programme teams that follow their own projects (project manager overview). The NSD plugin seeds it.
 PM_PERMISSION = "nsd_funds.pm_overview"
-NSD_ADMIN_PERMISSION = "admin.nsd_funds.manage"
 
 
 def can_manage_projects(user) -> bool:
@@ -20,7 +23,7 @@ def can_view_all_projects(user) -> bool:
         AuthorizationService.is_system_manager(user)
         or AuthorizationService.has_rbac_permission(user, "admin.assignments.view")
         or AuthorizationService.has_rbac_permission(user, "admin.assignments.edit")
-        or AuthorizationService.has_rbac_permission(user, NSD_ADMIN_PERMISSION)
+        or AuthorizationService.has_rbac_permission(user, PROJECTS_VIEW_ALL_PERMISSION)
     )
 
 

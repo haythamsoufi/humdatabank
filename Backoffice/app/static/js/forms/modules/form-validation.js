@@ -1231,6 +1231,12 @@ class FormValidator {
             const hasCheckedBox = Array.from(checkboxes).some(cb => cb.checked);
             if (hasCheckedBox) return false;
 
+            // Free-text and dropdown cells (column types "text" / "select")
+            const textCells = matrixContainer.querySelectorAll(
+                'input[data-column-type="text"][data-cell-key], select[data-column-type="select"][data-cell-key]'
+            );
+            if (Array.from(textCells).some(el => String(el.value || '').trim() !== '')) return false;
+
             // Also check the hidden field value as a fallback
             const hiddenField = matrixContainer.querySelector('input[type="hidden"][name^="field_value"]');
             if (hiddenField && hiddenField.value) {

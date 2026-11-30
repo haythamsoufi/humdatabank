@@ -44,7 +44,9 @@ import {
     __resolveColumnMaxDecimals,
     __parseMatrixNumericValue,
     __isEmptyVariableValue,
+    __matrixAllowsUserRows,
 } from './matrix/formatting.js';
+import { __isMatrixTextCellControl, __readMatrixTextCellValue } from './matrix/text-cells.js';
 import { pinMatrixColumnHeaders } from './matrix/sticky-header.js';
 import {
     __parseCarryForwardRef,
@@ -71,7 +73,8 @@ import { matrixValidationMixin } from './matrix/validation.js';
 import { mhFetch, MATRIX_SEARCH_OPTIONS_FETCH_LIMIT, MATRIX_SEARCH_OPTIONS_DISPLAY_LIMIT, matrixApiMixin } from './matrix/api.js';
 import { matrixSearchUiMixin } from './matrix/search-ui.js';
 import { matrixVariablesMixin } from './matrix/variables.js';
-import { matrixDynamicRowsMixin } from './matrix/dynamic-rows.js';
+import { matrixDynamicRowsMixin, __matrixCellSelector } from './matrix/dynamic-rows.js';
+import { matrixUserRowsMixin } from './matrix/user-rows.js';
 import { matrixAutoLoadMixin } from './matrix/auto-load.js';
 import { matrixSelectableHeadersMixin, __matrixCellIsHeaderGated, __isMatrixHeaderDataKey } from './matrix/selectable-headers.js';
 import { matrixSelectionMixin } from './matrix/selection.js';
@@ -370,13 +373,13 @@ class MatrixHandler {
         if (!container || this._canEditMatrix(container)) return;
 
         container.querySelectorAll(
-            'input[data-cell-key], input[data-is-row-total="true"], input.row-total-input'
+            'input[data-cell-key], select[data-cell-key], input[data-is-row-total="true"], input.row-total-input, input.matrix-user-row-label-input'
         ).forEach((input) => {
             const variableReadonly = input.getAttribute('data-variable-readonly') === 'true';
             this._applyMatrixInputEditability(input, container, variableReadonly);
         });
 
-        container.querySelectorAll('.remove-matrix-row-btn').forEach((btn) => {
+        container.querySelectorAll('.remove-matrix-row-btn, .matrix-add-user-row-btn').forEach((btn) => {
             btn.hidden = true;
         });
     }
@@ -400,6 +403,32 @@ class MatrixHandler {
      * Setup event listeners for matrix interactions
      */
     setupEventListeners() {
+        // Free-text / dropdown cells and the names of rows added with "Add row"
+        const TEXT_CELL_SELECTOR = '.matrix-container input[data-column-type="text"], .matrix-container select[data-column-type="select"]';
+        const USER_ROW_LABEL_SELECTOR = '.matrix-container input.matrix-user-row-label-input';
+        document.addEventListener('input', (e) => {
+            if (e.target.matches?.(TEXT_CELL_SELECTOR)) {
+                this.handleMatrixTextCellInput(e.target);
+            } else if (e.target.matches?.(USER_ROW_LABEL_SELECTOR)) {
+                this.handleUserRowLabelInput(e.target);
+            }
+        });
+        document.addEventListener('change', (e) => {
+            if (e.target.matches?.(TEXT_CELL_SELECTOR)) {
+                this.handleMatrixTextCellInput(e.target);
+            } else if (e.target.matches?.(USER_ROW_LABEL_SELECTOR)) {
+                this.handleUserRowLabelInput(e.target);
+            }
+        });
+        // Enter in a row name or text cell must not submit the entry form.
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            if (e.target.matches?.(`${USER_ROW_LABEL_SELECTOR}, .matrix-container input[data-column-type="text"]`)) {
+                e.preventDefault();
+                this._focusNextControlInRow(e.target);
+            }
+        });
+
         // Listen for matrix input changes (including variable text inputs)
         document.addEventListener('input', (e) => {
             if (e.target.matches('.matrix-container input[type="number"], .matrix-container input[data-numeric="true"]') ||
@@ -455,6 +484,10 @@ class MatrixHandler {
 
         // Listen for advanced matrix functionality
         document.addEventListener('click', (e) => {
+            if (e.target.closest('.matrix-add-user-row-btn')) {
+                e.preventDefault();
+                this.handleAddUserRowClick(e.target.closest('.matrix-add-user-row-btn'));
+            }
             if (e.target.closest('.remove-matrix-row-btn')) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -705,6 +738,11 @@ class MatrixHandler {
                 });
                 matrixPromises.push(listLibraryPromise);
             } else {
+                // Rows added with "Add row" come back from the saved data first, so the
+                // value pass below fills them together with the fixed rows.
+                if (__matrixAllowsUserRows(matrixConfig)) {
+                    this.restoreUserRows(fieldId);
+                }
                 // For static matrices, restore cell values directly
                 this.restoreStaticMatrixValues(fieldId);
                 // Resolve variable columns on load (read-only/closed forms need this too)
@@ -873,6 +911,29 @@ class MatrixHandler {
     }
 
     /**
+     * Free-text / dropdown cell edited. Saved right away (no debounce): text never
+     * changes a total, and the per-matrix debounce would drop an earlier cell edited
+     * a moment before another one.
+     */
+    handleMatrixTextCellInput(input) {
+        const container = input?.closest('.matrix-container');
+        const fieldId = container?.dataset?.fieldId;
+        if (!fieldId || !this._canEditMatrix(container) || input.disabled) return;
+        if (!this.matrices.has(fieldId)) {
+            const registered = this._registerMatrixFromDom(container, fieldId);
+            if (registered) {
+                registered.hiddenField = container.querySelector('input[type="hidden"][name^="field_value"]')
+                    || container.querySelector('input[type="hidden"]');
+            }
+        }
+        if (!this.matrices.has(fieldId)) return;
+        input.dataset.userEdited = '1';
+        this.clearInputError(input);
+        this.updateMatrixData(fieldId, input);
+        this.applyPrefilledCellHighlighting(fieldId);
+    }
+
+    /**
      * True when the user (or "data not available", which flags its cells) changed
      * this cell, so an empty input means "cleared" rather than "not filled in yet".
      * Disabled alone does not count: header-gated, read-only and view-only cells are
@@ -931,6 +992,29 @@ class MatrixHandler {
                 delete matrix.data[cellKey];
             }
             __updateRowTotalConflict(input, autoSum, isConflict ? manualNum : '', __rowTotalValidation(matrix.config), isConflict);
+            if (matrix.hiddenField) {
+                matrix.hiddenField.value = __serializeMatrixData(matrix.data);
+            }
+            return;
+        }
+
+        // Text / dropdown cells store the string as entered: no number parsing.
+        if (cellKey && __isMatrixTextCellControl(input)) {
+            const text = __readMatrixTextCellValue(input);
+            if (text !== '') {
+                matrix.data[cellKey] = text;
+            } else if (matrix.data[cellKey] !== undefined && this._matrixInputWasEdited(input)) {
+                delete matrix.data[cellKey];
+            }
+            if (__matrixAllowsUserRows(matrix.config) && input.closest('tr.matrix-user-row')) {
+                // Keep the added row's name key in step: a row with values but no name
+                // still needs it, an emptied row loses it at save time.
+                const labelInput = input.closest('tr').querySelector('.matrix-user-row-label-input');
+                if (labelInput) this.handleUserRowLabelInput(labelInput);
+            }
+            this.sanitizeMatrixData(matrix);
+            matrix.hiddenField = matrix.container.querySelector('input[type="hidden"][name^="field_value"]') ||
+                                  matrix.container.querySelector('input[type="hidden"]');
             if (matrix.hiddenField) {
                 matrix.hiddenField.value = __serializeMatrixData(matrix.data);
             }
@@ -1052,7 +1136,9 @@ class MatrixHandler {
         if (!matrix) return;
 
         // Disable/enable matrix inputs based on data availability
-        const inputs = container.querySelectorAll('input[type="number"], input[data-numeric="true"]');
+        const inputs = container.querySelectorAll(
+            'input[type="number"], input[data-numeric="true"], input[data-column-type="text"], select[data-column-type="select"]'
+        );
         const isDisabled = checkbox.checked;
 
         inputs.forEach(input => {
@@ -1089,7 +1175,7 @@ class MatrixHandler {
         const matrix = this.matrices.get(fieldId);
         if (!matrix || !matrix.container?.isConnected) return;
 
-        matrix.container.querySelectorAll('input[data-cell-key]').forEach((input) => {
+        matrix.container.querySelectorAll('input[data-cell-key], select[data-cell-key]').forEach((input) => {
             this.updateMatrixData(fieldId, input);
         });
     }
@@ -1210,6 +1296,10 @@ class MatrixHandler {
                 });
             }
 
+            // Rows added with "Add row": drop the ones left empty, keep the name key
+            // ("row_label|<rowId>") of every other one.
+            this._finalizeUserRowsForSave(matrix, dataToSave);
+
             // Refresh hidden field reference (may have changed)
             matrix.hiddenField = matrix.container.querySelector('input[type="hidden"]');
 
@@ -1235,13 +1325,18 @@ class MatrixHandler {
         const container = matrix.container;
 
         // Clear all inputs
-        const inputs = container.querySelectorAll('input[type="number"], input[data-numeric="true"]');
+        const inputs = container.querySelectorAll(
+            'input[type="number"], input[data-numeric="true"], input[data-column-type="text"], select[data-column-type="select"]'
+        );
         inputs.forEach(input => {
             input.value = '';
         });
 
         // Clear data
         matrix.data = {};
+        if (__matrixAllowsUserRows(matrix.config)) {
+            this.restoreUserRows(fieldId);
+        }
 
         // Clear totals
         this.clearMatrixTotals(fieldId);
@@ -1299,14 +1394,19 @@ class MatrixHandler {
             await this.restoreSelectableHeadersFromData(fieldId);
             this._applyHeaderGatingForMatrix(fieldId);
         } else {
+            if (__matrixAllowsUserRows(config)) {
+                this.restoreUserRows(fieldId);
+            }
             Object.entries(matrix.data).forEach(([cellKey, value]) => {
                 if (cellKey.startsWith('_')) return;
-                const input = container.querySelector(`input[data-cell-key="${cellKey}"]`);
+                const input = container.querySelector(__matrixCellSelector(cellKey));
                 if (input) {
                     const displayValue = (typeof value === 'object' && value != null && 'original' in value)
                         ? (value.modified != null ? value.modified : value.original)
                         : value;
-                    if (input.type === 'checkbox') {
+                    if (__isMatrixTextCellControl(input)) {
+                        __setMatrixNumericCellDisplay(input, displayValue != null ? String(displayValue) : '');
+                    } else if (input.type === 'checkbox') {
                         const checked = displayValue === '1' || displayValue === 1 || displayValue === 'true' || displayValue === true;
                         input.checked = checked;
                     } else {
@@ -1599,6 +1699,9 @@ class MatrixHandler {
                     })
                 );
             } else {
+                if (__matrixAllowsUserRows(config)) {
+                    this.restoreUserRows(fieldId);
+                }
                 this.restoreStaticMatrixValues(fieldId);
             }
 
@@ -1628,6 +1731,7 @@ Object.assign(
     matrixSearchUiMixin,
     matrixVariablesMixin,
     matrixDynamicRowsMixin,
+    matrixUserRowsMixin,
     matrixAutoLoadMixin,
     matrixSelectableHeadersMixin,
     matrixSelectionMixin,

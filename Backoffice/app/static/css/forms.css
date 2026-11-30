@@ -1402,6 +1402,30 @@ a.repeat-entry-nav-link.completion-gap-section {
     background-color: #ffcccc !important; /* Light red */
 }
 
+/* Free-text / dropdown cells and rows added with "Add row" (user-rows.js).
+   Text needs more room than a number; the row name is typed in the row header. */
+.matrix-container table input.matrix-text-cell,
+.matrix-container table input.matrix-user-row-label-input {
+    text-align: start; /* .disaggregation-inputs centers numbers; text reads from the start */
+}
+.matrix-container table .matrix-text-cell {
+    min-width: 9rem;
+}
+.matrix-container table select.matrix-select-cell {
+    min-width: 8rem;
+    cursor: pointer;
+}
+.matrix-container table td[role="rowheader"].matrix-user-row-header {
+    min-width: 12rem;
+    max-width: 400px;
+    padding: 0.125rem 0.25rem;
+    vertical-align: middle;
+}
+.matrix-container table .matrix-user-row-label-input::placeholder {
+    font-weight: 400;
+    font-style: italic;
+}
+
 /* Ensure row header content wraps - target direct text nodes and child elements */
 .matrix-container table td[role="rowheader"],
 .matrix-container table td[role="rowheader"] * {

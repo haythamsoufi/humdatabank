@@ -12,6 +12,7 @@ import {
     __cellValueToNumber,
     __getMatrixColumnNames,
     __parseMatrixCellKey,
+    __matrixAllowsUserRows,
 } from './formatting.js';
 import {
     calculatedOverrideDiffers,
@@ -19,6 +20,7 @@ import {
     calculationSavesValue,
     columnCountsTowardRowTotal,
     evaluateCalculatedForRows,
+    isMatrixTextColumn,
     formatFormulaNumberForDisplay,
     paintCalculatedCells,
     parseCalculatedManualNumber,
@@ -645,10 +647,11 @@ calculateMatrixTotals(fieldId) {
     const data = matrix.data; // Use stored data instead of reading from DOM
 
     // For list_library and hybrid: enumerate rows from the DOM (covers both static Jinja rows
-    // and dynamically added rows).  For manual mode the config rows array is the source of truth.
+    // and dynamically added rows). The same goes for manual matrices where people add their
+    // own rows. Otherwise (plain manual mode) the config rows array is the source of truth.
     let rows;
     let rowIdMap = new Map(); // Map row labels to row IDs for ID-based cell keys
-    if (config.row_mode === 'list_library' || config.row_mode === 'hybrid') {
+    if (config.row_mode === 'list_library' || config.row_mode === 'hybrid' || __matrixAllowsUserRows(config)) {
         // Get dynamic rows from DOM with both label and ID
         const rowElements = container.querySelectorAll('tr.matrix-data-row');
         rows = Array.from(rowElements).map(tr => {
@@ -826,6 +829,11 @@ calculateMatrixTotals(fieldId) {
             const columnType = typeof column === 'object' ? column.type : 'number';
             let columnTotal = 0;
 
+            if (isMatrixTextColumn(column)) {
+                // Text and dropdown columns have no total.
+                return;
+            }
+
             if (columnType === 'calculated') {
                 formulaByRow.forEach((pack, rowId) => {
                     if (legendFilteredRows.has(String(rowId))) return;
@@ -902,8 +910,17 @@ calculateMatrixTotals(fieldId) {
                 );
             });
         } else {
+            const textColumnNames = new Set(
+                columns.filter((column) => isMatrixTextColumn(column)).map((column) => column.name)
+            );
             Object.entries(data).forEach(([key, value]) => {
                 if (key.startsWith('_') || __isRowTotalCellKey(key)) {
+                    return;
+                }
+                // Only cells add up: skip metadata (column-header choices, row names) and
+                // text/dropdown columns, whose strings may look like numbers ("2024").
+                const parsed = __parseMatrixCellKey(key, config);
+                if (!parsed || textColumnNames.has(parsed.columnName)) {
                     return;
                 }
                 grandTotal += __cellValueToNumber(value);
@@ -955,6 +972,7 @@ _updateGroupTotals(container, config, data, formulaByRow) {
         columns.forEach((column) => {
             const columnName = typeof column === 'object' ? column.name : column;
             const columnType = typeof column === 'object' ? (column.type || 'number') : 'number';
+            if (isMatrixTextColumn(column)) return;
             let sum = 0;
             rowIds.forEach((rowId) => {
                 if (columnType === 'calculated') {

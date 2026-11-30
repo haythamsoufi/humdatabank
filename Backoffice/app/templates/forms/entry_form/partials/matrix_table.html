@@ -163,6 +163,14 @@
 {% if (hasattr(field, '_display_matrix_columns') and field._display_matrix_columns) or (hasattr(field, '_display_matrix_column_groups') and field._display_matrix_column_groups) %}
     {% set matrix_config_client = dict(matrix_config, columns=matrix_columns, column_groups=matrix_column_groups) %}
 {% endif %}
+{# "Add row": people filling the form add their own rows below the fixed rows (manual mode only). #}
+{% set _allow_user_rows_raw = matrix_config.get('allow_user_rows') %}
+{% set _allow_user_rows = _row_mode == 'manual' and (_allow_user_rows_raw is sameas true or (_allow_user_rows_raw is string and _allow_user_rows_raw|lower in ['true', '1', 'yes', 'on'])) %}
+{# Only text/dropdown columns: nothing to add up, so no total row or column. #}
+{% set _matrix_has_numbers = matrix_has_numeric_columns(matrix_columns) %}
+{% if not _matrix_has_numbers %}
+    {% set matrix_config_client = dict(matrix_config_client, show_row_totals=false, show_column_totals=false) %}
+{% endif %}
 {# translation_key is provided by the parent entry form; fallback to session language if not present #}
 {% set _tk = (translation_key if translation_key is defined else (session.get('language','en') or 'en')) %}
 {% if _tk is string %}
@@ -188,6 +196,11 @@
      data-field-id="{{ field.id }}"
      data-can-edit="{{ 'true' if _matrix_can_edit else 'false' }}"
      data-matrix-config='{{ matrix_config_client | tojson }}'
+     {% if _allow_user_rows %}
+     data-user-row-label-placeholder="{{ _('Row label')|forceescape }}"
+     data-user-row-remove-title="{{ _('Remove row')|forceescape }}"
+     data-user-row-unnamed="{{ _('Unnamed row')|forceescape }}"
+     {% endif %}
      {% if matrix_highlight_prefilled_cells %}data-highlight-prefilled-cells="true"{% endif %}
      {% if matrix_is_carry_forward or matrix_has_carry_forward_ref %}data-carry-forward="true"{% endif %}
      {% if matrix_has_carry_forward_ref %}data-carry-forward-ref='{{ matrix_carry_forward_ref | tojson }}'{% endif %}
@@ -212,8 +225,8 @@
     {# Title for Advanced Mode - Removed to prevent duplicate labels #}
     {# The field label should be handled by the parent form template #}
 
-    {% if (matrix_rows and matrix_columns) or is_advanced_mode %}
-        {% set show_row_totals = matrix_config.get('show_row_totals', true) %}
+    {% if (matrix_rows and matrix_columns) or is_advanced_mode or (_allow_user_rows and matrix_columns) %}
+        {% set show_row_totals = matrix_config.get('show_row_totals', true) and _matrix_has_numbers %}
         {# Index among data columns. Missing position keeps Total after the last column. #}
         {% set row_total_ns = namespace(index=matrix_columns|length) %}
         {% if show_row_totals %}
@@ -225,7 +238,7 @@
                 {% set row_total_ns.index = 0 %}
             {% endif %}
         {% endif %}
-        {% set show_column_totals = matrix_config.get('show_column_totals', true) %}
+        {% set show_column_totals = matrix_config.get('show_column_totals', true) and _matrix_has_numbers %}
         {% set row_total_manual = matrix_config.get('row_total_manual_enabled', false) %}
         {% set row_total_validation = matrix_config.get('row_total_validation', 'none') %}
         <div class="matrix-table-scroll overflow-x-auto">
@@ -434,10 +447,12 @@
                             {% endif %}
                             {% set column_name = column.name if column.name else column %}
                             <td class="border border-gray-300 px-2 py-1 bg-gray-100{{ matrix_column_edges(matrix_columns, loop.index0) }}{{ matrix_column_color_class(matrix_columns, matrix_column_groups, loop.index0, 'cells') }}"{{ matrix_column_color_style(matrix_columns, matrix_column_groups, loop.index0, 'cells') }} role="gridcell">
+                                {% if not (column is mapping and column.get('type') in ['text', 'select']) %}
                                 <span class="matrix-column-total inline-block w-full px-2 py-1 text-center text-sm font-medium"
                                       data-column="{{ column_name }}"
                                       data-column-type="{{ column.type if column.type else 'number' }}"{% if matrix_calc_bold(column)|trim %} data-calc-bold="true"{% endif %}
                                       aria-label="{{ _('Total for column')|forceescape }} {{ column_name }}">0</span>
+                                {% endif %}
                             </td>
                             {% if show_row_totals and loop.last and row_total_ns.index >= (matrix_columns|length) %}
                                 {{ matrix_row_total_grand_cell(field.id, _matrix_label) }}
@@ -514,7 +529,53 @@
                                     {% endif %}
                                 {% endif %}
                                 <td class="border border-gray-300 px-2 py-1{% if column_type == 'tick' or column_type == 'calculated' %} text-center{% endif %}{% if _whole_number_violation %} bg-red-50{% elif _cell_prefill.has_value %} bg-yellow-50{% elif calc_readonly %} bg-gray-100{% elif _col_header_gated %} matrix-cell-header-gated{% endif %}{{ matrix_column_edges(matrix_columns, outer_loop.index0) }}{{ matrix_column_color_class(matrix_columns, matrix_column_groups, outer_loop.index0, 'cells') }}"{{ matrix_column_color_style(matrix_columns, matrix_column_groups, outer_loop.index0, 'cells') }} role="gridcell">
-                                    {% if calc_readonly %}
+                                    {% if column_type in ['text', 'select'] %}
+                                        {# Free text / dropdown: stored as a string, never formatted or totalled #}
+                                        {% if not _matrix_can_edit %}
+                                        <span class="matrix-text-cell-readonly block px-2 py-1 text-sm text-gray-700 whitespace-pre-wrap break-words"
+                                              data-row="{{ row_id }}"
+                                              data-row-id="{{ row_id }}"
+                                              data-column="{{ column_name }}"
+                                              data-cell-key="{{ cell_key }}"
+                                              data-column-type="{{ column_type }}">{{ _cell_display_scalar }}</span>
+                                        {% elif column_type == 'select' %}
+                                        {% set _select_options = column.get('options') if (column is mapping and column.get('options') is iterable and column.get('options') is not string) else [] %}
+                                        {% set _select_saved = (_cell_display_scalar|string) if _cell_display_scalar not in (none, '') else '' %}
+                                        <select class="matrix-text-cell matrix-select-cell w-full px-2 py-1 border-0 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                                data-row="{{ row_id }}"
+                                                data-row-id="{{ row_id }}"
+                                                data-column="{{ column_name }}"
+                                                data-cell-key="{{ cell_key }}"
+                                                data-column-type="select"
+                                                autocomplete="off"
+                                                aria-label="{{ _('Value for')|forceescape }} {{ row_display }} {{ _('and')|forceescape }} {{ column_name }}"
+                                                {% if _col_header_gated %}title="{{ _matrix_header_gated_title }}" disabled{% endif %}>
+                                            <option value="">{{ _('Select...') }}</option>
+                                            {% set _select_seen = namespace(saved=false) %}
+                                            {% for _opt in _select_options %}
+                                                {% set _opt_text = (_opt|string)|trim %}
+                                                {% if _opt_text %}
+                                                    <option value="{{ _opt_text }}"{% if _opt_text == _select_saved %} selected{% set _select_seen.saved = true %}{% endif %}>{{ _opt_text }}</option>
+                                                {% endif %}
+                                            {% endfor %}
+                                            {% if _select_saved and not _select_seen.saved %}
+                                                <option value="{{ _select_saved }}" selected>{{ _select_saved }}</option>
+                                            {% endif %}
+                                        </select>
+                                        {% else %}
+                                        <input type="text"
+                                               class="matrix-text-cell w-full px-2 py-1 border-0 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                               data-row="{{ row_id }}"
+                                               data-row-id="{{ row_id }}"
+                                               data-column="{{ column_name }}"
+                                               data-cell-key="{{ cell_key }}"
+                                               autocomplete="off"
+                                               data-column-type="text"
+                                               value="{{ _cell_display_scalar }}"
+                                               aria-label="{{ _('Value for')|forceescape }} {{ row_display }} {{ _('and')|forceescape }} {{ column_name }}"
+                                               {% if _col_header_gated %}title="{{ _matrix_header_gated_title }}" disabled{% endif %}>
+                                        {% endif %}
+                                    {% elif calc_readonly %}
                                         <span class="matrix-calculated-value inline-block w-full px-2 py-1 text-center text-sm{% if matrix_calc_bold(column)|trim %} font-bold{% endif %} text-gray-700"
                                               data-row="{{ row_id }}"
                                               data-row-id="{{ row_id }}"
@@ -654,6 +715,16 @@
             </tbody>
         </table>
         </div>
+        {% if _allow_user_rows and _matrix_can_edit %}
+            {# Rows are built by user-rows.js. The button has no name, so it is never posted. #}
+            <div class="matrix-user-rows-actions mt-2">
+                <button type="button"
+                        class="matrix-add-user-row-btn inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <i class="fas fa-plus w-3 h-3" aria-hidden="true"></i>
+                    <span>{{ matrix_config.get('add_row_label') or _('Add row') }}</span>
+                </button>
+            </div>
+        {% endif %}
     {% else %}
         <div class="text-gray-500 italic text-sm" role="alert">
             {{ _('Matrix configuration not available. Please contact the administrator.') }}

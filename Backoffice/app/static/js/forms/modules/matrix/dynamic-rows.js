@@ -1,9 +1,10 @@
 /** Dynamic matrix rows: add, remove, restore, sort, and legend highlighting. */
 import { debugLog, debugError, debugWarn } from '../debug.js';
 import { bindTooltipEvents } from '../tooltips.js';
-import { calculationIsBold, calculationIsReadonly, calculationSavesValue } from './calculation.js';
+import { calculationIsBold, calculationIsReadonly, calculationSavesValue, isMatrixTextColumn } from './calculation.js';
 import { compareMatrixRowLabels } from './row-order.js';
-import { _t, __canEditMatrixContainer, __rowTotalColumnIndex, applyMatrixColumnGroupChrome, ROW_TOTAL_COLUMN_NAME } from './shared.js';
+import { _t, __canEditMatrixContainer, __rowTotalColumnIndex, applyMatrixColumnGroupChrome, ROW_TOTAL_COLUMN_NAME, MATRIX_ROW_LABEL_PREFIX } from './shared.js';
+import { __createMatrixTextCellControl, __isMatrixTextCellControl, __setMatrixTextCellValue } from './text-cells.js';
 import {
     __configFlag,
     __getSavedMatrixCellScalar,
@@ -24,12 +25,231 @@ import {
 
 const ROW_GO_UNMATCHED_PREFIX = 'row_go_unmatched|';
 
+/**
+ * Selector for the control (input, select or read-only span) of one cell key.
+ * Quotes and backslashes in column codes are escaped for the attribute value.
+ */
+export function __matrixCellSelector(cellKey) {
+    const value = String(cellKey ?? '').replace(/["\\]/g, '\\$&');
+    return `input[data-cell-key="${value}"], select[data-cell-key="${value}"], span[data-cell-key="${value}"]`;
+}
+
 // Kept in sync with the row-header stripe rules in static/css/forms.css.
 const MANUAL_ROW_STRIPE = '#d97706';
 const OWN_ROW_STRIPE = '#0369a1';
 const HOST_ROW_STRIPE = '#059669';
 
 export const matrixDynamicRowsMixin = {
+
+/**
+ * One data cell of a matrix row added in the browser (list rows and rows added with
+ * "Add row"). Static rows are rendered by matrix_table.html instead.
+ * @param {Object} options - {userRow: true} for a row typed in the form
+ */
+_buildMatrixRowCell(matrixInfo, container, column, columnIndex, finalRowId, rowLabel, options = {}) {
+    const columns = matrixInfo.config.columns || [];
+    // Screen-reader name of the row (added rows use their typed name, not their id).
+    const ariaRow = options.ariaRowLabel ?? rowLabel;
+    const columnName = typeof column === 'object' ? column.name : column;
+    const columnType = typeof column === 'object' ? column.type : 'number';
+    const columnDisplayName = this.getColumnDisplayName(column);
+    // Check if this is a variable column (new structure: is_variable, or legacy: type === 'variable')
+    const isVariable = typeof column === 'object' && (column.is_variable === true || column.type === 'variable');
+
+    // Determine if this is a readonly variable column
+    const isReadonlyVariable = isVariable &&
+        (typeof column === 'object' ? (column.variable_readonly !== false) : true);
+    const isReadonlyCalculated = columnType === 'calculated' && calculationIsReadonly(column);
+
+    const cell = document.createElement('td');
+    cell.className = `border border-gray-300 px-2 py-1${columnType === 'tick' || columnType === 'calculated' ? ' text-center' : ''}${isReadonlyVariable || isReadonlyCalculated ? ' bg-gray-100' : ''}`;
+    cell.setAttribute('role', 'gridcell');
+    applyMatrixColumnGroupChrome(cell, columns, matrixInfo.config?.column_groups, columnIndex);
+
+    if (isMatrixTextColumn(column)) {
+        const textControl = __createMatrixTextCellControl(column, {
+            rowId: finalRowId,
+            rowRef: rowLabel,
+            columnName,
+            cellKey: `${finalRowId}_${columnName}`,
+            ariaLabel: `${_t('Value for')} ${ariaRow} ${_t('and')} ${columnDisplayName}`,
+            canEdit: this._canEditMatrix(container),
+        });
+        if (textControl.tagName !== 'SPAN') {
+            this._applyMatrixInputEditability(textControl, container, false);
+        }
+        cell.appendChild(textControl);
+        return cell;
+    }
+
+    if (isVariable && options.userRow) {
+        // Variable columns look values up per list entity; a row typed in the form has none.
+        cell.classList.add('bg-gray-100', 'text-center', 'text-gray-400');
+        cell.textContent = '—';
+        return cell;
+    }
+
+    if (columnType === 'calculated' && calculationIsReadonly(column)) {
+        const span = document.createElement('span');
+        span.className = `matrix-calculated-value inline-block w-full px-2 py-1 text-center text-sm${calculationIsBold(column) ? ' font-bold' : ''} text-gray-700`;
+        span.setAttribute('data-row', rowLabel);
+        span.setAttribute('data-row-id', finalRowId);
+        span.setAttribute('data-column', columnName);
+        span.setAttribute('data-calculated', 'true');
+        if (calculationIsBold(column)) span.setAttribute('data-calc-bold', 'true');
+        span.textContent = '—';
+        cell.appendChild(span);
+        return cell;
+    }
+
+    if (columnType === 'calculated') {
+        const calcInput = document.createElement('input');
+        calcInput.type = 'text';
+        calcInput.setAttribute('data-numeric', 'true');
+        calcInput.className = `w-full px-2 py-1 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center text-sm${calculationIsBold(column) ? ' font-bold' : ''}`;
+        calcInput.setAttribute('data-row', rowLabel);
+        calcInput.setAttribute('data-row-id', finalRowId);
+        calcInput.setAttribute('data-column', columnName);
+        calcInput.setAttribute('data-cell-key', `${finalRowId}_${columnName}`);
+        calcInput.setAttribute('data-column-type', 'calculated');
+        calcInput.setAttribute('data-calculated', 'true');
+        if (calculationIsBold(column)) calcInput.setAttribute('data-calc-bold', 'true');
+        const calcDecimals = column && column.calculation && column.calculation.decimals != null
+            ? column.calculation.decimals
+            : 2;
+        calcInput.setAttribute('data-max-decimals', String(calcDecimals));
+        calcInput.setAttribute('aria-label', `Calculated value for ${ariaRow} and ${columnDisplayName}`);
+        calcInput.value = '';
+        // The input has to be inside the cell first: header gating paints
+        // the cell from input.closest('td').
+        cell.appendChild(calcInput);
+        this._applyMatrixInputEditability(calcInput, container, false);
+        return cell;
+    }
+
+    // Use row ID instead of row label for the cell key
+    const cellKey = `${finalRowId}_${columnName}`;
+    const input = document.createElement('input');
+    const columnMaxDecimals = __resolveColumnMaxDecimals(typeof column === 'object' ? column : null);
+
+    if (isVariable) {
+        // Variable column - type can be number or tick, will be resolved via API
+        const variableName = typeof column === 'object' ? (column.variable || column.variable_name) : null;
+        const variableReadonly = typeof column === 'object' ? (column.variable_readonly !== false) : true;
+        const variableSaveValue = __variableColumnPersistsValue(column);
+
+        if (columnType === 'tick') {
+            // Variable tick column
+            input.type = 'checkbox';
+            input.className = `w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mx-auto${variableReadonly ? ' opacity-50' : ''}`;
+            input.value = '1';
+            input.setAttribute('data-column-type', 'variable');
+            input.setAttribute('data-variable-name', variableName || '');
+            input.setAttribute('data-variable-save-value', variableSaveValue ? 'true' : 'false');
+            input.setAttribute('data-variable-readonly', variableReadonly ? 'true' : 'false');
+            input.setAttribute('aria-label', `Variable tick for ${ariaRow} and ${columnDisplayName}`);
+        } else {
+            // Variable number column
+            input.type = 'number';
+        input.className = variableReadonly
+            ? 'w-full px-2 py-1 border-0 bg-transparent focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500'
+            : 'w-full px-2 py-1 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500';
+            input.min = '0';
+            input.step = '0.01';
+        input.value = '';
+        input.setAttribute('data-column-type', 'variable');
+        input.setAttribute('data-variable-name', variableName || '');
+        input.setAttribute('data-variable-save-value', variableSaveValue ? 'true' : 'false');
+        input.setAttribute('data-variable-readonly', variableReadonly ? 'true' : 'false');
+        if (columnMaxDecimals !== null) input.setAttribute('data-max-decimals', String(columnMaxDecimals));
+        input.setAttribute('aria-label', `Variable value for ${ariaRow} and ${columnDisplayName}`);
+        }
+    } else if (columnType === 'tick') {
+        input.type = 'checkbox';
+        input.className = 'w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mx-auto';
+        input.value = '1';
+        input.setAttribute('data-column-type', 'tick');
+        input.setAttribute('aria-label', `Tick for ${ariaRow} and ${columnDisplayName}`);
+    } else {
+        input.type = 'number';
+        input.className = 'w-full px-2 py-1 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500';
+        input.min = '0';
+        input.step = '0.01';
+        input.value = '';
+        input.setAttribute('data-column-type', 'number');
+        if (columnMaxDecimals !== null) input.setAttribute('data-max-decimals', String(columnMaxDecimals));
+        input.setAttribute('aria-label', `Value for ${ariaRow} and ${columnDisplayName}`);
+    }
+
+    input.setAttribute('data-row', rowLabel);
+    input.setAttribute('data-row-id', finalRowId);
+    input.setAttribute('data-column', columnName);
+    input.setAttribute('data-cell-key', cellKey);
+
+    const variableReadonlyForCell = isVariable
+        ? (typeof column === 'object' ? (column.variable_readonly !== false) : true)
+        : false;
+    // Append before editability. A selectable header with no emergency chosen greys the cell via
+    // input.closest('td'); that is null until the input is inside the cell.
+    cell.appendChild(input);
+    this._applyMatrixInputEditability(input, container, variableReadonlyForCell);
+    return cell;
+},
+
+/** Add the row-total cell (when row totals are shown) at its configured position. */
+_insertMatrixRowTotalCell(row, matrixInfo, container, finalRowId, rowLabel, ariaRowLabel = null) {
+    if (matrixInfo.config.show_row_totals === false) return;
+    const columns = matrixInfo.config.columns || [];
+    const totalCell = document.createElement('td');
+    const isManualTotal = __rowTotalManualEnabled(matrixInfo.config);
+    totalCell.className = isManualTotal && this._canEditMatrix(container)
+        ? 'border border-gray-300 px-2 py-1'
+        : 'border border-gray-300 px-2 py-1 bg-gray-100';
+    totalCell.setAttribute('role', 'gridcell');
+
+    if (isManualTotal) {
+        const totalCellKey = __rowTotalCellKey(finalRowId);
+        const wrapper = document.createElement('div');
+        wrapper.className = __ROW_TOTAL_INPUT_WRAPPER_CLASS;
+
+        const totalInput = document.createElement('input');
+        totalInput.type = 'number';
+        totalInput.className = __ROW_TOTAL_INPUT_CLASS;
+        totalInput.setAttribute('data-row', rowLabel);
+        totalInput.setAttribute('data-row-id', finalRowId);
+        totalInput.setAttribute('data-column', ROW_TOTAL_COLUMN_NAME);
+        totalInput.setAttribute('data-cell-key', totalCellKey);
+        totalInput.setAttribute('data-is-row-total', 'true');
+        totalInput.setAttribute('data-row-total-validation', __rowTotalValidation(matrixInfo.config));
+        totalInput.setAttribute('data-original-value', '0');
+        totalInput.setAttribute('aria-label', `Total for row ${ariaRowLabel ?? rowLabel}`);
+        totalInput.min = '0';
+        totalInput.step = '0.01';
+        this._applyMatrixInputEditability(totalInput, container, false);
+
+        const indicator = __createRowTotalConflictIndicator();
+
+        wrapper.appendChild(totalInput);
+        wrapper.appendChild(indicator);
+        totalCell.appendChild(wrapper);
+    } else {
+        const totalSpan = document.createElement('span');
+        totalSpan.className = 'matrix-row-total inline-block w-full px-2 py-1 text-center text-sm font-medium';
+        totalSpan.setAttribute('data-row', rowLabel);
+        totalSpan.setAttribute('data-row-id', finalRowId);
+        totalSpan.setAttribute('aria-label', `Total for row ${ariaRowLabel ?? rowLabel}`);
+        totalSpan.textContent = '0';
+        totalCell.appendChild(totalSpan);
+    }
+
+    const totalIndex = __rowTotalColumnIndex(matrixInfo.config, columns.length);
+    const anchor = row.children[(totalIndex == null ? columns.length : totalIndex) + 1];
+    if (anchor) {
+        row.insertBefore(totalCell, anchor);
+    } else {
+        row.appendChild(totalCell);
+    }
+},
 
 /**
  * Add dynamic row to matrix
@@ -162,184 +382,11 @@ addDynamicRow(fieldId, rowLabel, rowData, rowId = null, isAutoLoaded = false) {
 
     // Create data cells
     columns.forEach((column, columnIndex) => {
-        const columnName = typeof column === 'object' ? column.name : column;
-        const columnType = typeof column === 'object' ? column.type : 'number';
-        const columnDisplayName = this.getColumnDisplayName(column);
-        // Check if this is a variable column (new structure: is_variable, or legacy: type === 'variable')
-        const isVariable = typeof column === 'object' && (column.is_variable === true || column.type === 'variable');
-
-        // Determine if this is a readonly variable column
-        const isReadonlyVariable = isVariable &&
-            (typeof column === 'object' ? (column.variable_readonly !== false) : true);
-        const isReadonlyCalculated = columnType === 'calculated' && calculationIsReadonly(column);
-
-        const cell = document.createElement('td');
-        cell.className = `border border-gray-300 px-2 py-1${columnType === 'tick' || columnType === 'calculated' ? ' text-center' : ''}${isReadonlyVariable || isReadonlyCalculated ? ' bg-gray-100' : ''}`;
-        cell.setAttribute('role', 'gridcell');
-        applyMatrixColumnGroupChrome(cell, columns, matrixInfo.config?.column_groups, columnIndex);
-
-        if (columnType === 'calculated' && calculationIsReadonly(column)) {
-            const span = document.createElement('span');
-            span.className = `matrix-calculated-value inline-block w-full px-2 py-1 text-center text-sm${calculationIsBold(column) ? ' font-bold' : ''} text-gray-700`;
-            span.setAttribute('data-row', rowLabel);
-            span.setAttribute('data-row-id', finalRowId);
-            span.setAttribute('data-column', columnName);
-            span.setAttribute('data-calculated', 'true');
-            if (calculationIsBold(column)) span.setAttribute('data-calc-bold', 'true');
-            span.textContent = '—';
-            cell.appendChild(span);
-            row.appendChild(cell);
-            return;
-        }
-
-        if (columnType === 'calculated') {
-            const calcInput = document.createElement('input');
-            calcInput.type = 'text';
-            calcInput.setAttribute('data-numeric', 'true');
-            calcInput.className = `w-full px-2 py-1 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center text-sm${calculationIsBold(column) ? ' font-bold' : ''}`;
-            calcInput.setAttribute('data-row', rowLabel);
-            calcInput.setAttribute('data-row-id', finalRowId);
-            calcInput.setAttribute('data-column', columnName);
-            calcInput.setAttribute('data-cell-key', `${finalRowId}_${columnName}`);
-            calcInput.setAttribute('data-column-type', 'calculated');
-            calcInput.setAttribute('data-calculated', 'true');
-            if (calculationIsBold(column)) calcInput.setAttribute('data-calc-bold', 'true');
-            const calcDecimals = column && column.calculation && column.calculation.decimals != null
-                ? column.calculation.decimals
-                : 2;
-            calcInput.setAttribute('data-max-decimals', String(calcDecimals));
-            calcInput.setAttribute('aria-label', `Calculated value for ${rowLabel} and ${columnDisplayName}`);
-            calcInput.value = '';
-            // The input has to be inside the cell first: header gating paints
-            // the cell from input.closest('td').
-            cell.appendChild(calcInput);
-            this._applyMatrixInputEditability(calcInput, container, false);
-            row.appendChild(cell);
-            return;
-        }
-
-        // Use row ID instead of row label for the cell key
-        const cellKey = `${finalRowId}_${columnName}`;
-        const input = document.createElement('input');
-        const columnMaxDecimals = __resolveColumnMaxDecimals(typeof column === 'object' ? column : null);
-
-        if (isVariable) {
-            // Variable column - type can be number or tick, will be resolved via API
-            const variableName = typeof column === 'object' ? (column.variable || column.variable_name) : null;
-            const variableReadonly = typeof column === 'object' ? (column.variable_readonly !== false) : true;
-            const variableSaveValue = __variableColumnPersistsValue(column);
-
-            if (columnType === 'tick') {
-                // Variable tick column
-                input.type = 'checkbox';
-                input.className = `w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mx-auto${variableReadonly ? ' opacity-50' : ''}`;
-                input.value = '1';
-                input.setAttribute('data-column-type', 'variable');
-                input.setAttribute('data-variable-name', variableName || '');
-                input.setAttribute('data-variable-save-value', variableSaveValue ? 'true' : 'false');
-                input.setAttribute('data-variable-readonly', variableReadonly ? 'true' : 'false');
-                input.setAttribute('aria-label', `Variable tick for ${rowLabel} and ${columnDisplayName}`);
-            } else {
-                // Variable number column
-                input.type = 'number';
-            input.className = variableReadonly
-                ? 'w-full px-2 py-1 border-0 bg-transparent focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500'
-                : 'w-full px-2 py-1 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500';
-                input.min = '0';
-                input.step = '0.01';
-            input.value = '';
-            input.setAttribute('data-column-type', 'variable');
-            input.setAttribute('data-variable-name', variableName || '');
-            input.setAttribute('data-variable-save-value', variableSaveValue ? 'true' : 'false');
-            input.setAttribute('data-variable-readonly', variableReadonly ? 'true' : 'false');
-            if (columnMaxDecimals !== null) input.setAttribute('data-max-decimals', String(columnMaxDecimals));
-            input.setAttribute('aria-label', `Variable value for ${rowLabel} and ${columnDisplayName}`);
-            }
-        } else if (columnType === 'tick') {
-            input.type = 'checkbox';
-            input.className = 'w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mx-auto';
-            input.value = '1';
-            input.setAttribute('data-column-type', 'tick');
-            input.setAttribute('aria-label', `Tick for ${rowLabel} and ${columnDisplayName}`);
-        } else {
-            input.type = 'number';
-            input.className = 'w-full px-2 py-1 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500';
-            input.min = '0';
-            input.step = '0.01';
-            input.value = '';
-            input.setAttribute('data-column-type', 'number');
-            if (columnMaxDecimals !== null) input.setAttribute('data-max-decimals', String(columnMaxDecimals));
-            input.setAttribute('aria-label', `Value for ${rowLabel} and ${columnDisplayName}`);
-        }
-
-        input.setAttribute('data-row', rowLabel);
-        input.setAttribute('data-row-id', finalRowId);
-        input.setAttribute('data-column', columnName);
-        input.setAttribute('data-cell-key', cellKey);
-
-        // Append before editability. A selectable header with no emergency
-        // chosen greys the cell via input.closest('td'); that is null until
-        // the input is inside the cell, so a newly added row stayed white.
-        cell.appendChild(input);
-        const variableReadonlyForCell = isVariable
-            ? (typeof column === 'object' ? (column.variable_readonly !== false) : true)
-            : false;
-        this._applyMatrixInputEditability(input, container, variableReadonlyForCell);
-        row.appendChild(cell);
+        row.appendChild(this._buildMatrixRowCell(matrixInfo, container, column, columnIndex, finalRowId, rowLabel));
     });
 
     // Create total cell if needed
-    if (matrixInfo.config.show_row_totals !== false) {
-        const totalCell = document.createElement('td');
-        const isManualTotal = __rowTotalManualEnabled(matrixInfo.config);
-        totalCell.className = isManualTotal && this._canEditMatrix(container)
-            ? 'border border-gray-300 px-2 py-1'
-            : 'border border-gray-300 px-2 py-1 bg-gray-100';
-        totalCell.setAttribute('role', 'gridcell');
-
-        if (isManualTotal) {
-            const totalCellKey = __rowTotalCellKey(finalRowId);
-            const wrapper = document.createElement('div');
-            wrapper.className = __ROW_TOTAL_INPUT_WRAPPER_CLASS;
-
-            const totalInput = document.createElement('input');
-            totalInput.type = 'number';
-            totalInput.className = __ROW_TOTAL_INPUT_CLASS;
-            totalInput.setAttribute('data-row', rowLabel);
-            totalInput.setAttribute('data-row-id', finalRowId);
-            totalInput.setAttribute('data-column', ROW_TOTAL_COLUMN_NAME);
-            totalInput.setAttribute('data-cell-key', totalCellKey);
-            totalInput.setAttribute('data-is-row-total', 'true');
-            totalInput.setAttribute('data-row-total-validation', __rowTotalValidation(matrixInfo.config));
-            totalInput.setAttribute('data-original-value', '0');
-            totalInput.setAttribute('aria-label', `Total for row ${rowLabel}`);
-            totalInput.min = '0';
-            totalInput.step = '0.01';
-            this._applyMatrixInputEditability(totalInput, container, false);
-
-            const indicator = __createRowTotalConflictIndicator();
-
-            wrapper.appendChild(totalInput);
-            wrapper.appendChild(indicator);
-            totalCell.appendChild(wrapper);
-        } else {
-            const totalSpan = document.createElement('span');
-            totalSpan.className = 'matrix-row-total inline-block w-full px-2 py-1 text-center text-sm font-medium';
-            totalSpan.setAttribute('data-row', rowLabel);
-            totalSpan.setAttribute('data-row-id', finalRowId);
-            totalSpan.setAttribute('aria-label', `Total for row ${rowLabel}`);
-            totalSpan.textContent = '0';
-            totalCell.appendChild(totalSpan);
-        }
-
-        const totalIndex = __rowTotalColumnIndex(matrixInfo.config, columns.length);
-        const anchor = row.children[(totalIndex == null ? columns.length : totalIndex) + 1];
-        if (anchor) {
-            row.insertBefore(totalCell, anchor);
-        } else {
-            row.appendChild(totalCell);
-        }
-    }
+    this._insertMatrixRowTotalCell(row, matrixInfo, container, finalRowId, rowLabel);
 
     // Insert data rows after the totals row (always first) and before the search bar when present
     const insertBefore = this._getMatrixDataRowInsertBefore(tbody);
@@ -522,6 +569,11 @@ handleRemoveRowClick(button) {
             if (unmatchedFlagKey in matrix.data) {
                 cellKeysToRemove.push(unmatchedFlagKey);
             }
+            // Name of a row added with "Add row" ("row_label|<rowId>").
+            const rowLabelKey = `${MATRIX_ROW_LABEL_PREFIX}${rowId}`;
+            if (rowLabelKey in matrix.data) {
+                cellKeysToRemove.push(rowLabelKey);
+            }
 
             // Remove all cell keys for this row
             cellKeysToRemove.forEach(cellKey => {
@@ -555,9 +607,24 @@ handleRemoveRowClick(button) {
         debugLog('matrix-handler', `Removed row "${rowLabel}" (ID: ${rowId}) from matrix ${fieldId}`);
     };
 
-    // Confirm removal (avoid native confirm)
-    const confirmMessage = `${_t('Are you sure you want to remove the row')} "${rowLabel}"?`;
     const cleanupTracking = () => this.rowsBeingRemoved.delete(rowId);
+
+    // A row added with "Add row" and left empty goes without asking.
+    const isUserRow = row.getAttribute('data-user-row') === 'true';
+    if (isUserRow && typeof this._userRowIsEmpty === 'function' && this._userRowIsEmpty(fieldId, row)) {
+        try {
+            performRemove();
+        } finally {
+            cleanupTracking();
+        }
+        return;
+    }
+    const displayLabel = isUserRow && typeof this._userRowDisplayLabel === 'function'
+        ? this._userRowDisplayLabel(row)
+        : rowLabel;
+
+    // Confirm removal (avoid native confirm)
+    const confirmMessage = `${_t('Are you sure you want to remove the row')} "${displayLabel}"?`;
     const onConfirm = () => {
         try {
             performRemove();
@@ -720,9 +787,11 @@ restoreRowData(fieldId, rowId, rowInfo) {
                 updatedMatrix.data[cellKey] = value;
             }
 
-            const input = updatedMatrix.container.querySelector(`input[data-cell-key="${cellKey}"]`);
+            const input = updatedMatrix.container.querySelector(__matrixCellSelector(cellKey));
             if (input) {
-                if (input.type === 'checkbox') {
+                if (__isMatrixTextCellControl(input)) {
+                    __setMatrixTextCellValue(input, displayValue);
+                } else if (input.type === 'checkbox') {
                     const checkedValue = displayValue == '1' || displayValue == 1 || displayValue === 'true' || displayValue === true;
                     input.checked = checkedValue;
                 } else {
@@ -805,9 +874,11 @@ restoreStaticMatrixValues(fieldId) {
                 matrix.autoFilledVariableCells?.delete(cellKey);
             }
 
-            const input = container.querySelector(`input[data-cell-key="${cellKey}"]`);
+            const input = container.querySelector(__matrixCellSelector(cellKey));
             if (input) {
-                if (input.type === 'checkbox') {
+                if (__isMatrixTextCellControl(input)) {
+                    __setMatrixTextCellValue(input, displayValue);
+                } else if (input.type === 'checkbox') {
                     const checkedValue = displayValue == '1' || displayValue == 1 || displayValue === 'true' || displayValue === true;
                     input.checked = checkedValue;
                 } else {
@@ -1059,7 +1130,7 @@ _buildGroupHeaderRow(matrix, group, withTotals) {
             const span = document.createElement('span');
             span.className = 'matrix-group-total inline-block w-full px-2 py-1 text-center text-sm font-semibold text-gray-800';
             span.setAttribute('data-column', columnName);
-            span.textContent = '0';
+            span.textContent = isMatrixTextColumn(column) ? '' : '0';
             cell.appendChild(span);
             headerRow.appendChild(cell);
         });

@@ -2,6 +2,7 @@
 
 import { _t, ROW_TOTAL_COLUMN_NAME } from './shared.js';
 import { FALSY_FLAG_STRINGS, TRUTHY_FLAG_STRINGS } from '../../../lib/matrix-boolean.js';
+import { __isMatrixTextCellControl, __setMatrixTextCellValue } from './text-cells.js';
 
 export const __matrixIntegerFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 // Locale-aware formatter for variable/tooltip display (preserves decimals)
@@ -141,6 +142,7 @@ export function __applyWholeNumberViolationHighlight(input, violated) {
 
 export function __syncWholeNumberViolationHighlight(input) {
     if (!input || input.type === 'checkbox') return false;
+    if (__isMatrixTextCellControl(input)) return false;
     if (input.getAttribute('data-is-row-total') === 'true') return false;
     const maxDecimals = __readMatrixMaxDecimals(input);
     const violated = maxDecimals === 0 && __rawValueHasNonZeroFraction(input.value, maxDecimals);
@@ -151,6 +153,11 @@ export function __syncWholeNumberViolationHighlight(input) {
 /** Display a matrix numeric cell; preserve fractional values on whole-number columns and highlight them. */
 export function __setMatrixNumericCellDisplay(input, rawValue) {
     if (!input || input.type === 'checkbox') return;
+    if (__isMatrixTextCellControl(input)) {
+        // Text/dropdown cells keep the string as typed: no number formatting.
+        if (rawValue !== undefined && rawValue !== null) __setMatrixTextCellValue(input, rawValue);
+        return;
+    }
 
     if (rawValue !== undefined && rawValue !== null) {
         input.value = rawValue;
@@ -197,6 +204,18 @@ export function __parseMatrixNumericCellValue(rawValue, maxDecimals) {
         return Math.round(num * factor) / factor;
     }
     return num;
+}
+
+
+/**
+ * True for a manual matrix whose builder setting lets people add their own rows
+ * ("Add row"). Other row modes add rows from a list instead.
+ */
+export function __matrixAllowsUserRows(config) {
+    if (!config || typeof config !== 'object') return false;
+    const rowMode = String(config.row_mode || 'manual').trim().toLowerCase();
+    if (rowMode !== 'manual') return false;
+    return __configFlag(config.allow_user_rows, false);
 }
 
 

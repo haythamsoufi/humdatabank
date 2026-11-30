@@ -25,8 +25,29 @@ function isBlank(value) {
     return value === BLANK || value == null;
 }
 
+/**
+ * Free-text and dropdown columns hold strings: never part of totals or formulas.
+ * Keep in sync with MATRIX_TEXT_COLUMN_TYPES in app/utils/matrix_calculation.py.
+ */
+export const MATRIX_TEXT_COLUMN_TYPES = Object.freeze(['text', 'select']);
+
+export function isMatrixTextColumnType(type) {
+    return MATRIX_TEXT_COLUMN_TYPES.includes(String(type || '').trim().toLowerCase());
+}
+
+export function isMatrixTextColumn(column) {
+    return !!(column && typeof column === 'object' && isMatrixTextColumnType(column.type));
+}
+
+/** True when at least one column holds numbers or ticks (an empty list counts as numeric). */
+export function matrixHasNumericColumns(columns) {
+    if (!Array.isArray(columns) || columns.length === 0) return true;
+    return columns.some((column) => !isMatrixTextColumn(column));
+}
+
 export function columnCountsTowardRowTotal(column) {
     if (!column || typeof column !== 'object') return true;
+    if (isMatrixTextColumn(column)) return false;
     if (column.type === 'calculated') return column.include_in_row_total === true;
     return column.include_in_row_total !== false;
 }
@@ -175,6 +196,7 @@ function parseNumber(raw) {
 }
 
 export function cellFormulaInput(raw, columnType) {
+    if (isMatrixTextColumnType(columnType)) return BLANK;
     if (columnType === 'tick') {
         const value = unwrapCell(raw);
         if (value === true || value === 1 || value === '1' || value === 'true' || value === 'True' || value === 'yes' || value === 'Yes') {

@@ -26,6 +26,8 @@ import { __serializeMatrixData } from './formatting.js';
 const HEADER_KEY_PREFIX = 'col_header|';
 const HEADER_GO_UNMATCHED_PREFIX = 'col_header_go_unmatched|';
 const ROW_GO_UNMATCHED_KEY_PREFIX = 'row_go_unmatched|';
+// Name of a row added with "Add row" (same value as MATRIX_ROW_LABEL_PREFIX in shared.js).
+const ROW_LABEL_KEY_PREFIX = 'row_label|';
 const OTHER_VALUE = '__other__';
 
 /** Free-text header edits save on a pause rather than on every keystroke. */
@@ -61,7 +63,8 @@ function findHeaderSelectForOtherInput(inputEl) {
 
 /**
  * True for matrix-data keys that store metadata and must NOT be treated as
- * cell data: selectable column-header choices and GO-unmatched flags.
+ * cell data: selectable column-header choices, GO-unmatched flags and the
+ * names of rows added in the form ("row_label|<rowId>").
  * Used by collectMatrixData to avoid deleting these as "stale cell keys".
  */
 export function __isMatrixHeaderDataKey(key) {
@@ -69,7 +72,8 @@ export function __isMatrixHeaderDataKey(key) {
     return (
         key.startsWith(HEADER_KEY_PREFIX) ||
         key.startsWith(HEADER_GO_UNMATCHED_PREFIX) ||
-        key.startsWith(ROW_GO_UNMATCHED_KEY_PREFIX)
+        key.startsWith(ROW_GO_UNMATCHED_KEY_PREFIX) ||
+        key.startsWith(ROW_LABEL_KEY_PREFIX)
     );
 }
 

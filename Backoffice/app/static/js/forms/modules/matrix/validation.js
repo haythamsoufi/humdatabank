@@ -1,8 +1,9 @@
 /** Matrix validation helpers. */
 
-import { _t } from './shared.js';
+import { _t, MATRIX_ROW_LABEL_PREFIX } from './shared.js';
 import { __readMatrixMaxDecimals, __rawValueHasNonZeroFraction, __syncWholeNumberViolationHighlight } from './formatting.js';
 import { __rowTotalManualEnabled, __rowTotalValidation, __updateRowTotalConflict, __storedRowTotalManualScalar } from './totals.js';
+import { __isMatrixTextCellControl } from './text-cells.js';
 
 export const matrixValidationMixin = {
 /**
@@ -11,6 +12,8 @@ export const matrixValidationMixin = {
 getMatrixInputValidationMessage(input) {
     if (!input || input.type === 'checkbox') return null;
     if (input.getAttribute('data-is-row-total') === 'true') return null;
+    // Free text and dropdown choices are not numbers.
+    if (__isMatrixTextCellControl(input)) return null;
 
     const container = input.closest('.matrix-container');
     const fieldId = container?.dataset?.fieldId;
@@ -229,6 +232,8 @@ hasMatrixData(fieldId) {
     const data = matrix.data || {};
     return Object.entries(data).some(([key, value]) => {
         if (key === '_table' || (typeof key === 'string' && key.startsWith('_'))) return false;
+        // The name of an added row is not an answer on its own (same rule as completion).
+        if (typeof key === 'string' && key.startsWith(MATRIX_ROW_LABEL_PREFIX)) return false;
         if (value === null || value === undefined || value === '') return false;
         if (typeof value === 'object') {
             const inner = value.value ?? value.modified;

@@ -3,6 +3,13 @@
 export const ROW_TOTAL_COLUMN_NAME = 'Total';
 
 /**
+ * Name of a row added in the entry form ("Add row"), stored as "row_label|<rowId>".
+ * Like "col_header|", the pipe keeps it from parsing as a "rowId_columnName" cell.
+ * Keep in sync with MATRIX_ROW_LABEL_PREFIX in app/utils/api_serialization.py.
+ */
+export const MATRIX_ROW_LABEL_PREFIX = 'row_label|';
+
+/**
  * Index among data columns where the row-total column is rendered.
  * Missing or invalid positions keep the historical placement (after every data column).
  * Returns null when row totals are turned off.

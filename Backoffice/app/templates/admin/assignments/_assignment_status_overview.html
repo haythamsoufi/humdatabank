@@ -2,7 +2,7 @@
 {% from "components/_status_label.html" import status_label %}
 
 {% set overview = assignment_overview %}
-{% if assignment and overview %}
+{% if overview and (assignment or assignment_mode == 'project') %}
 {% set has_entities = overview.entity_count > 0 %}
 {% set cr = overview.avg_completion_pct %}
 {% set lifecycle = overview.lifecycle %}

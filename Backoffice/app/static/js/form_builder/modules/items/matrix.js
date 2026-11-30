@@ -22,6 +22,23 @@ const SUBGROUP_KEY_SEPARATOR = '::';
 // Row totals are saved as "{row}_Total"; "_row_total" is the variable-lookup sentinel.
 const RESERVED_COLUMN_CODES = new Set(['total', '_row_total']);
 
+/** Column types whose cells hold strings (never totalled, never in formulas). */
+const TEXT_COLUMN_TYPES = new Set(['text', 'select']);
+
+/** Dropdown options typed one per line: trimmed, blank lines and repeats dropped. */
+function parseSelectOptionLines(raw) {
+    const seen = new Set();
+    const out = [];
+    String(raw || '').split(/\r?\n/).forEach((line) => {
+        const text = line.trim();
+        if (text && !seen.has(text)) {
+            seen.add(text);
+            out.push(text);
+        }
+    });
+    return out;
+}
+
 function normalizeMatrixGroupHeaderColor(value) {
     const raw = String(value || '').trim().toLowerCase();
     return /^#[0-9a-f]{6}$/.test(raw) ? raw : '';
@@ -236,6 +253,11 @@ export const MatrixItem = {
         if (rowsContainer) rowsContainer.replaceChildren();
         if (columnsContainer) columnsContainer.replaceChildren();
         if (manualModeRadio) manualModeRadio.checked = true;
+        const allowUserRowsCheckbox = modalElement.querySelector('#matrix-allow-user-rows');
+        const addRowLabelInput = modalElement.querySelector('#matrix-add-row-label');
+        if (allowUserRowsCheckbox) allowUserRowsCheckbox.checked = false;
+        if (addRowLabelInput) addRowLabelInput.value = '';
+        this.updateUserRowsOptionsVisibility(modalElement);
         if (manualSection) Utils.showElement(manualSection);
         if (listLibrarySection) Utils.hideElement(listLibrarySection);
         if (listSelect) listSelect.value = '';
@@ -382,8 +404,14 @@ export const MatrixItem = {
                 e.target.classList.contains('column-calc-decimals') ||
                 e.target.classList.contains('column-calc-blank-as-zero') ||
                 e.target.classList.contains('column-calc-readonly') ||
-                e.target.classList.contains('column-calc-save-value')
+                e.target.classList.contains('column-calc-save-value') ||
+                e.target.classList.contains('column-select-options') ||
+                e.target.id === 'matrix-allow-user-rows' ||
+                e.target.id === 'matrix-add-row-label'
             ) {
+                if (e.target.id === 'matrix-allow-user-rows') {
+                    this.updateUserRowsOptionsVisibility(modalElement);
+                }
                 // Show the "Decimals" input only for columns configured as Number (Decimal)
                 if (e.target.classList.contains('column-type')) {
                     const columnDiv = e.target.closest('.matrix-column');
@@ -861,7 +889,19 @@ export const MatrixItem = {
         if (type === 'tick') return 'tick';
         if (type === 'number_decimal') return 'number_decimal';
         if (type === 'calculated') return 'calculated';
+        if (TEXT_COLUMN_TYPES.has(type)) return type;
         return 'number_whole';
+    },
+
+    /** "Add row" options exist for manual matrices only (hybrid and list rows come from a list). */
+    updateUserRowsOptionsVisibility(modalElement) {
+        if (!modalElement) return;
+        const wrapper = modalElement.querySelector('#matrix-user-rows-wrapper');
+        const labelWrapper = modalElement.querySelector('#matrix-add-row-label-wrapper');
+        const checkbox = modalElement.querySelector('#matrix-allow-user-rows');
+        const mode = modalElement.querySelector('input[name="matrix_row_mode"]:checked')?.value || 'manual';
+        wrapper?.classList.toggle('hidden', mode !== 'manual');
+        labelWrapper?.classList.toggle('hidden', !(mode === 'manual' && checkbox?.checked));
     },
 
     /** The B control defaults to on. Only an explicit off turns bold off. */
@@ -875,12 +915,21 @@ export const MatrixItem = {
         if (!columnDiv) return;
         const type = columnDiv.querySelector('.column-type')?.value;
         const isCalculated = type === 'calculated';
+        const isText = TEXT_COLUMN_TYPES.has(type);
         const panel = columnDiv.querySelector('.column-calculation-panel');
         const selectable = columnDiv.querySelector('.column-selectable-header-wrapper');
         const variableOptions = columnDiv.querySelector('.column-variable-options');
         panel?.classList.toggle('hidden', !isCalculated);
-        selectable?.classList.toggle('hidden', isCalculated);
-        if (isCalculated) {
+        selectable?.classList.toggle('hidden', isCalculated || isText);
+        columnDiv.querySelector('.column-select-options-wrapper')?.classList.toggle('hidden', type !== 'select');
+        if (isText) {
+            // Text and dropdown cells are typed by the user: no variable lookup.
+            if (variableOptions) variableOptions.style.display = 'none';
+            const isVariableCheckbox = columnDiv.querySelector('.column-is-variable');
+            if (isVariableCheckbox) isVariableCheckbox.checked = false;
+            const variableSelect = columnDiv.querySelector('.column-variable-select');
+            if (variableSelect) variableSelect.style.display = 'none';
+        } else if (isCalculated) {
             if (variableOptions) variableOptions.style.display = 'none';
             const isVariableCheckbox = columnDiv.querySelector('.column-is-variable');
             if (isVariableCheckbox) isVariableCheckbox.checked = false;
@@ -1046,7 +1095,9 @@ export const MatrixItem = {
     refreshCalculationSourceLists(modalElement) {
         if (!modalElement) return;
         const columns = Array.from(modalElement.querySelectorAll('.matrix-column'));
+        // Text and dropdown columns cannot feed a calculation.
         const names = columns
+            .filter((columnDiv) => !TEXT_COLUMN_TYPES.has(columnDiv.querySelector('.column-type')?.value))
             .map((columnDiv) => columnDiv.querySelector('.column-text')?.value?.trim() || '')
             .filter(Boolean);
         columns.forEach((columnDiv) => {
@@ -1183,7 +1234,7 @@ export const MatrixItem = {
         this.updateColumnCalculationVisibility(columnDiv);
     },
 
-    addColumn(modalElement, text = '', type = 'number_whole', isVariable = false, variableName = '', variableSaveValue = true, variableReadonly = true, nameTranslations = {}, targetContainer = null, decimals = 2, selectableHeaderConfig = null, calculation = null, calculationOptions = null) {
+    addColumn(modalElement, text = '', type = 'number_whole', isVariable = false, variableName = '', variableSaveValue = true, variableReadonly = true, nameTranslations = {}, targetContainer = null, decimals = 2, selectableHeaderConfig = null, calculation = null, calculationOptions = null, selectOptions = null) {
         const columnsContainer = Utils.getElementById('matrix-columns-container');
         const template = Utils.getElementById('matrix-column-template');
         if (!template) {
@@ -1241,6 +1292,10 @@ export const MatrixItem = {
         if (decimalsInput) {
             const parsedDecimals = parseInt(decimals, 10);
             decimalsInput.value = String((Number.isFinite(parsedDecimals) && parsedDecimals >= 0) ? parsedDecimals : 2);
+        }
+        const selectOptionsInput = clone.querySelector('.column-select-options');
+        if (selectOptionsInput && Array.isArray(selectOptions)) {
+            selectOptionsInput.value = selectOptions.map((option) => String(option ?? '')).join('\n');
         }
         this.updateColumnDecimalsVisibility(columnDiv);
 
@@ -1725,7 +1780,8 @@ export const MatrixItem = {
             colData.variable_save_value !== false, colData.variable_readonly !== false,
             colData.name_translations || {}, targetContainer, colData.decimals,
             colData.header_type ? colData : null, colData.calculation || null,
-            { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold }
+            { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold },
+            Array.isArray(colData.options) ? colData.options : null
         );
         const columnDiv = targetContainer?.lastElementChild;
         // The copy is a new column: it was never saved under this code, so it is not a rename.
@@ -1981,6 +2037,10 @@ export const MatrixItem = {
             const parsedDecimals = parseInt(decimalsInput?.value, 10);
             columnConfig.decimals = (Number.isFinite(parsedDecimals) && parsedDecimals >= 0) ? parsedDecimals : 2;
         }
+        const isTextColumn = TEXT_COLUMN_TYPES.has(columnType);
+        if (columnType === 'select') {
+            columnConfig.options = parseSelectOptionLines(columnDiv.querySelector('.column-select-options')?.value);
+        }
 
         if (translationsInput && translationsInput.value) {
             try {
@@ -1992,7 +2052,7 @@ export const MatrixItem = {
             } catch (_) {}
         }
 
-        if (columnType !== 'calculated' && isVariable && variableSelect?.value) {
+        if (columnType !== 'calculated' && !isTextColumn && isVariable && variableSelect?.value) {
             columnConfig.is_variable = true;
             columnConfig.variable = variableSelect.value;
             columnConfig.variable_name = variableSelect.value;
@@ -2017,7 +2077,7 @@ export const MatrixItem = {
 
         // ── Selectable header ──────────────────────────────────────────────
         const selectableHdrCheckbox = columnDiv.querySelector('.column-selectable-header');
-        if (columnType !== 'calculated' && selectableHdrCheckbox?.checked) {
+        if (columnType !== 'calculated' && !isTextColumn && selectableHdrCheckbox?.checked) {
             columnConfig.header_type = 'selectable';
 
             const placeholderInput = columnDiv.querySelector('.column-header-placeholder');
@@ -3041,6 +3101,7 @@ export const MatrixItem = {
                 const activeTab = hybridTabBar.querySelector('.matrix-hybrid-tab[aria-selected="true"]');
                 this._activateHybridTab(modalElement, activeTab?.dataset.target || 'matrix-manual-rows-section');
             }
+            this.updateUserRowsOptionsVisibility(modalElement);
             this.updateConfig(modalElement);
         };
         rowModeRadios.forEach(radio => {
@@ -3702,6 +3763,13 @@ export const MatrixItem = {
             } catch (_) {}
         }
 
+        if (selectedMode === 'manual' && Utils.getElementById('matrix-allow-user-rows')?.checked) {
+            // A flag, not a row mode: many places (and the AI template validator) compare row_mode.
+            config.allow_user_rows = true;
+            const addRowLabel = Utils.getElementById('matrix-add-row-label')?.value?.trim();
+            if (addRowLabel) config.add_row_label = addRowLabel;
+        }
+
         if (selectedMode === 'manual' || selectedMode === 'hybrid') {
             if (rowsContainer) {
                 const rows = [];
@@ -3825,6 +3893,12 @@ export const MatrixItem = {
                 const columnsContainer = Utils.getElementById('matrix-columns-container');
                 if (rowsContainer) rowsContainer.replaceChildren();
                 if (columnsContainer) columnsContainer.replaceChildren();
+                const allowUserRowsCheckbox = Utils.getElementById('matrix-allow-user-rows');
+                const addRowLabelInput = Utils.getElementById('matrix-add-row-label');
+                const allowUserRows = rowMode === 'manual' && isTruthyMatrixValue(matrixConfig.allow_user_rows);
+                if (allowUserRowsCheckbox) allowUserRowsCheckbox.checked = allowUserRows;
+                if (addRowLabelInput) addRowLabelInput.value = allowUserRows ? (matrixConfig.add_row_label || '') : '';
+                this.updateUserRowsOptionsVisibility(modalElement);
                 if (rowMode === 'manual') {
                     if (Array.isArray(matrixConfig.rows)) {
                         matrixConfig.rows.forEach(row => {
@@ -4002,7 +4076,7 @@ export const MatrixItem = {
                                 }
                                 lastSubgroupLabel = subgroupLabel;
                                 const isVariable = colData.is_variable || colData.type === 'variable';
-                                this.addColumn(modalElement, colData.name || '', colData.type, isVariable, colData.variable || colData.variable_name || '', colData.variable_save_value !== false, colData.variable_readonly !== false, colData.name_translations || {}, targetColumns, colData.decimals, colData.header_type ? colData : null, colData.calculation || null, { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold });
+                                this.addColumn(modalElement, colData.name || '', colData.type, isVariable, colData.variable || colData.variable_name || '', colData.variable_save_value !== false, colData.variable_readonly !== false, colData.name_translations || {}, targetColumns, colData.decimals, colData.header_type ? colData : null, colData.calculation || null, { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold }, Array.isArray(colData.options) ? colData.options : null);
                             });
                         } else {
                             const colData = item.data;
@@ -4010,7 +4084,7 @@ export const MatrixItem = {
                                 this.addColumn(modalElement, colData, 'number_whole');
                             } else if (colData && typeof colData === 'object' && (colData.name || colData.is_variable || colData.type === 'variable')) {
                                 const isVariable = colData.is_variable || colData.type === 'variable';
-                                this.addColumn(modalElement, colData.name || '', colData.type, isVariable, colData.variable || colData.variable_name || '', colData.variable_save_value !== false, colData.variable_readonly !== false, colData.name_translations || {}, null, colData.decimals, colData.header_type ? colData : null, colData.calculation || null, { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold });
+                                this.addColumn(modalElement, colData.name || '', colData.type, isVariable, colData.variable || colData.variable_name || '', colData.variable_save_value !== false, colData.variable_readonly !== false, colData.name_translations || {}, null, colData.decimals, colData.header_type ? colData : null, colData.calculation || null, { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold }, Array.isArray(colData.options) ? colData.options : null);
                             }
                         }
                     });

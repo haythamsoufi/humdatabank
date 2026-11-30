@@ -335,6 +335,7 @@ def _publish_nsd_log(
     stats: dict | None = None,
     messages: list | None = None,
     failed: int = 0,
+    source: str = 'upload',
 ) -> None:
     stats = dict(stats or {})
     counts = [
@@ -356,7 +357,7 @@ def _publish_nsd_log(
         kind=IMPORT_KIND,
         log_id=log_id,
         filename=filename,
-        source='upload',
+        source=source,
         dry_run=False,
         success=success,
         summary=summary,

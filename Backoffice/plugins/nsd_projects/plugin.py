@@ -5,7 +5,7 @@ This plugin adds CBF field types, master import, relative Y1Qn slots, overview/P
 """
 from typing import Any, Dict, List, Optional
 
-from app.plugins.base import BaseFieldType, BasePlugin, DataExplorerTabConfig, SeedPermission, SeedRole
+from app.plugins.base import BaseFieldType, BasePlugin, DataExplorerTabConfig, ScheduledJob, SeedPermission, SeedRole
 
 TEMPLATE_NAME_PREFIX = "NSD "
 
@@ -311,6 +311,27 @@ class NsdProjectsPlugin(BasePlugin):
         if label == FINAL_SLOT:
             role_ids.insert(0, int(groups["focal"].id))
         return role_ids
+
+    def get_scheduled_jobs(self) -> List[ScheduledJob]:
+        """Refresh from MOMO a minute after start, then every NSD_REFRESH_INTERVAL_HOURS (off by default)."""
+        import datetime as dt
+
+        from plugins.nsd_projects import refresh
+
+        if not refresh.is_enabled():
+            return []
+        return [
+            ScheduledJob(
+                job_id="nsd_projects_refresh",
+                name="Refresh NSD projects from MOMO (on start, then daily)",
+                func=refresh.run_refresh,
+                trigger="interval",
+                trigger_args={
+                    "hours": refresh.interval_hours(),
+                    "next_run_time": dt.datetime.now() + dt.timedelta(minutes=1),
+                },
+            ),
+        ]
 
     def get_seed_permissions(self) -> List[SeedPermission]:
         return [

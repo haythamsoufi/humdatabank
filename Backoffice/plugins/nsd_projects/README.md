@@ -36,6 +36,28 @@ The tab uses the standard Excel dropzone. Uploaded workbooks stay on disk (name,
 Missing published templates (`NSD Quarterly report - CBF`, `NSD Final report - CBF`) are auto-created on first import/check.  
 Inactive National Societies are matched (not skipped). Missing contact emails create users and add them to Access Groups **NSD Focal Points** (`ns_focal_email`, Final reports only) and **NSD PMs** (`ifrc_pm_email`, all report slots), with country access and Assignment Editor/Submitter.
 
+## Refresh from MOMO on start-up
+
+Like MOMO's own start-up refresh, the plugin can bring the projects up to date when the application starts, then
+once a day: it runs a command that rebuilds the master workbook from MOMO, then imports that workbook with the normal
+master import (reports that already have answers are left as they are). If the command fails, the import is skipped.
+The run shows in the import history as "Scheduled refresh".
+
+It is a core scheduled job, so it runs in one worker only and never in tests or migrations. In development the
+scheduler itself is off unless `SCHEDULER_ENABLED=true`. A run within `NSD_REFRESH_MIN_INTERVAL_MINUTES` of the
+previous one is skipped, so code reloads and restarts do not repeat it.
+
+| Setting | Default | |
+|---|---|---|
+| `NSD_REFRESH_ENABLED` | false | turn it on |
+| `NSD_REFRESH_COMMAND` | none | shell command run first, e.g. the laptop script `refresh_and_build.py <workbook>` (starts MOMO's SQL Server, refreshes the Postgres copy of MOMO, builds the workbook) |
+| `NSD_REFRESH_WORKBOOK` | none | the workbook to import |
+| `NSD_REFRESH_TIMEOUT_SECONDS` | 1800 | limit for the command |
+| `NSD_REFRESH_INTERVAL_HOURS` | 24 | hours between runs after the first, one minute after start |
+| `NSD_REFRESH_MIN_INTERVAL_MINUTES` | 60 | skip a run this soon after the previous one |
+| `NSD_REFRESH_OVERWRITE_REPORTS` | false | true replaces answers in existing reports |
+| `NSD_REFRESH_USER_EMAIL` | first System Manager | account the import is recorded under |
+
 ## Assignment model
 
 Each project report is its own `AssignedForm`:

@@ -812,6 +812,24 @@ def _apply_matrix_row_grouping(field_dict, matrix_config, row_ids, country_iso=N
     field_dict['matrix_row_groups'] = groups
 
 
+def _append_user_matrix_rows_for_pdf(field_dict, matrix_data, matrix_config):
+    """Manual matrix with "Add row": fixed rows first (config order), then the rows
+    added in the form in the order they were created, labelled with their typed name."""
+    from app.utils.api.api_serialization import matrix_user_row_ids
+
+    fixed_rows = list(field_dict.get('matrix_rows') or [])
+    column_names = _matrix_export_column_names(field_dict.get('matrix_columns') or [], matrix_config)
+    fixed_ids = {_static_matrix_row_id(row) for row in fixed_rows}
+    fixed_ids.discard('')
+    labels = dict(field_dict.get('matrix_row_labels') or {})
+    user_rows = matrix_user_row_ids(matrix_data, column_names, fixed_ids)
+    for row_id, label in user_rows:
+        labels[row_id] = label
+    field_dict['matrix_rows'] = fixed_rows + [row_id for row_id, _ in user_rows]
+    field_dict['matrix_row_labels'] = labels
+    field_dict['matrix_skip_row_sort'] = True
+
+
 def apply_matrix_rows_for_pdf_export(field_dict, matrix_data, country_iso=None, assignment_entity_status=None):
     """Fill PDF matrix rows for list-library and hybrid (fixed + list library) items.
 
@@ -819,12 +837,19 @@ def apply_matrix_rows_for_pdf_export(field_dict, matrix_data, country_iso=None, 
     any ``include_own_matrix_rows`` ("From your own form") rows the entity reported.
     Hybrid keeps configured rows in config order, then appends saved/own list-library
     rows sorted by display label. Selectable header keys are not treated as rows.
+    A manual matrix that lets people add rows keeps its fixed rows and appends the
+    added rows (``row_label|<rowId>``) in creation order.
     """
     if not isinstance(field_dict, dict) or field_dict.get('kind') != 'matrix':
         return
 
     matrix_config = field_dict.get('matrix_config') if isinstance(field_dict.get('matrix_config'), dict) else {}
     row_mode = str(matrix_config.get('row_mode') or '').strip().lower()
+    if row_mode in ('', 'manual'):
+        from app.utils.api.api_serialization import matrix_allows_user_rows
+        if matrix_allows_user_rows(matrix_config):
+            _append_user_matrix_rows_for_pdf(field_dict, matrix_data, matrix_config)
+        return
     if row_mode not in ('list_library', 'hybrid'):
         return
 

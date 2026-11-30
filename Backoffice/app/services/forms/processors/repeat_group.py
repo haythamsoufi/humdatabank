@@ -792,6 +792,40 @@ class RepeatGroupProcessorMixin:
         # This would be handled by the file upload processing, not the repeat group processing
         return None
 
+    @staticmethod
+    def _find_repeat_matrix_payload(field_values, field_index, skip_key=None) -> str:
+        """First ``field_{index}_N`` value that decodes to a JSON object, else ''.
+
+        Cell inputs of the same matrix are posted too (as plain numbers or text);
+        only the hidden payload is ``b64:``-encoded or a JSON object.
+        """
+        prefix = f'field_{field_index}_'
+
+        def _index(key):
+            try:
+                return int(key[len(prefix):])
+            except (TypeError, ValueError):
+                return 1 << 30
+
+        keys = sorted(
+            (k for k in (field_values or {}) if isinstance(k, str) and k.startswith(prefix) and k != skip_key),
+            key=_index,
+        )
+        for key in keys:
+            raw = field_values.get(key)
+            if not isinstance(raw, str):
+                continue
+            text = raw.strip()
+            if not (text.startswith('b64:') or text.startswith('{')):
+                continue
+            try:
+                decoded = decode_b64_matrix_json(text)
+                if isinstance(json.loads(decoded), dict):
+                    return decoded
+            except (MatrixJsonDecodeError, ValueError, TypeError):
+                continue
+        return ''
+
     @classmethod
     def _process_repeat_matrix_data_comprehensive(cls, field, field_values, field_index):
         """Process repeat matrix data with comprehensive handling"""
@@ -811,6 +845,12 @@ class RepeatGroupProcessorMixin:
             # simply leaves any previously-saved entry untouched.
             logger.error(f"Repeat matrix field {field.id}: {e}")
             return None
+
+        if not matrix_data_json:
+            # Matrices without a search input (manual rows, rows added with "Add row")
+            # put their hidden payload at another input index. Take the first value of
+            # this field that is an encoded or JSON object payload.
+            matrix_data_json = cls._find_repeat_matrix_payload(field_values, field_index, matrix_data_key)
 
         cls._log_verbose(f"Matrix data key: {matrix_data_key}, value: {matrix_data_json}")
 

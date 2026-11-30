@@ -1030,6 +1030,7 @@ from app.utils.forms.matrix_activity import (  # noqa: E402
     MATRIX_HEADER_ACTIVITY_ROW,
     collect_matrix_activity_cell_changes,
     is_matrix_activity_payload,
+    matrix_activity_row_label,
     matrix_activity_has_visible_changes as _matrix_activity_has_visible_changes,
     matrix_cell_activity_render_displays,
     matrix_cell_activity_values_differ,
@@ -1399,7 +1400,7 @@ def render_matrix_change(field_label, old_value, new_value, form_item_id=None):
             is_header_row = str(row_code) == MATRIX_HEADER_ACTIVITY_ROW
             entity_label = None
             if not is_header_row:
-                entity_label = str(row_code)
+                entity_label = matrix_activity_row_label(row_code, old_value, new_value) or str(row_code)
                 try:
                     if str(row_code).isdigit():
                         country = Country.query.get(int(row_code))

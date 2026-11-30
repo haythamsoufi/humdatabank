@@ -918,7 +918,13 @@
         }
 
         const mode = disaggData.mode || 'unknown';
-        const valueEntries = Object.entries(disaggData.values);
+        // Rows added in the entry form keep their typed name under "row_label|<rowId>".
+        const userRowLabels = {};
+        const valueEntries = Object.entries(disaggData.values).filter(([key, value]) => {
+            if (!String(key).startsWith('row_label|')) return true;
+            userRowLabels[String(key).slice('row_label|'.length)] = String(value ?? '');
+            return false;
+        });
 
         // Create a structured display
         let formatted = `<div class="disagg-data-container">`;
@@ -937,7 +943,9 @@
 
         const formItemId = params.data?.form_item_id;
         const groupDisplayName = (group) => (
-            formItemId ? resolveMatrixRowLabel(formItemId, group) : group
+            Object.prototype.hasOwnProperty.call(userRowLabels, group)
+                ? (userRowLabels[group] || group)
+                : (formItemId ? resolveMatrixRowLabel(formItemId, group) : group)
         );
 
         // Display grouped if beneficial, otherwise flat

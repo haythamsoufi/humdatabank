@@ -211,6 +211,7 @@ def resolve_matrix_join_metadata(matrix_config):
         'show_column_totals',
         'row_total_manual_enabled',
         'include_calculated_totals_in_api',
+        'allow_user_rows',
     ):
         if flag in matrix_config:
             meta[flag] = matrix_config[flag]
@@ -433,7 +434,10 @@ def enrich_matrix_cells(
         entity_snapshot = _resolve_matrix_entity_snapshot(
             join_dimension, row_entity_id, dim_indexes
         )
-        if entity_snapshot.get('entity_name'):
+        if cell.get('row_entity_type') == MATRIX_USER_ROW_ENTITY_TYPE:
+            # Row added in the entry form: its label was typed with the data.
+            row_entity_label = cell.get('row_entity_label') or ''
+        elif entity_snapshot.get('entity_name'):
             row_entity_label = entity_snapshot['entity_name']
         elif matrix_config.get('row_mode') == 'manual' or not join_dimension:
             row_entity_label = _lookup_manual_matrix_row_label(
@@ -480,19 +484,89 @@ def _coerce_matrix_entity_id(raw):
 
 MATRIX_ROW_TOTAL_COLUMN = 'Total'
 MATRIX_HEADER_KEY_PREFIX = 'col_header|'
+# Label of a row added in the entry form ("Add row"): ``row_label|<rowId>``.
+# The row id is generated (never the label), so renaming a row keeps its cells.
+MATRIX_ROW_LABEL_PREFIX = 'row_label|'
+MATRIX_USER_ROW_ENTITY_TYPE = 'user'
 _MATRIX_GO_UNMATCHED_PREFIXES = ('col_header_go_unmatched|', 'row_go_unmatched|')
 
 
 def _is_matrix_metadata_key(key: str) -> bool:
-    """True for keys that store selectable column-header choices or GO-unmatched flags.
+    """True for keys that store selectable column-header choices, GO-unmatched flags
+    or the labels of rows added in the entry form.
 
     These keys are not cell data and must be preserved through pruning/serialisation.
     """
     if not isinstance(key, str):
         return False
-    return key.startswith(MATRIX_HEADER_KEY_PREFIX) or any(
-        key.startswith(p) for p in _MATRIX_GO_UNMATCHED_PREFIXES
+    return (
+        key.startswith(MATRIX_HEADER_KEY_PREFIX)
+        or key.startswith(MATRIX_ROW_LABEL_PREFIX)
+        or any(key.startswith(p) for p in _MATRIX_GO_UNMATCHED_PREFIXES)
     )
+
+
+def matrix_user_row_labels(values) -> dict:
+    """``{rowId: label}`` for rows added in the entry form (``row_label|<rowId>`` keys).
+
+    The label may be an empty string when the row only holds cell values.
+    """
+    labels = {}
+    if not isinstance(values, dict):
+        return labels
+    for key, raw in values.items():
+        if not isinstance(key, str) or not key.startswith(MATRIX_ROW_LABEL_PREFIX):
+            continue
+        row_id = key[len(MATRIX_ROW_LABEL_PREFIX):]
+        if not row_id:
+            continue
+        labels[row_id] = '' if raw is None else str(raw).strip()
+    return labels
+
+
+# Ids the entry form generates for added rows: "u" + creation time in base 36
+# (zero-padded, so ids sort by creation) + a random suffix. Keep in sync with
+# generateUserRowId in static/js/forms/modules/matrix/user-rows.js.
+MATRIX_USER_ROW_ID_RE = re.compile(r'^u[0-9a-z]{9,}$')
+
+
+def matrix_allows_user_rows(matrix_config) -> bool:
+    """True for a manual matrix whose builder setting lets people add their own rows."""
+    if not isinstance(matrix_config, dict):
+        return False
+    row_mode = str(matrix_config.get('row_mode') or 'manual').strip().lower()
+    if row_mode != 'manual':
+        return False
+    flag = matrix_config.get('allow_user_rows')
+    if isinstance(flag, str):
+        return flag.strip().lower() in ('1', 'true', 'yes', 'on')
+    return flag is True or (isinstance(flag, int) and flag == 1)
+
+
+def matrix_user_row_ids(matrix_data, column_names, fixed_row_ids=()) -> list:
+    """Rows added in the entry form as ``[(row_id, label), ...]`` in creation order.
+
+    A row is known by its ``row_label|<rowId>`` key, or (if that key is gone) by cells
+    under a generated row id. ``column_names`` are the configured column codes used to
+    split ``rowId_columnName`` keys (longest match first); fixed rows are excluded.
+    """
+    if not isinstance(matrix_data, dict):
+        return []
+    labels = matrix_user_row_labels(matrix_data)
+    fixed = {str(r) for r in (fixed_row_ids or ()) if r not in (None, '')}
+    names = sorted({str(n) for n in (column_names or ()) if n}, key=len, reverse=True)
+    row_ids = set(labels)
+    for key in matrix_data:
+        if not isinstance(key, str) or key.startswith('_') or _is_matrix_metadata_key(key):
+            continue
+        for name in names:
+            suffix = '_' + name
+            if key.endswith(suffix) and len(key) > len(suffix):
+                candidate = key[:-len(suffix)]
+                if MATRIX_USER_ROW_ID_RE.match(candidate):
+                    row_ids.add(candidate)
+                break
+    return [(rid, labels.get(rid, '')) for rid in sorted(row_ids - fixed)]
 
 
 def _is_matrix_header_data_key(key):
@@ -510,7 +584,7 @@ def _matrix_config_flag(matrix_config, key, default=True):
 
 
 def _matrix_column_defs(matrix_config):
-    from app.utils.forms.matrix_calculation import column_counts_toward_row_total
+    from app.utils.forms.matrix_calculation import column_counts_toward_row_total, is_matrix_text_column
 
     columns = (matrix_config or {}).get('columns') or []
     defs = []
@@ -524,6 +598,7 @@ def _matrix_column_defs(matrix_config):
                 'type': col.get('type') or 'number',
                 'label': col.get('label') or str(name),
                 'counts_toward_row_total': column_counts_toward_row_total(col),
+                'is_text': is_matrix_text_column(col),
             })
         elif col:
             name = str(col)
@@ -532,6 +607,7 @@ def _matrix_column_defs(matrix_config):
                 'type': 'number',
                 'label': name,
                 'counts_toward_row_total': True,
+                'is_text': False,
             })
     return defs
 
@@ -571,7 +647,7 @@ def _stored_matrix_row_total_manual_scalar(stored):
 
 def _parse_matrix_cell_key(key, matrix_config=None):
     """Split ``rowId_columnName`` using matrix column names (longest suffix match)."""
-    if not isinstance(key, str) or key.startswith('_'):
+    if not isinstance(key, str) or key.startswith('_') or _is_matrix_metadata_key(key):
         return None, None
     column_defs = _matrix_column_defs(matrix_config)
     if column_defs:
@@ -633,8 +709,10 @@ def prune_stale_matrix_cell_keys(matrix_data, matrix_config):
 
 
 def _iter_matrix_data_cells(values, matrix_config, *, row_total_only=False):
+    """Numeric cells as ``(row_id, column_key, number)``. Text/dropdown columns are skipped."""
     column_defs = _matrix_column_defs(matrix_config)
     column_names = {col['name'] for col in column_defs}
+    text_names = {col['name'] for col in column_defs if col.get('is_text')}
     included = {
         col['name'] for col in column_defs
         if col.get('counts_toward_row_total') and col.get('type') != 'calculated'
@@ -648,6 +726,8 @@ def _iter_matrix_data_cells(values, matrix_config, *, row_total_only=False):
         if column_key == MATRIX_ROW_TOTAL_COLUMN:
             continue
         if column_names and column_key not in column_names:
+            continue
+        if column_key in text_names:
             continue
         if row_total_only and included and column_key not in included:
             continue
@@ -756,6 +836,10 @@ def _compute_matrix_calculated_total_rows(values, matrix_config, formula_by_row=
     show_column_totals = _matrix_config_flag(matrix_config, 'show_column_totals', True)
     if not show_row_totals and not show_column_totals:
         return []
+    from app.utils.forms.matrix_calculation import matrix_has_numeric_columns
+    if not matrix_has_numeric_columns(matrix_config):
+        # Only text/dropdown columns: there is nothing to add up.
+        return []
 
     if formula_by_row is None:
         formula_by_row = _matrix_formula_by_row(values, matrix_config)
@@ -786,6 +870,8 @@ def _compute_matrix_calculated_total_rows(values, matrix_config, formula_by_row=
 
     if show_column_totals and column_defs:
         for col in column_defs:
+            if col.get('is_text'):
+                continue
             if col.get('type') == 'calculated':
                 from app.utils.forms.matrix_calculation import stored_calculation_value
 
@@ -865,6 +951,7 @@ def _build_matrix_long_rows_from_values(values, matrix_config):
         if isinstance(col, dict) and col.get('type') == 'calculated' and col.get('name')
         and not calculation_saves_value(col)
     }
+    user_row_labels = matrix_user_row_labels(values)
     rows = []
     for key, val in (values or {}).items():
         if _is_matrix_metadata_key(key):
@@ -890,11 +977,25 @@ def _build_matrix_long_rows_from_values(values, matrix_config):
             code = _MATRIX_HEADER_CODE_RE.search(header)
             if code:
                 cell['column_header_code'] = code.group(1).upper()
+        _apply_matrix_user_row(cell, row_entity_raw, user_row_labels)
         rows.append(cell)
     formula_rows, formula_by_row = _matrix_formula_long_rows(values, matrix_config)
+    for cell in formula_rows:
+        _apply_matrix_user_row(cell, cell.get('row_entity_id'), user_row_labels)
     rows.extend(formula_rows)
     rows.extend(_compute_matrix_calculated_total_rows(values, matrix_config, formula_by_row))
     return rows
+
+
+def _apply_matrix_user_row(cell, row_id, user_row_labels):
+    """Mark a cell of a row added in the entry form: its typed label, entity type ``user``."""
+    if not user_row_labels or row_id is None:
+        return
+    label = user_row_labels.get(str(row_id))
+    if label is None:
+        return
+    cell['row_entity_type'] = MATRIX_USER_ROW_ENTITY_TYPE
+    cell['row_entity_label'] = label
 
 
 def parse_matrix_disagg_key(key):
@@ -990,7 +1091,11 @@ def build_matrix_cells_from_data_rows(data_rows, form_items_table=None, *, strip
                     'source': source,
                     **({
                         k: cell[k]
-                        for k in ('is_calculated_total', 'total_kind', 'is_formula', 'column_header', 'column_header_code')
+                        for k in (
+                            'is_calculated_total', 'total_kind', 'is_formula',
+                            'column_header', 'column_header_code',
+                            'row_entity_type', 'row_entity_label',
+                        )
                         if k in cell
                     }),
                 })

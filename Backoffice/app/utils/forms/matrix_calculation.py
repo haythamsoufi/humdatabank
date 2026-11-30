@@ -37,6 +37,29 @@ OPERATIONS = (
 
 _BLANK = object()
 
+# Free-text and dropdown columns hold strings. They never count toward totals and
+# read as blank in formulas. Keep in sync with MATRIX_TEXT_COLUMN_TYPES in
+# static/js/forms/modules/matrix/calculation.js.
+MATRIX_TEXT_COLUMN_TYPES = frozenset({'text', 'select'})
+
+
+def is_matrix_text_column(column: Any) -> bool:
+    """True for ``text`` / ``select`` columns, whose cells store strings."""
+    return isinstance(column, dict) and str(column.get('type') or '').strip().lower() in MATRIX_TEXT_COLUMN_TYPES
+
+
+def matrix_has_numeric_columns(columns: Any) -> bool:
+    """True when at least one column holds numbers or ticks (so totals mean something).
+
+    Accepts a column list or a matrix config dict. A matrix without columns is
+    treated as numeric so callers keep their historical defaults.
+    """
+    if isinstance(columns, dict):
+        columns = columns.get('columns')
+    if not isinstance(columns, (list, tuple)) or not columns:
+        return True
+    return any(not is_matrix_text_column(col) for col in columns)
+
 
 class FormulaError(Exception):
     def __init__(self, message: str):
@@ -83,6 +106,8 @@ def column_counts_toward_row_total(column: Any) -> bool:
     """Data columns count unless explicitly excluded. Calculated columns do not, unless opted in."""
     if not isinstance(column, dict):
         return True
+    if is_matrix_text_column(column):
+        return False
     if column.get('type') == 'calculated':
         return column.get('include_in_row_total') is True
     return column.get('include_in_row_total') is not False
@@ -223,7 +248,12 @@ def _parse_number(raw: Any):
 
 
 def cell_formula_input(raw: Any, column_type: Optional[str]):
-    """Map a stored cell to a formula input. Ticks are 0 or 1. Empty numbers are blank."""
+    """Map a stored cell to a formula input. Ticks are 0 or 1. Empty numbers are blank.
+
+    Text and dropdown cells are always blank: they never feed a calculation.
+    """
+    if str(column_type or '').strip().lower() in MATRIX_TEXT_COLUMN_TYPES:
+        return _BLANK
     if column_type == 'tick':
         value = _unwrap_cell(raw)
         if value in (True, 1, '1', 'true', 'True', 'yes', 'Yes'):

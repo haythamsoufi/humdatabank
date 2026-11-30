@@ -255,7 +255,9 @@
                             {% set _row_groups = field.matrix_row_groups if field.matrix_row_groups is defined else {} %}
                             {% set _group_enabled = (field.matrix_group_enabled if field.matrix_group_enabled is defined else false) and _row_groups %}
                             {% set _group_totals = field.matrix_group_totals if field.matrix_group_totals is defined else false %}
-                            {% set show_row_totals = matrix_config.get('show_row_totals', true) %}
+                            {# Text/dropdown-only matrices have nothing to add up: no totals. #}
+                            {% set _matrix_has_numbers = matrix_has_numeric_columns(matrix_columns) %}
+                            {% set show_row_totals = matrix_config.get('show_row_totals', true) and _matrix_has_numbers %}
                             {% set row_total_ns = namespace(index=matrix_columns|length) %}
                             {% if show_row_totals %}
                                 {% set _rtp = matrix_config.get('row_total_position') %}
@@ -266,7 +268,7 @@
                                     {% set row_total_ns.index = 0 %}
                                 {% endif %}
                             {% endif %}
-                            {% set show_column_totals = matrix_config.get('show_column_totals', true) %}
+                            {% set show_column_totals = matrix_config.get('show_column_totals', true) and _matrix_has_numbers %}
                             {# Period row headers stay in calendar order. Other labels sort A–Z.
                                Hybrid keeps fixed rows in config order (already arranged by the export route). #}
                             {# Rows may be plain strings (legacy) or {text, name_translations} objects #}
@@ -620,7 +622,7 @@
                                                                 <td class="matrix-group-total-cell"><strong>{{ gt.grand.get(_g_key, 0) | format_number }}</strong></td>
                                                             {% endif %}
                                                             {% set _gcol_name = col.get('name') if col is mapping and col.get('name') else col %}
-                                                            <td class="matrix-group-total-cell"{{- matrix_column_pdf_style(matrix_columns, matrix_column_groups, loop.index0, 'cells') }}><strong>{{ gt.cols.get(_g_key ~ '::' ~ _gcol_name, 0) | format_number }}</strong></td>
+                                                            <td class="matrix-group-total-cell"{{- matrix_column_pdf_style(matrix_columns, matrix_column_groups, loop.index0, 'cells') }}>{% if not (col is mapping and col.get('type') in ['text', 'select']) %}<strong>{{ gt.cols.get(_g_key ~ '::' ~ _gcol_name, 0) | format_number }}</strong>{% endif %}</td>
                                                             {% if show_row_totals and loop.last and row_total_ns.index >= (matrix_columns|length) %}
                                                                 <td class="matrix-group-total-cell"><strong>{{ gt.grand.get(_g_key, 0) | format_number }}</strong></td>
                                                             {% endif %}
@@ -696,6 +698,8 @@
                                                             {% if matrix_calc_bold(col)|trim %}<strong>{{ matrix_formula_display(matrix_columns, matrix_data, row, col) }}</strong>{% else %}{{ matrix_formula_display(matrix_columns, matrix_data, row, col) }}{% endif %}
                                                         {% elif col_type == 'tick' %}
                                                             {{ matrix_tick_mark(display_cell in [1, '1', true, 'true', 'True']) }}
+                                                        {% elif col_type in ['text', 'select'] %}
+                                                            {{ display_cell if display_cell is not none else '' }}
                                                         {% else %}
                                                             {{ (display_cell | format_number) if display_cell is not none and display_cell|string|trim != '' else '' }}
                                                         {% endif %}
@@ -713,7 +717,8 @@
                                                     {% if show_row_totals and loop.index0 == row_total_ns.index %}
                                                         <td class="matrix-grand-total-cell"><strong>{{ ns_ct.grand_total | format_number }}</strong></td>
                                                     {% endif %}
-                                                    <td class="matrix-column-total-cell"{{- matrix_column_pdf_style(matrix_columns, matrix_column_groups, loop.index0, 'cells') }}><strong>{{ col_total | format_number }}</strong></td>
+                                                    {% set _ct_col = matrix_columns[loop.index0] %}
+                                                    <td class="matrix-column-total-cell"{{- matrix_column_pdf_style(matrix_columns, matrix_column_groups, loop.index0, 'cells') }}>{% if not (_ct_col is mapping and _ct_col.get('type') in ['text', 'select']) %}<strong>{{ col_total | format_number }}</strong>{% endif %}</td>
                                                     {% if show_row_totals and loop.last and row_total_ns.index >= (matrix_columns|length) %}
                                                         <td class="matrix-grand-total-cell"><strong>{{ ns_ct.grand_total | format_number }}</strong></td>
                                                     {% endif %}

@@ -7,6 +7,10 @@ from typing import Any, Optional
 # Keep in sync with app.utils.api.api_serialization.MATRIX_HEADER_KEY_PREFIX
 # (selectable-headers.js stores the chosen column-header value under this key).
 MATRIX_HEADER_KEY_PREFIX = "col_header|"
+# Keep in sync with app.utils.api_serialization.MATRIX_ROW_LABEL_PREFIX
+# (name of a row added in the entry form, keyed by its generated row id).
+MATRIX_ROW_LABEL_KEY_PREFIX = "row_label|"
+MATRIX_ROW_LABEL_ACTIVITY_COLUMN = "Row label"
 
 # Internal grouping key for selectable column-header changes (col_header|{column}).
 # render_matrix_change() labels each change with the column name or code.
@@ -36,10 +40,23 @@ def split_matrix_activity_cell_key(key: Any) -> tuple[str, str]:
     if key_str.startswith(MATRIX_HEADER_KEY_PREFIX):
         column_name = key_str[len(MATRIX_HEADER_KEY_PREFIX) :].strip()
         return MATRIX_HEADER_ACTIVITY_ROW, column_name
+    if key_str.startswith(MATRIX_ROW_LABEL_KEY_PREFIX):
+        return key_str[len(MATRIX_ROW_LABEL_KEY_PREFIX) :].strip(), MATRIX_ROW_LABEL_ACTIVITY_COLUMN
     if "_" in key_str:
         row_code, col_label = key_str.split("_", 1)
         return row_code, col_label
     return key_str, ""
+
+
+def matrix_activity_row_label(row_code: Any, old_value: Any, new_value: Any) -> Optional[str]:
+    """Typed name of a row added in the entry form, from the newer payload first."""
+    key = f"{MATRIX_ROW_LABEL_KEY_PREFIX}{row_code}"
+    for payload in (new_value, old_value):
+        if isinstance(payload, dict):
+            label = payload.get(key)
+            if label is not None and str(label).strip():
+                return str(label).strip()
+    return None
 
 
 def matrix_cell_display_value(raw: Any) -> Any:

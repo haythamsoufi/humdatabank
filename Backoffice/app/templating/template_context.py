@@ -118,9 +118,11 @@ def register_template_context(app, config_class):
         matrix_formula_column_sum,
         matrix_formula_display,
         matrix_formula_number,
+        matrix_has_numeric_columns,
     )
 
     app.jinja_env.globals['matrix_counts_toward_row_total'] = matrix_counts_toward_row_total
+    app.jinja_env.globals['matrix_has_numeric_columns'] = matrix_has_numeric_columns
     app.jinja_env.globals['matrix_formula_column_sum'] = matrix_formula_column_sum
     app.jinja_env.globals['matrix_formula_display'] = matrix_formula_display
     app.jinja_env.globals['matrix_formula_number'] = matrix_formula_number

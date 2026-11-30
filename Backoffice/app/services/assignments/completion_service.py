@@ -42,6 +42,9 @@ def matrix_entry_is_filled(disagg, not_applicable) -> bool:
     Metadata/sentinel keys (``row_go_unmatched|*``, ``col_header|*``, etc.) are skipped
     so that a disagg_data containing only orphaned sentinels (e.g. from a deleted row
     whose flag was not cleaned up by the JS) does not falsely count as filled.
+    ``row_label|*`` (the name of a row added in the form) is metadata too: a row that
+    only has a name counts once one of its cells is filled. Text and dropdown cells
+    count like numbers.
     """
     if not_applicable:
         return True
@@ -342,7 +345,8 @@ def matrix_has_manual_rows(form_item) -> bool:
         return False
     for row in rows:
         if isinstance(row, dict):
-            label = row.get('name') or row.get('label') or row.get('id')
+            # The form builder saves rows as {"text": ..., "name_translations": ...}.
+            label = row.get('text') or row.get('name') or row.get('label') or row.get('id')
             if label is not None and str(label).strip():
                 return True
         elif row is not None and str(row).strip():

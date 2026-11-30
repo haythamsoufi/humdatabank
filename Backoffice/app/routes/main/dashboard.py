@@ -29,7 +29,7 @@ from app.forms.auth_forms import RequestCountryAccessForm
 from flask_babel import _
 from app.utils.organization.entity_groups import get_allowed_entity_type_codes, get_enabled_entity_groups
 from contextlib import suppress
-from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, PAST_ASSIGNMENT_DAYS
+from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_responses import json_bad_request, json_ok, json_server_error
 from app.utils.http.request_utils import is_top_level_navigation
 from app.utils.common.error_handling import handle_json_view_exception
@@ -57,6 +57,9 @@ from app.routes.main.helpers import (
     render_matrix_change,
     dashboard_assignment_entity_filter,
     group_dashboard_project_assignments,
+    dashboard_assigned_item,
+    dashboard_assigned_item_is_current,
+    build_my_project_groups,
 )
 
 
@@ -716,28 +719,13 @@ def dashboard():
                     contributors = [last_modified_user]
 
                 # Add to combined list
-                all_forms_for_display.append({
-                    'type': 'assigned',
-                    'name': f"{aes.assigned_form.period_name} - {template.name if template else 'Template Missing'}",
-                    'status': aes.status,
-                    'status_timestamp': aes.status_timestamp,
-                    'date_info': aes.due_date,
-                    'completion_rate': completion_rate,
-                    'completion_filled_items': filled_items,
-                    'completion_total_items': total_possible_items,
-                    'item_object': aes,
-                    'is_public': False,
-                    'last_modified_user': last_modified_user,
-                    'contributors': contributors,
-                    'submitted_by_user': aes.submitted_by_user,
-                    'approved_by_user': aes.approved_by_user,
-                    'submitted_at': aes.submitted_at,
-                    'sent_for_review_by_user': aes.sent_for_review_by_user,
-                    'sent_for_review_at': aes.sent_for_review_at,
-                    'page_progress': page_progress_by_aes.get(aes.id) or {
-                        'enabled': False, 'submitted': 0, 'total': 0
-                    },
-                })
+                all_forms_for_display.append(dashboard_assigned_item(
+                    aes,
+                    completion_metrics,
+                    page_progress_by_aes.get(aes.id),
+                    last_modified_user=last_modified_user,
+                    contributors=contributors,
+                ))
 
 
             # NEW: Fetch PublicSubmission records for the selected country
@@ -823,52 +811,14 @@ def dashboard():
             # Sort the combined list - sort by date_info, with None dates last
             all_forms_for_display.sort(key=lambda x: utc_sort_key(x['date_info'], empty="max"), reverse=False)
 
-            # NEW: Separate assignments into current and past based on status and timestamp
-            from datetime import timedelta, timezone
-            two_months_ago = utcnow() - timedelta(days=PAST_ASSIGNMENT_DAYS)
-            one_year_ago = utcnow() - timedelta(days=365)
-
+            # Separate assignments into current and past based on status and timestamp
+            now = utcnow()
             for item in all_forms_for_display:
                 if item['type'] == 'assigned':
-                    # Closed assignments always go to past (with Reopen for admins),
-                    # unless the entity has been individually reopened while the global
-                    # round remains closed (reopened_after_close=True).
-                    try:
-                        aes = item['item_object']
-                        # Covers closed rounds and closed/archived projects (reopened_after_close aware)
-                        if aes and aes.is_round_closed_for_entity():
-                            past_assignments.append(item)
-                            continue
-                    except (AttributeError, TypeError):
-                        pass
-                    # For assigned forms, check if they should be in past submissions
-                    if item['status'] in ('requires_revision', 'sent_for_review', 'submitted'):
+                    if dashboard_assigned_item_is_current(item, now):
                         current_assignments.append(item)
-                    elif item['status'] == 'cancelled':
-                        past_assignments.append(item)
-                    elif item['status'] in ('approved', 'pending', 'in_progress'):
-                        # Ensure status_timestamp is timezone-aware for comparison
-                        status_ts = item.get('status_timestamp')
-                        if status_ts is None:
-                            try:
-                                status_ts = item['item_object'].assigned_form.assigned_at
-                            except Exception as e:
-                                current_app.logger.debug("status_ts lookup failed: %s", e)
-                                status_ts = None
-                        if status_ts and status_ts.tzinfo is None:
-                            status_ts = status_ts.replace(tzinfo=timezone.utc)
-                        if item['status'] == 'approved':
-                            if status_ts and status_ts < two_months_ago:
-                                past_assignments.append(item)
-                            else:
-                                current_assignments.append(item)
-                        else:  # Pending or In Progress: move to past if older than 1 year
-                            if status_ts and status_ts < one_year_ago:
-                                past_assignments.append(item)
-                            else:
-                                current_assignments.append(item)
                     else:
-                        current_assignments.append(item)
+                        past_assignments.append(item)
                 else:
                     # Public submissions always go to current for now
                     current_assignments.append(item)
@@ -995,11 +945,32 @@ def dashboard():
     if show_profile_completion and not user_entities:
         show_profile_completion = False
 
+    # My projects: one card per project that names the user as manager or focal person, in every country.
+    # Those projects leave the country list so a card shows only once.
+    my_project_groups, my_project_aes = [], []
+    try:
+        my_project_groups, my_project_aes = build_my_project_groups(current_user, current_date)
+    except Exception as my_err:
+        current_app.logger.warning("My projects could not be built: %s", my_err)
+    if my_project_groups:
+        mine = {g["project_id"] for g in my_project_groups}
+        current_assignments = [
+            item for item in current_assignments
+            if not (item.get("type") == "project_group" and item.get("project_id") in mine)
+        ]
+    try:
+        from app.services.projects.dashboard_cards import enrich_project_groups
+
+        enrich_project_groups(current_assignments, current_date, [a.id for a in assigned_forms_statuses])
+    except Exception as card_err:
+        current_app.logger.warning("Project card details could not be added: %s", card_err)
+
     # Plugins may add small labelled values (for example KPIs) to the assignment cards.
     assignment_badges = {}
     plugin_manager = getattr(current_app, 'plugin_manager', None)
-    if plugin_manager is not None and assigned_forms_statuses:
-        assignment_badges = plugin_manager.get_assignment_badges(assigned_forms_statuses)
+    badge_rows = list(assigned_forms_statuses) + [a for a in my_project_aes if a not in assigned_forms_statuses]
+    if plugin_manager is not None and badge_rows:
+        assignment_badges = plugin_manager.get_assignment_badges(badge_rows)
 
     return render_template("core/dashboard.html",
                        user=current_user,
@@ -1015,6 +986,7 @@ def dashboard():
                        selected_entity_id=selected_entity_id,
                        all_forms_for_display=all_forms_for_display,
                        current_assignments=current_assignments,
+                       my_project_groups=my_project_groups,
                        past_assignments=past_assignments,
                        past_assignment_periods=past_assignment_periods,
                        show_country_select=show_country_select,

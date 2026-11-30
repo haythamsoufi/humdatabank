@@ -1,0 +1,15 @@
+{# My projects: one card per project that names the user as project manager or focal person, in every country.
+   Built by build_my_project_groups (app/routes/main/helpers.py); those projects leave the country list. #}
+{% if my_project_groups %}
+<div id="my-projects-section" class="bg-white p-6 rounded-lg shadow-md border border-gray-200 mb-6">
+    <h2 class="text-xl font-semibold mb-1 text-gray-700">
+        <i class="fas fa-folder-open mr-2 text-gray-600" aria-hidden="true"></i>{{ _('My projects') }}
+    </h2>
+    <p class="text-sm text-gray-500 mb-4">{{ _('Projects that name you as project manager or focal person, in every country. Overdue first.') }}</p>
+    <div class="dashboard-assignments-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {% for item in my_project_groups %}
+            {% include "core/dashboard/_project_group_card.html" %}
+        {% endfor %}
+    </div>
+</div>
+{% endif %}

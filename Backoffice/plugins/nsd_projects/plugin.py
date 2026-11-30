@@ -287,6 +287,15 @@ class NsdProjectsPlugin(BasePlugin):
         )
         return types
 
+    def get_project_card_facts(self, projects):
+        """The amount granted on the dashboard card of NSD projects."""
+        out = {}
+        for project in projects or []:
+            if (getattr(project, "portfolio", None) or "").strip() != "NSD" or project.amount_granted is None:
+                continue
+            out[project.id] = [f"CHF {float(project.amount_granted):,.0f}"]
+        return out
+
     def project_report_audience(self, project, slot: str):
         """Final reports include focal points; every NSD cycle includes project managers and the NSD team."""
         if (getattr(project, "portfolio", None) or "").strip() != "NSD":

@@ -1,4 +1,6 @@
-{# One dashboard card per project: active cycle on the card; inline nav opens other rounds #}
+{# One dashboard card per project: active cycle on the card; inline nav opens other rounds.
+   Facts, report progress and the next report to hand in come from app.services.projects.dashboard_cards. #}
+{% from "components/_status_label.html" import status_label %}
 {% set active_idx = item.active_cycle_index|int %}
 {% set active_cycle = item.cycles[active_idx] %}
 {% set active_af = active_cycle.item_object.assigned_form %}
@@ -21,6 +23,48 @@
         <p class="text-xs text-gray-500 mt-1 font-medium">{{ item.project_card_subtitle }}</p>
         {% elif item.project_card_title is not defined and item.project_title %}
         <p class="text-xs text-gray-500 mt-1 font-medium">{{ item.project_reference }}</p>
+        {% endif %}
+        {% set card_facts = item.card_facts|default([]) %}
+        {% if card_facts or item.period_start or item.period_end %}
+        <p class="text-xs text-gray-600 mt-1" data-project-card-facts>
+            {%- for fact in card_facts %}{{ fact }}{% if not loop.last or item.period_start or item.period_end %} · {% endif %}{% endfor -%}
+            {%- if item.period_start or item.period_end -%}
+                {{ item.period_start|format_date_localized('medium') if item.period_start else '…' }} – {{ item.period_end|format_date_localized('medium') if item.period_end else '…' }}
+            {%- endif -%}
+        </p>
+        {% endif %}
+        {% set progress = item.report_progress|default(none) %}
+        {% if progress and progress.total %}
+        <div class="mt-2" data-project-card-progress>
+            <div class="flex items-center justify-between text-xs text-gray-600">
+                <span>{{ _('Reports handed in') }}</span>
+                <span class="tabular-nums font-medium text-gray-800">{{ progress.done }} / {{ progress.total }}</span>
+            </div>
+            <div class="mt-1 h-1.5 rounded-full bg-gray-200 overflow-hidden" role="progressbar" aria-valuemin="0"
+                 aria-valuemax="{{ progress.total }}" aria-valuenow="{{ progress.done }}" aria-label="{{ _('Reports handed in')|forceescape }}">
+                <div class="h-full rounded-full bg-green-600" style="width: {{ progress.pct }}%"></div>
+            </div>
+        </div>
+        {% set next_report = progress.next %}
+        {% if next_report and next_report.aes_id != active_cycle.item_object.id %}
+        <div class="mt-2 flex items-center justify-between gap-3 rounded-md border px-3 py-2 {% if next_report.overdue %}border-red-200 bg-red-50{% else %}border-blue-200 bg-blue-50{% endif %}" data-project-card-next>
+            <div class="min-w-0 text-sm">
+                <p class="text-[11px] uppercase tracking-wide text-gray-500">{{ _('Next to hand in') }}</p>
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span class="font-semibold text-gray-900">{{ next_report.label }}</span>
+                    {% if next_report.due %}<span class="text-xs text-gray-600">{{ _('Due') }} {{ next_report.due|format_date_localized('medium') }}</span>{% endif %}
+                    {% if next_report.overdue %}{{ status_label(_('Overdue'), 'danger', '') }}{% endif %}
+                    {% set other_overdue = progress.overdue_count - (1 if next_report.overdue else 0) %}
+                    {% if other_overdue > 0 %}<span class="text-xs font-medium text-red-700">{{ _('+%(n)s more overdue', n=other_overdue) }}</span>{% endif %}
+                </p>
+            </div>
+            <a href="{{ url_for('assignments.view_assignment', aes_id=next_report.aes_id) }}"
+               class="shrink-0 inline-flex items-center gap-1 rounded-md bg-white px-3 py-1.5 text-sm font-medium text-blue-700 border border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                {% if next_report.status in ['in_progress', 'requires_revision'] %}{{ _('Continue') }}{% elif next_report.status == 'pending' %}{{ _('Start') }}{% else %}{{ _('Open') }}{% endif %}
+                <i class="fas fa-arrow-right text-xs" aria-hidden="true"></i>
+            </a>
+        </div>
+        {% endif %}
         {% endif %}
         {% if nav_cycles|length > 1 %}
             {% with project_cycle_nav_cycles=nav_cycles, project_cycle_nav_id=nav_project_id, project_cycle_nav_active_idx=active_idx, project_cycle_label=active_period %}

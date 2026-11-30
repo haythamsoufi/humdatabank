@@ -37146,3 +37146,162 @@ msgstr ""
 msgid "✓"
 msgstr ""
 
+#: app/templates/core/dashboard/_project_group_card.html:58
+#, python-format
+msgid "+%(n)s more overdue"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1452
+#, python-brace-format
+msgid "A new note is saved against the current status: {status}."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1132
+msgid "Add a note"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1139
+#: app/templates/admin/assignments/manage_assignment.html:1451
+msgid "Add note"
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:107
+msgid "Add row button text"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1411
+#, python-brace-format
+msgid ""
+"An assignment already exists for this template and period (ID {id}). Pick a "
+"different period or template."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1412
+msgid ""
+"An assignment already exists for this template and period. Pick a different "
+"period or template."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1097
+msgid ""
+"Applied to every selected entity and linked to the new status. Leave blank "
+"to change the status without a note."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1454
+msgid "Could not load notes."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1455
+msgid "Could not save the note."
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:291
+msgid "Dropdown"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:659
+msgid ""
+"Give the public link a look that matches an occasion or campaign. A theme "
+"replaces the back-office navigation on the public page with its own banner. "
+"The form fields and answers are not affected."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_explorer/tab_panel.html:13
+msgid "Health, deadlines, spending pace and follow-up lists for NSD projects."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1066
+msgid "Leave blank to change the status without a note."
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:102
+msgid "Let users add their own rows"
+msgstr ""
+
+#: app/templates/core/dashboard/_project_group_card.html:52
+msgid "Next to hand in"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1128
+#: app/templates/admin/assignments/manage_assignment.html:1453
+msgid "No notes yet."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:628
+msgid ""
+"Not country-specific: the public form accepts submissions without a country."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_explorer/tab_panel.html:17
+msgid "Open monitoring"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1096
+msgid "Optional. Saved against the new status."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1065
+msgid "Optional. Saved against the status you select."
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:399
+msgid "Options (one per line)"
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:104
+msgid ""
+"People filling in the form get an \"Add row\" button. Each added row has a "
+"name they type and one cell per column. The rows above stay fixed and are "
+"optional when this is on."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_explorer/tab_panel.html:12
+msgid "Portfolio monitoring"
+msgstr ""
+
+#: app/templates/forms/entry_form/partials/matrix_table.html:201
+msgid "Remove row"
+msgstr ""
+
+#: app/templates/core/dashboard/_project_group_card.html:40
+#: app/templates/core/dashboard/_project_group_card.html:44
+msgid "Reports handed in"
+msgstr ""
+
+#: app/templates/forms/entry_form/partials/matrix_table.html:200
+msgid "Row label"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:650
+msgid ""
+"Show the Submitter Information section on the public form and require a name"
+" and email. Turn this off for anonymous submissions. The country choice is "
+"still shown when the form is country-specific."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1124
+msgid "Status notes"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1136
+msgid "The note is saved against the entity's current assignment status."
+msgstr ""
+
+#: app/templates/forms/entry_form/partials/matrix_table.html:202
+msgid "Unnamed row"
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1456
+msgid "Write a note before adding it."
+msgstr ""
+
+#: app/templates/admin/assignments/manage_assignment.html:1135
+msgid "Write a note for the current status"
+msgstr ""
+
+#: app/templates/core/dashboard/_my_projects.html:8
+msgid ""
+"Projects that name you as project manager or focal person, in every country."
+" Overdue first."
+msgstr ""

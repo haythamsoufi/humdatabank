@@ -1847,6 +1847,21 @@ class PluginManager:
                 merged.setdefault(int(aes_id), {}).update(answers)
         return merged
 
+    def get_project_card_facts(self, projects) -> Dict[int, List[str]]:
+        """Facts plugins add to dashboard project cards (see BasePlugin hook), keyed by project id."""
+        merged: Dict[int, List[str]] = {}
+        if not projects:
+            return merged
+        for plugin_id, plugin in self._integrating_plugins().items():
+            try:
+                result = plugin.get_project_card_facts(list(projects)) or {}
+            except Exception as exc:
+                self.logger.warning("get_project_card_facts failed for plugin %s: %s", plugin_id, exc)
+                continue
+            for project_id, facts in result.items():
+                merged.setdefault(int(project_id), []).extend(str(f) for f in facts or [] if f)
+        return merged
+
     def project_report_types(self, project) -> list:
         """Report slots active plugins offer for this project. The first plugin to claim a slot wins."""
         merged = []

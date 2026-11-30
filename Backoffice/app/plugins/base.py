@@ -564,6 +564,14 @@ class BasePlugin(ABC):
         """
         return None
 
+    def get_project_card_facts(self, projects: List[Any]) -> Dict[int, List[str]]:
+        """Short facts for the dashboard project cards, such as the amount granted.
+
+        ``projects`` are core ``Project`` rows. Return ``{project_id: ["CHF 95,500 granted", ...]}`` for the
+        projects this plugin owns; core shows the project period itself. Called once per dashboard load.
+        """
+        return {}
+
     def project_report_audience(self, project: Any, slot: str) -> List[int]:
         """Access Group role ids this plugin requires on the report for ``slot``.
 

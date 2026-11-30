@@ -2208,6 +2208,143 @@ def group_dashboard_project_assignments(items, current_date):
     return grouped
 
 
+def dashboard_assigned_item(aes, completion_metrics, page_progress=None, last_modified_user=None, contributors=None):
+    """The dashboard card entry for one assignment row."""
+    template = aes.assigned_form.template
+    return {
+        'type': 'assigned',
+        'name': f"{aes.assigned_form.period_name} - {template.name if template else 'Template Missing'}",
+        'status': aes.status,
+        'status_timestamp': aes.status_timestamp,
+        'date_info': aes.due_date,
+        'completion_rate': completion_metrics.completion_rate,
+        'completion_filled_items': completion_metrics.filled_items,
+        'completion_total_items': completion_metrics.total_items,
+        'item_object': aes,
+        'is_public': False,
+        'last_modified_user': last_modified_user,
+        'contributors': contributors or [],
+        'submitted_by_user': aes.submitted_by_user,
+        'approved_by_user': aes.approved_by_user,
+        'submitted_at': aes.submitted_at,
+        'sent_for_review_by_user': aes.sent_for_review_by_user,
+        'sent_for_review_at': aes.sent_for_review_at,
+        'page_progress': page_progress or {'enabled': False, 'submitted': 0, 'total': 0},
+    }
+
+
+def dashboard_assigned_item_is_current(item, now) -> bool:
+    """Whether an assigned item goes under current assignments (otherwise past).
+
+    Closed rounds and cancelled reports are past (unless the entity was reopened). Approved reports stay current for
+    ``PAST_ASSIGNMENT_DAYS``, pending and in-progress ones for a year; reports with the reviewer stay current.
+    """
+    from datetime import timedelta, timezone
+
+    from app.utils.api.api_helpers import PAST_ASSIGNMENT_DAYS
+
+    try:
+        aes = item['item_object']
+        if aes and aes.is_round_closed_for_entity():
+            return False
+    except (AttributeError, TypeError):
+        pass
+    status = item['status']
+    if status in ('requires_revision', 'sent_for_review', 'submitted'):
+        return True
+    if status == 'cancelled':
+        return False
+    if status not in ('approved', 'pending', 'in_progress'):
+        return True
+    status_ts = item.get('status_timestamp')
+    if status_ts is None:
+        try:
+            status_ts = item['item_object'].assigned_form.assigned_at
+        except Exception as e:
+            current_app.logger.debug("status_ts lookup failed: %s", e)
+            status_ts = None
+    if status_ts and status_ts.tzinfo is None:
+        status_ts = status_ts.replace(tzinfo=timezone.utc)
+    if not status_ts:
+        return True
+    if status == 'approved':
+        return status_ts >= now - timedelta(days=PAST_ASSIGNMENT_DAYS)
+    return status_ts >= now - timedelta(days=365)
+
+
+def build_my_project_groups(user, current_date):
+    """One project card per project that names ``user`` as manager or focal person, in every country.
+
+    Returns ``(groups, aes_rows)``: the cards (current reports only, the same rules as the country list) and the
+    report rows behind them, for the plugin badges. Reports the user cannot open are left out.
+    """
+    from sqlalchemy.orm import joinedload
+
+    from app import db
+    from app.models import AssignedForm
+    from app.models.enums import AssignmentScope
+    from app.services.assignments.access_service import apply_assignment_access
+    from app.services.assignments.completion_service import AssignmentCompletionService
+    from app.services.assignments.page_submission_service import prefetch_page_progress
+    from app.services.organization.authorization_service import AuthorizationService
+    from app.services.projects.dashboard_cards import card_sort_key, my_project_ids
+    from app.utils.common.datetime_helpers import utc_sort_key, utcnow
+
+    project_ids = my_project_ids(user)
+    if not project_ids:
+        return [], []
+    rows = (
+        apply_assignment_access(
+            AssignmentEntityStatus.query.join(
+                AssignedForm, AssignedForm.id == AssignmentEntityStatus.assigned_form_id
+            ),
+            user,
+            AssignmentEntityStatus.assigned_form_id,
+        )
+        .options(
+            joinedload(AssignmentEntityStatus.assigned_form).joinedload(AssignedForm.template),
+            joinedload(AssignmentEntityStatus.submitted_by_user),
+            joinedload(AssignmentEntityStatus.approved_by_user),
+            joinedload(AssignmentEntityStatus.sent_for_review_by_user),
+        )
+        .filter(
+            AssignmentEntityStatus.entity_type == EntityType.project.value,
+            AssignmentEntityStatus.entity_id.in_(project_ids),
+            AssignedForm.scope == AssignmentScope.project_cycle.value,
+            AssignedForm.is_active.is_(True),
+        )
+        .all()
+    )
+    allowed = {}
+    aes_rows = []
+    for aes in rows:
+        if aes.entity_id not in allowed:
+            allowed[aes.entity_id] = AuthorizationService.user_can_access_entity(user, 'project', aes.entity_id)
+        if allowed[aes.entity_id]:
+            aes_rows.append(aes)
+    if not aes_rows:
+        return [], []
+    template_ids = {a.assigned_form.template.id for a in aes_rows if a.assigned_form and a.assigned_form.template}
+    completion = AssignmentCompletionService.prefetch(template_ids, [a.id for a in aes_rows])
+    page_progress = prefetch_page_progress(aes_rows)
+    now = utcnow()
+    items = []
+    for aes in aes_rows:
+        template = aes.assigned_form.template
+        item = dashboard_assigned_item(
+            aes, completion.metrics_for(aes.id, template.id if template else None), page_progress.get(aes.id)
+        )
+        if dashboard_assigned_item_is_current(item, now):
+            items.append(item)
+    items.sort(key=lambda x: utc_sort_key(x['date_info'], empty="max"))
+    groups = [g for g in group_dashboard_project_assignments(items, current_date) if g.get('type') == 'project_group']
+    from app.services.projects.dashboard_cards import enrich_project_groups
+
+    enrich_project_groups(groups, current_date, [a.id for a in aes_rows])
+    groups.sort(key=card_sort_key)
+    return groups, aes_rows
+
+
 def dashboard_item_reporting_periods(item) -> list:
     """Period names for slicers (project groups expose all cycles)."""
     if item.get("type") == "project_group":

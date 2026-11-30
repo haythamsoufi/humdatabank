@@ -64,7 +64,7 @@ class NsdLogframeFieldType(BaseFieldType):
 
 
 class NsdListFieldType(BaseFieldType):
-    """Add-rows list (other partners, new partnerships; see static/js/nsd-list-field.js)."""
+    """Add-rows list, legacy: new templates use a core matrix with rows added in the form (see static/js/nsd-list-field.js)."""
 
     @property
     def type_name(self) -> str:
@@ -144,6 +144,7 @@ class NsdProjectsPlugin(BasePlugin):
         return "IFRC NSD data team"
 
     def get_field_types(self) -> List:
+        # nsd_list is kept for forms and reports that already use it; new templates use the core matrix
         return [NsdLogframeFieldType(), NsdListFieldType()]
 
     def get_models(self) -> List:

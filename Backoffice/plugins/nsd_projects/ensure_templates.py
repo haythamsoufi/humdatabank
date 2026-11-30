@@ -126,6 +126,14 @@ def _matrix(
     return item
 
 
+def _user_rows_matrix(add_label: str, columns: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """A core matrix whose rows are added in the form (text / dropdown columns, no totals)."""
+    return {
+        "type": "matrix", "row_mode": "manual", "rows": [], "allow_user_rows": True, "add_row_label": add_label,
+        "columns": columns, "show_row_totals": False, "show_column_totals": False, "highlight_manual_rows": False,
+    }
+
+
 def _plugin(
     *,
     template: FormTemplate,
@@ -408,42 +416,29 @@ def _build_final_structure(template: FormTemplate, version: FormTemplateVersion)
     _add_if_missing(
         labels,
         label="Other partners",
-        create_fn=lambda: _plugin(
+        create_fn=lambda: _matrix(
             template=template,
             section=collab,
             version=version,
             label="Other partners",
             order=3,
-            plugin_type="nsd_list",
-            plugin_config={
-                "add_label": "Add partner",
-                "columns": [{"key": "name", "label": "Name", "type": "text"}],
-            },
+            matrix_config=_user_rows_matrix("Add partner", [{"name": "Partner name", "type": "text"}]),
         ),
     )
     _add_if_missing(
         labels,
         label="New partnerships",
-        create_fn=lambda: _plugin(
+        create_fn=lambda: _matrix(
             template=template,
             section=collab,
             version=version,
             label="New partnerships",
             order=4,
-            plugin_type="nsd_list",
-            plugin_config={
-                "add_label": "Add partnership",
-                "columns": [
-                    {
-                        "key": "type",
-                        "label": "Type",
-                        "type": "select",
-                        "options": list(layout.PARTNER_TYPES),
-                    },
-                    {"key": "who", "label": "Who", "type": "text"},
-                    {"key": "purpose", "label": "Purpose", "type": "text"},
-                ],
-            },
+            matrix_config=_user_rows_matrix("Add partnership", [
+                {"name": "Type of partner", "type": "select", "options": list(layout.PARTNER_TYPES)},
+                {"name": "Who", "type": "text"},
+                {"name": "Purpose", "type": "text"},
+            ]),
         ),
     )
 

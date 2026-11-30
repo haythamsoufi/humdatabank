@@ -49,3 +49,12 @@ def register_cli(app):
             restrictions.sync_nsd_audience_on_assignment(af.id, allow_focal=(slot == FINAL_SLOT), allow_pm=True)
         db.session.commit()
         click.echo(f"cycles: {len(cycles)}")
+
+    @app.cli.command("nsd-convert-partner-lists")
+    @click.option("--dry-run", is_flag=True, help="Count conversions without writing them.")
+    @with_appcontext
+    def nsd_convert_partner_lists(dry_run):
+        """Turn the legacy partner list fields of NSD final reports into a core matrix, keeping the answers."""
+        from plugins.nsd_projects.convert_partner_lists import convert
+
+        click.echo(f"dry_run={dry_run} {convert(dry_run=dry_run)}")

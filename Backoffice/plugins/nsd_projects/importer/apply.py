@@ -45,6 +45,19 @@ PREFILLED = {
 }
 
 
+def matrix_rows(rows: List[dict]) -> dict:
+    """Core matrix data for rows added in the form: ids u<9-digit sequence>0000 keep the order; empty cells are
+    not stored."""
+    out = {}
+    for n, row in enumerate(rows, 1):
+        rid = 'u' + format(n, '09d') + '0000'
+        out[f'row_label|{rid}'] = ''
+        for col, v in row.items():
+            if v not in (None, ''):
+                out[f'{rid}_{col}'] = str(v)
+    return out
+
+
 class TemplateProblem(Exception):
     pass
 
@@ -559,10 +572,13 @@ class Run:
         if isinstance(r['collab_rcrc'], list) and r['collab_rcrc']:
             self.put(aes, L(key, 'RCRC partners'), value=json.dumps([str(x) for x in r['collab_rcrc']]), when=when)
         if isinstance(r['collab_other'], list) and r['collab_other']:
-            self.put(aes, L(key, 'Other partners'), disagg=[{'name': str(x)} for x in r['collab_other']], dtype='plugin', when=when)
+            self.put(aes, L(key, 'Other partners'), disagg=matrix_rows([{'Partner name': str(x)} for x in r['collab_other']]),
+                     dtype='matrix', when=when)
         if isinstance(r['new_partnerships'], list) and r['new_partnerships']:
-            self.put(aes, L(key, 'New partnerships'), disagg=[x for x in r['new_partnerships'] if isinstance(x, dict)],
-                     dtype='plugin', when=when)
+            rows = [{'Type of partner': x.get('type'), 'Who': x.get('who'), 'Purpose': x.get('purpose')}
+                    for x in r['new_partnerships'] if isinstance(x, dict)]
+            self.put(aes, L(key, 'New partnerships'), disagg=matrix_rows(rows),
+                     dtype='matrix', when=when)
         if isinstance(r['logframe_json'], list) and r['logframe_json']:
             self.put(aes, L(key, 'Outcomes and outputs'), disagg=r['logframe_json'], dtype='plugin', when=when)
         self.finish_aes(aes, r['status'], when)

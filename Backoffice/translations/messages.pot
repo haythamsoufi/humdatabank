@@ -37305,3 +37305,139 @@ msgid ""
 "Projects that name you as project manager or focal person, in every country."
 " Overdue first."
 msgstr ""
+
+#: app/templates/components/entity_dropdown.html:108
+#: app/templates/components/entity_dropdown.html:109
+#: app/templates/components/entity_dropdown.html:113
+#: app/templates/components/entity_dropdown.html:367
+#: app/templates/components/entity_dropdown.html:368
+msgid "All my projects"
+msgstr ""
+
+#: app/templates/core/dashboard/_project_reports_list.html:33
+msgid "All reports"
+msgstr ""
+
+#: app/templates/core/dashboard/_project_reports_list.html:40
+#, python-format
+msgid "%(n)s overdue"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:96
+msgid "Overview of the initiative as planned"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:65
+msgid "Planned results"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:38
+msgid "Spent to date"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:69
+msgid "Activities' implementation according to the plan"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:45
+msgid "Actual Expenditure (in CHF)"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:127
+msgid "Actual budget (sum)"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:44
+msgid "Amount Granted (in CHF)"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:22
+msgid "Back to dashboard"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:35
+msgid "Categories/Thematics"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:43
+msgid "End Date"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:33
+msgid "Funding Modality"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:49
+msgid "IFRC Project Manager"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:47
+msgid "NS Focal Person"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:102
+msgid "No reports found."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:109
+msgid "Outcomes & Indicators"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:67
+msgid "Overall implementation assessment"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:163
+msgid ""
+"Planned values come from the project plan; actual values are those submitted"
+" in the final report."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:27
+msgid "Project Information"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:63
+msgid "Reporting period end"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:62
+msgid "Reporting period start"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:68
+msgid "Spending rate:"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:42
+msgid "Start Date"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:65
+msgid "Submission Date"
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:141
+msgid "Back to project overview"
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:77
+msgid "Spaced boxes"
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:76
+msgid "Table"
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:74
+msgid "Table style"
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:635
+msgid "Show full text"
+msgstr ""
+
+#: app/routes/main/assignments.py:193
+#, python-format
+msgid "Report '%(name)s' has been reopened."
+msgstr ""

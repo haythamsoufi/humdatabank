@@ -272,6 +272,10 @@ restoreUserRows(fieldId) {
         this._insertUserRow(tbody, this._buildUserRow(matrix, id, label));
     });
     this._ensureTotalsRowAtTop(tbody);
+    // start_with_row: an empty table shows one blank row to type in (nothing is stored until something is typed)
+    if (rows.length === 0 && matrix.config.start_with_row && this._canEditMatrix(matrix.container)) {
+        this.addUserRow(fieldId, { focus: false });
+    }
     debugLog('matrix-handler', `Restored ${rows.length} added row(s) for matrix ${fieldId}`);
 },
 
@@ -362,7 +366,7 @@ _focusNextControlInRow(el) {
     const row = el?.closest('tr');
     if (!row) return;
     const controls = Array.from(row.querySelectorAll(
-        '.matrix-user-row-label-input, input[data-cell-key], select[data-cell-key]'
+        '.matrix-user-row-label-input, input[data-cell-key], select[data-cell-key], textarea[data-cell-key]'
     )).filter((control) => !control.disabled && control.type !== 'hidden');
     const index = controls.indexOf(el);
     const next = index >= 0 ? controls[index + 1] : null;

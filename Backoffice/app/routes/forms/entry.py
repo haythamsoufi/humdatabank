@@ -1299,8 +1299,27 @@ def handle_assignment_form(aes_id):
     except Exception:
         current_app.logger.debug("entry assignment year resolve failed", exc_info=True)
         entry_assignment_year = None
+    try:
+        from app.services.projects.dashboard_cards import project_overview_url
+
+        project_back_url = project_overview_url(assignment)
+        project_back_label = (
+            _("Back to dashboard") if project_back_url == url_for("main.dashboard") else _("Back to project overview")
+        )
+        manager = getattr(current_app, "plugin_manager", None)
+        project_report_heading = (
+            manager.get_project_report_heading(assignment) if manager is not None and project_back_url else None
+        )
+    except Exception:
+        current_app.logger.debug("project report back link failed", exc_info=True)
+        project_back_url = None
+        project_back_label = None
+        project_report_heading = None
     response = stream_template(
         "forms/entry_form/entry_form.html",
+        project_back_url=project_back_url,
+        project_back_label=project_back_label,
+        project_report_heading=project_report_heading,
         open_validation_questions=open_validation_questions,
         completion_rate=(
             round(float(assignment_entity_status.completion_rate), 1)

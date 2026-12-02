@@ -373,7 +373,7 @@ class MatrixHandler {
         if (!container || this._canEditMatrix(container)) return;
 
         container.querySelectorAll(
-            'input[data-cell-key], select[data-cell-key], input[data-is-row-total="true"], input.row-total-input, input.matrix-user-row-label-input'
+            'input[data-cell-key], select[data-cell-key], textarea[data-cell-key], input[data-is-row-total="true"], input.row-total-input, input.matrix-user-row-label-input'
         ).forEach((input) => {
             const variableReadonly = input.getAttribute('data-variable-readonly') === 'true';
             this._applyMatrixInputEditability(input, container, variableReadonly);
@@ -404,7 +404,7 @@ class MatrixHandler {
      */
     setupEventListeners() {
         // Free-text / dropdown cells and the names of rows added with "Add row"
-        const TEXT_CELL_SELECTOR = '.matrix-container input[data-column-type="text"], .matrix-container select[data-column-type="select"]';
+        const TEXT_CELL_SELECTOR = '.matrix-container input[data-column-type="text"], .matrix-container textarea[data-column-type="text"], .matrix-container select[data-column-type="select"]';
         const USER_ROW_LABEL_SELECTOR = '.matrix-container input.matrix-user-row-label-input';
         document.addEventListener('input', (e) => {
             if (e.target.matches?.(TEXT_CELL_SELECTOR)) {
@@ -1137,7 +1137,7 @@ class MatrixHandler {
 
         // Disable/enable matrix inputs based on data availability
         const inputs = container.querySelectorAll(
-            'input[type="number"], input[data-numeric="true"], input[data-column-type="text"], select[data-column-type="select"]'
+            'input[type="number"], input[data-numeric="true"], input[data-column-type="text"], textarea[data-column-type="text"], select[data-column-type="select"]'
         );
         const isDisabled = checkbox.checked;
 
@@ -1175,7 +1175,7 @@ class MatrixHandler {
         const matrix = this.matrices.get(fieldId);
         if (!matrix || !matrix.container?.isConnected) return;
 
-        matrix.container.querySelectorAll('input[data-cell-key], select[data-cell-key]').forEach((input) => {
+        matrix.container.querySelectorAll('input[data-cell-key], select[data-cell-key], textarea[data-cell-key]').forEach((input) => {
             this.updateMatrixData(fieldId, input);
         });
     }
@@ -1326,7 +1326,7 @@ class MatrixHandler {
 
         // Clear all inputs
         const inputs = container.querySelectorAll(
-            'input[type="number"], input[data-numeric="true"], input[data-column-type="text"], select[data-column-type="select"]'
+            'input[type="number"], input[data-numeric="true"], input[data-column-type="text"], textarea[data-column-type="text"], select[data-column-type="select"]'
         );
         inputs.forEach(input => {
             input.value = '';

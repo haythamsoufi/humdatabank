@@ -1837,6 +1837,22 @@ class FormDataService(
         else:
             return stored_value
 
+    @staticmethod
+    def _missing_required_matrix_columns(matrix: FormItem, disagg) -> List[str]:
+        """Names of the columns marked ``required`` in the matrix config that have no value in any row."""
+        cfg = (matrix.config or {}).get("matrix_config") or {}
+        required = [c.get("name") for c in (cfg.get("columns") or []) if isinstance(c, dict) and c.get("required") and c.get("name")]
+        if not required:
+            return []
+        data = disagg if isinstance(disagg, dict) else {}
+
+        def filled(value) -> bool:
+            if isinstance(value, dict):
+                value = value.get("modified") if value.get("modified") not in (None, "") else value.get("original")
+            return str(value if value is not None else "").strip() not in ("", "None")
+
+        return [name for name in required if not any(str(k).endswith("_" + name) and filled(v) for k, v in data.items())]
+
     @classmethod
     def _process_matrix_data(cls, matrix: FormItem, assignment_entity_status, validation_errors: List, *, skip_required_validation: bool = False) -> List[Dict]:
         """Process matrix data from form submission"""
@@ -1936,6 +1952,10 @@ class FormDataService(
                         currency_code,
                         rate_for_date(end_date, currency_code),
                     )
+
+            if not skip_required_validation and not (data_not_available or not_applicable):
+                for _column in cls._missing_required_matrix_columns(matrix, final_disagg_data):
+                    validation_errors.append(f"Required column '{_column}' of '{matrix.label}' has no value.")
 
             if data_entry:
                 # Track old value for change detection - handle matrix data stored in disagg_data

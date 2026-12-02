@@ -3,7 +3,7 @@
  *
  * Their values are stored as plain strings under the usual "rowId_columnName"
  * key. They never take part in totals or calculated columns and are never run
- * through the numeric formatter. Editable cells are <input type="text"> or
+ * through the numeric formatter. Editable cells are <textarea> (grows with the text) or
  * <select>; on a read-only form they are a <span> with the same data-cell-key.
  */
 import { _t } from './shared.js';
@@ -106,8 +106,8 @@ export function __createMatrixTextCellControl(column, {
         });
         el.setAttribute('autocomplete', 'off');
     } else {
-        el = document.createElement('input');
-        el.type = 'text';
+        el = document.createElement('textarea');
+        el.rows = 1;
         el.className = `${MATRIX_TEXT_CELL_CLASS} ${EDITABLE_CONTROL_CLASSES}`;
         el.setAttribute('autocomplete', 'off');
     }

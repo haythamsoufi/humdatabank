@@ -1233,7 +1233,7 @@ class FormValidator {
 
             // Free-text and dropdown cells (column types "text" / "select")
             const textCells = matrixContainer.querySelectorAll(
-                'input[data-column-type="text"][data-cell-key], select[data-column-type="select"][data-cell-key]'
+                'input[data-column-type="text"][data-cell-key], textarea[data-column-type="text"][data-cell-key], select[data-column-type="select"][data-cell-key]'
             );
             if (Array.from(textCells).some(el => String(el.value || '').trim() !== '')) return false;
 

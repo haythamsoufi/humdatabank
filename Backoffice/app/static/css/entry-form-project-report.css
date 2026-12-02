@@ -1,0 +1,216 @@
+/* Project reports (quarterly, semi-annual, annual, final) laid out like MOMO's report pages:
+   each section is a white card with a header bar and a roomy body. Applies only inside
+   #entry-form-layout[data-compact-report], which entry_form.html sets for project-cycle assignments. */
+
+#entry-form-layout[data-compact-report] [id^="section-container-"] {
+    background: #fff;
+    padding: 0;
+    border-radius: 0.5rem;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    margin-bottom: 1.25rem;
+    overflow: hidden;
+}
+
+/* Header bar: grey strip with the section title, like a card-header */
+#entry-form-layout[data-compact-report] [id^="section-container-"] > h3 {
+    margin: 0;
+    padding: 0.75rem 1.25rem;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+#entry-form-layout[data-compact-report] [id^="section-container-"] > h3 > i.fa-layer-group {
+    display: none;
+}
+
+/* Body: more air around the fields, less between them */
+#entry-form-layout[data-compact-report] [id^="collapsible-content-"] {
+    padding: 1.25rem;
+}
+
+#entry-form-layout[data-compact-report] .form-item-block {
+    margin-bottom: 0;
+}
+
+/* Project information: four columns like MOMO; wide values take two or three */
+#entry-form-layout[data-compact-report] .project-summary {
+    border: 0;
+    border-radius: 0;
+}
+
+#entry-form-layout[data-compact-report] .project-summary dl > div {
+    border-top: 0;
+    padding: 0.5rem 0.75rem;
+}
+
+#entry-form-layout[data-compact-report] .project-summary dl {
+    margin-top: 0;
+    row-gap: 0.25rem;
+}
+
+/* Values the plugin fills in from the project record (expected spending) look like MOMO's read-only boxes */
+#entry-form-layout[data-compact-report] td:has(> input[data-column="Expected spending (CHF)"]),
+#entry-form-layout[data-compact-report] input[data-column="Expected spending (CHF)"] {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+
+/* No sections pane: the form takes the whole width and the pane's Save/Submit bar moves under the form */
+#entry-form-layout[data-compact-report] {
+    flex-direction: column !important;
+}
+
+#entry-form-layout[data-compact-report] #section-navigation-sidebar {
+    order: 2;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+}
+
+#entry-form-layout[data-compact-report] .entry-form-sections-pane__header,
+#entry-form-layout[data-compact-report] #sidebar-shared-pane,
+#entry-form-layout[data-compact-report] #entry-form-sidebar-resizer,
+#entry-form-layout[data-compact-report] #sidebar-expand-button,
+#entry-form-layout[data-compact-report] #mobile-nav-toggle-button,
+#entry-form-layout[data-compact-report] #fab-menu {
+    display: none !important;
+}
+
+#entry-form-layout[data-compact-report] #sidebar-bottom-dock {
+    padding: 0;
+    background: transparent;
+}
+
+#entry-form-layout[data-compact-report] #sidebar-action-buttons {
+    display: flex;
+    justify-content: flex-start;
+    padding: 1rem 0 0;
+    background: transparent;
+    border-top: 1px solid #e2e8f0;
+}
+
+#entry-form-layout[data-compact-report] #sidebar-action-buttons .btn {
+    flex: 0 0 auto;
+    min-width: 8rem;
+}
+
+/* The form area is not offset by a pane any more */
+#entry-form-layout[data-compact-report] #entry-form-main,
+#entry-form-layout[data-compact-report] > div:not(#section-navigation-sidebar) {
+    margin-left: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+}
+
+/* No fold buttons on the section cards: MOMO's cards are always open */
+#entry-form-layout[data-compact-report] [id^="section-container-"] > h3 .collapse-toggle {
+    display: none;
+}
+
+/* Spending: three labelled boxes side by side (total budget, actual spent, rate), like MOMO */
+#entry-form-layout[data-compact-report] table:has(input[data-column="Expected spending (CHF)"]) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem 1rem;
+    border: 0;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column="Expected spending (CHF)"]) :is(thead, tbody, tr) {
+    display: contents;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column="Expected spending (CHF)"]) :is(th, td):first-child {
+    display: none;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column="Expected spending (CHF)"]) th {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #1e293b;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column="Expected spending (CHF)"]) td {
+    border: 0;
+    padding: 0;
+    background: transparent;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column="Expected spending (CHF)"]) td input {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.75rem;
+    width: 100%;
+    text-align: left;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column="Expected spending (CHF)"]) td:last-child {
+    border: 1px solid #cbd5e1;
+    border-radius: 0.375rem;
+    background: #f1f5f9;
+    color: #475569;
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column="Expected spending (CHF)"]) td:last-child > * {
+    text-align: left !important;
+}
+#entry-form-layout[data-compact-report] input[data-column="Expected spending (CHF)"] {
+    background-color: #f1f5f9 !important;
+}
+
+/* The focal person starts a new row, so the project manager sits in the second column */
+@media (min-width: 1280px) {
+    #entry-form-layout[data-compact-report] .project-summary dl > .summary-new-row {
+        grid-column-start: 1;
+    }
+}
+
+/* Header of a project report: no card, just the way back on the left and the actions on the right */
+.executive-page-header[data-compact-header] {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    margin-bottom: 0.75rem;
+}
+.executive-page-header[data-compact-header] .header-background-pattern {
+    display: none;
+}
+.executive-page-header[data-compact-header] .header-main-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0;
+}
+
+/* Tables whose rows people add (action points, partners): no row-label column, only the remove button */
+#entry-form-layout[data-compact-report] table th:first-child:empty {
+    width: 2.5rem;
+}
+#entry-form-layout[data-compact-report] .matrix-user-row-header {
+    width: 2.5rem;
+    text-align: center;
+}
+#entry-form-layout[data-compact-report] .matrix-user-row-header input[placeholder="Row label"] {
+    display: none;
+}
+
+/* Follow-up tables in the spaced boxes style: no row-label column header, just the remove button */
+#entry-form-layout[data-compact-report] table.matrix-boxes th:first-child:empty {
+    width: 2.5rem;
+}
+
+/* The spending boxes sit in a scroll wrapper; with the error message under them it showed a stray scroll bar */
+#entry-form-layout[data-compact-report] .matrix-table-scroll:has(table input[data-column="Expected spending (CHF)"]) {
+    overflow: visible;
+}

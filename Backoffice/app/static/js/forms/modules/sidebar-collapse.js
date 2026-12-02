@@ -107,7 +107,19 @@ class SidebarCollapseController {
   /**
    * Initialize sidebar state based on screen size and saved preferences
    */
+  /**
+   * Project reports have no sections pane (only the Save/Submit bar); it is never folded and never saved.
+   */
+  isCompact() {
+    return this.elements.sidebar?.dataset.compact === 'true';
+  }
+
   initializeState() {
+    if (this.isCompact()) {
+      this.elements.sidebar.setAttribute('data-collapsed', 'false');
+      this.updateExpandButtonVisibility(false);
+      return;
+    }
     if (this.isLargeScreen()) {
       const savedState = localStorage.getItem(STORAGE_KEY);
       const isCollapsed = savedState === 'true';
@@ -126,6 +138,7 @@ class SidebarCollapseController {
     if (this.elements.sidebar) {
       this.elements.sidebar.setAttribute('data-collapsed', collapsed.toString());
     }
+    if (this.isCompact()) return;
     if (collapsed && this.isLargeScreen()) {
       localStorage.setItem(STORAGE_KEY, 'true');
     } else if (!collapsed && this.isLargeScreen()) {
@@ -420,7 +433,7 @@ class SidebarCollapseController {
     this.resizeTimeout = setTimeout(() => {
       if (this.isLargeScreen()) {
         const savedState = localStorage.getItem(STORAGE_KEY);
-        if (savedState !== null) {
+        if (savedState !== null && !this.isCompact()) {
           const isCollapsed = savedState === 'true';
           this.setSidebarCollapsed(isCollapsed);
           this.updateExpandButtonVisibility(isCollapsed);

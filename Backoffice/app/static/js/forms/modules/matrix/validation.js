@@ -131,6 +131,20 @@ collectMatrixValidationErrors() {
             this.clearMatrixError(fieldId);
         }
 
+        // columns marked "required" in the matrix settings need a value in every row
+        const requiredColumns = (matrix.config.columns || (matrix.config.matrix_config || {}).columns || [])
+            .filter((column) => column && column.required && column.name)
+            .map((column) => column.name);
+        if (requiredColumns.length) {
+            container.querySelectorAll('input[data-column], textarea[data-column], select[data-column]').forEach((input) => {
+                if (!requiredColumns.includes(input.getAttribute('data-column'))) return;
+                if (String(input.value || '').trim() !== '') return;
+                const message = _t('This field is required.');
+                errors.push(this.buildMatrixValidationError(input, message));
+                this.showInputError(input, message);
+            });
+        }
+
         if (__rowTotalManualEnabled(matrix.config) && !this.validateRowTotalConflictsForMatrix(fieldId)) {
             const validation = __rowTotalValidation(matrix.config);
             const msg = validation === 'partial'

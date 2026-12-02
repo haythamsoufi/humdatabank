@@ -129,12 +129,28 @@
 
     {% include "forms/entry_form/_validation_questions_panel.html" %}
 
+    {# Project reports open as a plain form: no top header and the sections pane folded away (the user can still open it). #}
+    {% set _scope = assignment_status.assigned_form.scope if assignment_status and assignment_status.assigned_form else none %}
+    {% set compact_report = (_scope.value if _scope is not none and _scope.value is defined else _scope) == 'project_cycle' %}
+    {% if compact_report %}
+    <link rel="stylesheet" href="{{ static_url('css/entry-form-project-report.css') }}">
+    {% endif %}
     {% if assignment_status %}
         {# Assignment Details Section - Executive Style Header #}
-        <div class="executive-page-header mb-6">
+        <div class="executive-page-header mb-6"{% if compact_report %} data-compact-header{% endif %}>
             <div class="header-background-pattern"></div>
             <div class="header-content-wrapper">
                 <div class="header-main-content">
+                    {% if compact_report %}
+                    {# Project reports: the left side is just the way back; the actions (PDF, Excel) stay on the right #}
+                    <div class="title-section">
+                        <a href="{{ project_back_url or url_for('main.dashboard') }}"
+                           class="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                           data-project-report-back>
+                            <i class="fas fa-arrow-left text-xs" aria-hidden="true"></i> {{ project_back_label or _('Back to project overview') }}
+                        </a>
+                    </div>
+                    {% else %}
                     {# Left side: Title section with professional branding #}
                     <div class="title-section">
                         <div class="brand-icon-wrapper">
@@ -225,6 +241,7 @@
                         </div>
                     </div>
 
+                    {% endif %}
                     {# Right side: Professional action controls #}
                     <div class="action-controls">
                         {% if not is_preview_mode and not is_public_submission %}
@@ -615,15 +632,16 @@
             </div>
         </div>
 
-        <div id="entry-form-ui" class="min-w-0" style="display:none;">
+        <div id="entry-form-ui" class="min-w-0" style="display:none;" data-i18n-expand="{{ _('Show full text')|forceescape }}" data-i18n-collapse="{{ _('Show less')|forceescape }}">
         <div id="entry-form-excel-import-notice" class="hidden mb-6" role="alert" aria-live="polite"></div>
-        <div id="entry-form-layout" class="flex flex-col lg:flex-row gap-4 lg:gap-6 min-w-0">
+        <div id="entry-form-layout" class="flex flex-col lg:flex-row gap-4 lg:gap-6 min-w-0"{% if compact_report %} data-compact-report{% endif %}>
             {# Sections Pane - Static pane on large screens (≥1100px), overlay sidebar on smaller screens #}
             {% set tmpl = assignment_status.assigned_form.template if assignment_status and assignment_status.assigned_form else None %}
             {% set _discussion_cfg = tmpl.discussion_config if tmpl and tmpl.discussion_config is mapping else {} %}
             {% set _discussion_show_in_sidebar = _discussion_cfg.get('show_in_sidebar', true) %}
             <div id="section-navigation-sidebar"
                  class="entry-form-sections-pane"
+                 data-compact="{{ 'true' if compact_report else 'false' }}"
                  data-collapsed="false">
 
                 {# Header pinned to top — switches between navigation and discussion #}
@@ -1020,7 +1038,11 @@
                                          <i class="fas fa-layer-group w-5 h-5 mr-2 text-gray-500"></i>
                                         {% if template_structure.display_order_visible %}<span class="text-xl font-semibold text-gray-700 mr-1">{{ section.display_order }}.</span>{% endif %}
                                         {% set section_display_name = section._display_name_resolved if hasattr(section, '_display_name_resolved') and section._display_name_resolved else section.display_name %}
+                                        {% if compact_report and project_report_heading and loop.first %}
+                                        <span data-project-report-heading>{{ project_report_heading.title }}{% if project_report_heading.subtitle %}<span class="block text-xs font-normal text-gray-500 mt-0.5">{{ project_report_heading.subtitle }}</span>{% endif %}</span>
+                                        {% else %}
                                         {{ section_display_name }}
+                                        {% endif %}
                                         {{ section_kind_badge(section) }}
                                         <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-{{ section.id }}" title="{{ _('Collapse/Expand')|forceescape }}">
                                             <i class="fas fa-chevron-up"></i>
@@ -1035,15 +1057,16 @@
                                         {% elif ((section.config and section.config.get('display_mode') == 'summary') or section.name == 'Project information') and section.fields_ordered %}
                                             {# Project metadata summary: read-only key/value grid instead of regular input items #}
                                             {% set _wide_labels = ['title', 'categories/thematics', 'ns focal person', 'ifrc project manager'] %}
+                                            {% set _spans = {'title': 'sm:col-span-2 xl:col-span-3', 'categories/thematics': 'sm:col-span-2 xl:col-span-2', 'ns focal person': 'summary-new-row'} %}
                                             <div class="project-summary rounded-lg border border-gray-200 bg-white overflow-hidden" data-section-summary="true">
-                                            <dl class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 -mt-px">
+                                            <dl class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 -mt-px">
                                                 {% for field in section.fields_ordered %}
                                                     {% set _lbl = field._display_label_resolved if hasattr(field, '_display_label_resolved') and field._display_label_resolved else field.display_label %}
                                                     {% set _val = existing_data.get('field_value[' ~ field.id ~ ']') %}
                                                     {% set _has_val = _val is not none and (_val|string)|trim %}
-                                                    <div class="min-w-0 bg-white px-4 py-3 border-t border-gray-100 {% if (_lbl or '')|lower|trim in _wide_labels %}sm:col-span-2 xl:col-span-3{% endif %}" data-item-id="{{ field.id }}">
+                                                    <div class="min-w-0 bg-white px-4 py-3 border-t border-gray-100 {{ _spans.get((_lbl or '')|lower|trim, '') }}" data-item-id="{{ field.id }}">
                                                         <dt class="text-xs font-medium text-gray-500 mb-1">{{ _lbl }}</dt>
-                                                        <dd class="text-[15px] leading-snug break-words whitespace-pre-wrap {% if _has_val %}font-semibold text-gray-900{% else %}text-gray-400{% endif %}">{% if _has_val %}{{ _val }}{% else %}—{% endif %}</dd>
+                                                        <dd class="text-[15px] leading-snug break-words whitespace-pre-wrap {% if _has_val %}font-semibold text-gray-900{% else %}text-gray-400{% endif %}">{% if _has_val %}{% set _s = (_val|string)|trim %}{% if _s.endswith(')') and '@' in _s and ' (' in _s %}{% set _parts = _s.rsplit(' (', 1) %}{{ _parts[0] }}<span class="block text-xs font-normal text-gray-500 break-all" data-summary-email>{{ _parts[1][:-1] }}</span>{% else %}{{ _val }}{% endif %}{% else %}—{% endif %}</dd>
                                                     </div>
                                                 {% endfor %}
                                             </dl>
@@ -1905,7 +1928,7 @@
                                                                 {% set field_classes = field_classes ~ " bg-white" %}
                                                             {% endif %}
                                                             {% if field.field_type_for_js == 'text' %}
-                                                                <input type="text" name="field_value[{{ field.id }}]" id="field-{{ field.id }}" value="{{ existing_q_value | default('', true) }}" class="{{ field_classes }}" {% if is_prefilled %}title="{{ _('This is a prefilled value')|forceescape }}"{% elif is_imputed %}title="{{ _('This is an imputed value')|forceescape }}"{% endif %} {% if not can_edit or is_readonly %}disabled{% endif %} {% if is_readonly %}readonly{% endif %}>
+                                                                <input type="text" name="field_value[{{ field.id }}]" id="field-{{ field.id }}" value="{{ existing_q_value | default('', true) }}" class="{{ field_classes }}"{% if field.config and field.config.get('placeholder') %} placeholder="{{ field.config.get('placeholder')|forceescape }}"{% endif %} {% if is_prefilled %}title="{{ _('This is a prefilled value')|forceescape }}"{% elif is_imputed %}title="{{ _('This is an imputed value')|forceescape }}"{% endif %} {% if not can_edit or is_readonly %}disabled{% endif %} {% if is_readonly %}readonly{% endif %}>
                                                             {% elif field.field_type_for_js == 'textarea' %}
                                                                 {% set textarea_classes = "block w-full px-3 py-2 border border-gray-200 rounded-md shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 sm:text-sm" %}
                                                                 {% if is_prefilled %}
@@ -1915,7 +1938,7 @@
                                                                 {% else %}
                                                                     {% set textarea_classes = textarea_classes ~ " bg-white" %}
                                                                 {% endif %}
-                                                                <textarea name="field_value[{{ field.id }}]" id="field-{{ field.id }}" rows="3" class="{{ textarea_classes }}" {% if is_prefilled %}title="{{ _('This is a prefilled value')|forceescape }}"{% elif is_imputed %}title="{{ _('This is an imputed value')|forceescape }}"{% endif %} {% if not can_edit %}disabled{% endif %}>{{ existing_q_value | default('', true) }}</textarea>
+                                                                <textarea name="field_value[{{ field.id }}]" id="field-{{ field.id }}" rows="3" class="{{ textarea_classes }}"{% if field.config and field.config.get('placeholder') %} placeholder="{{ field.config.get('placeholder')|forceescape }}"{% endif %} {% if is_prefilled %}title="{{ _('This is a prefilled value')|forceescape }}"{% elif is_imputed %}title="{{ _('This is an imputed value')|forceescape }}"{% endif %} {% if not can_edit %}disabled{% endif %}>{{ existing_q_value | default('', true) }}</textarea>
                                                             {% elif field.field_type_for_js|lower == 'number' %}
                                                                 {% set number_classes = "w-32 px-3 py-2 border border-gray-200 rounded-md shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 sm:text-sm text-right" %}
                                                                 {% if is_prefilled %}

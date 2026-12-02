@@ -5,6 +5,7 @@ import { initMobileNav } from './modules/mobile-nav.js';
 import { initFieldManagement } from './modules/field-management.js';
 import { initConditions } from './modules/conditions.js';
 import { initFormatting } from './modules/formatting.js';
+import { initTextareaAutogrow } from './modules/textarea-autogrow.js';
 import { initLayout } from './modules/layout.js';
 import { initMultiSelect } from './modules/multi-select.js';
 import { initQuestionOtherOption } from './modules/question-other-option.js';
@@ -156,6 +157,7 @@ async function initializeEntryForm() {
             conditionsReadyPromise = (p && typeof p.then === 'function') ? p : Promise.resolve();
         });
         safeInit('initFormatting', () => initFormatting());
+        safeInit('initTextareaAutogrow', () => initTextareaAutogrow());
         safeInit('initLayout', () => initLayout());
 
         // Re-initialize numeric formatting after layout: initLayout uses cloneNode(true)

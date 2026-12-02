@@ -242,7 +242,7 @@
         {% set row_total_manual = matrix_config.get('row_total_manual_enabled', false) %}
         {% set row_total_validation = matrix_config.get('row_total_validation', 'none') %}
         <div class="matrix-table-scroll overflow-x-auto">
-        <table class="min-w-full border-collapse border border-gray-300 text-xs"
+        <table class="min-w-full border-collapse border border-gray-300 text-xs{% if matrix_config.get('display_mode') == 'boxes' %} matrix-boxes{% endif %}"
                role="table"
                aria-label="{{ _('Data matrix for')|forceescape }} {{ field.display_label or field.label }}">
             <thead>
@@ -563,7 +563,7 @@
                                             {% endif %}
                                         </select>
                                         {% else %}
-                                        <input type="text"
+                                        <textarea rows="1"
                                                class="matrix-text-cell w-full px-2 py-1 border-0 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                                                data-row="{{ row_id }}"
                                                data-row-id="{{ row_id }}"
@@ -571,9 +571,8 @@
                                                data-cell-key="{{ cell_key }}"
                                                autocomplete="off"
                                                data-column-type="text"
-                                               value="{{ _cell_display_scalar }}"
                                                aria-label="{{ _('Value for')|forceescape }} {{ row_display }} {{ _('and')|forceescape }} {{ column_name }}"
-                                               {% if _col_header_gated %}title="{{ _matrix_header_gated_title }}" disabled{% endif %}>
+                                               {% if _col_header_gated %}title="{{ _matrix_header_gated_title }}" disabled{% endif %}>{{ _cell_display_scalar }}</textarea>
                                         {% endif %}
                                     {% elif calc_readonly %}
                                         <span class="matrix-calculated-value inline-block w-full px-2 py-1 text-center text-sm{% if matrix_calc_bold(column)|trim %} font-bold{% endif %} text-gray-700"

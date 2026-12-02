@@ -3685,3 +3685,49 @@ a.btn.entry-form-doc-library-btn {
   vertical-align: top;
   margin-top: 0;
 }
+
+
+/* Text areas in table cells grow with their text (textarea-autogrow.js) */
+.matrix-container table textarea.matrix-text-cell {
+    resize: none;
+    overflow: hidden;
+    line-height: 1.4;
+    min-height: 2rem;
+    text-align: start;
+}
+
+/* Matrix style "Spaced boxes" (display_mode = boxes): every cell is its own box, with room between rows */
+.matrix-container table.matrix-boxes {
+    border-collapse: separate;
+    border-spacing: 0.5rem 0.5rem;
+    border: 0;
+}
+.matrix-container table.matrix-boxes th,
+.matrix-container table.matrix-boxes td {
+    border: 0 !important;
+    background: transparent !important;
+}
+.matrix-container table.matrix-boxes th {
+    text-align: start;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #1e293b;
+    padding: 0.25rem 0.25rem;
+}
+.matrix-container table.matrix-boxes td {
+    padding: 0;
+    vertical-align: top;
+}
+.matrix-container table.matrix-boxes td input:not([type="checkbox"]):not([type="radio"]),
+.matrix-container table.matrix-boxes td select,
+.matrix-container table.matrix-boxes td textarea {
+    border: 1px solid #cbd5e1;
+    border-radius: 0.375rem;
+    background: #fff;
+    padding: 0.5rem 0.75rem;
+}
+
+/* "Add row" button under a spaced boxes table: centred */
+.matrix-container:has(table.matrix-boxes) .matrix-user-rows-actions {
+    text-align: center;
+}

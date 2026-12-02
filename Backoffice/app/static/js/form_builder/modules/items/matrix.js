@@ -303,6 +303,8 @@ export const MatrixItem = {
         this._ownRowsLoadToken = (this._ownRowsLoadToken || 0) + 1;
         this.updateOwnRowsVisibility(modalElement);
         if (highlightManualRowsCheckbox) highlightManualRowsCheckbox.checked = false;
+        const displayModeSelect = modalElement.querySelector('#matrix-display-mode');
+        if (displayModeSelect) displayModeSelect.value = 'table';
         if (legendTextInput) legendTextInput.value = 'Manually added row';
         if (legendTextTranslationsInput) legendTextTranslationsInput.value = '{}';
         if (legendShownCheckbox) legendShownCheckbox.checked = true;
@@ -3679,6 +3681,7 @@ export const MatrixItem = {
         const rowTotalValidation = Utils.getElementById('matrix-row-total-validation')?.value || 'none';
         const autoLoadEntities = Utils.getElementById('matrix-auto-load-entities')?.checked === true;
         const highlightManualRows = Utils.getElementById('matrix-highlight-manual-rows')?.checked === true;
+        const displayMode = Utils.getElementById('matrix-display-mode')?.value === 'boxes' ? 'boxes' : 'table';
         const legendText = Utils.getElementById('matrix-legend-text')?.value?.trim() || 'Manually added row';
         const legendTextTranslationsInput = Utils.getElementById('matrix-legend-text-translations');
         const legendShownCheckbox = Utils.getElementById('matrix-legend-shown');
@@ -3693,6 +3696,7 @@ export const MatrixItem = {
             row_mode: selectedMode,
             highlight_manual_rows: highlightManualRows
         };
+        if (displayMode === 'boxes') config.display_mode = 'boxes';
 
         if (showRowTotals) {
             config.row_total_manual_enabled = rowTotalManualEnabled;
@@ -4113,6 +4117,8 @@ export const MatrixItem = {
                 if (autoLoadCheckbox) autoLoadCheckbox.checked = matrixConfig.auto_load_entities === true;
                 this._restoreIncludeOwnMatrixRows(modalElement, matrixConfig.include_own_matrix_rows);
                 if (highlightManualRowsCheckbox) highlightManualRowsCheckbox.checked = matrixConfig.highlight_manual_rows === true;
+                const displayModeRestore = Utils.getElementById('matrix-display-mode');
+                if (displayModeRestore) displayModeRestore.value = matrixConfig.display_mode === 'boxes' ? 'boxes' : 'table';
                 if (legendTextInput) {
                     legendTextInput.value = matrixConfig.legend_text || 'Manually added row';
                 }

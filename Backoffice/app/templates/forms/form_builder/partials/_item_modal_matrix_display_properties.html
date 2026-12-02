@@ -70,6 +70,13 @@
                 </div>
             </div>
         </div>
+        <div class="mb-3">
+            <label for="matrix-display-mode" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Table style') }}</label>
+            <select id="matrix-display-mode" class="w-full max-w-xs px-2 py-1.5 border border-gray-300 rounded-md text-sm">
+                <option value="table">{{ _('Table') }}</option>
+                <option value="boxes">{{ _('Spaced boxes') }}</option>
+            </select>
+        </div>
         <label class="inline-flex items-center">
             <input type="checkbox" id="matrix-highlight-manual-rows" class="form-checkbox h-4 w-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500">
             <span class="ml-2 text-sm text-gray-700">{{ _('Highlight Manually Added Rows') }}</span>

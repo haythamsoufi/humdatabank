@@ -31,7 +31,7 @@ const ROW_GO_UNMATCHED_PREFIX = 'row_go_unmatched|';
  */
 export function __matrixCellSelector(cellKey) {
     const value = String(cellKey ?? '').replace(/["\\]/g, '\\$&');
-    return `input[data-cell-key="${value}"], select[data-cell-key="${value}"], span[data-cell-key="${value}"]`;
+    return `input[data-cell-key="${value}"], select[data-cell-key="${value}"], textarea[data-cell-key="${value}"], span[data-cell-key="${value}"]`;
 }
 
 // Kept in sync with the row-header stripe rules in static/css/forms.css.

@@ -59,6 +59,34 @@ def _record_country_access_request_audit(
             set_audit_details(**fields)
 
 
+def _back_after_status_change(assignment_entity_status):
+    """Where to land after approving, reopening or returning a report.
+
+    A project report goes back to the project page when the user has one (project manager, NSD team); everyone else,
+    and every other kind of assignment, goes to the dashboard with the selected country as before.
+    """
+    try:
+        from app.services.projects.dashboard_cards import project_overview_url
+
+        url = project_overview_url(assignment_entity_status.assigned_form)
+    except Exception:
+        url = None
+    if url:
+        return redirect(url)
+    selected_country_id = session.get(SELECTED_COUNTRY_ID_SESSION_KEY)
+    if selected_country_id:
+        return redirect(url_for("main.dashboard", country_id=selected_country_id))
+    return redirect(url_for("main.dashboard"))
+
+
+def _assignment_label(assignment_entity_status) -> str:
+    """Name of a report for messages: the project and cycle for a project report, else the template name."""
+    form = assignment_entity_status.assigned_form
+    if form is not None and getattr(form, "project_id", None) and form.period_name:
+        return form.period_name
+    return form.template.name if form is not None and form.template else "Template Missing"
+
+
 @bp.route("/select_country/<int:country_id>", methods=["POST"])
 @login_required
 def select_country(country_id):
@@ -161,7 +189,9 @@ def reopen_assignment(aes_id):
                 and assignment_entity_status.assigned_form.template
                 else "Template Missing"
             )
-            if round_was_closed:
+            if getattr(assignment_entity_status.assigned_form, 'project_id', None):
+                flash(_("Report '%(name)s' has been reopened.", name=_assignment_label(assignment_entity_status)), "success")
+            elif round_was_closed:
                 flash(
                     _(
                         "Assignment '%(template)s' has been reopened for %(entity)s only.",
@@ -183,12 +213,7 @@ def reopen_assignment(aes_id):
         flash("Assignment not found.", "danger")
         current_app.logger.warning(f"Admin {current_user.email} attempted to reopen non-existent assignment {aes_id}.")
 
-    # Redirect back to the dashboard, preserving the selected country if possible
-    selected_country_id = session.get(SELECTED_COUNTRY_ID_SESSION_KEY)
-    if selected_country_id:
-         return redirect(url_for("main.dashboard", country_id=selected_country_id))
-    else:
-         return redirect(url_for("main.dashboard"))
+    return _back_after_status_change(assignment_entity_status)
 
 @bp.route("/reopen_assignment_page/<int:aes_id>/<int:page_id>", methods=["POST"])
 @login_required
@@ -468,7 +493,10 @@ def approve_assignment(aes_id):
 
             from app.utils.api.api_serialization import _country_for_aes
             _approved_country = _country_for_aes(assignment_entity_status)
-            flash(f"Assignment '{assignment_entity_status.assigned_form.template.name if assignment_entity_status.assigned_form.template else 'Template Missing'}' for {_approved_country.name if _approved_country else 'N/A'} has been approved.", "success")
+            if getattr(assignment_entity_status.assigned_form, 'project_id', None):
+                flash(f"Report '{_assignment_label(assignment_entity_status)}' has been approved.", "success")
+            else:
+                flash(f"Assignment '{assignment_entity_status.assigned_form.template.name if assignment_entity_status.assigned_form.template else 'Template Missing'}' for {_approved_country.name if _approved_country else 'N/A'} has been approved.", "success")
             current_app.logger.info(f"AssignmentEntityStatus ID {aes_id} status changed to 'approved' by admin {current_user.email}.")
         except Exception as e:
             request_transaction_rollback()
@@ -478,12 +506,7 @@ def approve_assignment(aes_id):
         flash("Assignment not found.", "danger")
         current_app.logger.warning(f"Admin {current_user.email} attempted to approve non-existent assignment {aes_id}.")
 
-    # Redirect back to the dashboard, preserving the selected country if possible
-    selected_country_id = session.get(SELECTED_COUNTRY_ID_SESSION_KEY)
-    if selected_country_id:
-         return redirect(url_for("main.dashboard", country_id=selected_country_id))
-    else:
-         return redirect(url_for("main.dashboard"))
+    return _back_after_status_change(assignment_entity_status)
 
 
 @bp.route("/return_assignment_for_revision/<int:aes_id>", methods=["POST"])
@@ -535,10 +558,7 @@ def return_assignment_for_revision(aes_id):
             "Error returning assignment %s for revision: %s", aes_id, e, exc_info=True
         )
 
-    selected_country_id = session.get(SELECTED_COUNTRY_ID_SESSION_KEY)
-    if selected_country_id:
-        return redirect(url_for("main.dashboard", country_id=selected_country_id))
-    return redirect(url_for("main.dashboard"))
+    return _back_after_status_change(assignment_entity_status)
 
 
 @bp.route("/request_country_access", methods=["POST"])

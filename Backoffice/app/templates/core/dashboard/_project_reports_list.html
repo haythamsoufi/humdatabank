@@ -17,13 +17,12 @@
             {% if r.overdue %}{{ status_label(_('Overdue'), 'danger', '') }}{% endif %}
             {% if r.is_next %}<span class="text-[11px] uppercase tracking-wide font-semibold {{ 'text-red-700' if r.overdue else 'text-blue-700' }}">{{ _('Next to hand in') }}</span>{% endif %}
         </div>
-        {% if r.is_next %}
+        {# every report can be opened from the card; the next one to hand in stands out #}
         <a href="{{ url_for('assignments.view_assignment', aes_id=r.aes_id) }}"
-           class="shrink-0 inline-flex items-center gap-1 rounded-md bg-white px-3 py-1 text-sm font-medium text-blue-700 border border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+           class="shrink-0 inline-flex items-center gap-1 rounded-md bg-white px-3 py-1 text-sm font-medium border focus:outline-none focus:ring-2 focus:ring-blue-500 {{ 'text-blue-700 border-blue-300 hover:bg-blue-100' if r.is_next else 'text-gray-600 border-gray-300 hover:bg-gray-100' }}">
             {% if r.status in ['in_progress', 'requires_revision'] %}{{ _('Continue') }}{% elif r.status == 'pending' %}{{ _('Start') }}{% else %}{{ _('Open') }}{% endif %}
             <i class="fas fa-arrow-right text-xs" aria-hidden="true"></i>
         </a>
-        {% endif %}
         {% if kpis %}
         <div class="flex items-center gap-2" data-project-report-kpis>
             {# Overall (circle), spending rate, activities (circle); circle colour = assessment. The words are only in the tooltip. #}

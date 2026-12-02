@@ -34,8 +34,13 @@
 <div class="bg-white shadow-md border border-gray-200 mb-8">
     {% call scroll_tab_bar(inner_id='portfolio-tabs', aria_label=_('Programme sections')) %}
         <button type="button" role="tab" data-tab="countries" aria-selected="true" class="{{ admin_underline_tab_btn_classes(true) }}">
-            <i class="fas fa-flag mr-1.5"></i>{{ _('Country projects') }}
+            <i class="fas fa-flag mr-1.5"></i>{{ _('Projects') }}
         </button>
+        {% for tab in plugin_tabs %}
+        <button type="button" role="tab" data-tab="{{ tab.id }}" aria-selected="false" class="{{ admin_underline_tab_btn_classes(false) }}">
+            <i class="{{ tab.icon or 'fas fa-table' }} mr-1.5"></i>{{ tab.label }}
+        </button>
+        {% endfor %}
         <button type="button" role="tab" data-tab="monitoring" aria-selected="false" class="{{ admin_underline_tab_btn_classes(false) }}">
             <i class="fas fa-chart-line mr-1.5"></i>{{ _('Monitoring') }}
         </button>
@@ -46,37 +51,129 @@
 
     <div class="p-6">
         <div id="panel-countries" class="settings-panel" role="tabpanel">
+            {% set f = view.filters %}
+            {% macro money(n) -%}{% if n >= 1000000 %}{{ '{:,.1f}'.format(n / 1000000) }} M{% else %}{{ '{:,.0f}'.format(n) }}{% endif %}{%- endmacro %}
+            {% set light = {'green': '#22c55e', 'amber': '#f59e0b', 'red': '#ef4444'} %}
+
+            <form method="get" id="portfolio-filters" action="{{ url_for('project_assignments.portfolio_page', portfolio_key=portfolio_key) }}"
+                  class="grid grid-cols-2 lg:grid-cols-5 gap-3 items-end mb-5">
+                <div>
+                    <label for="f_fund" class="block text-xs font-medium text-gray-600 mb-1">{{ _('Fund') }}</label>
+                    <select id="f_fund" name="f_fund" class="w-full rounded-md border border-gray-300 bg-white px-2 py-2 text-sm">
+                        <option value="">{{ _('All funds') }}</option>
+                        {% for value in all_funds %}<option value="{{ value }}" {% if value == f.fund %}selected{% endif %}>{{ value }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="f_region" class="block text-xs font-medium text-gray-600 mb-1">{{ _('Region') }}</label>
+                    <select id="f_region" name="f_region" class="w-full rounded-md border border-gray-300 bg-white px-2 py-2 text-sm">
+                        <option value="">{{ _('All regions') }}</option>
+                        {% for value in all_regions %}<option value="{{ value }}" {% if value == f.region %}selected{% endif %}>{{ value }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="f_country" class="block text-xs font-medium text-gray-600 mb-1">{{ _('Country') }}</label>
+                    <select id="f_country" name="f_country" class="w-full rounded-md border border-gray-300 bg-white px-2 py-2 text-sm">
+                        <option value="">{{ _('All countries') }}</option>
+                        {% for value in all_countries %}<option value="{{ value }}" {% if value == f.country %}selected{% endif %}>{{ value }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="f_status" class="block text-xs font-medium text-gray-600 mb-1">{{ _('Status') }}</label>
+                    <select id="f_status" name="f_status" class="w-full rounded-md border border-gray-300 bg-white px-2 py-2 text-sm">
+                        <option value="Open" {% if f.status|lower == 'open' %}selected{% endif %}>{{ _('Open') }}</option>
+                        <option value="Closed" {% if f.status|lower == 'closed' %}selected{% endif %}>{{ _('Closed') }}</option>
+                        <option value="All" {% if f.status|lower == 'all' %}selected{% endif %}>{{ _('All') }}</option>
+                    </select>
+                </div>
+                <div>
+                    <a href="{{ url_for('project_assignments.portfolio_page', portfolio_key=portfolio_key) }}"
+                       class="inline-flex w-full items-center justify-center rounded-md bg-gray-500 px-4 py-2 text-sm font-medium text-white hover:bg-gray-600">{{ _('Clear') }}</a>
+                </div>
+            </form>
+
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5" data-portfolio-totals>
+                <div class="rounded-lg border border-gray-200 bg-white p-4 text-center">
+                    <p class="text-xs text-gray-500">{{ _('Total number of projects') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums text-gray-900">{{ view.totals.total }}</p>
+                </div>
+                <div class="rounded-lg border border-gray-200 bg-white p-4 text-center">
+                    <p class="text-xs text-gray-500">{{ _('Open') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums text-gray-900">{{ view.totals.open }}</p>
+                </div>
+                <div class="rounded-lg border border-gray-200 bg-white p-4 text-center">
+                    <p class="text-xs text-gray-500">{{ _('Closed') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums text-gray-900">{{ view.totals.closed }}</p>
+                </div>
+                <div class="rounded-lg border border-gray-200 bg-white p-4 text-center">
+                    <p class="text-xs text-gray-500">{{ _('CHF granted') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums text-gray-900">{{ money(view.totals.granted) }}</p>
+                </div>
+            </div>
+
+            <p class="mb-2 text-sm text-gray-600">{{ _('%(n)s projects shown', n=view.totals.shown) }}</p>
             <div class="overflow-x-auto">
-                <table class="min-w-full text-sm">
+                <table class="min-w-full text-sm" data-portfolio-table>
                     <thead>
                         <tr class="text-left text-xs uppercase text-gray-500 border-b border-gray-200">
-                            <th class="py-2 pr-3">{{ _('Country') }}</th>
-                            <th class="py-2 pr-3">{{ _('Reference') }}</th>
-                            <th class="py-2 pr-3">{{ _('Title') }}</th>
                             <th class="py-2 pr-3">{{ _('Status') }}</th>
-                            <th class="py-2 pr-3">{{ _('Reports') }}</th>
+                            <th class="py-2 pr-3">{{ _('Country') }}</th>
+                            <th class="py-2 pr-3">{{ _('Project') }}</th>
+                            <th class="py-2 pr-3">{{ _('Project manager') }}</th>
+                            <th class="py-2 pr-3 text-right">{{ _('Granted (CHF)') }}</th>
+                            <th class="py-2 pr-3 text-center">{{ _('Reports handed in') }}</th>
+                            <th class="py-2 pr-3 text-center">{{ _('Overdue') }}</th>
+                            <th class="py-2 pr-3 text-center">{{ _('Latest assessment') }}</th>
+                            <th class="py-2 pr-3">{{ _('Next report') }}</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for row in country_rows %}
-                        <tr class="border-b border-gray-100">
-                            <td class="py-3 pr-3 text-gray-800">{{ row.country or '—' }}</td>
-                            <td class="py-3 pr-3 font-medium">
-                                <a href="{{ row.url }}" class="text-blue-700 hover:underline">{{ row.project.reference }}</a>
+                        {% for row in view.rows %}
+                        <tr class="border-b border-gray-100 align-top">
+                            <td class="py-3 pr-3">
+                                <span class="inline-block rounded-md px-2 py-0.5 text-xs font-medium {{ 'bg-blue-100 text-blue-800' if row.is_open else 'bg-gray-100 text-gray-600' }}">{{ row.status }}</span>
                             </td>
-                            <td class="py-3 pr-3 text-gray-700">{{ row.project.title or '—' }}</td>
-                            <td class="py-3 pr-3 text-gray-700">{{ row.project.status }}</td>
-                            <td class="py-3 pr-3 text-gray-700">{{ row.open_reports }} / {{ row.reports }}</td>
+                            <td class="py-3 pr-3 text-gray-800">{{ row.country or '—' }}</td>
+                            <td class="py-3 pr-3">
+                                <a href="{{ row.url }}" class="font-medium text-blue-700 hover:underline">{{ row.title or row.reference }}</a>
+                                <span class="block text-xs text-gray-500">{{ row.reference }}</span>
+                            </td>
+                            <td class="py-3 pr-3 text-gray-700">{{ row.pm or '—' }}</td>
+                            <td class="py-3 pr-3 text-right tabular-nums text-gray-700">{{ '{:,.0f}'.format(row.granted) if row.granted else '—' }}</td>
+                            <td class="py-3 pr-3 text-center tabular-nums text-gray-700">{{ row.reports_done }} / {{ row.reports_total }}</td>
+                            <td class="py-3 pr-3 text-center tabular-nums {{ 'text-red-600 font-semibold' if row.reports_overdue else 'text-gray-400' }}">{{ row.reports_overdue or '—' }}</td>
+                            <td class="py-3 pr-3">
+                                {% if row.overall or row.activities or row.spending_rate is not none %}
+                                <span class="flex items-center justify-center gap-2">
+                                    <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.overall, '#cbd5e1') }}" title="{{ _('Overall') }}"></span>
+                                    {% if row.spending_rate is not none %}<span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ _('Spending') }}">{{ row.spending_rate }}%</span>{% endif %}
+                                    <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.activities, '#cbd5e1') }}" title="{{ _('Activities') }}"></span>
+                                </span>
+                                {% else %}<span class="block text-center text-gray-400">—</span>{% endif %}
+                            </td>
+                            <td class="py-3 pr-3 text-gray-700">
+                                {% if row.next_report %}
+                                    <span class="font-medium">{{ row.next_report.period }}</span>
+                                    <span class="block text-xs {{ 'text-red-600' if row.next_report.bucket == 'overdue' else 'text-gray-500' }}">{% if row.next_report.due %}{{ row.next_report.due[8:10] }}/{{ row.next_report.due[5:7] }}/{{ row.next_report.due[:4] }}{% endif %}</span>
+                                {% else %}—{% endif %}
+                            </td>
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="5" class="py-4 text-gray-600">{{ _('No country projects in this programme.') }}</td>
+                            <td colspan="9" class="py-6 text-center text-gray-500">{{ _('No projects match these filters.') }}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
         </div>
+
+        {% for tab in plugin_tabs %}
+        <div id="panel-{{ tab.id }}" class="settings-panel hidden" role="tabpanel">
+            {% for url in tab.styles or [] %}<link rel="stylesheet" href="{{ url }}">{% endfor %}
+            {{ tab.html|safe }}
+        </div>
+        {% endfor %}
 
         <div id="panel-monitoring" class="settings-panel hidden" role="tabpanel">
             {% include "admin/projects/_monitoring_panel.html" %}
@@ -143,6 +240,8 @@ window.manageAssignmentConfig = {
 <script src="{{ static_url('js/admin/manage-assignment.js') }}" nonce="{{ csp_nonce() }}"></script>
 <script src="{{ static_url('libs/chart.umd.min.js') }}"></script>
 <script src="{{ static_url('js/admin/projects-monitoring.js') }}" nonce="{{ csp_nonce() }}"></script>
+<script src="{{ static_url('js/admin/portfolio-list.js') }}" nonce="{{ csp_nonce() }}"></script>
+{% for tab in plugin_tabs %}{% for url in tab.scripts or [] %}<script src="{{ url }}" nonce="{{ csp_nonce() }}"></script>{% endfor %}{% endfor %}
 <script nonce="{{ csp_nonce() }}">
 (function () {
     var tabs = document.querySelectorAll('#portfolio-tabs .settings-tab');
@@ -178,7 +277,7 @@ window.manageAssignmentConfig = {
     activate('settings');
     {% else %}
     var hash = (location.hash || '').replace('#', '');
-    if (hash === 'monitoring' || hash === 'settings') activate(hash);
+    if (hash && document.getElementById('panel-' + hash)) activate(hash);
     else syncChrome('countries');
     {% endif %}
 })();

@@ -11,6 +11,8 @@ import datetime as dt
 import io
 from typing import Sequence
 
+from urllib.parse import quote
+
 from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
 from flask_babel import _
 from flask_login import current_user
@@ -423,7 +425,7 @@ def project_new():
                 get_or_create_project_assignment(project)
                 db.session.commit()
                 flash(_("Project %(ref)s created.", ref=project.reference), "success")
-                return redirect(url_for("project_assignments.project_page", project_id=project.id))
+                return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
             except Exception as exc:
                 request_transaction_rollback()
                 current_app.logger.error("Create project failed: %s", exc, exc_info=True)
@@ -473,6 +475,60 @@ def _monitoring_filter_choices(projects: list) -> dict:
         "all_countries": countries,
         "all_managers": sorted(managers.values(), key=lambda item: item["label"].casefold()),
     }
+
+
+def _portfolio_view(portfolio_projects: list) -> dict:
+    """Filters, totals and rows of the Projects tab of a programme: fund, region, country and status.
+
+    The totals follow the fund, region and country filters but not the status, so Open and Closed always add up.
+    """
+    from app.services.projects.monitoring import build_monitoring
+
+    args = request.args
+    filters = {
+        "fund": (args.get("f_fund") or "").strip(),
+        "region": (args.get("f_region") or "").strip(),
+        "country": (args.get("f_country") or "").strip(),
+        "status": (args.get("f_status") or "Open").strip(),
+    }
+    monitoring = build_monitoring(portfolio_projects, include_projects=True)
+    by_id = {summary["project_id"]: summary for summary in monitoring.get("projects", [])}
+
+    def in_scope(summary: dict) -> bool:
+        return (
+            (not filters["fund"] or (summary.get("fund") or "").casefold() == filters["fund"].casefold())
+            and (not filters["region"] or (summary.get("region") or "").casefold() == filters["region"].casefold())
+            and (not filters["country"] or (summary.get("country") or "").casefold() == filters["country"].casefold())
+        )
+
+    scope = [by_id[p.id] for p in portfolio_projects if p.id in by_id and in_scope(by_id[p.id])]
+    wanted = filters["status"].casefold()
+    rows = [
+        summary for summary in scope
+        if wanted in ("", "all") or (wanted == "open" and summary["is_open"]) or (wanted == "closed" and not summary["is_open"])
+    ]
+    rows.sort(key=lambda s: ((s.get("country") or "").casefold(), (s.get("reference") or "").casefold()))
+    plugin_manager = getattr(current_app, "plugin_manager", None)
+    plugin_urls = {}
+    if plugin_manager is not None:
+        shown = {summary["project_id"] for summary in rows}
+        plugin_urls = plugin_manager.get_project_overview_urls([p for p in portfolio_projects if p.id in shown])
+    here = request.full_path.rstrip("?")
+    for summary in rows:
+        plugin_url = plugin_urls.get(summary["project_id"])
+        # a plugin's own project page gets ?back= so its back button returns to this list, filters included
+        summary["url"] = (
+            f"{plugin_url}{'&' if '?' in plugin_url else '?'}back={quote(here, safe='')}" if plugin_url
+            else url_for("project_assignments.project_page", project_id=summary["project_id"])
+        )
+    totals = {
+        "total": len(scope),
+        "open": sum(1 for s in scope if s["is_open"]),
+        "closed": sum(1 for s in scope if not s["is_open"]),
+        "granted": sum(s.get("granted") or 0.0 for s in scope),
+        "shown": len(rows),
+    }
+    return {"filters": filters, "rows": rows, "totals": totals, "monitoring": monitoring}
 
 
 def _portfolio_settings(projects: list) -> ProjectAssignment:
@@ -570,8 +626,15 @@ def portfolio_page(portfolio_key: str):
     country_rows.sort(key=lambda row: ((row["country"] or "").casefold(), row["project"].reference.casefold()))
     label = _portfolio_label(key)
     _manager, scoped_to_self = scope_manager(current_user, "")
+    view = _portfolio_view(portfolio_projects)
+    plugin_manager = getattr(current_app, "plugin_manager", None)
+    plugin_tabs = (
+        plugin_manager.get_portfolio_tabs(key, portfolio_projects, view["monitoring"]) if plugin_manager is not None else []
+    )
     return render_template(
         "admin/assignments/project_portfolio.html",
+        view=view,
+        plugin_tabs=plugin_tabs,
         portfolio_label=label,
         portfolio_key=key,
         projects=projects,
@@ -594,6 +657,12 @@ def portfolio_page(portfolio_key: str):
 @permission_required_any("admin.assignments.view", "nsd_funds.pm_overview")
 def project_page(project_id: int):
     project = _project_or_404(project_id)
+    if request.method == "GET" and not request.args.get("generic"):
+        # A programme can bring its own project page (for example the NSD page); ?generic=1 opens this one.
+        plugin_manager = getattr(current_app, "plugin_manager", None)
+        plugin_url = plugin_manager.get_project_overview_urls([project]).get(project.id) if plugin_manager else None
+        if plugin_url:
+            return redirect(plugin_url)
     settings_existed = ProjectAssignment.query.filter_by(project_id=project.id).first() is not None
     settings = get_or_create_project_assignment(project)
     if request.method == "GET" and not settings_existed:
@@ -614,7 +683,7 @@ def project_page(project_id: int):
                     )
                 else:
                     flash(_("Settings saved. Every report already matched."), "success")
-                return redirect(url_for("project_assignments.project_page", project_id=project.id))
+                return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
             except Exception as exc:
                 request_transaction_rollback()
                 current_app.logger.error("Save project settings failed: %s", exc, exc_info=True)
@@ -662,7 +731,7 @@ def project_edit(project_id: int):
             if is_json_request() or request.headers.get("X-Requested-With") == "XMLHttpRequest":
                 return json_ok(message=_("Project saved."))
             flash(_("Project saved."), "success")
-            return redirect(url_for("project_assignments.project_page", project_id=project.id))
+            return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
         except Exception as exc:
             request_transaction_rollback()
             current_app.logger.error("Update project failed: %s", exc, exc_info=True)
@@ -671,7 +740,7 @@ def project_edit(project_id: int):
         flash(_("A project with this reference already exists."), "warning")
     else:
         flash(_("Select a country."), "warning")
-    return redirect(url_for("project_assignments.project_page", project_id=project.id))
+    return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
 
 
 _INLINE_LIMITS = {
@@ -796,7 +865,7 @@ def project_delete(project_id: int):
             _("Cannot delete %(ref)s: a campaign assignment still includes it.", ref=project.reference),
             "warning",
         )
-        return redirect(url_for("project_assignments.project_page", project_id=project.id))
+        return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
     try:
         ref = project.reference
         for cycle in list(project.cycle_assignments or []):
@@ -810,7 +879,7 @@ def project_delete(project_id: int):
         request_transaction_rollback()
         current_app.logger.error("Delete project failed: %s", exc, exc_info=True)
         flash(_("Could not delete the project."), "danger")
-        return redirect(url_for("project_assignments.project_page", project_id=project.id))
+        return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
     return redirect(url_for("assignment_management.manage_assignments", type="project"))
 
 
@@ -849,7 +918,7 @@ def project_add_report(project_id: int):
             due = None
     if not slot or not template_id:
         flash(_("Choose a report and a published template."), "warning")
-        return redirect(url_for("project_assignments.project_page", project_id=project.id))
+        return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
     try:
         _add_report(project, slot, int(template_id), due=due, start=start, end=end)
         db.session.commit()
@@ -858,7 +927,7 @@ def project_add_report(project_id: int):
         request_transaction_rollback()
         current_app.logger.error("Add project report failed: %s", exc, exc_info=True)
         flash(_("Could not add the report."), "danger")
-    return redirect(url_for("project_assignments.project_page", project_id=project.id))
+    return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
 
 
 def _cycle_or_404(project: Project, assignment_id: int) -> AssignedForm:
@@ -877,7 +946,7 @@ def project_report_close(project_id: int, assignment_id: int):
     assignment.is_closed = True
     db.session.commit()
     flash(_("Closed report %(name)s.", name=assignment.custom_name or assignment.period_name), "success")
-    return redirect(url_for("project_assignments.project_page", project_id=project.id))
+    return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
 
 
 @bp.route("/assignments/projects/<int:project_id>/reports/<int:assignment_id>/reopen", methods=["POST"])
@@ -891,7 +960,7 @@ def project_report_reopen(project_id: int, assignment_id: int):
         aes.reopened_after_close = True
     db.session.commit()
     flash(_("Reopened report %(name)s.", name=assignment.custom_name or assignment.period_name), "success")
-    return redirect(url_for("project_assignments.project_page", project_id=project.id))
+    return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
 
 
 @bp.route("/assignments/projects/<int:project_id>/reports/<int:assignment_id>/dates", methods=["POST"])
@@ -905,7 +974,7 @@ def project_report_dates(project_id: int, assignment_id: int):
         due = _parse_date(request.form.get("due_date"))
     except ValueError:
         flash(_("Enter a valid date."), "warning")
-        return redirect(url_for("project_assignments.project_page", project_id=project.id))
+        return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
     aes = AssignmentEntityStatus.query.filter_by(
         assigned_form_id=assignment.id,
         entity_type=EntityType.project.value,
@@ -915,7 +984,7 @@ def project_report_dates(project_id: int, assignment_id: int):
         aes.due_date = dt.datetime.combine(due, dt.datetime.min.time()) if due else None
     db.session.commit()
     flash(_("Report dates saved."), "success")
-    return redirect(url_for("project_assignments.project_page", project_id=project.id))
+    return redirect(url_for("project_assignments.project_page", project_id=project.id, generic=1))
 
 
 def _apply_project_filters(query, *, status="", portfolio="", fund="", country="", region="", manager=""):

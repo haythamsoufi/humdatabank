@@ -459,6 +459,9 @@ def _project_summary(p: Dict[str, Any], reports: List[Dict[str, Any]], today: dt
 def _report_row(p: Dict[str, Any], r: Dict[str, Any]) -> Dict[str, Any]:
     return {
         **_project_base(p),
+        "aes_id": r.get("aes_id"),
+        "fund": p["fund"],
+        "project_status": p["status"],
         "period": r["period"],
         "type": r["type"],
         "status": r["status"],
@@ -492,8 +495,12 @@ def compute_monitoring(
     today: Optional[dt.date] = None,
     *,
     answers_available: bool = False,
+    include_projects: bool = False,
 ) -> Dict[str, Any]:
-    """Build the monitoring payload (KPIs, chart series, worklists) from plain dicts."""
+    """Build the monitoring payload (KPIs, chart series, worklists) from plain dicts.
+
+    ``include_projects`` adds ``projects``: the summary of every project (for lists on server-rendered pages).
+    """
     today = today or dt.date.today()
     by_project: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
     project_by_id = {p["id"]: p for p in projects}
@@ -699,12 +706,17 @@ def compute_monitoring(
             "data_quality": len(quality),
         },
         "report_rows": all_rows,
+        **({"projects": summaries} if include_projects else {}),
     }
 
 
-def build_monitoring(projects: Iterable[Project], today: Optional[dt.date] = None) -> Dict[str, Any]:
+def build_monitoring(
+    projects: Iterable[Project], today: Optional[dt.date] = None, *, include_projects: bool = False
+) -> Dict[str, Any]:
     """Load everything for ``projects`` and compute the monitoring payload."""
     project_dicts = load_project_dicts(projects)
     reports = load_report_rows([p["id"] for p in project_dicts])
     answers = attach_plugin_answers(reports)
-    return compute_monitoring(project_dicts, reports, today, answers_available=answers)
+    return compute_monitoring(
+        project_dicts, reports, today, answers_available=answers, include_projects=include_projects
+    )

@@ -1,5 +1,5 @@
 from flask import render_template, request, redirect, url_for, flash, session, current_app
-from flask_login import login_required, current_user
+from flask_login import login_required, current_user, user_logged_in
 from app.models import db, User, AssignedForm, Country, FormTemplate, FormTemplateVersion, FormData, PublicSubmission, SubmittedDocument, FormSection, FormItem, FormItemType, QuestionType, EntityActivityLog, CountryAccessRequest
 from app.models.assignments import AssignmentEntityStatus
 from app.models.core import UserEntityPermission
@@ -126,6 +126,14 @@ def _first_accessible_admin_url_for_user(user):
     return None
 
 
+def _note_sign_in(sender, user=None, **extra):
+    """A sign-in just happened: the next dashboard visit may be redirected to a plugin's landing page."""
+    session["landing_pending"] = True
+
+
+user_logged_in.connect(_note_sign_in)
+
+
 @bp.route("/", methods=["GET", "POST"])
 @login_required
 def dashboard():
@@ -136,6 +144,13 @@ def dashboard():
     from public forms, combined in the assignments section.
     Also allows users to self-assign templates marked for self-reporting.
     """
+    # Right after signing in, a plugin may name a better home page (for example the NSD programme page).
+    if request.method == "GET" and session.pop("landing_pending", False):
+        manager = getattr(current_app, "plugin_manager", None)
+        landing = manager.get_landing_url(current_user) if manager is not None else None
+        if landing:
+            return redirect(landing)
+
     # Get user entities (all entity types user has access to)
     user_entities = []
     user_countries = []

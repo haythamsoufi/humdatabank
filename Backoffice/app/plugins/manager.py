@@ -1874,6 +1874,28 @@ class PluginManager:
                 return heading
         return None
 
+    def get_landing_url(self, user) -> Optional[str]:
+        """The first active plugin that names a landing page for ``user`` decides."""
+        for plugin_id, plugin in self._integrating_plugins().items():
+            try:
+                url = plugin.get_landing_url(user)
+            except Exception as exc:
+                self.logger.warning("get_landing_url failed for plugin %s: %s", plugin_id, exc)
+                continue
+            if url:
+                return str(url)
+        return None
+
+    def get_portfolio_tabs(self, portfolio_key: str, projects, monitoring) -> list:
+        """Tabs of the active plugins for a programme page, in plugin order."""
+        tabs: list = []
+        for plugin_id, plugin in self._integrating_plugins().items():
+            try:
+                tabs.extend(plugin.get_portfolio_tabs(portfolio_key, list(projects or []), monitoring or {}) or [])
+            except Exception as exc:
+                self.logger.warning("get_portfolio_tabs failed for plugin %s: %s", plugin_id, exc)
+        return tabs
+
     def get_project_overview_urls(self, projects) -> Dict[int, str]:
         """The overview page a plugin offers per project (the first plugin to answer wins), keyed by project id."""
         urls: Dict[int, str] = {}

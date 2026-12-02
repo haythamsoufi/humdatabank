@@ -11,8 +11,8 @@ NSD admins (and System Managers) may add ``?as=<email>`` to preview another PM's
 """
 from pathlib import Path
 
-from flask import Blueprint, abort, jsonify, redirect, request, url_for
-from flask_login import current_user
+from flask import Blueprint, abort, current_app, jsonify, redirect, request, url_for
+from flask_login import current_user, login_required
 
 from app.routes.admin.shared import permission_required
 from app.services.organization.authorization_service import AuthorizationService
@@ -55,13 +55,84 @@ def pm_overview():
 
 
 @pm_bp.route("/projects/<path:reference>", methods=["GET"])
-@permission_required(NSD_PM_PERMISSION)
+@login_required
 def project_detail(reference):
-    email, _previewing = _viewing()
+    """The whole project on one page, for its project manager and whoever may see every project.
+
+    The National Society focal point does not get this page: they go straight to the final report.
+    """
+    from flask import render_template
+    from sqlalchemy.orm import joinedload
+
+    from app.models import AssignedForm, AssignmentEntityStatus
+    from app.models.enums import AssignmentScope, EntityType
+    from app.services.assignments.access_service import apply_assignment_access
+    from app.services.projects.access import can_see_project, can_view_all_projects
+    from app.services.projects.dashboard_cards import project_report_progress
+    from app.utils.common.datetime_helpers import utcnow
+
     project = Project.query.filter_by(reference=reference.strip()).first()
-    if project is None or data.norm_email(project.manager_email) != email:
+    if project is None:
         abort(404)
-    return redirect(url_for("project_assignments.project_page", project_id=project.id))
+    if not (can_see_project(current_user, project) or can_view_all_projects(current_user)):
+        abort(404)
+
+    detail = data.project_detail(project.reference) or {}
+    today = utcnow().date()
+    rows = (
+        apply_assignment_access(
+            AssignmentEntityStatus.query.join(AssignedForm, AssignedForm.id == AssignmentEntityStatus.assigned_form_id),
+            current_user, AssignmentEntityStatus.assigned_form_id,
+        )
+        .options(joinedload(AssignmentEntityStatus.assigned_form))
+        .filter(AssignedForm.scope == AssignmentScope.project_cycle.value,
+                AssignedForm.project_id == project.id, AssignedForm.is_active.is_(True),
+                AssignmentEntityStatus.entity_type == EntityType.project.value)
+        .all()
+    )
+    visible = {r.id for r in rows}
+    reports = [r for r in detail.get("reports", []) if r.get("aes_id") in visible]
+    outcomes = _outcomes_view(project, detail)
+    return render_template(
+        "plugins/nsd_projects/nsd_pm/project_overview.html",
+        project=project, detail=detail, reports=reports, outcomes=outcomes,
+        light=data.assessment_light, final_kind=data.FINAL,
+    )
+
+
+def _pct(actual, planned):
+    """actual / planned as a whole-number percentage, or None when either is missing or planned is zero."""
+    a, b = data.parse_amount(actual), data.parse_amount(planned)
+    return round(100.0 * a / b) if a is not None and b else None
+
+
+def _outcomes_view(project, detail) -> list:
+    """Planned outcomes from the project plan, with the actual budget and indicator values of the final report."""
+    plan = project.plan_data if isinstance(project.plan_data, list) else []
+    from plugins.nsd_projects.logframe_clean import drop_empty_outcomes
+
+    plan = drop_empty_outcomes(plan)
+    actual = drop_empty_outcomes(detail.get("outcomes") or [])
+    base = plan or actual
+    out = []
+    for i, o in enumerate(base):
+        done = actual[i] if i < len(actual) else {}
+        done_inds = [x for x in (done.get("indicators") or []) if isinstance(x, dict)]
+        indicators = []
+        for j, ind in enumerate([x for x in (o.get("indicators") or []) if isinstance(x, dict)]):
+            reported = done_inds[j] if j < len(done_inds) else {}
+            actual_target = reported.get("actual_target")
+            indicators.append({
+                "name": ind.get("name"), "baseline": ind.get("baseline"), "target": ind.get("target"),
+                "actual_target": actual_target, "pct": _pct(actual_target, ind.get("target")),
+            })
+        planned = o.get("planned_budget")
+        actual_budget = done.get("actual_budget")
+        out.append({
+            "category": o.get("category"), "definition": o.get("definition"), "planned_budget": planned,
+            "actual_budget": actual_budget or None, "budget_pct": _pct(actual_budget, planned), "indicators": indicators,
+        })
+    return out
 
 
 @pm_bp.route("/links", methods=["GET"])

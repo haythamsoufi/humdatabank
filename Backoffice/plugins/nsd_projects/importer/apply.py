@@ -29,6 +29,7 @@ from app.utils.common.datetime_helpers import utcnow
 from plugins.nsd_projects.constants import ENTITY_TYPE, FINAL_SLOT
 from plugins.nsd_projects import schedule as nsd_schedule
 
+from plugins.nsd_projects import final_labels as fl
 from . import restrictions
 from . import layout
 from .workbook import Book, logframe_structure
@@ -531,17 +532,23 @@ class Run:
             return
         L = self.lk.item
         when = dt.datetime.fromisoformat(r['review_date']) if r['review_date'] else None
-        for label, v in (('Review author(s)', r['review_author']), ('Review date', r['review_date']),
+        for label, v in (('Author(s)', r['review_author']), ('Date', r['review_date']),
                          ('Overall implementation assessment', r['overall_assessment']),
                          ("Activities' implementation according to the plan", r['activities_status']),
                          ('OPTIONAL extra KPI (if helpful)', r['extra_kpi']), ('OPTIONAL Comments', r['implementation_comments'])):
             if v:
                 self.put(aes, L(key, label), value=v, when=when)
         self._expected_cell(aes, key, proj.p, r['actual_spending_chf'] or None, when)
-        self.repeat_rows(aes, key, 'Last quarter action points (optional)', r['last_action_points'] or [],
-                         {'Action point': 'action', 'Follow up / comments': 'follow_up'})
-        self.repeat_rows(aes, key, 'Next quarter action points (optional)', r['next_action_points'] or [],
-                         {'Action point': 'action', 'By whom (names)': 'by_whom', 'By when': 'by_when'})
+        for label, rows, cols in (
+            ('Last quarter action points', r['last_action_points'],
+             (('Action Points', 'action'), ('Follow up/comments', 'follow_up'))),
+            ('Next quarter action points', r['next_action_points'],
+             (('Action Points', 'action'), ('By whom (Names)', 'by_whom'), ('By when', 'by_when'))),
+        ):
+            data = [{col: x.get(k) or '' for col, k in cols} for x in (rows or [])
+                    if isinstance(x, dict) and any(str(x.get(k) or '').strip() for _, k in cols)]
+            if data:
+                self.put(aes, L(key, label), disagg=matrix_rows(data), dtype='matrix', when=when)
         self.finish_aes(aes, r['status'], when)
         self.stats['quarterly_reports'] += 1
 
@@ -551,19 +558,18 @@ class Run:
             return
         L = self.lk.item
         when = dt.datetime.fromisoformat(r['review_date']) if r['review_date'] else None
-        simple = (('Review author(s)', r['review_author']), ('Review date', r['review_date']),
+        simple = (('Author(s)', r['review_author']), ('Date', r['review_date']),
                   ('Overview of achieved results', r['achieved_results']),
-                  ('Major changes from the original plan', r['major_changes']),
-                  ('Overall implementation assessment', r['overall_assessment']),
-                  ("Activities' implementation", r['activities_assessment']),
+                  (fl.PLAN_CHANGES, r['major_changes']),
+                  (fl.OVERALL, r['overall_assessment']),
+                  (fl.ACTIVITIES, r['activities_assessment']),
                   ('To the National Society development', r['ns_development']),
                   ('To the National Society humanitarian impacts and resilience of communities', r['humanitarian_impacts']),
-                  ('Unexpected outcomes or impacts', r['unexpected_outcomes']),
-                  ('Actual beneficiaries reached', r['actual_beneficiaries']),
-                  ('Share key lessons learned from the implementation and results of the initiative', r['lessons_learned']),
-                  ('What would you do differently next time?', r['advice']),
-                  ('Any tips or tools you would like to share with other National Societies?', r['tips_tools']),
-                  ('Additional information', r['additional_information']))
+                  (fl.UNEXPECTED, r['unexpected_outcomes']),
+                  (fl.LESSONS, r['lessons_learned']),
+                  (fl.DIFFERENTLY, r['advice']),
+                  (fl.TIPS, r['tips_tools']),
+                  (fl.ADDITIONAL, r['additional_information']))
         for label, v in simple:
             if v:
                 self.put(aes, L(key, label), value=v, when=when)
@@ -572,12 +578,12 @@ class Run:
         if isinstance(r['collab_rcrc'], list) and r['collab_rcrc']:
             self.put(aes, L(key, 'RCRC partners'), value=json.dumps([str(x) for x in r['collab_rcrc']]), when=when)
         if isinstance(r['collab_other'], list) and r['collab_other']:
-            self.put(aes, L(key, 'Other partners'), disagg=matrix_rows([{'Partner name': str(x)} for x in r['collab_other']]),
+            self.put(aes, L(key, fl.OTHER_PARTNERS), disagg=matrix_rows([{'Partner name': str(x)} for x in r['collab_other']]),
                      dtype='matrix', when=when)
         if isinstance(r['new_partnerships'], list) and r['new_partnerships']:
             rows = [{'Type of partner': x.get('type'), 'Who': x.get('who'), 'Purpose': x.get('purpose')}
                     for x in r['new_partnerships'] if isinstance(x, dict)]
-            self.put(aes, L(key, 'New partnerships'), disagg=matrix_rows(rows),
+            self.put(aes, L(key, fl.NEW_PARTNERSHIPS), disagg=matrix_rows(rows),
                      dtype='matrix', when=when)
         if isinstance(r['logframe_json'], list) and r['logframe_json']:
             self.put(aes, L(key, 'Outcomes and outputs'), disagg=r['logframe_json'], dtype='plugin', when=when)

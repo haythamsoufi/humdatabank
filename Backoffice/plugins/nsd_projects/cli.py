@@ -50,6 +50,24 @@ def register_cli(app):
         db.session.commit()
         click.echo(f"cycles: {len(cycles)}")
 
+    @app.cli.command("nsd-clean-empty-outcomes")
+    @click.option("--dry-run", is_flag=True, help="Count what would change without writing it.")
+    @with_appcontext
+    def nsd_clean_empty_outcomes(dry_run):
+        """Remove blank outcomes (nothing in them) from NSD project plans and saved outcomes tables."""
+        from plugins.nsd_projects.logframe_clean import clean
+
+        click.echo(f"dry_run={dry_run} {clean(dry_run=dry_run)}")
+
+    @app.cli.command("nsd-convert-action-points")
+    @click.option("--dry-run", is_flag=True, help="Count conversions without writing them.")
+    @with_appcontext
+    def nsd_convert_action_points(dry_run):
+        """Move the old action point repeat entries of NSD quarterly reports into the follow-up tables."""
+        from plugins.nsd_projects.convert_action_points import convert
+
+        click.echo(f"dry_run={dry_run} {convert(dry_run=dry_run)}")
+
     @app.cli.command("nsd-convert-partner-lists")
     @click.option("--dry-run", is_flag=True, help="Count conversions without writing them.")
     @with_appcontext

@@ -14,14 +14,19 @@ from app.models import FormData, FormItem
 from plugins.nsd_projects.importer import layout
 from plugins.nsd_projects.importer.apply import matrix_rows
 
-OTHER_PARTNERS = "Other partners"
-NEW_PARTNERSHIPS = "New partnerships"
+from plugins.nsd_projects import final_labels as fl
+
+OTHER_PARTNERS = fl.OTHER_PARTNERS
+NEW_PARTNERSHIPS = fl.NEW_PARTNERSHIPS
+# the legacy fields may still carry their old names when this runs before the template was renamed
+OTHER_NAMES = (fl.OTHER_PARTNERS, fl.OLD_OTHER_PARTNERS)
+NEW_NAMES = (fl.NEW_PARTNERSHIPS, fl.OLD_NEW_PARTNERSHIPS)
 
 
 def matrix_config_for(label: str) -> Dict[str, Any]:
     from plugins.nsd_projects.ensure_templates import _user_rows_matrix
 
-    if label == OTHER_PARTNERS:
+    if label in OTHER_NAMES:
         return _user_rows_matrix("Add partner", [{"name": "Partner name", "type": "text"}])
     return _user_rows_matrix("Add partnership", [
         {"name": "Type of partner", "type": "select", "options": list(layout.PARTNER_TYPES)},
@@ -36,7 +41,7 @@ def rows_for(label: str, items: Any) -> List[dict]:
     for entry in items if isinstance(items, list) else []:
         if not isinstance(entry, dict):
             continue
-        if label == OTHER_PARTNERS:
+        if label in OTHER_NAMES:
             out.append({"Partner name": entry.get("name")})
         else:
             out.append({"Type of partner": entry.get("type"), "Who": entry.get("who"), "Purpose": entry.get("purpose")})
@@ -47,7 +52,7 @@ def convert(dry_run: bool = False) -> Dict[str, int]:
     stats = {"items": 0, "answers": 0}
     legacy = (
         FormItem.query.filter(FormItem.item_type == "plugin_nsd_list", FormItem.archived.is_(False))
-        .filter(FormItem.label.in_([OTHER_PARTNERS, NEW_PARTNERSHIPS]))
+        .filter(FormItem.label.in_(list(OTHER_NAMES + NEW_NAMES)))
         .all()
     )
     for item in legacy:

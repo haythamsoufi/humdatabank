@@ -60,11 +60,7 @@
                 el.readOnly = true;
                 el.tabIndex = -1;
                 el.classList.add('nsd-info-value');
-                if (el.tagName === 'TEXTAREA') {
-                    el.rows = 1;
-                    el.style.height = 'auto';
-                    if (el.scrollHeight) el.style.height = el.scrollHeight + 'px';
-                }
+                // long text: the core folds the box to a few lines with a "Show full text" button
             });
         });
     }
@@ -115,7 +111,9 @@
     // Quarterly ratings (3 options) get green / amber / red; the final-report
     // assessments (any option count) get the neutral grey cards MOMO uses there.
     var TRAFFIC_LABELS = ['Overall implementation assessment', "Activities' implementation according to the plan"];
-    var NEUTRAL_LABELS = ['Overall implementation assessment', "Activities' implementation"];
+    // the final report uses MOMO's wording (plugins/nsd_projects/final_labels.py); the old labels stay for templates not renamed yet
+    var NEUTRAL_LABELS = ['Please assess your overall implementation', 'Please assess the implementation of your planned activities',
+                          'Overall implementation assessment', "Activities' implementation"];
     var TRAFFIC_CLASSES = ['green', 'amber', 'red']; // option order: best to worst
 
     // The core layout step clones form blocks (dropping listeners), so the cards are

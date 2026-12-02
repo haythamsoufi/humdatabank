@@ -296,6 +296,42 @@ class NsdProjectsPlugin(BasePlugin):
             out[project.id] = [f"CHF {float(project.amount_granted):,.0f}"]
         return out
 
+    def get_project_report_heading(self, assigned_form):
+        """"CBF Quarterly review, Year 1, Quarter 1" with the reporting period under it, as in MOMO."""
+        import re
+
+        from app.models.projects import Project
+        from app.services.projects.service import parse_cycle_slot
+
+        project = Project.query.get(assigned_form.project_id) if getattr(assigned_form, "project_id", None) else None
+        if project is None or (project.portfolio or "").strip() != "NSD":
+            return None
+        fund = (project.fund or "").strip()
+        slot = parse_cycle_slot(assigned_form.period_name) or ""
+        match = re.match(r"^Y(\d+)Q(\d+)$", slot, re.IGNORECASE)
+        if match:
+            title = f"{fund} Quarterly review, Year {int(match.group(1))}, Quarter {int(match.group(2))}"
+            start, end = assigned_form.period_start, assigned_form.period_end
+        else:
+            title = f"{fund} Final Report"
+            start, end = project.start_date, project.end_date
+        subtitle = f"{start.strftime('%d/%m/%Y')} – {end.strftime('%d/%m/%Y')}" if start and end else ""
+        return {"title": title.strip(), "subtitle": subtitle}
+
+    def get_project_overview_url(self, project):
+        """The title of an NSD project card opens the PM-facing project page."""
+        if (getattr(project, "portfolio", None) or "").strip() != "NSD" or not getattr(project, "reference", None):
+            return None
+        from flask import url_for
+        from flask_login import current_user
+
+        from app.services.projects.access import can_see_project, can_view_all_projects
+
+        # a National Society focal point has no project page: their card opens the final report
+        if not (can_see_project(current_user, project) or can_view_all_projects(current_user)):
+            return None
+        return url_for("nsd_pm.project_detail", reference=project.reference)
+
     def project_report_audience(self, project, slot: str):
         """Final reports include focal points; every NSD cycle includes project managers and the NSD team."""
         if (getattr(project, "portfolio", None) or "").strip() != "NSD":
@@ -328,7 +364,8 @@ class NsdProjectsPlugin(BasePlugin):
                 trigger="interval",
                 trigger_args={
                     "hours": refresh.interval_hours(),
-                    "next_run_time": dt.datetime.now() + dt.timedelta(minutes=1),
+                    # timezone-aware: the scheduler reads a naive time in its own zone, not the process clock's
+                    "next_run_time": dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1),
                 },
             ),
         ]

@@ -145,10 +145,6 @@ export class NsdLogframeField {
             const keys = path.split('.');
             const idx = parseInt(keys.pop(), 10);
             this.at(keys.join('.')).splice(idx, 1);
-        } else if (act === 'prefill') {
-            this.data.forEach((o) => (o.outputs || []).forEach((out) => (out.activities || []).forEach((a) => {
-                a.actual_budget = a.planned_budget == null ? '' : a.planned_budget;
-            })));
         } else return;
         this.write();
         this.render();
@@ -251,16 +247,16 @@ export class NsdLogframeField {
     render() {
         const plan = this.mode === 'plan';
         let html = '';
+        const section = this.container.closest('[id^="section-container-"]');
         if (!this.data.length && !plan) {
+            // nothing planned for this project: no card at all (a section that only holds this table is hidden)
+            if (section && section.querySelectorAll('.form-item-block').length <= 1) section.style.display = 'none';
             html = '<div class="nsdlf-empty">No outcomes found for this initiative. They are defined in the project profile.</div>';
         } else {
+            if (section) section.style.display = '';
             html = this.data.map((o, i) => this.outcomeHtml(o, i)).join('');
         }
         if (plan && this.canEdit) html += '<button type="button" class="nsdlf-add" data-act="add-outcome">+ Add outcome</button>';
-        if (!plan && this.canEdit && this.data.length) {
-            html = '<div class="nsdlf-tools"><button type="button" class="nsdlf-add" data-act="prefill" ' +
-                   'title="Fill every activity actual amount spent with its planned budget">= Prefill actual amount spent from planned budget</button></div>' + html;
-        }
         const keep = this.container.querySelector('input.nsdlf-value');
         this.container.innerHTML = html;
         if (keep) this.container.appendChild(keep);

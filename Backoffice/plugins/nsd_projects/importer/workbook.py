@@ -263,4 +263,6 @@ def logframe_structure(rows: List[dict]) -> List[dict]:
                 out['activities'].append({'name': r['text'], 'planned_budget': num(r.get('planned_budget_chf')) or 0})
             elif t == 'Indicator':
                 out['indicators'].append({'name': r['text'], 'baseline': r.get('baseline') or '', 'target': r.get('target') or ''})
-    return [outcomes[o] for o in sorted(order)]
+    from plugins.nsd_projects.logframe_clean import drop_empty_outcomes
+
+    return drop_empty_outcomes([outcomes[o] for o in sorted(order)])

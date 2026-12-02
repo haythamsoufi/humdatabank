@@ -15,6 +15,7 @@ from app.models import FormItem, FormSection, FormTemplate, FormTemplateVersion
 from app.models.enums import FormTemplateVersionStatusValue
 from app.utils.common.datetime_helpers import utcnow
 
+from plugins.nsd_projects import final_labels as fl
 from plugins.nsd_projects.importer import layout
 
 log = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ _SPENDING_MATRIX = {
     "rows": [{"text": "Amount (CHF)"}],
     "columns": [
         {"name": "Expected spending (CHF)", "type": "number_decimal", "decimals": 2},
-        {"name": "Actual amount spent to date (CHF)", "type": "number_decimal", "decimals": 2},
+        {"name": "Actual amount spent to date (CHF)", "type": "number_decimal", "decimals": 2, "required": True},
     ],
     "show_row_totals": False,
     "show_column_totals": False,
@@ -126,12 +127,19 @@ def _matrix(
     return item
 
 
-def _user_rows_matrix(add_label: str, columns: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _user_rows_matrix(
+    add_label: str, columns: List[Dict[str, Any]], display_mode: str = "table", start_with_row: bool = False
+) -> Dict[str, Any]:
     """A core matrix whose rows are added in the form (text / dropdown columns, no totals)."""
-    return {
+    config = {
         "type": "matrix", "row_mode": "manual", "rows": [], "allow_user_rows": True, "add_row_label": add_label,
         "columns": columns, "show_row_totals": False, "show_column_totals": False, "highlight_manual_rows": False,
     }
+    if display_mode == "boxes":
+        config["display_mode"] = "boxes"
+    if start_with_row:
+        config["start_with_row"] = True
+    return config
 
 
 def _plugin(
@@ -179,6 +187,16 @@ def _section(
         if config and (existing.config or {}).get("display_mode") != "summary":
             existing.config = {**(existing.config or {}), **config}
         return existing
+    # An empty section archived by an earlier run is reused, so the builder does not add a new one every time.
+    spare = (
+        FormSection.query.filter_by(version_id=version.id, archived=True)
+        .filter(db.func.lower(FormSection.name) == name.lower())
+        .filter(~FormSection.items.any() if hasattr(FormSection, "items") else db.true())
+        .first()
+    )
+    if spare is not None and not FormItem.query.filter_by(section_id=spare.id).first():
+        spare.archived = False
+        return spare
     sec = FormSection(
         template_id=template.id,
         version_id=version.id,
@@ -238,31 +256,112 @@ def _fill_project_info(
         order += 1
 
 
+_QUARTER_HELP = {
+    "OPTIONAL extra KPI (if helpful)": "Additional KPI information",
+    "OPTIONAL Comments": "Briefly explain the overall assessment and ratings, in particular 'Orange' and 'Red' "
+                         "to identify key challenges.",
+}
+
+
+_RENAMES = {"Review author(s)": "Author(s)", "Review date": "Date"}
+_OLD_FOLLOWUP = ("Last quarter action points (optional)", "Next quarter action points (optional)")
+
+
+def _rename_labels(version: FormTemplateVersion) -> None:
+    """MOMO's labels for the author and date questions, also in templates built before."""
+    for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
+        if item.label in _RENAMES:
+            item.label = _RENAMES[item.label]
+
+
+def _archive_old_followup(version: FormTemplateVersion) -> None:
+    """The two repeat sections became one section with two tables; the answers stay (see nsd-convert-action-points)."""
+    for name in _OLD_FOLLOWUP:
+        section = (
+            FormSection.query.filter_by(version_id=version.id, archived=False)
+            .filter(db.func.lower(FormSection.name) == name.lower())
+            .first()
+        )
+        if section is not None:
+            section.archived = True
+
+
+def _archive_empty_sections(version: FormTemplateVersion) -> None:
+    """Sections the builder created for items that already live elsewhere (a template built by hand names its
+    sections differently) stay empty; they would show as blank cards in the report."""
+    for section in FormSection.query.filter_by(version_id=version.id, archived=False).all():
+        has_items = FormItem.query.filter_by(section_id=section.id, archived=False).first() is not None
+        has_children = FormSection.query.filter_by(parent_section_id=section.id, archived=False).first() is not None
+        if not has_items and not has_children:
+            section.archived = True
+
+
+_BOXES_LABELS = (
+    "Last quarter action points", "Next quarter action points", fl.OTHER_PARTNERS, fl.NEW_PARTNERSHIPS,
+)
+
+
+def _quarter_flags(version: FormTemplateVersion) -> None:
+    """The actual amount spent is required to submit, and the follow-up tables start with one blank row; also for
+    quarterly templates built before these settings existed."""
+    for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
+        if item.item_type != "matrix":
+            continue
+        cfg = dict(item.config or {})
+        matrix = dict(cfg.get("matrix_config") or {})
+        changed = False
+        if item.label == "Spending":
+            columns = [dict(c) for c in matrix.get("columns", []) if isinstance(c, dict)]
+            for column in columns:
+                if column.get("name") == "Actual amount spent to date (CHF)" and not column.get("required"):
+                    column["required"] = True
+                    changed = True
+            matrix["columns"] = columns
+        elif item.label in ("Last quarter action points", "Next quarter action points") and not matrix.get("start_with_row"):
+            matrix["start_with_row"] = True
+            changed = True
+        if changed:
+            cfg["matrix_config"] = matrix
+            item.config = cfg
+
+
+def _boxes_for_followup(version: FormTemplateVersion) -> None:
+    """Tables whose rows people add use the spaced boxes style, also where built before the option existed."""
+    for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
+        if item.label in _BOXES_LABELS and item.item_type == "matrix":
+            cfg = dict(item.config or {})
+            matrix = dict(cfg.get("matrix_config") or {})
+            if matrix.get("display_mode") != "boxes":
+                matrix["display_mode"] = "boxes"
+                cfg["matrix_config"] = matrix
+                item.config = cfg
+
+
+def _fill_quarter_help(version: FormTemplateVersion) -> None:
+    """Hint texts below the optional questions; only where nobody set one yet."""
+    for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
+        text = _QUARTER_HELP.get(item.label)
+        cfg = dict(item.config or {})
+        if text and not cfg.get("show_hint"):
+            cfg.update({"show_hint": True, "hint_text": text, "hint_style": "normal"})
+            item.config = cfg
+
+
 def _build_quarter_structure(template: FormTemplate, version: FormTemplateVersion) -> None:
+    _rename_labels(version)
+    _archive_old_followup(version)
+    db.session.flush()
     labels = _existing_labels(version.id)
     info = _section(template=template, version=version, name="Project information", order=1)
     impl = _section(template=template, version=version, name="Implementation review", order=2)
-    last_ap = _section(
-        template=template,
-        version=version,
-        name="Last quarter action points (optional)",
-        order=3,
-        section_type="repeat",
-    )
-    next_ap = _section(
-        template=template,
-        version=version,
-        name="Next quarter action points (optional)",
-        order=4,
-        section_type="repeat",
-    )
+    followup = _section(template=template, version=version, name="OPTIONAL: Follow up & Action points", order=3)
     db.session.flush()
 
     _fill_project_info(labels, template, version, info)
 
     for label, qtype, options in (
-        ("Review author(s)", "text", None),
-        ("Review date", "date", None),
+        ("Author(s)", "text", None),
+        ("Date", "date", None),
         ("Overall implementation assessment", "single_choice", layout.OVERALL_ASSESSMENT),
         ("Activities' implementation according to the plan", "single_choice", layout.ACTIVITIES_STATUS),
         ("OPTIONAL extra KPI (if helpful)", "textarea", None),
@@ -295,174 +394,166 @@ def _build_quarter_structure(template: FormTemplate, version: FormTemplateVersio
         ),
     )
 
-    # Repeat sections may reuse labels; scope presence checks to the section.
-    def _ensure_in_section(section: FormSection, fields: Sequence[Tuple[str, str]]) -> None:
-        present = {
-            _norm(it.label)
-            for it in FormItem.query.filter_by(section_id=section.id, archived=False).all()
-        }
-        for order, (label, qtype) in enumerate(fields, start=1):
-            if _norm(label) in present:
-                continue
-            _question(
-                template=template,
-                section=section,
-                version=version,
-                label=label,
-                order=float(order),
-                qtype=qtype,
-            )
-            present.add(_norm(label))
-
-    _ensure_in_section(
-        last_ap,
-        (("Action point", "textarea"), ("Follow up / comments", "text")),
-    )
-    _ensure_in_section(
-        next_ap,
-        (
-            ("Action point", "textarea"),
-            ("By whom (names)", "text"),
-            ("By when", "text"),
-        ),
-    )
-
-
-def _build_final_structure(template: FormTemplate, version: FormTemplateVersion) -> None:
-    labels = _existing_labels(version.id)
-    info = _section(template=template, version=version, name="Project information", order=1)
-    results = _section(template=template, version=version, name="Results and impact", order=2)
-    collab = _section(template=template, version=version, name="Collaboration", order=3)
-    learning = _section(template=template, version=version, name="Learning", order=4)
     db.session.flush()
+    _fill_quarter_help(version)
+    _boxes_for_followup(version)
+    _quarter_flags(version)
+    _fill_placeholders(version)
 
-    _fill_project_info(
-        labels,
-        template,
-        version,
-        info,
-        extra=(("Overview of the initiative as planned", "textarea"),),
-    )
-
-    for label, qtype, options in (
-        ("Review author(s)", "text", None),
-        ("Review date", "date", None),
-        ("Overview of achieved results", "textarea", None),
-        ("Major changes from the original plan", "textarea", None),
-        ("Overall implementation assessment", "single_choice", layout.FINAL_OVERALL),
-        ("Activities' implementation", "single_choice", layout.FINAL_ACTIVITIES),
-        ("To the National Society development", "textarea", None),
+    for order, (label, add_label, columns) in enumerate(
         (
-            "To the National Society humanitarian impacts and resilience of communities",
-            "textarea",
-            None,
-        ),
-        ("Unexpected outcomes or impacts", "textarea", None),
-        ("Actual beneficiaries reached", "textarea", None),
-    ):
-        _add_if_missing(
-            labels,
-            label=label,
-            create_fn=lambda label=label, qtype=qtype, options=options, order=len(labels) + 1: _question(
-                template=template,
-                section=results,
-                version=version,
-                label=label,
-                order=float(order),
-                qtype=qtype,
-                options=options,
-            ),
-        )
-
-    _add_if_missing(
-        labels,
-        label="Outcomes and outputs",
-        create_fn=lambda: _plugin(
-            template=template,
-            section=results,
-            version=version,
-            label="Outcomes and outputs",
-            order=float(len(labels) + 1),
-            plugin_type="nsd_logframe",
-            plugin_config={"mode": "report"},
-        ),
-    )
-
-    _add_if_missing(
-        labels,
-        label="Home government",
-        create_fn=lambda: _question(
-            template=template,
-            section=collab,
-            version=version,
-            label="Home government",
-            order=1,
-            qtype="single_choice",
-            options=("Yes", "No"),
-        ),
-    )
-    _add_if_missing(
-        labels,
-        label="RCRC partners",
-        create_fn=lambda: _question(
-            template=template,
-            section=collab,
-            version=version,
-            label="RCRC partners",
-            order=2,
-            qtype="textarea",
-        ),
-    )
-    _add_if_missing(
-        labels,
-        label="Other partners",
-        create_fn=lambda: _matrix(
-            template=template,
-            section=collab,
-            version=version,
-            label="Other partners",
-            order=3,
-            matrix_config=_user_rows_matrix("Add partner", [{"name": "Partner name", "type": "text"}]),
-        ),
-    )
-    _add_if_missing(
-        labels,
-        label="New partnerships",
-        create_fn=lambda: _matrix(
-            template=template,
-            section=collab,
-            version=version,
-            label="New partnerships",
-            order=4,
-            matrix_config=_user_rows_matrix("Add partnership", [
-                {"name": "Type of partner", "type": "select", "options": list(layout.PARTNER_TYPES)},
-                {"name": "Who", "type": "text"},
-                {"name": "Purpose", "type": "text"},
-            ]),
-        ),
-    )
-
-    for order, label in enumerate(
-        (
-            "Share key lessons learned from the implementation and results of the initiative",
-            "What would you do differently next time?",
-            "Any tips or tools you would like to share with other National Societies?",
-            "Additional information",
+            ("Last quarter action points", "Add Action Point",
+             [{"name": "Action Points", "type": "text"}, {"name": "Follow up/comments", "type": "text"}]),
+            ("Next quarter action points", "Add Action Point",
+             [{"name": "Action Points", "type": "text"}, {"name": "By whom (Names)", "type": "text"},
+              {"name": "By when", "type": "text"}]),
         ),
         start=1,
     ):
         _add_if_missing(
             labels,
             label=label,
-            create_fn=lambda label=label, order=order: _question(
+            create_fn=lambda label=label, add_label=add_label, columns=columns, order=order: _matrix(
                 template=template,
-                section=learning,
+                section=followup,
                 version=version,
                 label=label,
                 order=float(order),
-                qtype="textarea",
+                matrix_config=_user_rows_matrix(add_label, columns, display_mode="boxes", start_with_row=True),
             ),
         )
+
+
+def _rename_final(version: FormTemplateVersion) -> None:
+    """MOMO's wording for the sections and questions of the final report, also in templates built before."""
+    for section in FormSection.query.filter_by(version_id=version.id, archived=False).all():
+        if section.name in fl.SECTION_RENAMES:
+            section.name = fl.SECTION_RENAMES[section.name]
+    for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
+        if item.label in fl.RENAMES:
+            item.label = fl.RENAMES[item.label]
+        elif item.label == "Supporting material" and item.item_type == "document_field":
+            item.label = fl.DOCUMENTS
+        elif item.label in fl.DROPPED:
+            item.archived = True
+        if item.label == fl.COLLABORATION and item.type != "blank":
+            item.type = "blank"  # an instruction above the partner questions, nothing to type
+
+
+def _fill_placeholders(version: FormTemplateVersion) -> None:
+    """The hint text inside an empty box (core shows config.placeholder); only where nobody set one."""
+    for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
+        text = fl.PLACEHOLDERS.get(item.label)
+        cfg = dict(item.config or {})
+        if text and not cfg.get("placeholder"):
+            cfg["placeholder"] = text
+            item.config = cfg
+
+
+def _document(*, template, section, version, label: str, order: float) -> FormItem:
+    cfg = dict(_BASE_CONFIG)
+    cfg.update({"max_documents": None, "document_type": None, "show_language": False, "show_document_type": False,
+                "show_year": False, "show_public_checkbox": False})
+    item = FormItem(template_id=template.id, section_id=section.id, version_id=version.id, item_type="document_field",
+                    label=label, order=order, config=cfg)
+    db.session.add(item)
+    return item
+
+
+def _move_to(version: FormTemplateVersion, label: str, section: FormSection, order: float) -> None:
+    item = FormItem.query.filter_by(version_id=version.id, label=label, archived=False).first()
+    if item is not None and item.section_id != section.id:
+        item.section_id = section.id
+        item.order = order
+
+
+def _build_final_structure(template: FormTemplate, version: FormTemplateVersion) -> None:
+    """The final report in MOMO's order and wording: author and date, project information, implementation overview,
+    results (the outcomes and outputs table), emerging impacts, collaboration, lessons learned, supporting material."""
+    _rename_labels(version)
+    _rename_final(version)
+    db.session.flush()
+    labels = _existing_labels(version.id)
+    head = _section(template=template, version=version, name="CBF Final Report - [assignment_period]", order=1)
+    info = _section(template=template, version=version, name="Project information", order=2)
+    impl = _section(template=template, version=version, name="Implementation overview of funded project", order=3)
+    results = _section(template=template, version=version, name="Overview of achieved results", order=4)
+    impacts = _section(template=template, version=version, name=fl.IMPACTS_SECTION, order=5)
+    collab = _section(template=template, version=version, name="Collaboration and partnerships", order=6)
+    lessons = _section(template=template, version=version, name="Lessons learned and good practices", order=7)
+    support = _section(template=template, version=version, name="Supporting material", order=8)
+    db.session.flush()
+
+    _fill_project_info(labels, template, version, info)
+
+    def questions(section, specs, first=1):
+        for order, (label, qtype, options) in enumerate(specs, start=first):
+            _add_if_missing(
+                labels,
+                label=label,
+                create_fn=lambda label=label, qtype=qtype, options=options, order=order: _question(
+                    template=template, section=section, version=version, label=label, order=float(order),
+                    qtype=qtype, options=options,
+                ),
+            )
+
+    questions(head, (("Author(s)", "text", None), ("Date", "date", None)))
+    questions(impl, (
+        ("Overview of the initiative as planned", "textarea", None),
+        ("Overview of achieved results", "textarea", None),
+        (fl.PLAN_CHANGES, "textarea", None),
+        (fl.OVERALL, "single_choice", layout.FINAL_OVERALL),
+        (fl.ACTIVITIES, "single_choice", layout.FINAL_ACTIVITIES),
+    ))
+    _add_if_missing(
+        labels,
+        label="Outcomes and outputs",
+        create_fn=lambda: _plugin(
+            template=template, section=results, version=version, label="Outcomes and outputs", order=1.0,
+            plugin_type="nsd_logframe", plugin_config={"mode": "report"},
+        ),
+    )
+    questions(impacts, (
+        ("To the National Society development", "textarea", None),
+        ("To the National Society humanitarian impacts and resilience of communities", "textarea", None),
+        (fl.UNEXPECTED, "textarea", None),
+    ))
+
+    _add_if_missing(labels, label=fl.COLLABORATION, create_fn=lambda: _question(
+        template=template, section=collab, version=version, label=fl.COLLABORATION, order=1.0, qtype="blank"))
+    _add_if_missing(labels, label="Home government", create_fn=lambda: _question(
+        template=template, section=collab, version=version, label="Home government", order=2.0,
+        qtype="single_choice", options=("Yes", "No")))
+    _add_if_missing(labels, label="RCRC partners", create_fn=lambda: _question(
+        template=template, section=collab, version=version, label="RCRC partners", order=3.0, qtype="textarea"))
+    _add_if_missing(labels, label=fl.OTHER_PARTNERS, create_fn=lambda: _matrix(
+        template=template, section=collab, version=version, label=fl.OTHER_PARTNERS, order=4.0,
+        matrix_config=_user_rows_matrix("Add partner", [{"name": "Partner name", "type": "text"}], display_mode="boxes")))
+    _add_if_missing(labels, label=fl.NEW_PARTNERSHIPS, create_fn=lambda: _matrix(
+        template=template, section=collab, version=version, label=fl.NEW_PARTNERSHIPS, order=5.0,
+        matrix_config=_user_rows_matrix("Add partnership", [
+            {"name": "Type of partner", "type": "select", "options": list(layout.PARTNER_TYPES)},
+            {"name": "Who", "type": "text"},
+            {"name": "Purpose", "type": "text"},
+        ], display_mode="boxes")))
+
+    questions(lessons, (
+        (fl.LESSONS, "textarea", None),
+        (fl.DIFFERENTLY, "textarea", None),
+        (fl.TIPS, "textarea", None),
+    ))
+
+    _add_if_missing(labels, label=fl.DOCUMENTS, create_fn=lambda: _document(
+        template=template, section=support, version=version, label=fl.DOCUMENTS, order=1.0))
+    _add_if_missing(labels, label=fl.MEDIA, create_fn=lambda: _document(
+        template=template, section=support, version=version, label=fl.MEDIA, order=2.0))
+    questions(support, ((fl.ADDITIONAL, "textarea", None),), first=3)
+    # additional information used to sit in a section of its own
+    _move_to(version, fl.ADDITIONAL, support, 3.0)
+    _move_to(version, fl.DOCUMENTS, support, 1.0)
+    db.session.flush()
+    _fill_placeholders(version)
+    _boxes_for_followup(version)
 
 
 _BUILDERS = {
@@ -549,6 +640,8 @@ def ensure_cbf_report_templates(*, commit: bool = True) -> Dict[str, int]:
         builder = _BUILDERS[key]
         builder(template, version)
         db.session.flush()
+        _archive_empty_sections(version)
+        db.session.flush()
         after_items = FormItem.query.filter_by(version_id=version.id, archived=False).count()
         if created or after_items > before_items:
             dirty = True
@@ -560,6 +653,6 @@ def ensure_cbf_report_templates(*, commit: bool = True) -> Dict[str, int]:
             )
         out[key] = int(template.id)
 
-    if dirty and commit:
-        db.session.commit()
+    if commit:
+        db.session.commit()  # also relabels / restyles items of templates that already existed
     return out

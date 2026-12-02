@@ -39,9 +39,10 @@ PROFILE_LABELS = {
 }
 QUARTER_LABELS = {'overall': 'Overall implementation assessment',
                   'activities': "Activities' implementation according to the plan",
-                  'spending': 'Spending', 'author': 'Review author(s)'}
-FINAL_LABELS = {'overall': 'Overall implementation assessment', 'activities': "Activities' implementation",
-                'author': 'Review author(s)', 'frame': 'Outcomes and outputs'}
+                  'spending': 'Spending', 'author': 'Author(s)'}
+FINAL_LABELS = {'overall': 'Please assess your overall implementation',
+                'activities': 'Please assess the implementation of your planned activities',
+                'author': 'Author(s)', 'frame': 'Outcomes and outputs'}
 ACTUAL_CELL = 'Amount (CHF)_Actual amount spent to date (CHF)'
 EXPECTED_CELL = 'Amount (CHF)_Expected spending (CHF)'
 

@@ -41,6 +41,9 @@ from app.services.organization.authorization_service import AuthorizationService
 from app.plugins.data_explorer import get_data_explorer_nav_permissions
 
 from app.routes.main import bp
+
+# True (default when the user has projects) = show only the "My projects" cards, across all countries.
+DASHBOARD_ALL_SESSION_KEY = "dashboard_all_projects"
 from app.utils.indicators.data_quality_constants import is_data_quality_dashboard_enabled
 from app.services.data_quality.service import list_data_quality_templates_for_entity
 from app.routes.main.helpers import (
@@ -315,6 +318,13 @@ def dashboard():
         current_app.logger.warning(f"User {current_user.email} has no enabled entities assigned.")
         # selected_country remains None, which will hide entity-specific sections
 
+    # My projects: one card per project that names the user as manager or focal person, in every country.
+    my_project_groups, my_project_aes = [], []
+    try:
+        my_project_groups, my_project_aes = build_my_project_groups(current_user, current_date)
+    except Exception as my_err:
+        current_app.logger.warning("My projects could not be built: %s", my_err)
+
     if user_entities:
         # User has one or more countries
         if countries_group_enabled and len(user_countries) > 1:
@@ -323,7 +333,7 @@ def dashboard():
             current_app.logger.debug(f"User {current_user.email} has multiple countries, showing country select.")
 
         # Show entity selection dropdown if user has multiple entities (any type)
-        if len(user_entities) > 1:
+        if len(user_entities) > 1 or my_project_groups:
             show_entity_select = True
 
     # Switching country/entity is navigation, so it is accepted over GET: a GET
@@ -343,6 +353,12 @@ def dashboard():
         and "entity_select" in request.values
         and "self_report_template_id" not in request.form
     )
+
+    if entity_select_submitted and request.values.get("entity_select") == "all":
+        session[DASHBOARD_ALL_SESSION_KEY] = True
+        return redirect(url_for("main.dashboard"))
+    if country_select_submitted or entity_select_submitted:
+        session[DASHBOARD_ALL_SESSION_KEY] = False
 
     if country_select_submitted or entity_select_submitted or request.method == "POST":
         if country_select_submitted:
@@ -489,7 +505,9 @@ def dashboard():
         # After handling either country selection or self-report, redirect to GET to show updated state
         return redirect(url_for("main.dashboard"))
 
-    if user_entities:
+    all_scope = bool(my_project_groups) and session.get(DASHBOARD_ALL_SESSION_KEY, True)
+
+    if user_entities and not all_scope:
         # If it's a GET request or POST handling didn't redirect, determine the selected entity
         # Check for entity selection in session (new multi-entity system)
         if SELECTED_ENTITY_TYPE_SESSION_KEY in session and SELECTED_ENTITY_ID_SESSION_KEY in session:
@@ -945,13 +963,7 @@ def dashboard():
     if show_profile_completion and not user_entities:
         show_profile_completion = False
 
-    # My projects: one card per project that names the user as manager or focal person, in every country.
     # Those projects leave the country list so a card shows only once.
-    my_project_groups, my_project_aes = [], []
-    try:
-        my_project_groups, my_project_aes = build_my_project_groups(current_user, current_date)
-    except Exception as my_err:
-        current_app.logger.warning("My projects could not be built: %s", my_err)
     if my_project_groups:
         mine = {g["project_id"] for g in my_project_groups}
         current_assignments = [
@@ -987,6 +999,7 @@ def dashboard():
                        all_forms_for_display=all_forms_for_display,
                        current_assignments=current_assignments,
                        my_project_groups=my_project_groups,
+                       all_scope=all_scope,
                        past_assignments=past_assignments,
                        past_assignment_periods=past_assignment_periods,
                        show_country_select=show_country_select,

@@ -14,9 +14,9 @@
      data-project-dashboard-card>
     <div class="dashboard-project-card-main min-w-0">
         <p class="text-base font-semibold text-gray-900 leading-snug pr-2">
-            <a href="{{ url_for('assignments.view_assignment', aes_id=active_cycle.item_object.id) }}"
+            <a href="{{ item.overview_url or url_for('assignments.view_assignment', aes_id=active_cycle.item_object.id) }}"
                class="hover:text-blue-700 hover:underline focus:outline-none focus:underline">
-                {{ item.project_card_title or item.project_title or item.project_reference }}
+                {% if item.project_fund %}{{ item.project_fund }}: {% endif %}{{ item.project_card_title or item.project_title or item.project_reference }}
             </a>
         </p>
         {% if item.project_card_subtitle %}
@@ -45,27 +45,8 @@
                 <div class="h-full rounded-full bg-green-600" style="width: {{ progress.pct }}%"></div>
             </div>
         </div>
-        {% set next_report = progress.next %}
-        {% if next_report and next_report.aes_id != active_cycle.item_object.id %}
-        <div class="mt-2 flex items-center justify-between gap-3 rounded-md border px-3 py-2 {% if next_report.overdue %}border-red-200 bg-red-50{% else %}border-blue-200 bg-blue-50{% endif %}" data-project-card-next>
-            <div class="min-w-0 text-sm">
-                <p class="text-[11px] uppercase tracking-wide text-gray-500">{{ _('Next to hand in') }}</p>
-                <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span class="font-semibold text-gray-900">{{ next_report.label }}</span>
-                    {% if next_report.due %}<span class="text-xs text-gray-600">{{ _('Due') }} {{ next_report.due|format_date_localized('medium') }}</span>{% endif %}
-                    {% if next_report.overdue %}{{ status_label(_('Overdue'), 'danger', '') }}{% endif %}
-                    {% set other_overdue = progress.overdue_count - (1 if next_report.overdue else 0) %}
-                    {% if other_overdue > 0 %}<span class="text-xs font-medium text-red-700">{{ _('+%(n)s more overdue', n=other_overdue) }}</span>{% endif %}
-                </p>
-            </div>
-            <a href="{{ url_for('assignments.view_assignment', aes_id=next_report.aes_id) }}"
-               class="shrink-0 inline-flex items-center gap-1 rounded-md bg-white px-3 py-1.5 text-sm font-medium text-blue-700 border border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                {% if next_report.status in ['in_progress', 'requires_revision'] %}{{ _('Continue') }}{% elif next_report.status == 'pending' %}{{ _('Start') }}{% else %}{{ _('Open') }}{% endif %}
-                <i class="fas fa-arrow-right text-xs" aria-hidden="true"></i>
-            </a>
-        </div>
-        {% endif %}
-        {% endif %}
+        {% include "core/dashboard/_project_reports_list.html" %}
+        {% else %}
         {% if nav_cycles|length > 1 %}
             {% with project_cycle_nav_cycles=nav_cycles, project_cycle_nav_id=nav_project_id, project_cycle_nav_active_idx=active_idx, project_cycle_label=active_period %}
                 {% include "core/dashboard/_project_cycle_nav_inline.html" %}
@@ -84,5 +65,6 @@
             {% include "core/dashboard/_assignment_card_body.html" %}
             {% endwith %}
         </div>
+        {% endif %}
     </div>
 </div>

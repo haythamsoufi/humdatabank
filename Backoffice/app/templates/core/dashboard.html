@@ -74,7 +74,9 @@
                         user_entities=user_entities,
                         selected_entity=selected_entity,
                         selected_entity_type=selected_entity_type,
-                        selected_entity_id=selected_entity_id
+                        selected_entity_id=selected_entity_id,
+                        all_scope=all_scope,
+                        show_all_option=(my_project_groups|length > 0)
                     %}
                         {% include 'components/entity_dropdown.html' %}
                     {% endwith %}

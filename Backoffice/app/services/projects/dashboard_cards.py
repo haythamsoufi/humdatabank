@@ -7,6 +7,7 @@ The card itself is ``core/dashboard/_project_group_card.html``; the rounds come 
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from app import db
@@ -104,13 +105,56 @@ def summarize_cycles(cycles: List[dict], current_date: dt.date) -> Dict[str, Any
     nxt = next((c for c in cycles[start:] if to_do(c)), None) or next((c for c in cycles if to_do(c)), None)
     overdue = [c for c in cycles if to_do(c) and c["due"] and c["due"] < current_date]
     done = len(handed)
+    reports = [
+        {
+            "aes_id": c["aes_id"], "label": c["label"], "status": c["status"], "due": c["due"],
+            "done": c["status"] in HANDED_IN,
+            "overdue": bool(to_do(c) and c["due"] and c["due"] < current_date),
+            "is_next": bool(nxt and c["aes_id"] == nxt["aes_id"]),
+        }
+        for c in cycles
+    ]
     return {
         "done": done,
         "total": len(cycles),
         "pct": round(100 * done / len(cycles)) if cycles else 0,
         "overdue_count": len(overdue),
         "next": dict(nxt, overdue=bool(nxt["due"] and nxt["due"] < current_date)) if nxt else None,
+        "reports": reports,
+        "report_groups": group_reports(reports),
     }
+
+
+SHORT_LIST = 4
+
+
+def group_reports(reports: List[dict]) -> List[Dict[str, Any]]:
+    """Split a long list of reports into "Year 1", "Year 2" ... blocks; only the block with the next report starts open.
+
+    Labels like ``Y2Q3`` belong to year 2. A report without a year (``Final``) joins the year before it. Up to four
+    reports stay one block without a title.
+    """
+    if len(reports) <= SHORT_LIST:
+        return [{"title": None, "reports": reports, "open": True}]
+    blocks: List[Dict[str, Any]] = []
+    by_year: Dict[int, Dict[str, Any]] = {}
+    for r in reports:
+        match = re.match(r"^Y(\d+)", r["label"] or "", re.IGNORECASE)
+        year = int(match.group(1)) if match else None
+        if year is None:
+            if blocks:
+                blocks[-1]["reports"].append(r)
+                continue
+            year = 0
+        if year not in by_year:
+            by_year[year] = {"title": f"Year {year}" if year else (r["label"] or ""), "reports": [], "open": False}
+            blocks.append(by_year[year])
+        by_year[year]["reports"].append(r)
+    for block in blocks:
+        block["open"] = any(r["is_next"] for r in block["reports"])
+    if not any(b["open"] for b in blocks):
+        blocks[0]["open"] = True
+    return blocks
 
 
 def enrich_project_groups(
@@ -127,21 +171,46 @@ def enrich_project_groups(
     progress = project_report_progress(ids, current_date, visible_aes_ids)
     projects = {p.id: p for p in Project.query.filter(Project.id.in_(ids)).all()}
     facts: Dict[int, List[str]] = {}
+    overview_urls: Dict[int, str] = {}
     try:
         from flask import current_app
 
         manager = getattr(current_app, "plugin_manager", None)
         if manager is not None:
             facts = manager.get_project_card_facts(list(projects.values()))
+            overview_urls = manager.get_project_overview_urls(list(projects.values()))
     except Exception:  # plugin facts are extras; the card works without them
-        facts = {}
+        facts, overview_urls = {}, {}
     for group in groups:
         pid = group["project_id"]
         project = projects.get(pid)
         group["report_progress"] = progress.get(pid)
         group["card_facts"] = facts.get(pid, [])
+        group["project_fund"] = project.fund if project else None
+        group["overview_url"] = overview_urls.get(pid)
         group["period_start"] = project.start_date if project else None
         group["period_end"] = project.end_date if project else None
+
+
+def project_overview_url(assigned_form) -> Optional[str]:
+    """The page a project report links back to: the plugin's project overview, else the dashboard. None if not a project report."""
+    from flask import current_app, url_for
+
+    if assigned_form is None or getattr(assigned_form, "project_id", None) is None:
+        return None
+    scope = getattr(assigned_form, "scope", None)
+    if getattr(scope, "value", scope) != AssignmentScope.project_cycle.value:
+        return None
+    project = Project.query.get(assigned_form.project_id)
+    manager = getattr(current_app, "plugin_manager", None)
+    if project is not None and manager is not None:
+        try:
+            url = manager.get_project_overview_urls([project]).get(project.id)
+        except Exception:
+            url = None
+        if url:
+            return url
+    return url_for("main.dashboard")
 
 
 def card_sort_key(group: dict):

@@ -1862,6 +1862,34 @@ class PluginManager:
                 merged.setdefault(int(project_id), []).extend(str(f) for f in facts or [] if f)
         return merged
 
+    def get_project_report_heading(self, assigned_form) -> Optional[Dict[str, str]]:
+        """The first plugin that answers decides the heading of a project report."""
+        for plugin_id, plugin in self._integrating_plugins().items():
+            try:
+                heading = plugin.get_project_report_heading(assigned_form)
+            except Exception as exc:
+                self.logger.warning("get_project_report_heading failed for plugin %s: %s", plugin_id, exc)
+                continue
+            if heading and heading.get("title"):
+                return heading
+        return None
+
+    def get_project_overview_urls(self, projects) -> Dict[int, str]:
+        """The overview page a plugin offers per project (the first plugin to answer wins), keyed by project id."""
+        urls: Dict[int, str] = {}
+        for plugin_id, plugin in self._integrating_plugins().items():
+            for project in projects or []:
+                if project.id in urls:
+                    continue
+                try:
+                    url = plugin.get_project_overview_url(project)
+                except Exception as exc:
+                    self.logger.warning("get_project_overview_url failed for plugin %s: %s", plugin_id, exc)
+                    continue
+                if url:
+                    urls[project.id] = str(url)
+        return urls
+
     def project_report_types(self, project) -> list:
         """Report slots active plugins offer for this project. The first plugin to claim a slot wins."""
         merged = []

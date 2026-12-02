@@ -572,6 +572,21 @@ class BasePlugin(ABC):
         """
         return {}
 
+    def get_project_overview_url(self, project: Any) -> Optional[str]:
+        """Where the title of a dashboard project card leads: a page with the whole project, or None for the default.
+
+        ``project`` is a core ``Project`` row. Called once per project on a dashboard load.
+        """
+        return None
+
+    def get_project_report_heading(self, assigned_form: Any) -> Optional[Dict[str, str]]:
+        """Title and subtitle shown above a project report, or None to keep the form's own first section title.
+
+        ``assigned_form`` is the project cycle's ``AssignedForm``. Return ``{"title": "CBF Quarterly review, Year 1,
+        Quarter 1", "subtitle": "01/03/2025 – 01/06/2025"}``; ``subtitle`` is optional.
+        """
+        return None
+
     def project_report_audience(self, project: Any, slot: str) -> List[int]:
         """Access Group role ids this plugin requires on the report for ``slot``.
 

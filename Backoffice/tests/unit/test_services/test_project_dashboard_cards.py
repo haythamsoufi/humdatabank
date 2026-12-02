@@ -65,3 +65,25 @@ def test_assigned_item_current_or_past():
     assert not dashboard_assigned_item_is_current(item("pending", 400), now)
     closed = SimpleNamespace(is_round_closed_for_entity=lambda: True, assigned_form=None)
     assert not dashboard_assigned_item_is_current({"item_object": closed, "status": "pending"}, now)
+
+
+def _report(label, is_next=False):
+    return {"aes_id": hash(label) % 10_000, "label": label, "status": "pending", "due": None,
+            "done": False, "overdue": False, "is_next": is_next}
+
+
+def test_four_reports_or_fewer_stay_one_block():
+    from app.services.projects.dashboard_cards import group_reports
+
+    blocks = group_reports([_report(f"Y1Q{i}") for i in range(1, 4)] + [_report("Final")])
+    assert len(blocks) == 1 and blocks[0]["title"] is None
+
+
+def test_a_longer_list_is_split_per_year_and_final_joins_the_last_year():
+    from app.services.projects.dashboard_cards import group_reports
+
+    reports = [_report(f"Y1Q{q}") for q in range(1, 5)] + [_report("Y2Q1"), _report("Final", is_next=True)]
+    blocks = group_reports(reports)
+    assert [b["title"] for b in blocks] == ["Year 1", "Year 2"]
+    assert [len(b["reports"]) for b in blocks] == [4, 2]
+    assert [b["open"] for b in blocks] == [False, True]

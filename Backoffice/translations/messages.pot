@@ -37573,3 +37573,47 @@ msgstr ""
 #: plugins/nsd_projects/templates/nsd_deadlines/panel.html:94
 msgid "due"
 msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:14
+msgid "NSIA quarter"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:15
+msgid "NSIA semi-annual"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:15
+msgid "NSIA annual"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:15
+msgid "NSIA final"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:34
+msgid "Level of implementation"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:35
+msgid "Current Year"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:51
+msgid "Sub-Thematic"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:57
+msgid "Cumulative Actual Expenditure (in CHF)"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:57
+msgid "from Quarterly, Annual and Final Reports"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:66
+msgid "ICRC Liaison"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:125
+msgid "Outcomes & outputs indicators tracking table"
+msgstr ""

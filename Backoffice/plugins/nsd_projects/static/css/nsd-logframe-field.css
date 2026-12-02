@@ -21,3 +21,5 @@ script.nsdlf, script.nsdli { display: none !important; }
 .nsdlf-add { margin: .4rem 0; padding: .3rem .7rem; font-size: .8rem; color: #155724; background: #eef8f0; border: 1px dashed #28a745; border-radius: .25rem; cursor: pointer; }
 .nsdlf-x { border: 0; background: transparent; font-size: 1.2rem; line-height: 1; color: #dc3545; cursor: pointer; }
 .nsdlf-empty { padding: 1rem; color: #6c757d; background: #f8f9fa; border-radius: .25rem; }
+
+.nsdlf-hint { font-size: 0.8125rem; color: #64748b; margin: 0 0 0.25rem; }

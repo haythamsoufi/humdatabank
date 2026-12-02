@@ -1,6 +1,6 @@
 """KPI badges for the NSD report cards on the dashboard (core hook ``get_assignment_badges``).
 
-A quarterly report shows Overall, Activities and Spending (actual to date divided by expected spending, both read from
+A quarterly report (and NSIA's half-year and annual reports) shows Overall, Activities and Spending (actual to date divided by expected spending, both read from
 the report's own Spending table); a final report shows Overall and Activities. Reports without an overall assessment
 yet show nothing. One batch of queries serves all cards of a page.
 """
@@ -21,7 +21,7 @@ def project_report_answers(reports: List[Any]) -> Dict[int, dict]:
     are answered. Used by Admin → Projects → Monitoring.
     """
     ctx = data.Ctx()
-    by_template = {ctx.tpl[k]: k for k in (data.QUARTER, data.FINAL) if ctx.tpl[k] is not None}
+    by_template = {ctx.tpl[k]: k for k in data.REPORT_KINDS if ctx.tpl[k] is not None}
     if not by_template:
         return {}
     wanted = {}
@@ -49,7 +49,7 @@ def assignment_badges(assignment_entity_statuses: List[Any]):
             continue
         if ctx is None:
             ctx = data.Ctx()
-            by_template = {ctx.tpl[k]: k for k in (data.QUARTER, data.FINAL) if ctx.tpl[k] is not None}
+            by_template = {ctx.tpl[k]: k for k in data.REPORT_KINDS if ctx.tpl[k] is not None}
             if not by_template:
                 return {}
         kind = by_template.get(form.template_id)
@@ -59,7 +59,7 @@ def assignment_badges(assignment_entity_statuses: List[Any]):
         return {}
 
     item_ids: Dict[int, tuple] = {}
-    for kind, labels in ((data.QUARTER, data.QUARTER_LABELS), (data.FINAL, data.FINAL_LABELS)):
+    for kind, labels in data.KIND_LABELS.items():
         for item_id, short in ctx.ids(kind, labels).items():
             item_ids[item_id] = (kind, short)
     rows = (db.session.query(FormData.assignment_entity_status_id, FormData.form_item_id, FormData.value, FormData.disagg_data)
@@ -70,8 +70,9 @@ def assignment_badges(assignment_entity_statuses: List[Any]):
         _, short = item_ids[item_id]
         a = answers.setdefault(aes_id, {})
         if short == "spending":
-            a["actual"] = data.parse_amount((disagg or {}).get(data.ACTUAL_CELL))
-            a["expected"] = data.parse_amount((disagg or {}).get(data.EXPECTED_CELL))
+            expected_cell, actual_cell = data.spending_cells(item_ids[item_id][0])
+            a["actual"] = data.parse_amount((disagg or {}).get(actual_cell))
+            a["expected"] = data.parse_amount((disagg or {}).get(expected_cell))
         elif value:
             a[short] = str(value)
 
@@ -83,7 +84,7 @@ def assignment_badges(assignment_entity_statuses: List[Any]):
         badges = [AssignmentBadge("Overall", a["overall"], TONE[data.assessment_light(a["overall"])])]
         if a.get("activities"):
             badges.append(AssignmentBadge("Activities", a["activities"], TONE[data.assessment_light(a["activities"])]))
-        if kind == data.QUARTER and a.get("actual") is not None and a.get("expected"):
+        if kind in data.SPENDING_KINDS and a.get("actual") is not None and a.get("expected"):
             rate = round(100.0 * a["actual"] / a["expected"], 1)
             badges.append(AssignmentBadge("Spending", f"{rate:g}%", TONE[data.spend_light(rate)]))
         out[aes.id] = badges

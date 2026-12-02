@@ -11,6 +11,8 @@
     </div>
 {% endmacro %}
 {% set tone_of = {'green': 'success', 'amber': 'warning', 'red': 'danger'} %}
+{% set kind_names = {'CBF quarter': _('CBF quarter'), 'CBF final': _('CBF final'), 'NSIA quarter': _('NSIA quarter'),
+                     'NSIA semi-annual': _('NSIA semi-annual'), 'NSIA annual': _('NSIA annual'), 'NSIA final': _('NSIA final')} %}
 
 {% block title %}{{ project.reference }} — {{ project.title }}{% endblock %}
 
@@ -33,10 +35,18 @@
         <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">{{ _('Project Information') }}</h2>
         <div class="p-5 grid grid-cols-1 md:grid-cols-4 gap-x-6 gap-y-4">
             {% call field(_('National Society')) %}{{ detail.ns or project.organization_name or '-' }}{% endcall %}
+            {% if nsia %}
+            <div class="md:col-span-3">{% call field(_('Title')) %}{{ project.title or '-' }}{% endcall %}</div>
+            {% call field(_('Level of implementation')) %}{{ nsia.level or '-' }}{% endcall %}
+            {% call field(_('Current Year')) %}{{ nsia.current_year or '-' }}{% endcall %}
+            {% call field(_('Reference')) %}{{ project.reference }}{% endcall %}
+            {% call field(_('Funding Modality')) %}{{ project.funding_modality or '-' }}{% endcall %}
+            {% else %}
             <div class="md:col-span-3">{% call field(_('Title')) %}{{ project.title or '-' }}{% endcall %}</div>
 
             {% call field(_('Reference')) %}{{ project.reference }}{% endcall %}
             {% call field(_('Funding Modality')) %}{{ project.funding_modality or '-' }}{% endcall %}
+            {% endif %}
             <div class="md:col-span-2">
                 {% call field(_('Categories/Thematics')) %}
                     {% if detail.categories_list|length > 1 %}
@@ -44,16 +54,22 @@
                     {% else %}{{ project.categories or '-' }}{% endif %}
                 {% endcall %}
             </div>
+            {% if nsia %}{% call field(_('Sub-Thematic')) %}{{ nsia.sub or '-' }}{% endcall %}{% endif %}
 
             {% call field(_('Start Date')) %}{{ dmy(project.start_date) }}{% endcall %}
             {% call field(_('End Date')) %}{{ dmy(project.end_date) }}{% endcall %}
             {% call field(_('Amount Granted (in CHF)')) %}{{ chf(project.amount_granted) }}{% endcall %}
+            {% if nsia %}
+            {% call field(_('Cumulative Actual Expenditure (in CHF)')) %}{{ chf(detail.expenditure) }}<span class="block text-xs font-normal text-gray-500">{{ _('from Quarterly, Annual and Final Reports') }}</span>{% endcall %}
+            {% else %}
             {% call field(_('Actual Expenditure (in CHF)')) %}{{ chf(detail.expenditure) }}{% endcall %}
+            {% endif %}
 
             {% call field(_('NS Focal Person')) %}{{ project.focal_name or '-' }}{% if project.focal_email %}<span class="block text-xs font-normal text-gray-500">{{ project.focal_email }}</span>{% endif %}{% endcall %}
-            <div class="md:col-span-3">
+            <div class="{{ 'md:col-span-1' if nsia else 'md:col-span-3' }}">
                 {% call field(_('IFRC Project Manager')) %}{{ project.manager_name or '-' }}{% if project.manager_email %}<span class="block text-xs font-normal text-gray-500">{{ project.manager_email }}</span>{% endif %}{% endcall %}
             </div>
+            {% if nsia %}{% call field(_('ICRC Liaison')) %}{{ nsia.icrc or '-' }}{% endcall %}{% endif %}
         </div>
     </section>
 
@@ -90,7 +106,7 @@
                         <td class="py-2 pr-3 tabular-nums">{{ dmy(r.submitted) }}</td>
                         <td class="py-2 pr-3">
                             <a href="{{ url_for('assignments.view_assignment', aes_id=r.aes_id) }}" class="no-underline">
-                                {{ status_label(_('CBF final') if r.kind == final_kind else _('CBF quarter'), 'info', '') }}
+                                {{ status_label(kind_names.get(r.kind_name, r.kind_name), 'info', '') }}
                             </a>
                         </td>
                         <td class="py-2 pr-3">
@@ -110,7 +126,20 @@
         </div>
     </section>
 
-    {% if outcomes %}
+    {% if nsia %}
+    <section class="bg-white rounded-lg shadow-sm border border-gray-200" data-project-tracking hidden>
+        <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">{{ _('Outcomes & outputs indicators tracking table') }}</h2>
+        <div class="p-5" id="nsd-tracking-table"></div>
+    </section>
+    <link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='nsd_projects', filename='css/nsd-tracking-field.css') }}">
+    <script type="module" nonce="{{ csp_nonce() }}">
+        import { loadTracking } from "{{ url_for('plugin_static.serve_plugin_static', plugin_name='nsd_projects', filename='js/nsd-tracking-field.js') }}";
+        const box = document.getElementById('nsd-tracking-table');
+        loadTracking(box, {{ project.reference|tojson }}).then(() => { if (box.querySelector('table')) box.closest('section').hidden = false; });
+    </script>
+    {% endif %}
+
+    {% if outcomes and not nsia %}
     <section class="bg-white rounded-lg shadow-sm border border-gray-200" data-project-outcomes>
         <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">{{ _('Outcomes & Indicators') }}</h2>
         <div class="p-5 space-y-4">

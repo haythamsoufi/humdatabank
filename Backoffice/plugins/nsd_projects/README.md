@@ -1,6 +1,6 @@
 # NSD Projects (`nsd_projects`)
 
-CBF monitoring of National Society Development funded projects inside the Databank,
+CBF and NSIA monitoring of National Society Development funded projects inside the Databank,
 on top of **core project reporting** (`app.models.projects.Project`, `entity_type=project`).
 
 ## Split of responsibilities
@@ -76,3 +76,26 @@ These rows are filtered out of campaign lists, Gantt and campaign counts. The As
 3. Legacy profile → project: `flask nsd-migrate-projects`
 4. Shared slots → per-project cycles: `flask nsd-migrate-slots` (also runs as part of `nsd-migrate-projects`)
 5. Ongoing CBF updates: Settings → Master import.
+
+## NSIA reports
+
+NSIA projects (`fund = NSIA`) have four report kinds, each with its own published template (`NSD Quarterly report - NSIA`,
+`NSD Semi-annual report - NSIA`, `NSD Annual report - NSIA`, `NSD Final report - NSIA`), built by `ensure_templates.py` /
+`ensure_nsia.py` in MOMO's wording (`nsia_labels.py`). Slots (`constants.nsia_key_for_slot`): quarterly in Q1 and Q3 of
+each project year, half-year in Q2, annual in Q4, and `Final`.
+
+| Report | Filled by |
+|---|---|
+| Quarterly | IFRC project manager |
+| Half-year, annual, final | NS focal point together with the project manager |
+
+* **Import:** the master workbook has an `NSIAReports` sheet (one row per report, see Settings → Master import for the
+  columns) next to `Projects`, `Logframe` and `Schedule` (report types `NSIA quarter`, `NSIA half`, `NSIA year`,
+  `NSIA final report`). The Projects sheet has extra NSIA columns (level of implementation, sub-thematic, number of years,
+  ICRC liaison).
+* **Outcomes and outputs:** the `nsd_logframe` field has `level: output` (half-year report: outputs carry their own actual
+  amount) and `outcome_comment_hint` (annual and final).
+* **Tracking table:** the read-only `nsd_tracking` field (end of the half-year, annual and final report) and the project
+  page show baseline, target and the values reported per project year; data from `/nsd-funds/tracking/<reference>`.
+* **KPIs and project page:** read by label like CBF (`overview/data.py` `KIND_LABELS`); the spending rate of an NSIA report is
+  its actual amount divided by its own expected amount.

@@ -115,7 +115,7 @@ def project_detail(reference):
     return render_template(
         "plugins/nsd_projects/nsd_pm/project_overview.html",
         project=project, detail=detail, reports=reports, outcomes=outcomes, can_settings=can_settings, back_url=back_url, back_label=back_label,
-        light=data.assessment_light, final_kind=data.FINAL,
+        light=data.assessment_light, final_kind=data.FINAL, nsia=data.nsia_info(project, detail),
     )
 
 
@@ -152,6 +152,20 @@ def _outcomes_view(project, detail) -> list:
             "actual_budget": actual_budget or None, "budget_pct": _pct(actual_budget, planned), "indicators": indicators,
         })
     return out
+
+
+@pm_bp.route("/tracking/<path:reference>", methods=["GET"])
+@login_required
+def tracking(reference):
+    """The NSIA tracking table of a project as JSON (project page and the end of the NSIA reports)."""
+    from app.services.projects.access import can_see_project, can_view_all_projects
+
+    project = Project.query.filter_by(reference=reference.strip()).first()
+    if project is None or not (can_see_project(current_user, project) or can_view_all_projects(current_user)):
+        abort(404)
+    resp = jsonify(data.tracking_table(project.reference) or {})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @pm_bp.route("/links", methods=["GET"])

@@ -21,10 +21,18 @@ from app.models import (AssignedForm, AssignmentEntityStatus, Country, FormData,
 from app.models.projects import Project
 from app.utils.common.datetime_helpers import utcnow
 
+from plugins.nsd_projects import nsia_labels as nl
 from plugins.nsd_projects.constants import ENTITY_TYPE, FINAL_SLOT
 from plugins.nsd_projects.importer import layout
 
 PROFILE, QUARTER, FINAL = 'profile', 'CBF quarter', 'CBF final report'
+NSIA_KINDS = nl.KINDS
+REPORT_KINDS = (QUARTER, FINAL) + NSIA_KINDS
+QUARTERLY_KINDS = (QUARTER, nl.QUARTER)
+FINAL_KINDS = (FINAL, nl.FINAL)
+SPENDING_KINDS = (QUARTER,) + NSIA_KINDS  # reports that show a spending rate (the NSIA final one too)
+KIND_NAMES = {QUARTER: 'CBF quarter', FINAL: 'CBF final', nl.QUARTER: 'NSIA quarter', nl.SEMI: 'NSIA semi-annual',
+              nl.ANNUAL: 'NSIA annual', nl.FINAL: 'NSIA final'}
 
 DONE_STATUSES = ('submitted', 'approved')
 IDLE_STATUSES = DONE_STATUSES + ('cancelled',)
@@ -45,6 +53,21 @@ FINAL_LABELS = {'overall': 'Please assess your overall implementation',
                 'author': 'Author(s)', 'frame': 'Outcomes and outputs'}
 ACTUAL_CELL = 'Amount (CHF)_Actual amount spent to date (CHF)'
 EXPECTED_CELL = 'Amount (CHF)_Expected spending (CHF)'
+_NSIA_SHORT = {'overall': None, 'activities': nl.ACTIVITIES, 'spending': nl.SPENDING, 'author': 'Author(s)'}
+# the items every report kind is read by (short key -> label)
+KIND_LABELS = {
+    QUARTER: QUARTER_LABELS,
+    FINAL: FINAL_LABELS,
+    nl.QUARTER: {**_NSIA_SHORT, 'overall': nl.OVERALL},
+    nl.SEMI: {**_NSIA_SHORT, 'overall': nl.OVERALL, 'frame': nl.LOGFRAME},
+    nl.ANNUAL: {**_NSIA_SHORT, 'overall': nl.OVERALL, 'frame': nl.LOGFRAME},
+    nl.FINAL: {**_NSIA_SHORT, 'overall': nl.FINAL_OVERALL, 'frame': nl.LOGFRAME},
+}
+
+
+def spending_cells(kind: str):
+    """(expected cell, actual cell) of the spending table of a report kind."""
+    return nl.spending_cells(kind) if kind in NSIA_KINDS else (EXPECTED_CELL, ACTUAL_CELL)
 
 
 # ------------------------------------------------------------------ helpers
@@ -112,7 +135,7 @@ class Ctx:
     def __init__(self):
         self.tpl: Dict[str, Optional[int]] = {}
         self.items: Dict[str, Dict[str, int]] = {}
-        for key in (PROFILE, QUARTER, FINAL):
+        for key in (PROFILE,) + REPORT_KINDS:
             self.tpl[key], self.items[key] = _template_items(key)
         # Profile template is optional once core projects exist; quarter+final still required for reports
         self.problems = [f'Template "{layout.TEMPLATE_NAMES[k]}" is not published.' for k in (QUARTER, FINAL)
@@ -252,7 +275,7 @@ def _report_rows_modern(ctx: Ctx, project_ids: Dict[str, int], with_answers: boo
         return {}
     from app.services.projects.service import parse_cycle_slot
 
-    tpl_ids = {ctx.tpl[QUARTER]: QUARTER, ctx.tpl[FINAL]: FINAL}
+    tpl_ids = {ctx.tpl[k]: k for k in REPORT_KINDS}
     tpl_ids.pop(None, None)
     if not tpl_ids:
         return {}
@@ -286,7 +309,7 @@ def _report_rows_modern(ctx: Ctx, project_ids: Dict[str, int], with_answers: boo
             'completion': float(comp) if comp is not None else None,
             'submitted_at': submitted_at or status_ts,
             'country_id': country_by_ref.get(ref), 'project_id': project_id,
-            'overall': None, 'activities': None, 'actual': None, 'author': None, 'frame': None,
+            'overall': None, 'activities': None, 'actual': None, 'expected': None, 'author': None, 'frame': None,
         }
     if reports and with_answers:
         _attach_answers(ctx, reports)
@@ -382,7 +405,7 @@ def _report_rows(ctx: Ctx, reference: Optional[str] = None, with_answers: bool =
 
 def _attach_answers(ctx: Ctx, reports: Dict[int, dict]):
     ids = {}
-    for key, labels in ((QUARTER, QUARTER_LABELS), (FINAL, FINAL_LABELS)):
+    for key, labels in KIND_LABELS.items():
         for item_id, short in ctx.ids(key, labels).items():
             ids[item_id] = (key, short)
     ids_list = list(ids)
@@ -398,7 +421,9 @@ def _attach_answers(ctx: Ctx, reports: Dict[int, dict]):
             if r['kind'] != kind:
                 continue
             if short == 'spending':
-                r['actual'] = parse_amount((disagg or {}).get(ACTUAL_CELL))
+                expected_cell, actual_cell = spending_cells(kind)
+                r['actual'] = parse_amount((disagg or {}).get(actual_cell))
+                r['expected'] = parse_amount((disagg or {}).get(expected_cell))
             elif short == 'frame':
                 r['frame'] = disagg if isinstance(disagg, list) else None
             elif value:
@@ -481,12 +506,22 @@ def project_list(fund: str = '', region: str = '', country: str = '', status: st
 
 
 # ------------------------------------------------------------------ project page (MOMO "reference_detail")
+def output_actual(out: dict) -> Optional[float]:
+    """An output's actual amount: typed in the half-year report, else the sum of its activities' actual amounts."""
+    typed = parse_amount(out.get('actual_budget'))
+    if typed:
+        return typed
+    acts = [parse_amount(a.get('actual_budget')) for a in (out.get('activities') or []) if isinstance(a, dict)]
+    acts = [a for a in acts if a is not None]
+    return sum(acts) if acts else None
+
+
 def _recalculate_outcome_budgets(outcomes):
     """MOMO: an outcome's actual budget is the sum of its outputs' actual budgets."""
     for o in outcomes:
         outs = o.get('outputs')
         if isinstance(outs, list) and outs:
-            total = sum(parse_amount(x.get('actual_budget')) or 0 for x in outs if isinstance(x, dict))
+            total = sum(output_actual(x) or 0 for x in outs if isinstance(x, dict))
             o['actual_budget'] = total if total > 0 else ''
     return outcomes
 
@@ -512,12 +547,17 @@ def project_detail(reference: str, pm_email: Optional[str] = None) -> Optional[d
         return None
     row = _project_row(p, _countries())
     reports = _report_rows(ctx, reference=reference).get(reference, [])
-    quarters = [r for r in reports if r['kind'] == QUARTER]
-    final = next((r for r in reports if r['kind'] == FINAL), None)
+    quarters = [r for r in reports if r['kind'] in QUARTERLY_KINDS]
+    final = next((r for r in reports if r['kind'] in FINAL_KINDS), None)
     base = row.get('expected') or row.get('granted')
 
-    # a final report that was only prefilled by the import (still "pending") has no results to show
+    # a final report that was only prefilled by the import (still "pending") has no results to show; an NSIA project
+    # without a final report shows the outcomes of its latest annual or half-year report
     outcomes = _outcomes(final['frame']) if final and final['status'] != 'pending' else []
+    if not outcomes:
+        framed = [r for r in reports if r['kind'] in (nl.ANNUAL, nl.SEMI) and r['frame'] and r['status'] != 'pending']
+        if framed:
+            outcomes = _outcomes(max(framed, key=lambda r: _naive(r['due']))['frame'])
     for r in reports:
         r['done'] = r['status'] in DONE_STATUSES
         r['submitted'] = r['submitted_at'] if r['done'] else None
@@ -526,7 +566,17 @@ def project_detail(reference: str, pm_email: Optional[str] = None) -> Optional[d
         if due:
             r['deadline_status'] = 'red' if today > due else ('yellow' if today >= due - dt.timedelta(days=14) else None)
         r['rate'] = None
-        if r['kind'] == QUARTER:
+        r['kind_name'] = KIND_NAMES.get(r['kind'], r['kind'])
+        if r['kind'] in NSIA_KINDS and r['kind'] not in FINAL_KINDS:
+            idx = _quarter_index(r['period'])
+            r['label'] = r['period']
+            span = {nl.QUARTER: 3, nl.SEMI: 6, nl.ANNUAL: 12}[r['kind']]
+            first = 0 if idx is None else (idx // 4) * 12 if span > 3 else idx * 3  # half-year and annual: from the year start
+            r['start'] = add_months(p['start'], first) if idx is not None and p['start'] else None
+            r['end'] = add_months(p['start'], first + span) if idx is not None and p['start'] else None
+            if r['actual'] is not None and r['expected']:
+                r['rate'] = round(100.0 * r['actual'] / r['expected'], 2)
+        elif r['kind'] == QUARTER:
             idx = _quarter_index(r['period'])
             r['label'] = r['period']
             # MOMO stores the reporting period; here it follows from the project start (3-month quarters)
@@ -534,6 +584,11 @@ def project_detail(reference: str, pm_email: Optional[str] = None) -> Optional[d
             r['end'] = add_months(p['start'], 3 * idx + 3) if idx is not None and p['start'] else None
             if r['actual'] is not None and base:
                 r['rate'] = round(100.0 * r['actual'] / base, 2)
+        elif r['kind'] == nl.FINAL:
+            r['label'] = 'Final'
+            r['start'], r['end'] = p['start'], p['end']
+            if r['actual'] is not None and r['expected']:
+                r['rate'] = round(100.0 * r['actual'] / r['expected'], 2)
         else:
             r['label'] = 'Final'
             r['start'], r['end'] = p['start'], p['end']
@@ -541,12 +596,15 @@ def project_detail(reference: str, pm_email: Optional[str] = None) -> Optional[d
             actual = sum(parse_amount(o.get('actual_budget')) or 0 for o in outcomes)
             if planned and actual:
                 r['rate'] = round(100.0 * actual / planned, 2)
-    reports.sort(key=lambda r: (r['due'] is None, _naive(r['due']), r['kind'] == FINAL))
+    reports.sort(key=lambda r: (r['due'] is None, _naive(r['due']), r['kind'] in FINAL_KINDS))
 
     outcomes_actual = sum(parse_amount(o.get('actual_budget')) or 0 for o in outcomes)
     actuals = [q['actual'] for q in quarters if q['actual'] is not None]
-    if outcomes_actual > 0:
+    nsia_actuals = [r['actual'] for r in reports if r['kind'] in (nl.ANNUAL, nl.FINAL) and r['actual'] is not None]
+    if outcomes_actual > 0 and not nsia_actuals:
         expenditure = outcomes_actual
+    elif nsia_actuals:
+        expenditure = sum(nsia_actuals)  # MOMO: the annual and the final report each add their actual amount
     else:
         expenditure = max(actuals) if actuals else None  # quarterly actuals are "to date"
     row.update({'reports': reports, 'expenditure': expenditure, 'outcomes': outcomes,
@@ -582,7 +640,11 @@ def _pm_project(p: dict, reports: List[dict], countries: Dict[int, dict], today:
     overall = activities = rate = None
     if latest:
         overall = assessment_light(latest['overall'])
-        if latest['kind'] == QUARTER:
+        if latest['kind'] in NSIA_KINDS:  # NSIA: every report has its own expected spending
+            activities = assessment_light(latest['activities']) if latest['activities'] else None
+            if latest['actual'] is not None and latest['expected']:
+                rate = round(100.0 * latest['actual'] / latest['expected'], 1)
+        elif latest['kind'] in QUARTERLY_KINDS:
             activities = assessment_light(latest['activities']) if latest['activities'] else None
             if latest['actual'] is not None and base:
                 rate = round(100.0 * latest['actual'] / base, 1)
@@ -604,9 +666,9 @@ def _pm_project(p: dict, reports: List[dict], countries: Dict[int, dict], today:
         pending = [r for r in reports if r['status'] not in IDLE_STATUSES and r['due']
                    and (cut is None or _naive(r['due']) >= cut)]
         if pending:
-            r = min(pending, key=lambda x: (_naive(x['due']), x['kind'] == FINAL))
+            r = min(pending, key=lambda x: (_naive(x['due']), x['kind'] in FINAL_KINDS))
             due = r['due'].date()
-            nxt = {'label': r['period'] if r['kind'] == QUARTER else 'Final report', 'due': due,
+            nxt = {'label': 'Final report' if r['kind'] in FINAL_KINDS else r['period'], 'due': due,
                    'status': 'red' if today > due else ('yellow' if today >= due - dt.timedelta(days=14) else None)}
     c = countries.get(p['country_id'], {})
     return {'reference': p['reference'], 'title': p.get('title') or p['reference'],
@@ -633,3 +695,120 @@ def pm_projects(email: str) -> dict:
     cards.sort(key=lambda c: (sev_order.get(c['severity'], 9), (c['country'] or '').casefold(), c['reference']))
     pm_name = next((p.get('pm') for p in profiles.values() if p.get('pm')), '')
     return {'problems': [], 'projects': cards, 'pm_name': pm_name, 'email': email}
+
+
+# ------------------------------------------------------------------ NSIA tracking table (MOMO "Outcomes & outputs indicators tracking table")
+def _year_of(r: dict, years: int) -> Optional[int]:
+    m = re.match(r'^Y(\d+)Q(\d+)$', r['period'] or '')
+    if m:
+        return int(m.group(1))
+    return years if r['kind'] == nl.FINAL else None
+
+
+def _indicator_total(values: List[str]) -> str:
+    vals = [v for v in values if v not in (None, '')]
+    if not vals:
+        return ''
+    nums = [parse_amount(v) for v in vals]
+    if all(n is not None for n in nums):
+        total = sum(nums)
+        return str(int(total)) if float(total).is_integer() else str(round(total, 2))
+    return str(vals[-1])
+
+
+def tracking_table(reference: str) -> Optional[dict]:
+    """The NSIA tracking table of one project: per outcome, output and indicator the planned baseline and target and
+    the values reported in the half-year (semi), annual and final reports, by project year; ``None`` without a plan."""
+    ctx = Ctx()
+    p = _profiles(ctx, reference=reference, with_logframe=True).get(reference)
+    plan = [o for o in (p or {}).get('logframe') or [] if isinstance(o, dict)]
+    if not p or not plan or not any(ctx.tpl[k] for k in NSIA_KINDS):
+        return None
+    reports = [r for r in _report_rows(ctx, reference=reference).get(reference, [])
+               if r['kind'] in (nl.SEMI, nl.ANNUAL, nl.FINAL) and r['status'] != 'pending']
+    from plugins.nsd_projects.constants import total_years
+
+    years = total_years(p.get('start'), p.get('end')) or max([_year_of(r, 1) or 1 for r in reports] + [1])
+    frames = {}  # (kind, year) -> outcomes of that report
+    for r in reports:
+        year = _year_of(r, years)
+        kind = 'semi' if r['kind'] == nl.SEMI else 'annual'
+        if year:
+            frames[(kind, year)] = _outcomes(r['frame'])
+
+    def cell(kind, year, oi, ui=None, ii=None, field=None):
+        oc = (frames.get((kind, year)) or [])
+        oc = oc[oi] if oi < len(oc) else None
+        if oc is None:
+            return None
+        if ui is None:
+            node = oc
+        else:
+            outs = oc.get('outputs') or []
+            node = outs[ui] if ui < len(outs) else None
+            if node is None:
+                return None
+        if ii is not None:
+            inds = node.get('indicators') or []
+            node = inds[ii] if ii < len(inds) else None
+            return (node or {}).get('actual_target')
+        return output_actual(node) if ui is not None else parse_amount(node.get('actual_budget'))
+
+    def indicators(items, oi, ui=None):
+        rows = []
+        for ii, ind in enumerate(x for x in (items or []) if isinstance(x, dict)):
+            values = {y: {k: cell(k, y, oi, ui, ii) for k in ('semi', 'annual')} for y in range(1, years + 1)}
+            annual = [values[y]['annual'] for y in values]
+            rows.append({'name': ind.get('name'), 'baseline': ind.get('baseline'), 'target': ind.get('target'),
+                         'values': values, 'total': _indicator_total(annual)})
+        return rows
+
+    def expense(planned, oi, ui=None):
+        by_year = {y: cell('annual', y, oi, ui) for y in range(1, years + 1)}
+        total = sum(v for v in by_year.values() if v) or None
+        planned = parse_amount(planned)
+        pct = lambda v: round(100.0 * v / planned) if v is not None and planned else None
+        return {'planned': planned, 'by_year': by_year, 'pct': {y: pct(v) for y, v in by_year.items()},
+                'total': total, 'total_pct': pct(total)}
+
+    out = []
+    for oi, oc in enumerate(plan):
+        outputs = []
+        for ui, op in enumerate(x for x in (oc.get('outputs') or []) if isinstance(x, dict)):
+            outputs.append({'name': op.get('name'), 'expense': expense(op.get('planned_budget'), oi, ui),
+                            'indicators': indicators(op.get('indicators'), oi, ui)})
+        out.append({'category': oc.get('category'), 'definition': oc.get('definition'),
+                    'expense': expense(oc.get('planned_budget'), oi), 'indicators': indicators(oc.get('indicators'), oi),
+                    'outputs': outputs})
+    return {'years': years, 'outcomes': out}
+
+
+def nsia_info(project, detail: dict) -> Optional[dict]:
+    """The extra project information of an NSIA project (level of implementation, sub-thematic, ICRC liaison), read from
+    the prefilled project information of its reports, and the current project year; ``None`` for other funds."""
+    from plugins.nsd_projects.constants import is_nsia, total_years
+
+    if not is_nsia(project.fund):
+        return None
+    ctx = Ctx()
+    wanted = {label: short for short, label in (('level', nl.LEVEL), ('sub', nl.SUB_THEMATIC), ('icrc', nl.ICRC_LIAISON))}
+    info = {'level': '', 'sub': '', 'icrc': ''}
+    for kind in NSIA_KINDS:
+        ids = {iid: wanted[label] for label, iid in ctx.items[kind].items() if label in wanted}
+        aes_ids = [r['aes_id'] for r in detail.get('reports', []) if r['kind'] == kind][:1]
+        if not ids or not aes_ids:
+            continue
+        for item_id, value in (db.session.query(FormData.form_item_id, FormData.value)
+                               .filter(FormData.assignment_entity_status_id == aes_ids[0],
+                                       FormData.form_item_id.in_(list(ids))).all()):
+            if value and not info[ids[item_id]]:
+                info[ids[item_id]] = str(value)
+        if all(info.values()):
+            break
+    years = total_years(project.start_date, project.end_date)
+    today = utcnow().date()
+    current = None
+    if project.start_date and years:
+        current = min(years, max(1, (today.year - project.start_date.year) - ((today.month, today.day) < (project.start_date.month, project.start_date.day)) + 1))
+    info['current_year'] = f'Year {current} out of {years} total years' if current else ''
+    return info

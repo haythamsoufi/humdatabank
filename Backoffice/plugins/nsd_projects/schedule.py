@@ -17,8 +17,11 @@ from plugins.nsd_projects.constants import (
     FINAL_SLOT,
     FINAL_TEMPLATE_KEY,
     QUARTER_TEMPLATE_KEY,
+    focal_may_report,
     parse_quarter_slot,
+    template_key_for,
 )
+from plugins.nsd_projects import nsia_labels as nl
 from plugins.nsd_projects.importer import layout
 
 log = logging.getLogger(__name__)
@@ -57,6 +60,10 @@ def ensure_cbf_templates_ready() -> Tuple[int, int]:
 def slot_for_schedule_row(report_type: str, period: str) -> Optional[Tuple[str, str]]:
     if report_type == layout.FINAL_PERIOD or report_type == "CBF final report":
         return FINAL_TEMPLATE_KEY, FINAL_SLOT
+    if report_type == nl.FINAL:
+        return nl.FINAL, FINAL_SLOT
+    if report_type in (nl.QUARTER, nl.SEMI, nl.ANNUAL):
+        return (report_type, period.strip()) if parse_quarter_slot(period) else None
     if report_type == "CBF quarter":
         parsed = parse_quarter_slot(period)
         if not parsed:
@@ -65,15 +72,14 @@ def slot_for_schedule_row(report_type: str, period: str) -> Optional[Tuple[str, 
     return None
 
 
-def _sync_audience(af, slot: str) -> None:
+def _sync_audience(af, slot: str, fund=None) -> None:
     """Apply NSD Access Group audience on a per-project cycle assignment."""
     try:
         from plugins.nsd_projects.importer import restrictions
 
-        is_final = (slot or "").strip() == FINAL_SLOT
         restrictions.sync_nsd_audience_on_assignment(
             af.id,
-            allow_focal=is_final,
+            allow_focal=focal_may_report(fund, slot),
             allow_pm=True,
         )
     except Exception as exc:
@@ -110,7 +116,7 @@ def ensure_project_aes(
 ):
     """AES for this project on its own cycle assignment for ``slot`` (Y1Q2 / Final)."""
     if template_id is None:
-        key = FINAL_TEMPLATE_KEY if slot == FINAL_SLOT else QUARTER_TEMPLATE_KEY
+        key = template_key_for(project.fund, slot) or QUARTER_TEMPLATE_KEY
         template_id = _template_id(key)
         if template_id is None:
             raise RuntimeError(f"NSD template missing for slot {slot}")
@@ -124,7 +130,7 @@ def ensure_project_aes(
         due_date=due,
         is_active=want_active,
     )
-    _sync_audience(af, slot)
+    _sync_audience(af, slot, project.fund)
     return aes
 
 

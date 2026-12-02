@@ -14,7 +14,8 @@
 (function () {
     'use strict';
 
-    var LOCKED_COLUMNS = ['Expected spending (CHF)'];
+    // columns the plugin fills in from the budget: CBF "Expected spending (CHF)", NSIA "Expected amount of spending ..."
+    var LOCKED_COLUMN_PREFIX = 'Expected';
     // project information written by the importer; shown as plain, locked text
     var LOCKED_LABELS = ['National Society', 'Title', 'Reference', 'Funding Modality', 'Categories/Thematics', 'Start Date',
         'End Date', 'Amount Granted (in CHF)', 'NS Focal Person', 'IFRC Project Manager', 'Level of implementation',
@@ -39,16 +40,14 @@
 
     // ---- 1. read-only carried-forward cells ---------------------------------
     function lockCarriedCells() {
-        LOCKED_COLUMNS.forEach(function (col) {
-            document.querySelectorAll('input[data-column="' + col + '"]').forEach(function (input) {
-                if (input.dataset.nsdLocked) return;
-                input.dataset.nsdLocked = '1';
-                input.readOnly = true;
-                input.tabIndex = -1;
-                input.title = 'Filled in from the approved budget';
-                input.style.backgroundColor = '#f3f4f6';
-                input.style.cursor = 'not-allowed';
-            });
+        document.querySelectorAll('input[data-column^="' + LOCKED_COLUMN_PREFIX + '"]').forEach(function (input) {
+            if (input.dataset.nsdLocked) return;
+            input.dataset.nsdLocked = '1';
+            input.readOnly = true;
+            input.tabIndex = -1;
+            input.title = 'Filled in from the approved budget';
+            input.style.backgroundColor = '#f3f4f6';
+            input.style.cursor = 'not-allowed';
         });
     }
 
@@ -113,7 +112,8 @@
     var TRAFFIC_LABELS = ['Overall implementation assessment', "Activities' implementation according to the plan"];
     // the final report uses MOMO's wording (plugins/nsd_projects/final_labels.py); the old labels stay for templates not renamed yet
     var NEUTRAL_LABELS = ['Please assess your overall implementation', 'Please assess the implementation of your planned activities',
-                          'Overall implementation assessment', "Activities' implementation"];
+                          'Overall implementation assessment', "Activities' implementation",
+                          'Overall results assessment'];
     var TRAFFIC_CLASSES = ['green', 'amber', 'red']; // option order: best to worst
 
     // The core layout step clones form blocks (dropping listeners), so the cards are
@@ -213,7 +213,8 @@
     // need to wait: mount them as soon as their container is in the page.
     var OWN_FIELDS = {
         nsd_logframe: ['/plugins/static/nsd_projects/js/nsd-logframe-field.js', 'NsdLogframeField'],
-        nsd_list: ['/plugins/static/nsd_projects/js/nsd-list-field.js', 'NsdListField']
+        nsd_list: ['/plugins/static/nsd_projects/js/nsd-list-field.js', 'NsdListField'],
+        nsd_tracking: ['/plugins/static/nsd_projects/js/nsd-tracking-field.js', 'NsdTrackingField']
     };
 
     function parseJson(raw, fallback) {

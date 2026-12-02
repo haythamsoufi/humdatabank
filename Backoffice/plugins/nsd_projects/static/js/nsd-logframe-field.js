@@ -10,6 +10,8 @@
  *                  indicators: [...],
  *                  activities: [{ name, planned_budget, actual_budget }] }] }]
  *
+ * level "output" (NSIA half-year report): outcomes show only their wording; each output has its own
+ *                                   editable actual amount spent and no activities. Default level: full.
  * mode "plan"   (project profile): the structure itself is editable.
  * mode "report" (final report)    : the structure is read-only (carried forward from the
  *                                   profile); assessments, actuals and comments are editable.
@@ -34,6 +36,8 @@ export class NsdLogframeField {
         this.fieldId = String(fieldId);
         this.data = [];
         this.mode = 'report';
+        this.level = 'full';
+        this.outcomeHint = '';
         this.canEdit = true;
     }
 
@@ -51,6 +55,8 @@ export class NsdLogframeField {
         this.container = root;
         this.canEdit = context.canEdit !== false;
         this.mode = (context.pluginConfig && context.pluginConfig.mode) === 'plan' ? 'plan' : 'report';
+        this.level = (context.pluginConfig && context.pluginConfig.level) === 'output' ? 'output' : 'full';
+        this.outcomeHint = (context.pluginConfig && context.pluginConfig.outcome_comment_hint) || '';
         this.data = this.extract(context.existingData);
 
         root.classList.add('nsdlf');
@@ -103,7 +109,9 @@ export class NsdLogframeField {
         parent[last] = value;
     }
 
+    // the actual amount of an output: typed in the half-year report, the sum of its activities otherwise
     activitySum(output) {
+        if (this.level === 'output') return num(output.actual_budget);
         const vals = (output.activities || []).map((a) => num(a.actual_budget)).filter((n) => n != null);
         return vals.length ? vals.reduce((s, n) => s + n, 0) : null;
     }
@@ -215,11 +223,14 @@ export class NsdLogframeField {
             <div class="nsdlf-grid">
                 <div class="nsdlf-c6"><label>Output</label>${this.field(`${base}.name`, out.name, { s: true, area: true })}</div>
                 <div class="nsdlf-c2"><label>Planned budget</label>${this.field(`${base}.planned_budget`, out.planned_budget, { s: true, number: true })}</div>
-                ${plan ? '' : `<div class="nsdlf-c2"><label>Actual amount spent</label><div class="nsdlf-ro nsdlf-sum" data-sum-out="${base}"></div></div>
+                ${plan ? '' : this.level === 'output'
+                    ? `<div class="nsdlf-c2"><label>Actual amount spent</label>${this.field(`${base}.actual_budget`, out.actual_budget, { number: true })}</div>
+                <div class="nsdlf-c2"><label>%</label><div class="nsdlf-ro nsdlf-pct" data-pct-out="${base}"></div></div>`
+                    : `<div class="nsdlf-c2"><label>Actual amount spent</label><div class="nsdlf-ro nsdlf-sum" data-sum-out="${base}"></div></div>
                 <div class="nsdlf-c2"><label>%</label><div class="nsdlf-ro nsdlf-pct" data-pct-out="${base}"></div></div>`}
             </div>
             ${this.indicators(out.indicators || [], base, 'Output')}
-            ${actTable}
+            ${this.level === 'output' ? '' : actTable}
             ${plan ? '' : `<label class="nsdlf-lbl">Optional comments for output ${ui + 1}</label>${this.field(`${base}.comments`, out.comments, { area: true })}`}
         </div>`;
     }
@@ -230,15 +241,15 @@ export class NsdLogframeField {
         return `<div class="nsdlf-card nsdlf-outcome">
             <div class="nsdlf-head"><strong>Outcome ${oi + 1}</strong>
                 ${plan ? `<button type="button" class="nsdlf-x" data-act="remove" data-target="${oi}">&times;</button>` : ''}</div>
-            ${this.statusCards('outcome', `${oi}.status`, oc.status)}
+            ${this.level === 'output' && !plan ? '' : this.statusCards('outcome', `${oi}.status`, oc.status)}
             <div class="nsdlf-grid">
                 <div class="nsdlf-c6"><label>Outcome</label>${this.field(`${oi}.definition`, oc.definition, { s: true, area: true })}</div>
-                <div class="nsdlf-c2"><label>Planned budget</label>${this.field(`${oi}.planned_budget`, oc.planned_budget, { s: true, number: true })}</div>
-                ${plan ? '' : `<div class="nsdlf-c2"><label>Actual budget (sum)</label><div class="nsdlf-ro nsdlf-sum" data-sum-oc="${oi}"></div></div>
+                ${this.level === 'output' && !plan ? '' : `<div class="nsdlf-c2"><label>Planned budget</label>${this.field(`${oi}.planned_budget`, oc.planned_budget, { s: true, number: true })}</div>`}
+                ${plan || this.level === 'output' ? '' : `<div class="nsdlf-c2"><label>Actual budget (sum)</label><div class="nsdlf-ro nsdlf-sum" data-sum-oc="${oi}"></div></div>
                 <div class="nsdlf-c2"><label>%</label><div class="nsdlf-ro nsdlf-pct" data-pct-oc="${oi}"></div></div>`}
             </div>
-            ${this.indicators(oc.indicators || [], `${oi}`, 'Outcome')}
-            ${plan ? '' : `<label class="nsdlf-lbl">Optional comments for outcome ${oi + 1}</label>${this.field(`${oi}.comments`, oc.comments, { area: true })}`}
+            ${this.level === 'output' && !plan ? '' : this.indicators(oc.indicators || [], `${oi}`, 'Outcome')}
+            ${plan || this.level === 'output' ? '' : `<label class="nsdlf-lbl">Optional comments for outcome ${oi + 1}</label>${this.outcomeHint ? `<div class="nsdlf-hint">${esc(this.outcomeHint)}</div>` : ''}${this.field(`${oi}.comments`, oc.comments, { area: true })}`}
             <div class="nsdlf-outputs">${outs}</div>
             ${plan ? `<button type="button" class="nsdlf-add" data-act="add-output" data-target="${oi}">+ Add output</button>` : ''}
         </div>`;

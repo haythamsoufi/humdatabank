@@ -26,10 +26,11 @@ from app.services.assignments.completion_service import AssignmentCompletionServ
 from app.services.assignments.workflow_service import apply_entity_status_change
 from app.utils.common.datetime_helpers import utcnow
 
-from plugins.nsd_projects.constants import ENTITY_TYPE, FINAL_SLOT
+from plugins.nsd_projects.constants import ENTITY_TYPE, FINAL_SLOT, parse_quarter_slot, total_years
 from plugins.nsd_projects import schedule as nsd_schedule
 
 from plugins.nsd_projects import final_labels as fl
+from plugins.nsd_projects import nsia_labels as nl
 from . import restrictions
 from . import layout
 from .workbook import Book, logframe_structure
@@ -44,6 +45,14 @@ PREFILLED = {
                          'End Date', 'Amount Granted (in CHF)', 'NS Focal Person', 'IFRC Project Manager',
                          'Overview of the initiative as planned', 'Outcomes and outputs'),
 }
+_NSIA_INFO = tuple(label for label, _ in nl.INFO_FIELDS)
+PREFILLED.update({
+    nl.QUARTER: _NSIA_INFO + (nl.SPENDING,),
+    nl.SEMI: _NSIA_INFO + (nl.SPENDING, nl.LOGFRAME),
+    nl.ANNUAL: _NSIA_INFO + (nl.SPENDING, nl.LOGFRAME),
+    nl.FINAL: _NSIA_INFO + (nl.SPENDING, nl.LOGFRAME),
+})
+NSIA_KINDS = nl.KINDS
 
 
 def matrix_rows(rows: List[dict]) -> dict:
@@ -229,6 +238,7 @@ def analyze(book: Book) -> dict:
         'schedule': dict(types),
         'quarterly': len(book.rows['Quarterly']),
         'final': len(book.rows['FinalCBF']),
+        'nsia_reports': len(book.rows['NSIAReports']),
     }
 
 
@@ -252,6 +262,7 @@ class Run:
         for r in book.rows['Quarterly']:
             self.quarterly[r['reference']][r['period']] = r
         self.final = {r['reference']: r for r in book.rows['FinalCBF']}
+        self.nsia = {(r['reference'], r['report_type'], r['period']): r for r in book.rows['NSIAReports']}
 
     def note(self, msg: str):
         if len(self.messages) < 200:
@@ -291,7 +302,7 @@ class Run:
         """
         if key == 'profile':
             raise TemplateProblem('NSD project profiles are stored in the core project registry, not as assignments')
-        slot = FINAL_SLOT if key == 'CBF final report' or suffix == layout.FINAL_PERIOD else suffix
+        slot = FINAL_SLOT if key in ('CBF final report', nl.FINAL) or suffix == layout.FINAL_PERIOD else suffix
         tpl_id = self.lk.templates[key]['tpl'].id
         from app.services.projects.service import cycle_period_name
 
@@ -331,6 +342,9 @@ class Run:
         if key == 'CBF quarter':  # the Spending table is prefilled with the expected amount; an actual amount is history
             fd = FormData.query.filter_by(assignment_entity_status_id=aes.id, form_item_id=self.lk.item(key, 'Spending').id).first()
             return bool(fd and (fd.disagg_data or {}).get('Amount (CHF)_Actual amount spent to date (CHF)'))
+        if key in NSIA_KINDS:
+            fd = FormData.query.filter_by(assignment_entity_status_id=aes.id, form_item_id=self.lk.item(key, nl.SPENDING).id).first()
+            return bool(fd and (fd.disagg_data or {}).get(nl.spending_cells(key)[1]))
         return False
 
     def finish_aes(self, aes, status: str, when: Optional[dt.datetime]):
@@ -453,37 +467,53 @@ class Run:
     def _expected(self, p: dict) -> str:
         return p['expected_spending_chf'] or p['amount_granted_chf'] or ''
 
-    def prefill(self, aes, key: str, p: dict):
+    def prefill(self, aes, key: str, p: dict, period: str = ''):
         """Project information in a report is a locked copy of the project record, refreshed on every import."""
         L = self.lk.item
-        values = (('National Society', p['ns_name']), ('Title', p['title']), ('Reference', p['reference']),
+        values = [('National Society', p['ns_name']), ('Title', p['title']), ('Reference', p['reference']),
                   ('Funding Modality', p['funding_modality']), ('Categories/Thematics', p['categories']),
                   ('Start Date', self._date(p['start_date'])), ('End Date', self._date(p['end_date'])),
                   ('Amount Granted (in CHF)', self._money(p['amount_granted_chf'])),
                   ('NS Focal Person', self._person(p['ns_focal_name'], p['ns_focal_email'])),
-                  ('IFRC Project Manager', self._person(p['ifrc_pm_name'], p['ifrc_pm_email'])))
+                  ('IFRC Project Manager', self._person(p['ifrc_pm_name'], p['ifrc_pm_email']))]
+        if key in NSIA_KINDS:
+            values += [(nl.LEVEL, p['implementation_level']), (nl.SUB_THEMATIC, p['sub_thematic']),
+                       (nl.CURRENT_YEAR, self._current_year(p, period)),
+                       (nl.ICRC_LIAISON, self._person(p['icrc_liaison_name'], p['icrc_liaison_email']))]
         for label, v in values:
             if v:
                 self.put(aes, L(key, label), value=v)
-        if key == 'CBF final report':
-            if p['planned_overview']:
+        if key in (nl.SEMI, nl.ANNUAL, nl.FINAL) or key == 'CBF final report':
+            if key == 'CBF final report' and p['planned_overview']:
                 self.put(aes, L(key, 'Overview of the initiative as planned'), value=p['planned_overview'])
-            frame_item = L(key, 'Outcomes and outputs')
+            frame_item = L(key, nl.LOGFRAME if key in NSIA_KINDS else 'Outcomes and outputs')
             frame = logframe_structure(self.logframes.get(p['reference'], []))
             if frame and not FormData.query.filter_by(assignment_entity_status_id=aes.id, form_item_id=frame_item.id).first():
                 self.put(aes, frame_item, disagg=frame, dtype='plugin')
-        else:
-            self._expected_cell(aes, key, p, None)
+        elif key not in NSIA_KINDS:
+            self._expected_cell(aes, key, self._expected(p), None)
 
-    def _expected_cell(self, aes, key: str, p: dict, actual: Optional[str], when=None):
+    @staticmethod
+    def _current_year(p: dict, period: str) -> str:
+        parsed = parse_quarter_slot(period)
+        years = str(p.get('max_annual_year') or total_years(p.get('start_date'), p.get('end_date')) or '').strip()
+        total = f' out of {years} total years' if years else ''
+        if parsed:
+            return f'Year {parsed[0]}{total}'
+        return f'Year {years}{total}' if years else ''
+
+    def _expected_cell(self, aes, key: str, expected, actual: Optional[str], when=None):
         """Spending table: set the expected cell (and the actual one when given) without touching other cells."""
-        item = self.lk.item(key, 'Spending')
+        nsia = key in NSIA_KINDS
+        item = self.lk.item(key, nl.SPENDING if nsia else 'Spending')
+        expected_cell, actual_cell = (nl.spending_cells(key) if nsia else
+                                      ('Amount (CHF)_Expected spending (CHF)', 'Amount (CHF)_Actual amount spent to date (CHF)'))
         fd = FormData.query.filter_by(assignment_entity_status_id=aes.id, form_item_id=item.id).first()
         cells = dict((fd.disagg_data or {}) if fd else {})
-        if self._expected(p):
-            cells['Amount (CHF)_Expected spending (CHF)'] = self._expected(p)
+        if expected:
+            cells[expected_cell] = expected
         if actual:
-            cells['Amount (CHF)_Actual amount spent to date (CHF)'] = actual
+            cells[actual_cell] = actual
         if cells:
             self.put(aes, item, disagg=cells, dtype='matrix', when=when)
 
@@ -493,7 +523,7 @@ class Run:
         if key not in self.lk.templates:
             return
         due = dt.datetime.fromisoformat(s['deadline']) if s.get('deadline') else None
-        suffix = layout.FINAL_PERIOD if rtype == 'CBF final report' else period
+        suffix = layout.FINAL_PERIOD if rtype in ('CBF final report', nl.FINAL) else period
         aes = self.get_assignment(
             key,
             suffix,
@@ -503,8 +533,15 @@ class Run:
             period_end=s.get('period_end'),
         )
         self.stats['schedule_rows'] += 1
-        self.prefill(aes, key, proj.p)
-        if rtype == 'CBF quarter':
+        self.prefill(aes, key, proj.p, suffix)
+        if rtype in NSIA_KINDS:
+            row = (self.nsia.get((proj.reference, rtype, period))
+                   or self.nsia.get((proj.reference, rtype, layout.FINAL_PERIOD)))
+            if row:
+                self.write_nsia(aes, proj, rtype, row)
+            else:
+                self.finish_prefilled(aes)
+        elif rtype == 'CBF quarter':
             row = self.quarterly.get(proj.reference, {}).get(period)
             if row:
                 self.write_quarterly(aes, proj, row)
@@ -538,7 +575,7 @@ class Run:
                          ('OPTIONAL extra KPI (if helpful)', r['extra_kpi']), ('OPTIONAL Comments', r['implementation_comments'])):
             if v:
                 self.put(aes, L(key, label), value=v, when=when)
-        self._expected_cell(aes, key, proj.p, r['actual_spending_chf'] or None, when)
+        self._expected_cell(aes, key, self._expected(proj.p), r['actual_spending_chf'] or None, when)
         for label, rows, cols in (
             ('Last quarter action points', r['last_action_points'],
              (('Action Points', 'action'), ('Follow up/comments', 'follow_up'))),
@@ -589,6 +626,73 @@ class Run:
             self.put(aes, L(key, 'Outcomes and outputs'), disagg=r['logframe_json'], dtype='plugin', when=when)
         self.finish_aes(aes, r['status'], when)
         self.stats['final_reports'] += 1
+
+
+    # -- NSIA reports
+    def write_nsia(self, aes, proj: SimpleNamespace, key: str, r: dict):
+        """One NSIA report (quarterly, half-year, annual or final): answers, spending table, outcomes and outputs."""
+        if not self._guard(aes, key):
+            return
+        L = self.lk.item
+        when = dt.datetime.fromisoformat(r['review_date']) if r['review_date'] else None
+        if key == nl.QUARTER:
+            simple = [('Author(s)', r['review_author']), ('Date', r['review_date']),
+                      ('Overall implementation assessment', r['overall_assessment']),
+                      (nl.ACTIVITIES, r['activities_status']),
+                      ('OPTIONAL extra KPI (if helpful)', r['extra_kpi']), ('OPTIONAL Comments', r['implementation_comments'])]
+        elif key == nl.FINAL:
+            simple = [('Author(s)', r['review_author']), ('Date', r['review_date']),
+                      (nl.FINAL_OVERALL, r['overall_assessment']), (nl.ACTIVITIES, r['activities_status']),
+                      (nl.NS_DEVELOPMENT, r['ns_development']), (nl.HUMANITARIAN, r['humanitarian_impacts']),
+                      (nl.UNEXPECTED, r['unexpected_outcomes']), (nl.SUSTAINABILITY, r['sustainability']),
+                      (nl.INEQUALITIES, r['social_inequalities']), (nl.LESSONS, r['lessons_learned']),
+                      (nl.GOOD_PRACTICES, r['good_practices']), (nl.ADDITIONAL, r['additional_key_info'])]
+        else:
+            simple = [('Author(s)', r['review_author']), ('Date', r['review_date']),
+                      (nl.OVERALL, r['overall_assessment']), (nl.ACTIVITIES, r['activities_status']),
+                      (nl.ACTION_NEEDED, r['action_needed']), (nl.NS_DEVELOPMENT, r['ns_development']),
+                      (nl.HUMANITARIAN, r['humanitarian_impacts']), (nl.ADDITIONAL, r['additional_key_info'])]
+        for label, v in simple:
+            if v:
+                self.put(aes, L(key, label), value=v, when=when)
+        if r['annual_approved_budget_chf']:
+            self.put(aes, L(key, nl.ANNUAL_BUDGET), value=self._money(r['annual_approved_budget_chf']), when=when)
+        self._expected_cell(aes, key, r['expected_spending_chf'] or None, r['actual_spending_chf'] or None, when)
+        if key == nl.QUARTER:
+            self._action_points(aes, key, r, when)
+        if key == nl.FINAL:
+            self._collaboration(aes, key, r, when)
+        if key != nl.QUARTER and isinstance(r['logframe_json'], list) and r['logframe_json']:
+            self.put(aes, L(key, nl.LOGFRAME), disagg=r['logframe_json'], dtype='plugin', when=when)
+        self.finish_aes(aes, r['status'], when)
+        self.stats['nsia_reports'] += 1
+
+    def _action_points(self, aes, key: str, r: dict, when):
+        L = self.lk.item
+        for label, rows, cols in (
+            ('Last quarter action points', r['last_action_points'],
+             (('Action Points', 'action'), ('Follow up/comments', 'follow_up'))),
+            ('Next quarter action points', r['next_action_points'],
+             (('Action Points', 'action'), ('By whom (Names)', 'by_whom'), ('By when', 'by_when'))),
+        ):
+            data = [{col: x.get(k) or '' for col, k in cols} for x in (rows or [])
+                    if isinstance(x, dict) and any(str(x.get(k) or '').strip() for _, k in cols)]
+            if data:
+                self.put(aes, L(key, label), disagg=matrix_rows(data), dtype='matrix', when=when)
+
+    def _collaboration(self, aes, key: str, r: dict, when):
+        L = self.lk.item
+        if r['collab_gov']:
+            self.put(aes, L(key, nl.HOME_GOVERNMENT), value=r['collab_gov'].lower(), when=when)
+        if isinstance(r['collab_rcrc'], list) and r['collab_rcrc']:
+            self.put(aes, L(key, nl.RCRC_PARTNERS), value=json.dumps([str(x) for x in r['collab_rcrc']]), when=when)
+        if isinstance(r['collab_other'], list) and r['collab_other']:
+            self.put(aes, L(key, fl.OTHER_PARTNERS), disagg=matrix_rows([{'Partner name': str(x)} for x in r['collab_other']]),
+                     dtype='matrix', when=when)
+        if isinstance(r['new_partnerships'], list) and r['new_partnerships']:
+            rows = [{'Type of partner': x.get('type'), 'Who': x.get('who'), 'Purpose': x.get('purpose')}
+                    for x in r['new_partnerships'] if isinstance(x, dict)]
+            self.put(aes, L(key, fl.NEW_PARTNERSHIPS), disagg=matrix_rows(rows), dtype='matrix', when=when)
 
 
 def run(book: Book, user_id: int, overwrite_reports: bool, progress, cancelled) -> dict:

@@ -185,8 +185,8 @@ def _cross_check(book: Book):
             book.error(f'Projects row {r["_row"]}: reference {ref} appears more than once')
         projects[ref] = r
     for r in list(book.rows['Projects']):
-        if r['fund'] != 'CBF':
-            book.warn('fund', f'Projects row {r["_row"]}: {r["reference"]} is not CBF, skipped')
+        if r['fund'] not in layout.FUNDS:
+            book.warn('fund', f'Projects row {r["_row"]}: {r["reference"]} is not CBF or NSIA, skipped')
             book.rows['Projects'].remove(r)
             projects.pop(r['reference'], None)
 
@@ -199,7 +199,7 @@ def _cross_check(book: Book):
                 book.warn(f'{sheet}-ref', f'{sheet} row {r["_row"]}: project {r["reference"]} is not in the Projects sheet (row skipped)')
         return keep
 
-    for sheet in ('Logframe', 'Schedule', 'Quarterly', 'FinalCBF'):
+    for sheet in ('Logframe', 'Schedule', 'Quarterly', 'FinalCBF', 'NSIAReports'):
         book.rows[sheet] = known(sheet, book.rows[sheet])
 
     seen = set()
@@ -215,6 +215,20 @@ def _cross_check(book: Book):
         if (r['reference'], r['period']) not in quarters:
             book.warn('quarterly-period', f'Quarterly row {r["_row"]}: {r["reference"]} has no CBF quarter {r["period"]} in Schedule (row skipped)')
             book.rows['Quarterly'].remove(r)
+
+    scheduled = {(r['reference'], r['report_type'], r['period']) for r in book.rows['Schedule']}
+    seen_nsia = set()
+    for r in list(book.rows['NSIAReports']):
+        key = (r['reference'], r['report_type'], r['period'])
+        if key not in scheduled and not (r['report_type'] == 'NSIA final report' and any(
+                s[0] == r['reference'] and s[1] == r['report_type'] for s in scheduled)):
+            book.warn('nsia-period', f'NSIAReports row {r["_row"]}: {r["reference"]} has no {r["report_type"]} {r["period"]} '
+                                     f'in Schedule (row skipped)')
+            book.rows['NSIAReports'].remove(r)
+        elif key in seen_nsia:
+            book.warn('nsia-dup', f'NSIAReports row {r["_row"]}: duplicate {key[0]} / {key[1]} / {key[2]} (skipped)')
+            book.rows['NSIAReports'].remove(r)
+        seen_nsia.add(key)
 
     seen_final = set()
     for r in list(book.rows['FinalCBF']):

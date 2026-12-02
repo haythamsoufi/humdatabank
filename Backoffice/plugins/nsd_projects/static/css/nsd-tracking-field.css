@@ -1,0 +1,11 @@
+/* NSD tracking table (plugin nsd_projects): MOMO's read-only outcomes & outputs indicators table */
+.nsdtr-scroll { overflow-x: auto; }
+.nsdtr-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+.nsdtr-table th { text-align: left; font-weight: 600; color: #334155; padding: .4rem .5rem; border-bottom: 1px solid #cbd5e1; background: #f8fafc; }
+.nsdtr-table th.nsdtr-year { text-align: center; border-left: 1px solid #e2e8f0; }
+.nsdtr-table td { padding: .35rem .5rem; border-bottom: 1px solid #f1f5f9; vertical-align: top; overflow-wrap: anywhere; }
+.nsdtr-table .nsdtr-name { min-width: 16rem; }
+.nsdtr-outcome > td:first-child { background: #f8fafc; }
+tr.nsdtr-hidden { display: none; }
+.nsdtr-toggle { margin-left: .75rem; padding: .1rem .6rem; font-size: .75rem; color: #475569; border: 1px solid #cbd5e1; border-radius: .25rem; background: #fff; cursor: pointer; }
+.nsdtr-note { margin-top: .75rem; font-size: .75rem; color: #64748b; }

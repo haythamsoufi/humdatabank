@@ -56,11 +56,55 @@ class NsdLogframeFieldType(BaseFieldType):
         }
 
     def validate_config(self, config: Dict[str, Any]) -> bool:
-        return (config or {}).get("mode", "report") in ("report", "plan")
+        config = config or {}
+        return config.get("mode", "report") in ("report", "plan") and config.get("level", "full") in ("full", "output")
 
     def get_data_storage_config(self) -> Dict[str, Any]:
         # outcome/output structures of real projects exceed the 10 KB default
         return {"type": "json", "fields": [], "max_size": 2 * 1024 * 1024}
+
+
+class NsdTrackingFieldType(BaseFieldType):
+    """Read-only tracking table of an NSIA project (see static/js/nsd-tracking-field.js); stores nothing."""
+
+    @property
+    def type_name(self) -> str:
+        return "nsd_tracking"
+
+    @property
+    def display_name(self) -> str:
+        return "NSD Tracking table"
+
+    @property
+    def category(self) -> str:
+        return "data"
+
+    @property
+    def description(self) -> str:
+        return "Read-only table of outcomes, outputs and indicators across the reports of an NSIA project"
+
+    @property
+    def icon(self) -> str:
+        return "fas fa-table"
+
+    def get_form_builder_config(self) -> Dict[str, Any]:
+        return {"title": "NSD Tracking table", "icon": self.icon, "custom_template": "builder_tracking.html"}
+
+    def get_entry_form_config(self) -> Dict[str, Any]:
+        return {
+            "template": "field_tracking.html",
+            "es_module_path": "/plugins/static/nsd_projects/js/nsd-tracking-field.js",
+            "es_module_class": "NsdTrackingField",
+            "css_files": ["/plugins/static/nsd_projects/css/nsd-tracking-field.css"],
+            "schema_version": "1.0.0",
+            "data_attributes": ["data-field-id", "data-can-edit", "data-existing-data", "data-plugin-config"],
+        }
+
+    def validate_config(self, config: Dict[str, Any]) -> bool:
+        return True
+
+    def get_data_storage_config(self) -> Dict[str, Any]:
+        return {"type": "json", "fields": [], "max_size": 1024}
 
 
 class NsdListFieldType(BaseFieldType):
@@ -130,12 +174,12 @@ class NsdProjectsPlugin(BasePlugin):
 
     @property
     def version(self) -> str:
-        return "0.18.2"
+        return "0.19.0"
 
     @property
     def description(self) -> str:
         return (
-            "NSD funds monitoring: project registry, per-project report cycles (Y1Q1…Final), "
+            "NSD funds monitoring (CBF and NSIA): project registry, per-project report cycles (Y1Q1…Final), "
             "MOMO-style overview and traffic lights, Outcomes/Outputs field, and master Excel import."
         )
 
@@ -145,7 +189,7 @@ class NsdProjectsPlugin(BasePlugin):
 
     def get_field_types(self) -> List:
         # nsd_list is kept for forms and reports that already use it; new templates use the core matrix
-        return [NsdLogframeFieldType(), NsdListFieldType()]
+        return [NsdLogframeFieldType(), NsdListFieldType(), NsdTrackingFieldType()]
 
     def get_models(self) -> List:
         # Project registry lives in core (app.models.projects.Project)
@@ -255,9 +299,27 @@ class NsdProjectsPlugin(BasePlugin):
     def get_project_report_types(self, project):
         if (getattr(project, "portfolio", None) or "").strip() != "NSD":
             return []
-        from plugins.nsd_projects.constants import FINAL_SLOT, FINAL_TEMPLATE_KEY, QUARTER_TEMPLATE_KEY, all_quarter_slots
+        from plugins.nsd_projects.constants import (
+            FINAL_SLOT, FINAL_TEMPLATE_KEY, QUARTER_TEMPLATE_KEY, all_quarter_slots, is_nsia, nsia_slots,
+        )
         from plugins.nsd_projects.schedule import _template_id
 
+        if is_nsia(project.fund):
+            kind_of = {"NSIA quarter": "quarter", "NSIA half": "semi_annual", "NSIA year": "annual",
+                       "NSIA final report": "final"}
+            return [
+                {
+                    "slot": slot,
+                    "label": "Final" if slot == FINAL_SLOT else slot,
+                    "template_id": _template_id(key),
+                    "kind": kind_of[key],
+                    "period_start": None,
+                    "period_end": None,
+                    "due_date": None,
+                    "note": "",
+                }
+                for slot, key in nsia_slots()
+            ]
         quarter_id = _template_id(QUARTER_TEMPLATE_KEY)
         final_id = _template_id(FINAL_TEMPLATE_KEY)
         types = [
@@ -364,6 +426,28 @@ class NsdProjectsPlugin(BasePlugin):
         fund = (project.fund or "").strip()
         slot = parse_cycle_slot(assigned_form.period_name) or ""
         match = re.match(r"^Y(\d+)Q(\d+)$", slot, re.IGNORECASE)
+        from plugins.nsd_projects.constants import is_nsia, nsia_key_for_slot, total_years
+
+        if is_nsia(fund):
+            key = nsia_key_for_slot(slot)
+            year = int(match.group(1)) if match else None
+            years = total_years(project.start_date, project.end_date)
+            of = f" of {years}" if years else ""
+            name = (project.title or "").strip()
+            if key == "NSIA quarter":
+                title = f"NSIA Quarterly review, Year {year}, Quarter {int(match.group(2))} - {name}"
+            elif key == "NSIA half":
+                title = f"NSIA semi-annual report, Year {year}{of} - {name}"
+            elif key == "NSIA year":
+                title = f"NSIA Annual Report - Year {year}{of} - {name}"
+            else:
+                title = "NSIA Final Report"
+            if match:
+                start, end = assigned_form.period_start, assigned_form.period_end
+            else:
+                start, end = project.start_date, project.end_date
+            subtitle = f"Reporting period: {start.strftime('%d/%m/%Y')} - {end.strftime('%d/%m/%Y')}" if start and end else ""
+            return {"title": title.strip(" -"), "subtitle": subtitle}
         if match:
             title = f"{fund} Quarterly review, Year {int(match.group(1))}, Quarter {int(match.group(2))}"
             start, end = assigned_form.period_start, assigned_form.period_end
@@ -391,7 +475,7 @@ class NsdProjectsPlugin(BasePlugin):
         """Final reports include focal points; every NSD cycle includes project managers and the NSD team."""
         if (getattr(project, "portfolio", None) or "").strip() != "NSD":
             return []
-        from plugins.nsd_projects.constants import FINAL_SLOT, parse_quarter_slot
+        from plugins.nsd_projects.constants import FINAL_SLOT, focal_may_report, parse_quarter_slot
         from plugins.nsd_projects.importer.restrictions import ensure_nsd_access_groups
 
         label = (slot or "").strip()
@@ -399,7 +483,7 @@ class NsdProjectsPlugin(BasePlugin):
             return []
         groups = ensure_nsd_access_groups()
         role_ids = [int(groups["pm"].id), int(groups["team"].id)]
-        if label == FINAL_SLOT:
+        if focal_may_report(project.fund, label):
             role_ids.insert(0, int(groups["focal"].id))
         return role_ids
 
@@ -478,5 +562,6 @@ class NsdProjectsPlugin(BasePlugin):
             {"kind": "stylesheet", "url": asset("css/nsd-projects.css")},
             {"kind": "stylesheet", "url": asset("css/nsd-logframe-field.css")},
             {"kind": "stylesheet", "url": asset("css/nsd-list-field.css")},
+            {"kind": "stylesheet", "url": asset("css/nsd-tracking-field.css")},
             {"kind": "script", "url": asset("js/nsd-projects.js")},
         ]

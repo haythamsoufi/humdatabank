@@ -238,9 +238,10 @@ def _fill_project_info(
     section: FormSection,
     start_order: float = 1.0,
     extra: Sequence[Tuple[str, str]] = (),
+    fields: Optional[Sequence[Tuple[str, str]]] = None,
 ) -> None:
     order = start_order
-    for label, qtype in list(_PROJECT_INFO_FIELDS) + list(extra):
+    for label, qtype in list(_PROJECT_INFO_FIELDS if fields is None else fields) + list(extra):
         _add_if_missing(
             labels,
             label=label,
@@ -347,7 +348,10 @@ def _fill_quarter_help(version: FormTemplateVersion) -> None:
             item.config = cfg
 
 
-def _build_quarter_structure(template: FormTemplate, version: FormTemplateVersion) -> None:
+def _build_quarter_structure(template: FormTemplate, version: FormTemplateVersion, nsia: bool = False) -> None:
+    """The quarterly report; ``nsia`` gives the NSIA project information and spending table (MOMO's NSIA wording)."""
+    from plugins.nsd_projects import nsia_labels as nl
+
     _rename_labels(version)
     _archive_old_followup(version)
     db.session.flush()
@@ -357,7 +361,7 @@ def _build_quarter_structure(template: FormTemplate, version: FormTemplateVersio
     followup = _section(template=template, version=version, name="OPTIONAL: Follow up & Action points", order=3)
     db.session.flush()
 
-    _fill_project_info(labels, template, version, info)
+    _fill_project_info(labels, template, version, info, fields=nl.INFO_FIELDS if nsia else None)
 
     for label, qtype, options in (
         ("Author(s)", "text", None),
@@ -390,11 +394,18 @@ def _build_quarter_structure(template: FormTemplate, version: FormTemplateVersio
             version=version,
             label="Spending",
             order=float(len(labels) + 1),
-            matrix_config=dict(_SPENDING_MATRIX),
+            matrix_config=spending_matrix(nl.QUARTER) if nsia else dict(_SPENDING_MATRIX),
         ),
     )
 
     db.session.flush()
+    if nsia:  # MOMO's order: overall assessment, the three spending boxes, activities, extra KPI, comments
+        order = {"Author(s)": 1, "Date": 2, "Overall implementation assessment": 3, nl.SPENDING: 4,
+                 "Activities' implementation according to the plan": 5, "OPTIONAL extra KPI (if helpful)": 6,
+                 "OPTIONAL Comments": 7}
+        for item in FormItem.query.filter_by(version_id=version.id, section_id=impl.id, archived=False).all():
+            if item.label in order:
+                item.order = float(order[item.label])
     _fill_quarter_help(version)
     _boxes_for_followup(version)
     _quarter_flags(version)
@@ -556,10 +567,42 @@ def _build_final_structure(template: FormTemplate, version: FormTemplateVersion)
     _boxes_for_followup(version)
 
 
-_BUILDERS = {
-    "CBF quarter": _build_quarter_structure,
-    "CBF final report": _build_final_structure,
-}
+def spending_matrix(kind: str) -> Dict[str, Any]:
+    """The NSIA spending table: expected spending (filled from the budget), actual amount to date, calculated rate."""
+    from plugins.nsd_projects import nsia_labels as nl
+
+    return {
+        "type": "matrix",
+        "row_mode": "manual",
+        "rows": [{"text": nl.SPENDING_ROW}],
+        "columns": [
+            {"name": nl.EXPECTED_COLUMN[kind], "type": "number_decimal", "decimals": 2},
+            {"name": nl.ACTUAL_COLUMN, "type": "number_decimal", "decimals": 2},
+            {"name": nl.RATE_COLUMN, "type": "calculated",
+             "calculation": {"operation": "percentage", "sources": [nl.ACTUAL_COLUMN],
+                             "denominators": [nl.EXPECTED_COLUMN[kind]], "subtrahends": [], "decimals": 1,
+                             "blank_as_zero": True}},
+        ],
+        "show_row_totals": False,
+        "show_column_totals": False,
+        "include_calculated_totals_in_api": True,
+        "highlight_manual_rows": False,
+        "column_groups": {},
+    }
+
+
+def _builders() -> Dict[str, Any]:
+    from plugins.nsd_projects import ensure_nsia
+    from plugins.nsd_projects import nsia_labels as nl
+
+    return {
+        "CBF quarter": _build_quarter_structure,
+        "CBF final report": _build_final_structure,
+        nl.QUARTER: lambda template, version: _build_quarter_structure(template, version, nsia=True),
+        nl.SEMI: lambda template, version: ensure_nsia.build_half_or_annual(template, version, nl.SEMI),
+        nl.ANNUAL: lambda template, version: ensure_nsia.build_half_or_annual(template, version, nl.ANNUAL),
+        nl.FINAL: ensure_nsia.build_final,
+    }
 
 
 def _get_or_create_published(name: str, description: str, owner_id: Optional[int]) -> Tuple[FormTemplate, FormTemplateVersion, bool]:
@@ -620,6 +663,8 @@ def ensure_cbf_report_templates(*, commit: bool = True) -> Dict[str, int]:
     out: Dict[str, int] = {}
     dirty = False
 
+    from plugins.nsd_projects import nsia_labels as nl
+
     specs = (
         (
             "CBF quarter",
@@ -631,13 +676,17 @@ def ensure_cbf_report_templates(*, commit: bool = True) -> Dict[str, int]:
             layout.TEMPLATE_NAMES["CBF final report"],
             "NSD CBF final report (auto-created for master import).",
         ),
+    ) + tuple(
+        (kind, layout.TEMPLATE_NAMES[kind], f"{nl.TEMPLATE_NAMES[kind]} (auto-created for master import).")
+        for kind in nl.KINDS
     )
+    builders = _builders()
 
     for key, name, description in specs:
         before_items = 0
         template, version, created = _get_or_create_published(name, description, owner_id)
         before_items = FormItem.query.filter_by(version_id=version.id, archived=False).count()
-        builder = _BUILDERS[key]
+        builder = builders[key]
         builder(template, version)
         db.session.flush()
         _archive_empty_sections(version)

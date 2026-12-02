@@ -296,6 +296,61 @@ class NsdProjectsPlugin(BasePlugin):
             out[project.id] = [f"CHF {float(project.amount_granted):,.0f}"]
         return out
 
+    def get_nav_items(self):
+        from app.plugins.base import NavItem
+
+        return [NavItem(label="NSD funds", endpoint="nsd_projects.home", section="form-data-management",
+                        icon="fas fa-diagram-project", permission=NSD_ADMIN_PERMISSION, priority=1)]
+
+    def get_landing_url(self, user):
+        """NSD admins (not System Managers, who work across the whole platform) land on the NSD programme page."""
+        from flask import url_for
+
+        from app.services.organization.authorization_service import AuthorizationService
+
+        if AuthorizationService.is_system_manager(user):
+            return None
+        if not AuthorizationService.has_rbac_permission(user, NSD_ADMIN_PERMISSION):
+            return None
+        return url_for("nsd_projects.home")
+
+    def get_portfolio_tabs(self, portfolio_key, projects, monitoring):
+        """The Deadlines tab of the NSD programme page (after MOMO's Deadlines Tracker)."""
+        if (portfolio_key or "").strip() != "NSD":
+            return []
+        from flask import render_template, url_for
+        from flask_login import current_user
+        from markupsafe import Markup
+
+        from app.services.organization.authorization_service import AuthorizationService
+        from app.utils.common.datetime_helpers import utcnow
+        from plugins.nsd_projects import deadlines
+
+        today = utcnow().date()
+        rows = deadlines.build_rows(monitoring, today)
+        managers = {}
+        for row in rows:
+            if row["pm_email"]:
+                managers.setdefault(row["pm_email"].lower(), {"email": row["pm_email"].lower(), "label": row["pm"] or row["pm_email"]})
+        html = render_template(
+            "plugins/nsd_projects/nsd_deadlines/panel.html",
+            rows=rows,
+            funds=sorted({row["fund"] for row in rows if row["fund"]}),
+            managers=sorted(managers.values(), key=lambda m: m["label"].casefold()),
+            today=today.isoformat(),
+            mark_url=url_for("nsd_projects.mark_deadline"),
+            back_url=url_for("project_assignments.portfolio_page", portfolio_key="NSD") + "#deadlines",
+            can_mark=AuthorizationService.has_rbac_permission(current_user, NSD_ADMIN_PERMISSION),
+        )
+        return [{
+            "id": "deadlines",
+            "label": "Deadlines",
+            "icon": "fas fa-calendar-check",
+            "html": Markup(html),
+            "styles": ["/plugins/static/nsd_projects/css/nsd-deadlines.css"],
+            "scripts": ["/plugins/static/nsd_projects/js/nsd-deadlines.js"],
+        }]
+
     def get_project_report_heading(self, assigned_form):
         """"CBF Quarterly review, Year 1, Quarter 1" with the reporting period under it, as in MOMO."""
         import re

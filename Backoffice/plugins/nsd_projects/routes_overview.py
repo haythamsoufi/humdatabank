@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from flask import Blueprint, abort, redirect, request, url_for
+from flask import Blueprint, abort, jsonify, redirect, request, url_for
 
 from app.models.projects import Project
 from app.routes.admin.shared import admin_permission_required
@@ -17,6 +17,28 @@ projects_bp = Blueprint(
     url_prefix="/admin/nsd-projects",
     template_folder=str(_PLUGIN_DIR / "templates"),
 )
+
+
+@projects_bp.route("/home", methods=["GET"])
+@admin_permission_required(NSD_ADMIN_PERMISSION)
+def home():
+    """The NSD admin's main page: the programme page with the projects, deadlines and monitoring."""
+    return redirect(url_for("project_assignments.portfolio_page", portfolio_key="NSD"))
+
+
+@projects_bp.route("/deadlines/mark", methods=["POST"])
+@admin_permission_required(NSD_ADMIN_PERMISSION)
+def mark_deadline():
+    """Set or clear the "email sent" / "follow-up sent" mark of one report (JSON: aes_id, field, value)."""
+    from plugins.nsd_projects import deadlines
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        aes_id = int(payload.get("aes_id"))
+        entry = deadlines.set_mark(aes_id, str(payload.get("field") or ""), payload.get("value") or None)
+    except (TypeError, ValueError):
+        return jsonify({"ok": False}), 400
+    return jsonify({"ok": True, "marks": entry})
 
 
 @projects_bp.route("/", methods=["GET"])

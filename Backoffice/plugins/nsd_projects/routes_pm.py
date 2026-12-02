@@ -93,9 +93,28 @@ def project_detail(reference):
     visible = {r.id for r in rows}
     reports = [r for r in detail.get("reports", []) if r.get("aes_id") in visible]
     outcomes = _outcomes_view(project, detail)
+    from urllib.parse import urlsplit
+
+    from app.services.organization.authorization_service import AuthorizationService
+    from app.utils.http.redirect_utils import is_safe_redirect_url
+
+    # Back goes to where the user came from (the link carries ?back=); without it an NSD admin goes back to the
+    # programme page and everyone else to the dashboard.
+    back = (request.args.get("back") or "").strip()
+    if back and is_safe_redirect_url(back):
+        back_url = back
+    elif AuthorizationService.has_rbac_permission(current_user, NSD_ADMIN_PERMISSION) and not AuthorizationService.is_system_manager(current_user):
+        back_url = url_for("project_assignments.portfolio_page", portfolio_key="NSD")
+    else:
+        back_url = url_for("main.dashboard")
+    back_label = "Back to projects" if urlsplit(back_url).path.startswith("/admin/assignments/projects/portfolio") else "Back to dashboard"
+
+    can_settings = AuthorizationService.is_system_manager(current_user) or AuthorizationService.has_rbac_permission(
+        current_user, "admin.assignments.view"
+    )
     return render_template(
         "plugins/nsd_projects/nsd_pm/project_overview.html",
-        project=project, detail=detail, reports=reports, outcomes=outcomes,
+        project=project, detail=detail, reports=reports, outcomes=outcomes, can_settings=can_settings, back_url=back_url, back_label=back_label,
         light=data.assessment_light, final_kind=data.FINAL,
     )
 

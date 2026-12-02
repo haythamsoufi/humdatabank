@@ -245,6 +245,28 @@ def attach_groups_to_assignment(assigned_form_id: int, groups: List[RbacRole]) -
         )
 
 
+def add_nsd_admins_to_team() -> int:
+    """Put every holder of the NSD admin role into the NSD Team Access Group; returns how many were added.
+
+    Who may open an NSD report is decided by the Access Groups of that report, not by a role, so an NSD admin who
+    is not in the NSD Team is sent back to the dashboard when they open a report.
+    """
+    from app.models.rbac import RbacRole, RbacUserRole
+
+    admin_role = RbacRole.query.filter_by(code="admin_nsd_funds").first()
+    if admin_role is None:
+        return 0
+    team_id = int(ensure_nsd_access_groups()["team"].id)
+    admins = {int(uid) for (uid,) in db.session.query(RbacUserRole.user_id).filter(RbacUserRole.role_id == admin_role.id)}
+    members = {int(uid) for (uid,) in db.session.query(RbacUserRole.user_id).filter(RbacUserRole.role_id == team_id)}
+    added = sorted(admins - members)
+    for user_id in added:
+        db.session.add(RbacUserRole(user_id=user_id, role_id=team_id))
+    if added:
+        db.session.commit()
+    return len(added)
+
+
 def sync_nsd_audience_on_assignment(
     assigned_form_id: int,
     *,

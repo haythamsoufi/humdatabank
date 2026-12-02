@@ -123,6 +123,12 @@ def run_refresh() -> dict:
         log.warning("NSD refresh skipped: NSD_REFRESH_WORKBOOK is not set.")
         return {"state": "skipped", "reason": "no workbook"}
     _stamp()
+    try:
+        from plugins.nsd_projects.importer import restrictions
+
+        restrictions.add_nsd_admins_to_team()
+    except Exception:
+        log.warning("NSD refresh: could not add NSD admins to the NSD Team", exc_info=True)
 
     command = (_setting("NSD_REFRESH_COMMAND") or "").strip()
     if command:

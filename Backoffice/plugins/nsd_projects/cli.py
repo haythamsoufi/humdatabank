@@ -48,7 +48,7 @@ def register_cli(app):
             slot = parse_cycle_slot(af.period_name)
             restrictions.sync_nsd_audience_on_assignment(af.id, allow_focal=(slot == FINAL_SLOT), allow_pm=True)
         db.session.commit()
-        click.echo(f"cycles: {len(cycles)}")
+        click.echo(f"cycles: {len(cycles)}; NSD admins added to the NSD Team: {restrictions.add_nsd_admins_to_team()}")
 
     @app.cli.command("nsd-clean-empty-outcomes")
     @click.option("--dry-run", is_flag=True, help="Count what would change without writing it.")

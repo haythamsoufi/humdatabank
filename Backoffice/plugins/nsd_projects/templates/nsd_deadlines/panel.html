@@ -1,0 +1,101 @@
+{# The Deadlines tab of the NSD programme page, after MOMO's Deadlines Tracker. Filtering happens in nsd-deadlines.js. #}
+<div class="nsd-dl" data-nsd-deadlines data-mark-url="{{ mark_url }}" data-today="{{ today }}" data-can-mark="{{ 'true' if can_mark else 'false' }}"
+     data-confirm-undo="{{ _('Remove this mark?')|forceescape }}">
+    <p class="nsd-dl-intro">{{ _('Upcoming report deadlines. Mark chase emails as sent; the status shows whether the report is not started, saved, or submitted.') }}</p>
+
+    {% if funds|length > 1 %}
+    <div class="nsd-dl-funds" role="group" aria-label="{{ _('Fund')|forceescape }}">
+        {% for fund in funds %}<button type="button" class="nsd-dl-fund{{ ' is-active' if loop.first }}" data-fund="{{ fund }}">{{ fund }}</button>{% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="nsd-dl-filters">
+        <div class="nsd-dl-field">
+            <label for="nsd-dl-status">{{ _('Project status') }}</label>
+            <select id="nsd-dl-status" data-filter="status">
+                <option value="open">{{ _('Open only') }}</option>
+                <option value="all">{{ _('All') }}</option>
+            </select>
+        </div>
+        <div class="nsd-dl-field">
+            <label for="nsd-dl-from">{{ _('From') }}</label>
+            <input type="date" id="nsd-dl-from" data-filter="from">
+            <span class="nsd-dl-quick">
+                <button type="button" data-from="-1m">−1m</button><button type="button" data-from="-2w">−2w</button><button type="button" data-from="-1w">−1w</button><button type="button" data-from="0">{{ _('today') }}</button>
+            </span>
+        </div>
+        <div class="nsd-dl-field">
+            <label for="nsd-dl-to">{{ _('To') }}</label>
+            <input type="date" id="nsd-dl-to" data-filter="to">
+            <span class="nsd-dl-quick">
+                <button type="button" data-to="0">{{ _('today') }}</button><button type="button" data-to="+1w">+1w</button><button type="button" data-to="+2w">+2w</button><button type="button" data-to="+1m">+1m</button>
+            </span>
+        </div>
+        <div class="nsd-dl-field nsd-dl-field--wide">
+            <span class="nsd-dl-label">{{ _('Quick filters') }}</span>
+            <span class="nsd-dl-chips">
+                <button type="button" class="nsd-dl-chip" data-chip="mail_sent"><i class="nsd-dl-dot nsd-dl-dot--green"></i>{{ _('Mail sent') }}</button>
+                <button type="button" class="nsd-dl-chip" data-chip="mail_not_sent"><i class="nsd-dl-dot nsd-dl-dot--grey"></i>{{ _('Mail not sent') }}</button>
+                <button type="button" class="nsd-dl-chip" data-chip="mail_overdue"><i class="nsd-dl-dot nsd-dl-dot--amber"></i>{{ _('Mail overdue') }}</button>
+                <button type="button" class="nsd-dl-chip" data-chip="report_overdue"><i class="nsd-dl-dot nsd-dl-dot--red"></i>{{ _('Report overdue') }}</button>
+                <button type="button" class="nsd-dl-chip" data-chip="followup_overdue"><i class="nsd-dl-dot nsd-dl-dot--violet"></i>{{ _('Follow-up overdue') }}</button>
+            </span>
+        </div>
+        <button type="button" class="nsd-dl-reset" data-reset>{{ _('Reset') }}</button>
+    </div>
+
+    <p class="nsd-dl-count"><strong data-count>0</strong> {{ _('deadlines shown') }}</p>
+
+    <div class="nsd-dl-scroll">
+        <table class="nsd-dl-table">
+            <thead>
+                <tr>
+                    <th>{{ _('Contact') }}
+                        <select data-filter="pm" aria-label="{{ _('Contact')|forceescape }}">
+                            <option value="">{{ _('All PMs') }}</option>
+                            {% for pm in managers %}<option value="{{ pm.email }}">{{ pm.label }}</option>{% endfor %}
+                        </select>
+                    </th>
+                    <th>{{ _('Country') }}</th>
+                    <th>{{ _('Project') }}</th>
+                    <th>{{ _('Report') }}</th>
+                    <th>{{ _('Deadline') }}</th>
+                    <th class="nsd-dl-center">{{ _('Submission status') }}</th>
+                    <th class="nsd-dl-center">{{ _('Email sent') }}</th>
+                    <th class="nsd-dl-center">{{ _('Follow-up sent') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for r in rows %}
+                <tr data-row data-aes="{{ r.aes_id }}" data-fund="{{ r.fund }}" data-open="{{ '1' if r.project_open else '0' }}" data-due="{{ r.due }}"
+                    data-pm="{{ r.pm_email|lower }}" data-progress="{{ r.progress }}" data-report-overdue="{{ '1' if r.report_overdue else '0' }}"
+                    data-mail="{{ r.mail }}" data-mail-due="{{ r.mail_due }}" data-followup="{{ r.followup }}" data-followup-due="{{ r.followup_due }}">
+                    <td>
+                        <span class="nsd-dl-name">{{ r.pm or '—' }}</span>
+                        {% if r.pm_email %}<span class="nsd-dl-sub">PM · <a href="mailto:{{ r.pm_email }}">{{ r.pm_email }}</a></span>{% endif %}
+                    </td>
+                    <td>{{ r.country or '—' }}</td>
+                    <td>
+                        <a class="nsd-dl-project" href="{{ url_for('nsd_pm.project_detail', reference=r.reference, back=back_url) }}">{{ r.title or r.reference }}</a>
+                        <span class="nsd-dl-sub nsd-dl-ref">{{ r.reference }}</span>
+                    </td>
+                    <td><span class="nsd-dl-badge nsd-dl-badge--{{ r.kind }}">{{ r.kind_label }}</span> <span class="nsd-dl-sub">{{ r.period }}</span></td>
+                    <td class="nsd-dl-due{{ ' is-overdue' if r.report_overdue }}">{{ r.due_label }}</td>
+                    <td class="nsd-dl-center">
+                        <span class="nsd-dl-status nsd-dl-status--{{ r.progress }}" title="{{ {'not_started': _('Not started'), 'saved': _('Saved'), 'submitted': _('Submitted')}[r.progress]|forceescape }}">{{ {'not_started': '✕', 'saved': '…', 'submitted': '✓'}[r.progress] }}</span>
+                    </td>
+                    <td class="nsd-dl-center" data-cell="mail">
+                        {% if r.mail %}<button type="button" class="nsd-dl-done" data-undo="mail" title="{{ _('Click to remove')|forceescape }}">✓ {{ r.mail_label }}</button>
+                        {% elif can_mark %}<button type="button" class="nsd-dl-mark" data-mark="mail">{{ _('Mark sent') }}</button>{% else %}—{% endif %}
+                    </td>
+                    <td class="nsd-dl-center" data-cell="followup">
+                        {% if r.followup %}<button type="button" class="nsd-dl-done" data-undo="followup" title="{{ _('Click to remove')|forceescape }}">✓ {{ r.followup_label }}</button>
+                        {% elif can_mark %}<button type="button" class="nsd-dl-mark" data-mark="followup">{{ _('Mark sent') }}</button>{% else %}—{% endif %}
+                        {% if r.mail and not r.followup %}<span class="nsd-dl-sub nsd-dl-fu-due{{ ' is-overdue' if r.followup_overdue }}">{{ _('due') }} {{ r.followup_due_label }}{% if r.followup_overdue %} ⚠{% endif %}</span>{% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>

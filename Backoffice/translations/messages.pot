@@ -37441,3 +37441,135 @@ msgstr ""
 #, python-format
 msgid "Report '%(name)s' has been reopened."
 msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:21
+#, python-format
+msgid "%(n)s country projects"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:114
+#, python-format
+msgid "%(n)s projects shown"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:55
+msgid "All PMs"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:63
+msgid "All funds"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:109
+msgid "CHF granted"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:88
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:92
+msgid "Click to remove"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:53
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:54
+msgid "Contact"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:64
+msgid "Email sent"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:41
+msgid "Follow-up overdue"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:65
+msgid "Follow-up sent"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:123
+msgid "Granted (CHF)"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:126
+msgid "Latest assessment"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:38
+msgid "Mail not sent"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:39
+msgid "Mail overdue"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:37
+msgid "Mail sent"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:89
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:93
+msgid "Mark sent"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:127
+msgid "Next report"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:31
+msgid ""
+"One record for this programme. Country projects are listed here. Saving "
+"settings applies them to every country project and its reports."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:16
+msgid "Open only"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:35
+msgid "Programme sections"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:14
+msgid "Project status"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:35
+msgid "Quick filters"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:3
+msgid "Remove this mark?"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:40
+msgid "Report overdue"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:63
+msgid "Submission status"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:187
+#, python-format
+msgid ""
+"These options apply to every country project in %(name)s, and to each of its"
+" reports."
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:97
+msgid "Total number of projects"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:4
+msgid ""
+"Upcoming report deadlines. Mark chase emails as sent; the status shows "
+"whether the report is not started, saved, or submitted."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:47
+msgid "deadlines shown"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:94
+msgid "due"
+msgstr ""

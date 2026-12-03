@@ -37782,3 +37782,317 @@ msgstr ""
 #: plugins/nsd_projects/templates/nsd_explorer/tab_panel.html:22
 msgid "Import master workbook"
 msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:751
+#, python-format
+msgid ""
+"%(title)s: the budget of %(value)s CHF is above the approved sector budget "
+"of %(limit)s CHF"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:778
+#, python-format
+msgid ""
+"%(title)s: the end date %(value)s is outside the approved operation "
+"(%(limit)s)"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:760
+#, python-format
+msgid ""
+"%(title)s: the people target of %(value)s is above the approved %(limit)s"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:769
+#, python-format
+msgid ""
+"%(title)s: the start date %(value)s is outside the approved operation "
+"(%(limit)s)"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:785
+#, python-format
+msgid "%(title)s: this value is outside the approved operation"
+msgstr ""
+
+#: app/templates/forms/public/themes/_16_days_of_activism_hero.html:15
+msgid "16 Days of Activism against Gender-based Violence"
+msgstr ""
+
+#: app/templates/forms/public/themes/_16_days_of_activism_hero.html:19
+msgid "25 November – 10 December"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:387
+msgid "A GO sync is already running."
+msgstr ""
+
+#: app/templates/auth/account_settings.html:247
+#: app/templates/core/dashboard/_access_request_modal.html:127
+#: app/templates/core/dashboard/_access_requests.html:256
+msgid "A confirmation email will be sent to your account address."
+msgstr ""
+
+#: app/templates/admin/user_management/access_requests.html:277
+msgid "Access request emails"
+msgstr ""
+
+#: app/templates/admin/user_management/user_form.html:1378
+#: app/templates/admin/user_management/user_form.html:1386
+#: app/templates/admin/user_management/user_form.html:1395
+#: app/templates/notifications/_preferences_form.html:139
+#: app/templates/notifications/_preferences_form.html:145
+#: app/templates/notifications/_preferences_form.html:152
+msgid "Always enabled"
+msgstr ""
+
+#: app/templates/admin/user_management/user_form.html:1368
+#: app/templates/notifications/_preferences_form.html:131
+msgid "Always on"
+msgstr ""
+
+#: app/routes/admin/assignment_management.py:703
+#, python-format
+msgid ""
+"Another assignment already uses this form template with the period "
+"'%(period)s'. Choose a different period name or template."
+msgstr ""
+
+#: app/templates/admin/user_management/user_form.html:1310
+#: app/templates/notifications/_preferences_form.html:73
+msgid "Assignment Created is always enabled and cannot be turned off."
+msgstr ""
+
+#: app/templates/admin/settings/manage_settings.html:162
+msgid ""
+"Choose which organizational entity selectors appear across admin tools like "
+"Users and Assignments. Disable a type to hide the related tabs, forms, and "
+"drag-and-drop panels shown in those pages. Project reporting is managed as "
+"an assignment type under Assignments."
+msgstr ""
+
+#: app/templates/admin/user_management/access_requests.html:279
+msgid ""
+"Confirmation email to the person who submitted a request, and a daily digest"
+" to FDS members with pending requests. The digest is skipped when auto-"
+"approve is enabled via environment variable. Edit the templates under System"
+" Configuration → Emails."
+msgstr ""
+
+#: plugins/fdrs/templates/admin/_fdrs_endpoints_panel.html:77
+msgid "Contingency is on. These paths forward to the original data API:"
+msgstr ""
+
+#: app/templates/admin/settings/manage_settings.html:976
+msgid "Country Access Request Confirmation"
+msgstr ""
+
+#: app/templates/components/_ui_style_preview.html:5
+#: app/templates/components/_ui_style_preview.html:14
+#: app/templates/components/_ui_style_preview.html:19
+msgid "Dev tools"
+msgstr ""
+
+#: app/templates/forms/public/public_submission_success.html:21
+msgid "Download PDF Copy"
+msgstr ""
+
+#: app/templates/admin/settings/manage_settings.html:977
+msgid ""
+"Email sent to a user when they submit a country access request. Variables: "
+"user_name, request_count, country_names, country_list_html, dashboard_url, "
+"team_email, org_name, copyright_year"
+msgstr ""
+
+#: app/templates/admin/user_management/access_requests.html:156
+msgid "Email settings"
+msgstr ""
+
+#: app/templates/admin/user_management/access_requests.html:290
+#: app/templates/admin/user_management/access_requests.html:295
+msgid "Email the requester"
+msgstr ""
+
+#: app/templates/admin/assignments/_project_reports.html:40
+msgid "Every report offered for this project is already on the list."
+msgstr ""
+
+#: plugins/fdrs/templates/admin/_fdrs_endpoints_panel.html:70
+msgid ""
+"FDRS_DATA_API_KEY is not set. A path set to Original API will fail until "
+"that key is configured."
+msgstr ""
+
+#: app/templates/admin/user_management/access_requests.html:307
+msgid "FDS digest schedule"
+msgstr ""
+
+#: app/templates/admin/ai/reasoning_traces.html:393
+msgid "Feedback"
+msgstr ""
+
+#: app/templates/admin/settings/manage_settings.html:939
+msgid ""
+"HTML templates used when the system sends email automatically (registration "
+"welcome, security alerts, indicator suggestions, country access request "
+"confirmations, and the Communication Center email wrapper). Use Jinja2 "
+"syntax. Typical placeholder names include:"
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:150
+msgid "No assessment yet"
+msgstr ""
+
+#: app/templates/admin/analytics/sessions.html:174
+msgid "Open path in a new tab"
+msgstr ""
+
+#: plugins/fdrs/templates/admin/_fdrs_endpoints_panel.html:117
+msgid "Original API"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:787
+msgid ""
+"Part of this edit is outside the approved operation and is waiting for sign-"
+"off. Everything else was saved."
+msgstr ""
+
+#: app/templates/admin/settings/manage_settings.html:1430
+msgid "Provider priority"
+msgstr ""
+
+#: app/templates/admin/user_management/access_requests.html:286
+msgid "Requester confirmation"
+msgstr ""
+
+#: app/templates/admin/user_management/access_requests.html:351
+msgid "Save email settings"
+msgstr ""
+
+#: plugins/fdrs/templates/admin/_fdrs_endpoints_panel.html:128
+msgid "Save endpoint sources"
+msgstr ""
+
+#: app/templates/components/_ui_style_preview.html:34
+msgid "Section nav"
+msgstr ""
+
+#: app/templates/components/_ui_style_preview.html:57
+msgid "Section navigation"
+msgstr ""
+
+#: app/templates/core/chat_immersive.html:65
+msgid "Send feedback"
+msgstr ""
+
+#: app/templates/admin/user_management/access_requests.html:292
+msgid ""
+"Send one confirmation to the account address when a country access request "
+"is submitted. Auto-approved requests are not included; those users are "
+"notified that access was granted."
+msgstr ""
+
+#: app/templates/components/_ui_style_preview.html:58
+msgid "Side"
+msgstr ""
+
+#: app/templates/forms/public/public_submission_success.html:15
+msgid "Submission Successful!"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:385
+msgid "Sync from GO is running."
+msgstr ""
+
+#: app/templates/core/chat_immersive.html:63
+msgid "Tell us what was wrong or what to change"
+msgstr ""
+
+#: app/templates/forms/public/public_submission_success.html:16
+msgid "Thank you for submitting the form. Your data has been received."
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:520
+msgid "That plan version was not found."
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:722
+msgid ""
+"The previous plan was kept. A new draft was built from the latest approved "
+"GO stage."
+msgstr ""
+
+#: plugins/fdrs/templates/admin/_fdrs_endpoints_panel.html:60
+msgid ""
+"The public site keeps calling this server. Databank answers from the "
+"published snapshot. Original API fetches the same request from the legacy "
+"data API"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:691
+msgid "The reporting frequency was saved."
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:903
+msgid "There is no monitoring plan to export."
+msgstr ""
+
+#: app/templates/forms/public/public_form_unavailable.html:39
+msgid "This form is no longer available."
+msgstr ""
+
+#: app/templates/admin/user_management/user_form.html:1367
+#: app/templates/notifications/_preferences_form.html:130
+msgid "This notification is always on."
+msgstr ""
+
+#: app/templates/components/_ui_style_preview.html:59
+msgid "Top stepper"
+msgstr ""
+
+#: app/templates/admin/ai/_trace_card.html:188
+#: app/templates/admin/ai/review_detail.html:88
+msgid "User feedback"
+msgstr ""
+
+#: app/templates/forms/entry_form/partials/_nav_scope_actions.html:34
+msgid "Validate Page?"
+msgstr ""
+
+#: app/templates/forms/entry_form/partials/_nav_scope_actions.html:33
+msgid "Validate this page"
+msgstr ""
+
+#: app/templates/forms/entry_form/partials/_nav_scope_actions.html:36
+msgid ""
+"Validate this page? Other pages stay as they are. The assignment is approved"
+" only when every page is validated."
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:707
+#, python-format
+msgid "Version %(version)s was copied into a new draft."
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:789
+#, python-format
+msgid "Waiting for sign-off. %(details)s. Everything else was saved."
+msgstr ""
+
+#: app/templates/core/chat_immersive.html:61
+msgid "What should we improve or correct?"
+msgstr ""
+
+#: app/templates/forms/public/public_submission_success.html:25
+msgid "You can download a PDF copy of your submission for your records"
+msgstr ""
+
+#: plugins/emergency_operations_monitoring/routes.py:744
+msgid "an activity"
+msgstr ""
+
+#: plugins/fdrs/templates/admin/_fdrs_endpoints_panel.html:64
+msgid ""
+"and returns that response. Use Original API as a contingency when a path "
+"should be served by the original system again."
+msgstr ""

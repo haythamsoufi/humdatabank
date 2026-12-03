@@ -78,3 +78,66 @@
 .nsd-pm-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.8rem;
     font-weight: 600; color: #b91c1c; text-decoration: none; }
 .nsd-pm-link:hover { text-decoration: underline; color: #991b1b; }
+
+/* ---- Plain report layout (core entry-form-project-report.css), NSD parts ---- */
+
+/* Values filled in from the project record (expected spending) look like MOMO's read-only boxes */
+#entry-form-layout[data-compact-report] td:has(> input[data-column^="Expected"]),
+#entry-form-layout[data-compact-report] input[data-column^="Expected"] {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+
+/* Spending: three labelled boxes side by side (total budget, actual spent, rate), like MOMO */
+#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem 1rem;
+    border: 0;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) :is(thead, tbody, tr) {
+    display: contents;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) :is(th, td):first-child {
+    display: none;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) th {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    text-align: start;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #1e293b;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) td {
+    border: 0;
+    padding: 0;
+    background: transparent;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) td input {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.75rem;
+    width: 100%;
+    text-align: start;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) td:last-child {
+    border: 1px solid #cbd5e1;
+    border-radius: 0.375rem;
+    background: #f1f5f9;
+    color: #475569;
+    padding: 0.5rem 0.75rem;
+    text-align: start;
+}
+#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) td:last-child > * {
+    text-align: start !important;
+}
+#entry-form-layout[data-compact-report] input[data-column^="Expected"] {
+    background-color: #f1f5f9 !important;
+}
+
+/* The spending boxes sit in a scroll wrapper; with the error message under them it showed a stray scroll bar */
+#entry-form-layout[data-compact-report] .matrix-table-scroll:has(table input[data-column^="Expected"]) {
+    overflow: visible;
+}

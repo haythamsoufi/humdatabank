@@ -1310,16 +1310,21 @@ def handle_assignment_form(aes_id):
         project_report_heading = (
             manager.get_project_report_heading(assignment) if manager is not None and project_back_url else None
         )
+        plain_report = bool(
+            project_back_url and manager is not None and manager.get_project_report_layout(assignment) == "plain"
+        )
     except Exception:
         current_app.logger.debug("project report back link failed", exc_info=True)
         project_back_url = None
         project_back_label = None
         project_report_heading = None
+        plain_report = False
     response = stream_template(
         "forms/entry_form/entry_form.html",
         project_back_url=project_back_url,
         project_back_label=project_back_label,
         project_report_heading=project_report_heading,
+        plain_report=plain_report,
         open_validation_questions=open_validation_questions,
         completion_rate=(
             round(float(assignment_entity_status.completion_rate), 1)

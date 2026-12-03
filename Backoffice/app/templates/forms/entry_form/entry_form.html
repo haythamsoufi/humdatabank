@@ -129,9 +129,9 @@
 
     {% include "forms/entry_form/_validation_questions_panel.html" %}
 
-    {# Project reports open as a plain form: no top header and the sections pane folded away (the user can still open it). #}
-    {% set _scope = assignment_status.assigned_form.scope if assignment_status and assignment_status.assigned_form else none %}
-    {% set compact_report = (_scope.value if _scope is not none and _scope.value is defined else _scope) == 'project_cycle' %}
+    {# A programme plugin may open its project reports as a plain form (get_project_report_layout = "plain"):
+       no page header, no sections pane (Save/Submit under the form), long text areas folded. #}
+    {% set compact_report = plain_report is defined and plain_report %}
     {% if compact_report %}
     <link rel="stylesheet" href="{{ static_url('css/entry-form-project-report.css') }}">
     {% endif %}
@@ -632,7 +632,7 @@
             </div>
         </div>
 
-        <div id="entry-form-ui" class="min-w-0" style="display:none;" data-i18n-expand="{{ _('Show full text')|forceescape }}" data-i18n-collapse="{{ _('Show less')|forceescape }}">
+        <div id="entry-form-ui" class="min-w-0" style="display:none;"{% if compact_report %} data-textarea-fold="true"{% endif %} data-i18n-expand="{{ _('Show full text')|forceescape }}" data-i18n-collapse="{{ _('Show less')|forceescape }}">
         <div id="entry-form-excel-import-notice" class="hidden mb-6" role="alert" aria-live="polite"></div>
         <div id="entry-form-layout" class="flex flex-col lg:flex-row gap-4 lg:gap-6 min-w-0"{% if compact_report %} data-compact-report{% endif %}>
             {# Sections Pane - Static pane on large screens (≥1100px), overlay sidebar on smaller screens #}

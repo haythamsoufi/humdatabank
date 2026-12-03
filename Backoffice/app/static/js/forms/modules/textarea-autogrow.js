@@ -1,9 +1,10 @@
 /**
  * Text areas of the entry form without a scroll bar.
  *
- * - Table cells (.matrix-text-cell) grow with their text, so long text wraps onto the next line.
- * - Every other text area stays small (its normal rows). When the text is longer, a button under it shows the full
- *   text and folds it again. The button only appears when there is something to expand.
+ * - Table cells (.matrix-text-cell) grow with their text, so long text wraps onto the next line. Every form.
+ * - Forms opened in the plain project report layout (#entry-form-ui[data-textarea-fold="true"]): every other text
+ *   area stays small (its normal rows). When the text is longer, a button under it shows the full text and folds
+ *   it again. The button only appears when there is something to expand. Other forms keep their text areas as is.
  *
  * Add data-no-autogrow to opt a text area out.
  */
@@ -74,7 +75,7 @@ function fitLong(el, form) {
 function fit(el, form) {
     if (!el || !el.isConnected || el.matches(SKIP) || el.offsetParent === null) return;
     if (el.matches(CELL)) fitCell(el);
-    else fitLong(el, form);
+    else if (form.dataset.textareaFold === 'true') fitLong(el, form);
 }
 
 export function initTextareaAutogrow() {
@@ -99,7 +100,14 @@ export function initTextareaAutogrow() {
     form.addEventListener('input', (e) => {
         if (e.target && e.target.matches && e.target.matches('textarea')) fit(e.target, form);
     });
-    window.addEventListener('resize', () => form.querySelectorAll('textarea').forEach((el) => fit(el, form)));
+    let resizeFrame = 0;
+    window.addEventListener('resize', () => {
+        if (resizeFrame) return;
+        resizeFrame = window.requestAnimationFrame(() => {
+            resizeFrame = 0;
+            form.querySelectorAll('textarea').forEach((el) => fit(el, form));
+        });
+    });
     new MutationObserver((mutations) => {
         mutations.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && watch(n)));
     }).observe(form, { childList: true, subtree: true });

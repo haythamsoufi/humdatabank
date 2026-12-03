@@ -1,6 +1,7 @@
-/* Project reports (quarterly, semi-annual, annual, final) laid out like MOMO's report pages:
-   each section is a white card with a header bar and a roomy body. Applies only inside
-   #entry-form-layout[data-compact-report], which entry_form.html sets for project-cycle assignments. */
+/* The plain project report layout: each section is a white card with a header bar and a roomy body, no sections
+   pane, Save and Submit under the form. Applies only inside #entry-form-layout[data-compact-report], which
+   entry_form.html sets when a programme plugin asks for it (BasePlugin.get_project_report_layout = "plain").
+   Programme-specific looks (for example NSD's spending boxes) live in the plugin's own stylesheet. */
 
 #entry-form-layout[data-compact-report] [id^="section-container-"] {
     background: #fff;
@@ -53,14 +54,8 @@
     row-gap: 0.25rem;
 }
 
-/* Values the plugin fills in from the project record (expected spending) look like MOMO's read-only boxes */
-#entry-form-layout[data-compact-report] td:has(> input[data-column^="Expected"]),
-#entry-form-layout[data-compact-report] input[data-column^="Expected"] {
-    background-color: #f1f5f9;
-    color: #475569;
-}
-
-/* No sections pane: the form takes the whole width and the pane's Save/Submit bar moves under the form */
+/* No sections pane (it is hidden, not folded): the form takes the whole width and the pane's Save/Submit bar
+   moves under the form */
 #entry-form-layout[data-compact-report] {
     flex-direction: column !important;
 }
@@ -94,7 +89,7 @@
 
 #entry-form-layout[data-compact-report] #sidebar-action-buttons {
     display: flex;
-    justify-content: flex-start;
+    justify-content: flex-start; /* the start side, also in RTL */
     padding: 1rem 0 0;
     background: transparent;
     border-top: 1px solid #e2e8f0;
@@ -108,7 +103,7 @@
 /* The form area is not offset by a pane any more */
 #entry-form-layout[data-compact-report] #entry-form-main,
 #entry-form-layout[data-compact-report] > div:not(#section-navigation-sidebar) {
-    margin-left: 0 !important;
+    margin-inline-start: 0 !important;
     width: 100% !important;
     max-width: none !important;
 }
@@ -118,55 +113,6 @@
     display: none;
 }
 
-/* Spending: three labelled boxes side by side (total budget, actual spent, rate), like MOMO */
-#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.25rem 1rem;
-    border: 0;
-}
-#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) :is(thead, tbody, tr) {
-    display: contents;
-}
-#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) :is(th, td):first-child {
-    display: none;
-}
-#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) th {
-    background: transparent;
-    border: 0;
-    padding: 0;
-    text-align: left;
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: #1e293b;
-}
-#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) td {
-    border: 0;
-    padding: 0;
-    background: transparent;
-}
-#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) td input {
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 0.375rem;
-    padding: 0.5rem 0.75rem;
-    width: 100%;
-    text-align: left;
-}
-#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) td:last-child {
-    border: 1px solid #cbd5e1;
-    border-radius: 0.375rem;
-    background: #f1f5f9;
-    color: #475569;
-    padding: 0.5rem 0.75rem;
-    text-align: left;
-}
-#entry-form-layout[data-compact-report] table:has(input[data-column^="Expected"]) td:last-child > * {
-    text-align: left !important;
-}
-#entry-form-layout[data-compact-report] input[data-column^="Expected"] {
-    background-color: #f1f5f9 !important;
-}
-
 /* The focal person starts a new row, so the project manager sits in the second column */
 @media (min-width: 1280px) {
     #entry-form-layout[data-compact-report] .project-summary dl > .summary-new-row {
@@ -174,7 +120,7 @@
     }
 }
 
-/* Header of a project report: no card, just the way back on the left and the actions on the right */
+/* Header of a project report: no card, just the way back at the start and the actions at the end */
 .executive-page-header[data-compact-header] {
     background: transparent;
     border: 0;
@@ -201,16 +147,11 @@
     width: 2.5rem;
     text-align: center;
 }
-#entry-form-layout[data-compact-report] .matrix-user-row-header input[placeholder="Row label"] {
+#entry-form-layout[data-compact-report] .matrix-user-row-header .matrix-user-row-label-input {
     display: none;
 }
 
 /* Follow-up tables in the spaced boxes style: no row-label column header, just the remove button */
 #entry-form-layout[data-compact-report] table.matrix-boxes th:first-child:empty {
     width: 2.5rem;
-}
-
-/* The spending boxes sit in a scroll wrapper; with the error message under them it showed a stray scroll bar */
-#entry-form-layout[data-compact-report] .matrix-table-scroll:has(table input[data-column^="Expected"]) {
-    overflow: visible;
 }

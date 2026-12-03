@@ -10,7 +10,6 @@ from typing import Any, Dict, Sequence
 from app import db
 from app.models import FormItem, FormTemplate, FormTemplateVersion
 
-from plugins.nsd_projects import final_labels as fl
 from plugins.nsd_projects import nsia_labels as nl
 from plugins.nsd_projects.ensure_templates import (
     _add_if_missing,
@@ -19,13 +18,13 @@ from plugins.nsd_projects.ensure_templates import (
     _existing_labels,
     _fill_project_info,
     _matrix,
+    collaboration_items,
+    upgrade_collaboration,
     _plugin,
     _question,
     _section,
-    _user_rows_matrix,
     spending_matrix,
 )
-from plugins.nsd_projects.importer import layout
 
 
 def _set_config(version: FormTemplateVersion, extra_by_label: Dict[str, Dict[str, Any]]) -> None:
@@ -202,25 +201,8 @@ def build_final(template: FormTemplate, version: FormTemplateVersion) -> None:
     ))
     b.questions(sustain, ((nl.SUSTAINABILITY, "textarea", None),))
 
-    labels = b.labels
-    _add_if_missing(labels, label=fl.COLLABORATION, create_fn=lambda: _question(
-        template=template, section=collab, version=version, label=fl.COLLABORATION, order=1.0, qtype="blank"))
-    _add_if_missing(labels, label=nl.HOME_GOVERNMENT, create_fn=lambda: _question(
-        template=template, section=collab, version=version, label=nl.HOME_GOVERNMENT, order=2.0,
-        qtype="single_choice", options=("Yes", "No")))
-    _add_if_missing(labels, label=nl.RCRC_PARTNERS, create_fn=lambda: _question(
-        template=template, section=collab, version=version, label=nl.RCRC_PARTNERS, order=3.0, qtype="textarea"))
-    _add_if_missing(labels, label=fl.OTHER_PARTNERS, create_fn=lambda: _matrix(
-        template=template, section=collab, version=version, label=fl.OTHER_PARTNERS, order=4.0,
-        matrix_config=_user_rows_matrix("Add partner", [{"name": "Partner name", "type": "text"}],
-                                        display_mode="boxes", start_with_row=True)))
-    _add_if_missing(labels, label=fl.NEW_PARTNERSHIPS, create_fn=lambda: _matrix(
-        template=template, section=collab, version=version, label=fl.NEW_PARTNERSHIPS, order=5.0,
-        matrix_config=_user_rows_matrix("Add partnership", [
-            {"name": "Type of partner", "type": "select", "options": list(layout.PARTNER_TYPES)},
-            {"name": "Who", "type": "text"},
-            {"name": "Purpose", "type": "text"},
-        ], display_mode="boxes", start_with_row=True)))
+    collaboration_items(b.labels, template, version, collab)
+    upgrade_collaboration(version)
 
     b.questions(inequal, ((nl.INEQUALITIES, "textarea", None),))
     b.questions(lessons, ((nl.LESSONS, "textarea", None), (nl.GOOD_PRACTICES, "textarea", None)))

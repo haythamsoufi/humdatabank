@@ -488,6 +488,56 @@ def _move_to(version: FormTemplateVersion, label: str, section: FormSection, ord
         item.order = order
 
 
+def collaboration_items(labels: set, template: FormTemplate, version: FormTemplateVersion, section: FormSection) -> None:
+    """The collaboration questions of a final report (CBF and NSIA): an instruction, home government (yes/no), RCRC
+    partners (a search-and-select list of National Societies), other partners and new partnerships (spaced boxes)."""
+    _add_if_missing(labels, label=fl.COLLABORATION, create_fn=lambda: _question(
+        template=template, section=section, version=version, label=fl.COLLABORATION, order=1.0, qtype="blank"))
+    _add_if_missing(labels, label="Home government", create_fn=lambda: _question(
+        template=template, section=section, version=version, label="Home government", order=2.0, qtype="yesno"))
+
+    def rcrc():
+        item = _question(template=template, section=section, version=version, label="RCRC partners", order=3.0,
+                         qtype="multiple_choice")
+        item.lookup_list_id = "national_society"
+        item.list_display_column = "name"
+
+    _add_if_missing(labels, label="RCRC partners", create_fn=rcrc)
+    _add_if_missing(labels, label=fl.OTHER_PARTNERS, create_fn=lambda: _matrix(
+        template=template, section=section, version=version, label=fl.OTHER_PARTNERS, order=4.0,
+        matrix_config=_user_rows_matrix("Add partner", [{"name": "Partner name", "type": "text"}], display_mode="boxes")))
+    _add_if_missing(labels, label=fl.NEW_PARTNERSHIPS, create_fn=lambda: _matrix(
+        template=template, section=section, version=version, label=fl.NEW_PARTNERSHIPS, order=5.0,
+        matrix_config=_user_rows_matrix("Add partnership", [
+            {"name": "Type of partner", "type": "select", "options": list(layout.PARTNER_TYPES)},
+            {"name": "Who", "type": "text"},
+            {"name": "Purpose", "type": "text"},
+        ], display_mode="boxes")))
+
+
+def upgrade_collaboration(version: FormTemplateVersion) -> None:
+    """Final reports built before: home government becomes a yes/no question and RCRC partners the list of National
+    Societies (the answers stay as they are)."""
+    for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
+        if item.item_type != "question":
+            continue
+        if item.label == "Home government" and item.type == "single_choice":
+            item.type = "yesno"
+            item.options_json = None
+        elif item.label == "RCRC partners" and item.type == "textarea":
+            item.type = "multiple_choice"
+            item.lookup_list_id = "national_society"
+            item.list_display_column = "name"
+    # the partner tables open empty, as in the CBF report
+    for item in FormItem.query.filter_by(version_id=version.id, archived=False, item_type="matrix").all():
+        if item.label in (fl.OTHER_PARTNERS, fl.NEW_PARTNERSHIPS):
+            cfg = dict(item.config or {})
+            matrix = dict(cfg.get("matrix_config") or {})
+            if matrix.pop("start_with_row", None):
+                cfg["matrix_config"] = matrix
+                item.config = cfg
+
+
 def _build_final_structure(template: FormTemplate, version: FormTemplateVersion) -> None:
     """The final report in MOMO's order and wording: author and date, project information, implementation overview,
     results (the outcomes and outputs table), emerging impacts, collaboration, lessons learned, supporting material."""
@@ -540,23 +590,8 @@ def _build_final_structure(template: FormTemplate, version: FormTemplateVersion)
         (fl.UNEXPECTED, "textarea", None),
     ))
 
-    _add_if_missing(labels, label=fl.COLLABORATION, create_fn=lambda: _question(
-        template=template, section=collab, version=version, label=fl.COLLABORATION, order=1.0, qtype="blank"))
-    _add_if_missing(labels, label="Home government", create_fn=lambda: _question(
-        template=template, section=collab, version=version, label="Home government", order=2.0,
-        qtype="single_choice", options=("Yes", "No")))
-    _add_if_missing(labels, label="RCRC partners", create_fn=lambda: _question(
-        template=template, section=collab, version=version, label="RCRC partners", order=3.0, qtype="textarea"))
-    _add_if_missing(labels, label=fl.OTHER_PARTNERS, create_fn=lambda: _matrix(
-        template=template, section=collab, version=version, label=fl.OTHER_PARTNERS, order=4.0,
-        matrix_config=_user_rows_matrix("Add partner", [{"name": "Partner name", "type": "text"}], display_mode="boxes")))
-    _add_if_missing(labels, label=fl.NEW_PARTNERSHIPS, create_fn=lambda: _matrix(
-        template=template, section=collab, version=version, label=fl.NEW_PARTNERSHIPS, order=5.0,
-        matrix_config=_user_rows_matrix("Add partnership", [
-            {"name": "Type of partner", "type": "select", "options": list(layout.PARTNER_TYPES)},
-            {"name": "Who", "type": "text"},
-            {"name": "Purpose", "type": "text"},
-        ], display_mode="boxes")))
+    collaboration_items(labels, template, version, collab)
+    upgrade_collaboration(version)
 
     questions(lessons, (
         (fl.LESSONS, "textarea", None),

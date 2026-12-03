@@ -23,8 +23,8 @@ function head(years) {
     for (let y = 1; y <= years; y++) {
         sub += `<th>semi-annual</th><th>${y === years ? 'final' : 'annual'}</th>`;
     }
-    return `<thead><tr><th rowspan="2" class="nsdtr-name">Outcome / Output / Indicator</th><th rowspan="2">Baseline</th>
-        <th rowspan="2">Target</th>${cols}<th rowspan="2">Total</th></tr><tr>${sub}</tr></thead>`;
+    return `<thead><tr><th rowspan="2" class="nsdtr-name">Outcome / Output / Indicator</th><th rowspan="2" class="nsdtr-base">Baseline</th>
+        <th rowspan="2" class="nsdtr-base">Target</th>${cols}<th rowspan="2" class="nsdtr-total">Total</th></tr><tr>${sub}</tr></thead>`;
 }
 
 function indicatorRows(list, years, cls) {
@@ -51,17 +51,22 @@ export function renderTracking(el, data) {
     const years = data.years;
     const body = data.outcomes.map((oc, oi) => {
         const outputs = (oc.outputs || []).map((op, ui) => `
-            <tr class="nsdtr-output nsdtr-hidden" data-parent="${oi}"><td class="nsdtr-name" colspan="${3 + 2 * years + 1}"><strong>Output ${ui + 1}: ${esc(op.name || '-')}</strong></td></tr>
+            <tr class="nsdtr-output nsdtr-hidden" data-parent="${oi}"><td class="nsdtr-title" colspan="${3 + 2 * years + 1}"><div class="nsdtr-clip"><strong>Output ${ui + 1}: ${esc(op.name || '-')}</strong></div></td></tr>
             ${expenseRows('', op.expense, years, 'nsdtr-output nsdtr-hidden" data-parent="' + oi)}
             ${indicatorRows(op.indicators || [], years, 'nsdtr-output nsdtr-hidden" data-parent="' + oi)}`).join('');
-        return `<tr class="nsdtr-outcome"><td class="nsdtr-name" colspan="${3 + 2 * years + 1}"><strong>Outcome ${oi + 1}: ${esc(oc.category || oc.definition || '-')}</strong>
-                ${outputs ? `<button type="button" class="nsdtr-toggle" data-outcome="${oi}">Show outputs</button>` : ''}</td></tr>
+        return `<tr class="nsdtr-outcome"><td class="nsdtr-title" colspan="${3 + 2 * years + 1}"><div class="nsdtr-clip"><strong>Outcome ${oi + 1}: ${esc(oc.category || oc.definition || '-')}</strong>
+                ${outputs ? `<button type="button" class="nsdtr-toggle" data-outcome="${oi}">Show outputs</button>` : ''}</div></td></tr>
             ${expenseRows('', oc.expense, years, 'nsdtr-outcome')}
             ${indicatorRows(oc.indicators || [], years, 'nsdtr-outcome')}
             ${outputs}`;
     }).join('');
     el.innerHTML = `<div class="nsdtr"><div class="nsdtr-scroll"><table class="nsdtr-table">${head(years)}<tbody>${body}</tbody></table></div>
         <p class="nsdtr-note"><strong>Note:</strong> This table tracks the progression of outcomes, outputs, and indicators across the project lifecycle. Values are automatically filled based on annual report submissions and final project results.</p></div>`;
+    // title rows are as wide as the visible area (not the scrolling table) and stay at the left while scrolling
+    const scroll = el.querySelector('.nsdtr-scroll');
+    const fit = () => scroll.style.setProperty('--nsdtr-visible', `${Math.max(240, scroll.clientWidth - 24)}px`);
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(scroll);
     el.querySelectorAll('.nsdtr-toggle').forEach((btn) => btn.addEventListener('click', () => {
         const rows = el.querySelectorAll(`.nsdtr-output[data-parent="${btn.dataset.outcome}"]`);
         const show = rows[0] && rows[0].classList.contains('nsdtr-hidden');

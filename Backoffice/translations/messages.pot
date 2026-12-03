@@ -37617,3 +37617,149 @@ msgstr ""
 #: plugins/nsd_projects/templates/nsd_pm/project_overview.html:125
 msgid "Outcomes & outputs indicators tracking table"
 msgstr ""
+
+#: app/services/forms/data_service.py:1682
+#, python-format
+msgid "%(table)s: fill in %(columns)s in every row that has data."
+msgstr ""
+
+#: app/routes/main/assignments.py:779
+#, python-format
+msgid "A confirmation email will be sent to %(email)s."
+msgstr ""
+
+#: app/routes/main/assignments.py:434
+msgid "All pages are validated. The assignment has been approved."
+msgstr ""
+
+#: plugins/nsd_projects/routes_pm.py:114
+msgid "Back to projects"
+msgstr ""
+
+#: app/routes/admin/project_assignments.py:859
+#, python-format
+msgid "Cannot delete %(ref)s: a campaign assignment still includes it."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_deadlines/panel.html:3
+msgid "Could not save the mark."
+msgstr ""
+
+#: app/routes/admin/project_assignments.py:603
+msgid "Could not save these settings."
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:788
+msgid "Data entry is disabled."
+msgstr ""
+
+#: plugins/nsd_projects/plugin.py:401
+msgid "Deadlines"
+msgstr ""
+
+#: app/routes/main/assignments.py:439
+msgid "Error validating page."
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:300
+msgid "Must be filled in every row that has data."
+msgstr ""
+
+#: app/templates/core/dashboard/_project_reports_list.html:27
+#, python-format
+msgid "Opens on %(date)s"
+msgstr ""
+
+#: app/routes/admin/project_assignments.py:1091
+msgid "Other projects"
+msgstr ""
+
+#: app/routes/main/assignments.py:436
+msgid "Page validated. Other pages stay as they are."
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_pm/project_overview.html:29
+msgid "Project settings"
+msgstr ""
+
+#: app/routes/main/assignments.py:498
+#, python-format
+msgid "Report '%(name)s' has been approved."
+msgstr ""
+
+#: app/templates/forms/entry_form/partials/matrix_table.html:209
+msgid "Required in every row that has data."
+msgstr ""
+
+#: app/templates/forms/entry_form/partials/matrix_table.html:204
+#, python-format
+msgid "Row %(number)s"
+msgstr ""
+
+#: app/routes/admin/project_assignments.py:596
+#, python-format
+msgid "Settings saved for %(countries)s country projects and applied to %(n)s report(s)."
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:112
+msgid "Start with one empty row"
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:1602
+msgid "Target:"
+msgstr ""
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:114
+msgid "The table opens with one blank row to type in, so people do not have to click \"Add row\" first. Nothing is saved for that row until something is typed in it."
+msgstr ""
+
+#: app/routes/main/assignments.py:390
+msgid "This assignment is cancelled and cannot be validated."
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:784
+msgid "This form has been approved. Data entry is disabled."
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:786
+msgid "This form has been sent for review. Data entry is disabled."
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:782
+msgid "This form has been submitted. Data entry is disabled."
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:383
+msgid "This reporting cycle is upcoming. Data entry is disabled until it opens."
+msgstr ""
+
+#: app/routes/forms/entry.py:765
+#, python-format
+msgid "This reporting cycle is upcoming. Data entry opens on %(date)s."
+msgstr ""
+
+#: app/templates/admin/assignments/project_portfolio.html:175
+msgid "This tab could not be loaded. Reload the page to try again."
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:820
+msgid "Validating fields…"
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:821
+#, python-format
+msgid "Validating fields… %(done)s of %(total)s"
+msgstr ""
+
+#: app/templates/forms/entry_form/entry_form.html:822
+msgid "Validation did not finish. Open the summary again to continue."
+msgstr ""
+
+#: app/templates/core/dashboard/_project_reports_list.html:57
+#, python-format
+msgid "Year %(n)s"
+msgstr ""
+
+#: app/routes/main/assignments.py:374
+msgid "You do not have permission to validate this page."
+msgstr ""

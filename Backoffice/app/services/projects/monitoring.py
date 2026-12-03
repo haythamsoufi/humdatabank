@@ -418,7 +418,13 @@ def _project_summary(p: Dict[str, Any], reports: List[Dict[str, Any]], today: dt
         missing.append("amount")
 
     pending = [r for r in live if r["bucket"] in ("overdue", "not_started", "in_progress") and r["due"]]
-    next_report = min(pending, key=lambda r: (r["due"], r["type"] == "final"), default=None)
+    if p["fund"]:
+        # funded projects: the next deadline from today; once every deadline has passed, the last report
+        upcoming = [r for r in pending if r["due"] >= today]
+        pool = upcoming or pending
+        next_report = (min if upcoming else max)(pool, key=lambda r: (r["due"], r["type"] == "final"), default=None)
+    else:
+        next_report = min(pending, key=lambda r: (r["due"], r["type"] == "final"), default=None)
 
     return {
         **_project_base(p),

@@ -144,7 +144,7 @@
                                 {% if row.overall or row.activities or row.spending_rate is not none %}
                                 <span class="flex items-center justify-center gap-2">
                                     <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.overall, '#cbd5e1') }}" title="{{ _('Overall') }}"></span>
-                                    {% if row.spending_rate is not none %}<span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ _('Spending') }}">{{ row.spending_rate }}%</span>{% endif %}
+                                    {% if row.spending_rate is not none %}<span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ _('Spending') }}">{{ row.spending_rate }}%</span>{% else %}<span class="text-gray-400" title="{{ _('Spending') }}">–</span>{% endif %}
                                     <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.activities, '#cbd5e1') }}" title="{{ _('Activities') }}"></span>
                                 </span>
                                 {% else %}<span class="flex items-center justify-center gap-2 text-gray-400" title="{{ _('No assessment yet') }}"><span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"></span><span>–</span><span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"></span></span>{% endif %}

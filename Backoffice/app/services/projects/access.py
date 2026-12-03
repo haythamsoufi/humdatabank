@@ -36,7 +36,7 @@ def can_open_project_admin(user) -> bool:
 
 
 def can_see_project(user, project: Project) -> bool:
-    if can_view_all_projects(user):
+    if can_view_all_projects(user) or AuthorizationService.can_follow_portfolio(user, project.portfolio or ""):
         return True
     if not is_pm_viewer(user):
         return False

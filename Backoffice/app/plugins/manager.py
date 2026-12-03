@@ -1862,6 +1862,18 @@ class PluginManager:
                 merged.setdefault(int(project_id), []).extend(str(f) for f in facts or [] if f)
         return merged
 
+    def get_project_report_layout(self, assigned_form) -> Optional[str]:
+        """The first plugin that answers decides the layout of a project report (see BasePlugin hook)."""
+        for plugin_id, plugin in self._integrating_plugins().items():
+            try:
+                layout = plugin.get_project_report_layout(assigned_form)
+            except Exception as exc:
+                self.logger.warning("get_project_report_layout failed for plugin %s: %s", plugin_id, exc)
+                continue
+            if layout:
+                return str(layout)
+        return None
+
     def get_project_report_heading(self, assigned_form) -> Optional[Dict[str, str]]:
         """The first plugin that answers decides the heading of a project report."""
         for plugin_id, plugin in self._integrating_plugins().items():
@@ -1874,8 +1886,22 @@ class PluginManager:
                 return heading
         return None
 
+    def get_portfolio_team_permissions(self) -> Dict[str, str]:
+        """``{portfolio_key: permission}`` of the active plugins; the first plugin to name a programme wins."""
+        merged: Dict[str, str] = {}
+        for plugin_id, plugin in self._integrating_plugins().items():
+            try:
+                result = plugin.get_portfolio_team_permissions() or {}
+            except Exception as exc:
+                self.logger.warning("get_portfolio_team_permissions failed for plugin %s: %s", plugin_id, exc)
+                continue
+            for key, permission in result.items():
+                if key and permission:
+                    merged.setdefault(str(key).strip(), str(permission))
+        return merged
+
     def get_landing_url(self, user) -> Optional[str]:
-        """The first active plugin that names a landing page for ``user`` decides."""
+        """The first active plugin that names a landing page for ``user`` decides (core applies the rules)."""
         for plugin_id, plugin in self._integrating_plugins().items():
             try:
                 url = plugin.get_landing_url(user)
@@ -1886,25 +1912,37 @@ class PluginManager:
                 return str(url)
         return None
 
+    # ids of the tabs core draws itself on a programme page
+    CORE_PORTFOLIO_TAB_IDS = frozenset({"projects", "monitoring", "settings"})
+
     def get_portfolio_tabs(self, portfolio_key: str, projects, monitoring) -> list:
-        """Tabs of the active plugins for a programme page, in plugin order."""
+        """Tabs of the active plugins for a programme page, in plugin order. Taken or empty ids are dropped."""
         tabs: list = []
+        taken = set(self.CORE_PORTFOLIO_TAB_IDS)
         for plugin_id, plugin in self._integrating_plugins().items():
             try:
-                tabs.extend(plugin.get_portfolio_tabs(portfolio_key, list(projects or []), monitoring or {}) or [])
+                offered = plugin.get_portfolio_tabs(portfolio_key, list(projects or []), monitoring or {}) or []
             except Exception as exc:
                 self.logger.warning("get_portfolio_tabs failed for plugin %s: %s", plugin_id, exc)
+                continue
+            for tab in offered:
+                tab_id = str((tab or {}).get("id") or "").strip()
+                if not tab_id or tab_id in taken or not (tab.get("url") or tab.get("html")):
+                    self.logger.warning("Plugin %s: programme tab %r dropped (empty, taken or no content)", plugin_id, tab_id)
+                    continue
+                taken.add(tab_id)
+                tabs.append(tab)
         return tabs
 
-    def get_project_overview_urls(self, projects) -> Dict[int, str]:
-        """The overview page a plugin offers per project (the first plugin to answer wins), keyed by project id."""
+    def get_project_overview_urls(self, projects, user) -> Dict[int, str]:
+        """The read-only project page a plugin offers per project (the first plugin to answer wins), by project id."""
         urls: Dict[int, str] = {}
         for plugin_id, plugin in self._integrating_plugins().items():
             for project in projects or []:
                 if project.id in urls:
                     continue
                 try:
-                    url = plugin.get_project_overview_url(project)
+                    url = plugin.get_project_overview_url(project, user)
                 except Exception as exc:
                     self.logger.warning("get_project_overview_url failed for plugin %s: %s", plugin_id, exc)
                     continue

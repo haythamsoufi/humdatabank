@@ -2315,6 +2315,10 @@ def build_my_project_groups(user, current_date):
         )
         .all()
     )
+    # load the projects once, so the per-project access check below reads them from the session
+    from app.models.projects import Project
+
+    Project.query.filter(Project.id.in_(project_ids)).all()
     allowed = {}
     aes_rows = []
     for aes in rows:

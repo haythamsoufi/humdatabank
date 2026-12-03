@@ -106,7 +106,7 @@
                     <p class="mt-1 text-xl font-semibold tabular-nums text-gray-900">{{ view.totals.closed }}</p>
                 </div>
                 <div class="rounded-lg border border-gray-200 bg-white p-4 text-center">
-                    <p class="text-xs text-gray-500">{{ _('CHF granted') }}</p>
+                    <p class="text-xs text-gray-500">{{ _('Amount granted') }}</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums text-gray-900">{{ money(view.totals.granted) }}</p>
                 </div>
             </div>
@@ -120,7 +120,7 @@
                             <th class="py-2 pr-3">{{ _('Country') }}</th>
                             <th class="py-2 pr-3">{{ _('Project') }}</th>
                             <th class="py-2 pr-3">{{ _('Project manager') }}</th>
-                            <th class="py-2 pr-3 text-right">{{ _('Granted (CHF)') }}</th>
+                            <th class="py-2 pr-3 text-right">{{ _('Amount granted') }}</th>
                             <th class="py-2 pr-3 text-center">{{ _('Reports handed in') }}</th>
                             <th class="py-2 pr-3 text-center">{{ _('Overdue') }}</th>
                             <th class="py-2 pr-3 text-center">{{ _('Latest assessment') }}</th>
@@ -169,9 +169,16 @@
         </div>
 
         {% for tab in plugin_tabs %}
-        <div id="panel-{{ tab.id }}" class="settings-panel hidden" role="tabpanel">
+        {# a plugin tab with a url is loaded the first time it is opened; one with html is drawn now #}
+        <div id="panel-{{ tab.id }}" class="settings-panel hidden" role="tabpanel"
+             {% if tab.url %}data-tab-url="{{ tab.url }}"{% endif %}
+             data-tab-load-error="{{ _('This tab could not be loaded. Reload the page to try again.')|forceescape }}">
             {% for url in tab.styles or [] %}<link rel="stylesheet" href="{{ url }}">{% endfor %}
-            {{ tab.html|safe }}
+            {% if tab.url %}
+                <p class="py-6 text-center text-sm text-gray-500" data-tab-loading><i class="fas fa-spinner fa-spin me-2" aria-hidden="true"></i>{{ _('Loading…') }}</p>
+            {% else %}
+                {{ tab.html|safe }}
+            {% endif %}
         </div>
         {% endfor %}
 
@@ -256,11 +263,35 @@ window.manageAssignmentConfig = {
         }
     }
 
+    // Plugin tabs with a url load once, then tell their script (event "portfolio:tab-loaded") to start.
+    function loadPluginTab(tabId) {
+        var panel = document.getElementById('panel-' + tabId);
+        var url = panel && panel.getAttribute('data-tab-url');
+        if (!url || panel.getAttribute('data-tab-loaded')) return;
+        panel.setAttribute('data-tab-loaded', 'loading');
+        fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.ok ? r.text() : Promise.reject(r); })
+            .then(function (html) {
+                var holder = panel.querySelector('[data-tab-loading]');
+                var box = document.createElement('div');
+                box.innerHTML = html;
+                if (holder) holder.replaceWith(box); else panel.appendChild(box);
+                panel.setAttribute('data-tab-loaded', 'yes');
+                document.dispatchEvent(new CustomEvent('portfolio:tab-loaded', { detail: { id: tabId, panel: panel } }));
+            })
+            .catch(function () {
+                panel.removeAttribute('data-tab-loaded');
+                var holder = panel.querySelector('[data-tab-loading]');
+                if (holder) holder.textContent = panel.getAttribute('data-tab-load-error');
+            });
+    }
+
     function activate(tabId) {
         if (window.AdminUnderlineTabs) {
             window.AdminUnderlineTabs.activateStripTab('#portfolio-tabs', tabId, { panelSelector: '.settings-panel' });
         }
         syncChrome(tabId);
+        loadPluginTab(tabId);
         if (tabId === 'monitoring' && window.ProjectMonitoring) {
             window.ProjectMonitoring.onTabActivated();
         }

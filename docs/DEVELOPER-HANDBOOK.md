@@ -830,6 +830,14 @@ Plugins offer report slots and extra audiences through `BasePlugin.get_project_r
 
 A project manager with only `nsd_funds.pm_overview` sees their own projects on the Assignments list and can open them read-only.
 
+**Programme pages and dashboards.**
+- *Dashboard:* project managers and focal persons named on projects get a "My projects" section: one card per project, across countries, with every report and its state. Users whose only work is projects start in the "All my projects" view; anyone who also has a country starts in the normal one-entity view, and the entity selector switches between them. Report rows say "View" for a report that has not opened yet (pending, before its period starts) and "Open" for one that is handed in or closed.
+- *Rules:* "handed in", "next report" and "overdue" use one rule set, `app/services/projects/monitoring.py` (`DONE_STATUSES`, earliest report still to hand in). The cards in `dashboard_cards.py` import it.
+- *Programme page* (Admin → Assignments → a programme): a Projects tab with filters (fund, region, country, status; Open by default), totals and per-project KPIs, the Monitoring tab, plugin tabs (`get_portfolio_tabs`, loaded when opened) and the shared settings.
+- *Programme teams:* `admin.projects.view_all` opens the reports of every project of every programme. A plugin can name a narrower permission per programme (`get_portfolio_team_permissions`): NSD admins hold `admin.nsd_funds.manage`, which opens every NSD project and no other programme's. Report Access Groups still apply on top. Core checks both in `AuthorizationService.can_follow_portfolio` / `can_follow_project` (used by `user_can_access_entity` for entity type `project`).
+- *Plugin pages:* a plugin may offer its own read-only project page (`get_project_overview_url`), linked from the cards and the Projects tab. The core project page stays the page for settings and reports and does not redirect. A plugin may also open its reports in the plain layout (`get_project_report_layout`), which hides the page header and the sections pane, puts Save/Submit under the form and folds long text areas behind "Show full text".
+- *Landing page:* after a sign-in without a `next` page, the first dashboard visit may go to a plugin's landing page (`get_landing_url`), never for System Managers.
+
 ### Troubleshooting
 
 - **A newly-added plugin role/permission is missing from the DB after deploy** — check `entrypoint.sh` actually ran `flask rbac seed` (not skipped via `RBAC_SEED_ON_STARTUP=false`), and that the plugin loaded successfully (`PluginManager.load_plugins()` logs per-plugin failures; one broken plugin doesn't fail the whole boot, but it does mean that plugin's permissions/roles never reach the seeder).

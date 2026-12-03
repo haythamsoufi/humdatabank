@@ -47,11 +47,15 @@ class AssignmentBadge:
     """A small labelled value a plugin shows on the dashboard card of an assignment (for example a KPI).
 
     ``tone`` is one of the status label variants: ``neutral``, ``success``, ``warning``, ``danger``, ``info``.
+    ``display`` is how a project card's report row shows it: ``chip`` (label and value), ``dot`` (a coloured
+    circle, the words in the tooltip) or ``value`` (the value alone). ``order`` sorts the badges of one report.
     """
 
     label: str
     value: str
     tone: str = "neutral"
+    display: str = "chip"
+    order: int = 0
 
 
 @dataclass(frozen=True)
@@ -573,26 +577,51 @@ class BasePlugin(ABC):
         return {}
 
     def get_landing_url(self, user: Any) -> Optional[str]:
-        """Page a user lands on right after signing in instead of the dashboard, or None for the dashboard.
+        """Page ``user`` lands on right after signing in instead of the dashboard, or None for the dashboard.
 
-        Asked once per sign-in. The dashboard stays reachable from the navigation.
+        Asked once, on the first dashboard visit after a sign-in that had no ``next`` page. Core never redirects
+        System Managers and ignores URLs that are not on this site; when several plugins answer, the first wins.
+        Return a page only for the users the plugin is responsible for (for example its programme team).
         """
         return None
+
+    def get_portfolio_team_permissions(self) -> Dict[str, str]:
+        """``{portfolio_key: permission_code}``: the permission that opens every project of one programme.
+
+        A user holding it may open every project (entity type ``project``) of that programme, and nothing else of
+        their countries: the narrow form of ``admin.projects.view_all``, which opens the projects of every
+        programme. Report Access Groups still apply on top. Seed the permission through ``get_seed_permissions``.
+        """
+        return {}
 
     def get_portfolio_tabs(self, portfolio_key: str, projects: List[Any], monitoring: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Tabs a plugin adds to a programme page (Admin → Assignments → a programme).
 
         ``projects`` are the programme's core ``Project`` rows and ``monitoring`` is the payload of
-        ``app.services.projects.monitoring`` for them (with ``projects`` and ``report_rows``). Return a list of
-        ``{"id": "deadlines", "label": "Deadlines", "icon": "fas fa-calendar", "html": "<...>",
-        "styles": [url], "scripts": [url]}``; ``html`` is rendered inside the tab and must be escaped by the plugin.
+        ``app.services.projects.monitoring`` for them (with ``projects`` and ``report_rows``); it may be empty
+        when the plugin's tab loads its content from ``url``. Return a list of ``{"id": "deadlines",
+        "label": "Deadlines", "icon": "fas fa-calendar", "url": "/…", "styles": [url], "scripts": [url]}``.
+        ``url`` is fetched when the tab is first opened and its HTML is put in the tab (preferred, so the page
+        stays fast); a small tab may give ``html`` instead, which the plugin must escape. ``id`` must not be
+        ``projects``, ``monitoring`` or ``settings`` (core's own tabs); a tab whose id is taken is dropped.
         """
         return []
 
-    def get_project_overview_url(self, project: Any) -> Optional[str]:
-        """Where the title of a dashboard project card leads: a page with the whole project, or None for the default.
+    def get_project_overview_url(self, project: Any, user: Any) -> Optional[str]:
+        """A plugin's own read-only page for one project, or None.
 
-        ``project`` is a core ``Project`` row. Called once per project on a dashboard load.
+        Linked from the dashboard project cards and the programme's Projects tab. The core project page
+        (Admin → Assignments → the project) stays the page for settings and reports and never redirects to it.
+        ``project`` is a core ``Project`` row; return None when ``user`` may not open the page.
+        """
+        return None
+
+    def get_project_report_layout(self, assigned_form: Any) -> Optional[str]:
+        """``"plain"`` to open this project report as a plain form, or None for the normal entry form.
+
+        Plain: no page header (only the way back and the export buttons), no sections pane (Save and Submit sit
+        under the form), each section a card, long text areas folded behind a "Show full text" button.
+        ``assigned_form`` is the project cycle's ``AssignedForm``.
         """
         return None
 

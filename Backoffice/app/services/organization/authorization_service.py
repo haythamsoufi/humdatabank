@@ -22,7 +22,7 @@ Usage:
 """
 
 from functools import wraps
-from flask import flash, redirect, url_for, current_app, request
+from flask import flash, redirect, url_for, current_app, request, has_app_context
 from flask_login import current_user, login_user
 from typing import Any, Dict, List, Optional
 from app.services.assignments.workflow_service import (
@@ -69,7 +69,8 @@ def _rbac_cache_set(g, cache_attr: str, key: Any, value: Any) -> None:
         current_app.logger.debug("RBAC cache set failed: %s", e, exc_info=True)
 
 
-# Opens every project (entity type ``project``) and nothing else of its country.
+# Opens every project (entity type ``project``) of every programme and nothing else of its country.
+# A programme's own team gets a narrower permission from its plugin (``BasePlugin.get_portfolio_team_permissions``).
 PROJECTS_VIEW_ALL_PERMISSION = "admin.projects.view_all"
 
 
@@ -928,6 +929,36 @@ class AuthorizationService:
         return any(node in held for node in AuthorizationService._entity_scope_chain(entity_type, entity_id))
 
     @staticmethod
+    def portfolio_team_permission(portfolio_key: str) -> Optional[str]:
+        """The permission an active plugin names for the team of one programme (portfolio), or None."""
+        key = (portfolio_key or "").strip()
+        if not key:
+            return None
+        manager = getattr(current_app, "plugin_manager", None) if has_app_context() else None
+        if manager is None:
+            return None
+        return manager.get_portfolio_team_permissions().get(key)
+
+    @staticmethod
+    def can_follow_portfolio(user, portfolio_key: str) -> bool:
+        """Whether ``user`` may open every project of this programme: all programmes, or this programme's team."""
+        if AuthorizationService.has_rbac_permission(user, PROJECTS_VIEW_ALL_PERMISSION):
+            return True
+        permission = AuthorizationService.portfolio_team_permission(portfolio_key)
+        return bool(permission) and AuthorizationService.has_rbac_permission(user, permission)
+
+    @staticmethod
+    def can_follow_project(user, project_id: int) -> bool:
+        """``can_follow_portfolio`` for the programme this project belongs to."""
+        if AuthorizationService.has_rbac_permission(user, PROJECTS_VIEW_ALL_PERMISSION):
+            return True
+        from app import db
+        from app.models.projects import Project
+
+        project = db.session.get(Project, int(project_id))
+        return project is not None and AuthorizationService.can_follow_portfolio(user, project.portfolio or "")
+
+    @staticmethod
     def user_can_access_entity(user, entity_type: str, entity_id: int) -> bool:
         """Whether ``user`` may read this entity.
 
@@ -953,8 +984,8 @@ class AuthorizationService:
                 return True
         elif AuthorizationService.has_rbac_permission(user, "admin.organization.manage"):
             return True
-        # Portfolio teams (e.g. NSD) follow every project without access to its country's other assignments.
-        if entity_type == "project" and AuthorizationService.has_rbac_permission(user, PROJECTS_VIEW_ALL_PERMISSION):
+        # Programme teams follow every project of their programme without access to its country's other assignments.
+        if entity_type == "project" and AuthorizationService.can_follow_project(user, entity_id):
             return True
 
         from app.models.core import UserEntityPermission

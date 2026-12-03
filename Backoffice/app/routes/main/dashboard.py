@@ -32,6 +32,7 @@ from contextlib import suppress
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_responses import json_bad_request, json_ok, json_server_error
 from app.utils.http.request_utils import is_top_level_navigation
+from app.utils.http.redirect_utils import is_safe_redirect_url
 from app.utils.common.error_handling import handle_json_view_exception
 from app.services.platform.app_settings_service import (
     get_access_request_confirmation_email_enabled,
@@ -126,12 +127,61 @@ def _first_accessible_admin_url_for_user(user):
     return None
 
 
+LANDING_PENDING_SESSION_KEY = "landing_pending"
+
+
 def _note_sign_in(sender, user=None, **extra):
-    """A sign-in just happened: the next dashboard visit may be redirected to a plugin's landing page."""
-    session["landing_pending"] = True
+    """A sign-in just happened: if it lands on the dashboard, a plugin may name a better home page."""
+    session[LANDING_PENDING_SESSION_KEY] = True
 
 
 user_logged_in.connect(_note_sign_in)
+
+
+@bp.before_app_request
+def _drop_landing_after_other_page():
+    """The landing page only replaces the dashboard right after sign-in.
+
+    When the sign-in went somewhere else (a ``next=`` deep link, for example from an email), the first page
+    opened afterwards clears the flag, so a later click on Dashboard is not redirected.
+    """
+    if LANDING_PENDING_SESSION_KEY not in session or request.method != "GET":
+        return None
+    endpoint = request.endpoint or ""
+    if endpoint == "main.dashboard" or endpoint == "static" or endpoint.endswith(".static"):
+        return None
+    if not is_top_level_navigation():
+        return None
+    session.pop(LANDING_PENDING_SESSION_KEY, None)
+    return None
+
+
+def _follows_a_programme(user) -> bool:
+    """Whether ``user`` follows every project of some programme (``admin.projects.view_all`` or a programme team)."""
+    from app.services.organization.authorization_service import PROJECTS_VIEW_ALL_PERMISSION
+
+    if AuthorizationService.has_rbac_permission(user, PROJECTS_VIEW_ALL_PERMISSION):
+        return True
+    manager = getattr(current_app, "plugin_manager", None)
+    permissions = manager.get_portfolio_team_permissions().values() if manager is not None else []
+    return any(AuthorizationService.has_rbac_permission(user, permission) for permission in set(permissions))
+
+
+def _landing_redirect():
+    """Where the first dashboard visit after sign-in goes instead, or None to show the dashboard.
+
+    Core decides who may be redirected (never System Managers, who manage everything from the dashboard);
+    the first active plugin that names a page for the user decides where.
+    """
+    if not session.pop(LANDING_PENDING_SESSION_KEY, False):
+        return None
+    if AuthorizationService.is_system_manager(current_user):
+        return None
+    manager = getattr(current_app, "plugin_manager", None)
+    landing = manager.get_landing_url(current_user) if manager is not None else None
+    if landing and is_safe_redirect_url(landing):
+        return landing
+    return None
 
 
 @bp.route("/", methods=["GET", "POST"])
@@ -145,9 +195,8 @@ def dashboard():
     Also allows users to self-assign templates marked for self-reporting.
     """
     # Right after signing in, a plugin may name a better home page (for example the NSD programme page).
-    if request.method == "GET" and session.pop("landing_pending", False):
-        manager = getattr(current_app, "plugin_manager", None)
-        landing = manager.get_landing_url(current_user) if manager is not None else None
+    if request.method == "GET":
+        landing = _landing_redirect()
         if landing:
             return redirect(landing)
 
@@ -327,18 +376,21 @@ def dashboard():
         pending_access_requests = []
         non_org_has_counting_request = False
 
-    if not user_entities:
-        if len(pending_access_requests) == 0:
-            flash(_("Your user account is not associated with any enabled entities. Please contact an administrator."), "warning")
-        current_app.logger.warning(f"User {current_user.email} has no enabled entities assigned.")
-        # selected_country remains None, which will hide entity-specific sections
-
     # My projects: one card per project that names the user as manager or focal person, in every country.
     my_project_groups, my_project_aes = [], []
     try:
         my_project_groups, my_project_aes = build_my_project_groups(current_user, current_date)
     except Exception as my_err:
         current_app.logger.warning("My projects could not be built: %s", my_err)
+
+    if not user_entities:
+        # Project managers, focal persons and programme teams work on projects, not on a country: nothing is missing.
+        works_on_projects = bool(my_project_groups) or _follows_a_programme(current_user)
+        if len(pending_access_requests) == 0 and not works_on_projects:
+            flash(_("Your user account is not associated with any enabled entities. Please contact an administrator."), "warning")
+        if not works_on_projects:
+            current_app.logger.warning(f"User {current_user.email} has no enabled entities assigned.")
+        # selected_country remains None, which will hide entity-specific sections
 
     if user_entities:
         # User has one or more countries
@@ -520,7 +572,10 @@ def dashboard():
         # After handling either country selection or self-report, redirect to GET to show updated state
         return redirect(url_for("main.dashboard"))
 
-    all_scope = bool(my_project_groups) and session.get(DASHBOARD_ALL_SESSION_KEY, True)
+    # "All my projects" is the default only for people whose only work is projects. Anyone who also has a
+    # country (or another entity) starts in the normal one-entity view; the "My projects" section shows in both.
+    only_projects = not any(e["entity_type"] != EntityType.project.value for e in user_entities)
+    all_scope = bool(my_project_groups) and session.get(DASHBOARD_ALL_SESSION_KEY, only_projects)
 
     if user_entities and not all_scope:
         # If it's a GET request or POST handling didn't redirect, determine the selected entity

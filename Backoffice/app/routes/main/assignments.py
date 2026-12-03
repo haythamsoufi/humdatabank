@@ -71,7 +71,8 @@ def _back_after_status_change(assignment_entity_status):
         url = project_overview_url(assignment_entity_status.assigned_form)
     except Exception:
         url = None
-    if url:
+    # project_overview_url falls back to the plain dashboard; then keep the selected country as below
+    if url and url != url_for("main.dashboard"):
         return redirect(url)
     selected_country_id = session.get(SELECTED_COUNTRY_ID_SESSION_KEY)
     if selected_country_id:
@@ -494,7 +495,7 @@ def approve_assignment(aes_id):
             from app.utils.api.api_serialization import _country_for_aes
             _approved_country = _country_for_aes(assignment_entity_status)
             if getattr(assignment_entity_status.assigned_form, 'project_id', None):
-                flash(f"Report '{_assignment_label(assignment_entity_status)}' has been approved.", "success")
+                flash(_("Report '%(name)s' has been approved.", name=_assignment_label(assignment_entity_status)), "success")
             else:
                 flash(f"Assignment '{assignment_entity_status.assigned_form.template.name if assignment_entity_status.assigned_form.template else 'Template Missing'}' for {_approved_country.name if _approved_country else 'N/A'} has been approved.", "success")
             current_app.logger.info(f"AssignmentEntityStatus ID {aes_id} status changed to 'approved' by admin {current_user.email}.")

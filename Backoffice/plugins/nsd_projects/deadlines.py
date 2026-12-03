@@ -2,63 +2,88 @@
 
 Lists the report deadlines of the programme's projects, like MOMO's "Deadlines Tracker": who to chase, which report,
 when it is due, whether the report was started or handed in, and whether the chase email and the follow-up were sent.
-The two "sent" marks are kept per report in the plugin's JSON document (``deadline_marks``).
+The two "sent" marks are kept per report in ``nsd_deadline_mark`` (who marked it and when included).
 """
 from __future__ import annotations
 
 import datetime as dt
 from typing import Any, Dict, List, Optional
 
-MARK_KEY = "deadline_marks"
 MARK_FIELDS = ("mail", "followup")
 MAIL_LEAD_DAYS = 7      # the chase email is due this long before the deadline
 FOLLOWUP_DAYS = 7       # the follow-up is due this long after the chase email
 
 
-def _plugin_row(create: bool = False):
+def load_marks(aes_ids: Optional[List[int]] = None) -> Dict[str, Dict[str, str]]:
+    """``{"<aes_id>": {"mail": "2026-11-02", "followup": ...}}`` for the given reports (all when None)."""
+    from plugins.nsd_projects.models import NsdDeadlineMark
+
+    query = NsdDeadlineMark.query
+    if aes_ids is not None:
+        ids = [int(i) for i in aes_ids if i is not None]
+        if not ids:
+            return {}
+        query = query.filter(NsdDeadlineMark.assignment_entity_status_id.in_(ids))
+    marks: Dict[str, Dict[str, str]] = {}
+    for mark in query.all():
+        marks.setdefault(str(mark.assignment_entity_status_id), {})[mark.kind] = mark.sent_on.isoformat()
+    return marks
+
+
+def set_mark(aes_id: int, field: str, value: Optional[str], user_id: Optional[int] = None) -> Dict[str, str]:
+    """Set (an ISO date) or clear (None) one mark of an NSD report; returns the marks of that report.
+
+    Raises ValueError for an unknown field, a bad date, or a report that is not an NSD project report.
+    One row per report and kind (unique), locked while it changes, so two admins clicking at once do not
+    overwrite each other's other marks.
+    """
+    from sqlalchemy.exc import IntegrityError
+
     from app import db
-    from app.models.plugin_data import PluginData
-
-    row = PluginData.query.filter_by(plugin_id="nsd_projects").first()
-    if row is None and create:
-        row = PluginData(plugin_id="nsd_projects", data={})
-        db.session.add(row)
-    return row
-
-
-def load_marks() -> Dict[str, Dict[str, str]]:
-    row = _plugin_row()
-    marks = (row.data or {}).get(MARK_KEY) if row is not None else None
-    return marks if isinstance(marks, dict) else {}
-
-
-def set_mark(aes_id: int, field: str, value: Optional[str]) -> Dict[str, str]:
-    """Set (an ISO date) or clear (None) one mark of a report; returns the marks of that report."""
-    from sqlalchemy.orm.attributes import flag_modified
-
-    from app import db
+    from app.models import AssignedForm, AssignmentEntityStatus
+    from app.models.projects import Project
+    from app.utils.common.datetime_helpers import utcnow
+    from plugins.nsd_projects.models import NsdDeadlineMark
 
     if field not in MARK_FIELDS:
         raise ValueError("unknown mark")
-    if value:
-        dt.date.fromisoformat(value)  # raises ValueError for anything else
-    row = _plugin_row(create=True)
-    data = dict(row.data or {})
-    marks = dict(data.get(MARK_KEY) or {})
-    entry = dict(marks.get(str(aes_id)) or {})
-    if value:
-        entry[field] = value
-    else:
-        entry.pop(field, None)
-    if entry:
-        marks[str(aes_id)] = entry
-    else:
-        marks.pop(str(aes_id), None)
-    data[MARK_KEY] = marks
-    row.data = data
-    flag_modified(row, "data")
-    db.session.commit()
-    return entry
+    sent_on = dt.date.fromisoformat(value) if value else None  # raises ValueError for anything else
+    is_nsd_report = (
+        db.session.query(AssignmentEntityStatus.id)
+        .join(AssignedForm, AssignedForm.id == AssignmentEntityStatus.assigned_form_id)
+        .join(Project, Project.id == AssignedForm.project_id)
+        .filter(AssignmentEntityStatus.id == int(aes_id), Project.portfolio == "NSD")
+        .first()
+    )
+    if not is_nsd_report:
+        raise ValueError("not an NSD report")
+
+    def apply():
+        row = (
+            NsdDeadlineMark.query.filter_by(assignment_entity_status_id=int(aes_id), kind=field)
+            .with_for_update()
+            .first()
+        )
+        if sent_on is None:
+            if row is not None:
+                db.session.delete(row)
+            return
+        if row is None:
+            row = NsdDeadlineMark(assignment_entity_status_id=int(aes_id), kind=field)
+            db.session.add(row)
+        row.sent_on = sent_on
+        row.marked_by_user_id = user_id
+        row.marked_at = utcnow()
+
+    try:
+        apply()
+        db.session.commit()
+    except IntegrityError:
+        # someone created the same mark a moment ago: update theirs instead
+        db.session.rollback()
+        apply()
+        db.session.commit()
+    return load_marks([int(aes_id)]).get(str(int(aes_id)), {})
 
 
 def _date(iso: Optional[str]) -> Optional[dt.date]:
@@ -85,7 +110,7 @@ def _progress(row: Dict[str, Any]) -> str:
 def build_rows(monitoring: Dict[str, Any], today: Optional[dt.date] = None) -> List[Dict[str, Any]]:
     """One row per report with a deadline, newest deadline last; see the keys below."""
     today = today or dt.date.today()
-    marks = load_marks()
+    marks = load_marks([r.get("aes_id") for r in monitoring.get("report_rows", []) if r.get("aes_id")])
     rows: List[Dict[str, Any]] = []
     for r in monitoring.get("report_rows", []):
         due = _date(r.get("due"))

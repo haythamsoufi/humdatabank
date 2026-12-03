@@ -1,6 +1,6 @@
 {# The Deadlines tab of the NSD programme page, after MOMO's Deadlines Tracker. Filtering happens in nsd-deadlines.js. #}
 <div class="nsd-dl" data-nsd-deadlines data-mark-url="{{ mark_url }}" data-today="{{ today }}" data-can-mark="{{ 'true' if can_mark else 'false' }}"
-     data-confirm-undo="{{ _('Remove this mark?')|forceescape }}">
+     data-confirm-undo="{{ _('Remove this mark?')|forceescape }}" data-error-save="{{ _('Could not save the mark.')|forceescape }}">
     <p class="nsd-dl-intro">{{ _('Upcoming report deadlines. Mark chase emails as sent; the status shows whether the report is not started, saved, or submitted.') }}</p>
 
     {% if funds|length > 1 %}

@@ -21,10 +21,10 @@
 
     <div class="flex items-center justify-between gap-3">
         <a href="{{ back_url }}" class="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50" data-project-back>
-            <i class="fas fa-arrow-left text-xs" aria-hidden="true"></i> {{ _(back_label) }}
+            <i class="fas fa-arrow-left text-xs rtl:rotate-180" aria-hidden="true"></i> {{ back_label }}
         </a>
         {% if can_settings %}
-        <a href="{{ url_for('project_assignments.project_page', project_id=project.id, generic=1) }}"
+        <a href="{{ url_for('project_assignments.project_page', project_id=project.id) }}"
            class="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50" data-project-settings-link>
             <i class="fas fa-sliders text-xs" aria-hidden="true"></i> {{ _('Project settings') }}
         </a>

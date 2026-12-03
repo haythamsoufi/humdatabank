@@ -18,7 +18,7 @@ def _report(aes_id, due, bucket="not_started", status="pending", rtype="quarter"
 
 @pytest.fixture
 def no_marks(monkeypatch):
-    monkeypatch.setattr(deadlines, "load_marks", lambda: {})
+    monkeypatch.setattr(deadlines, "load_marks", lambda *a, **k: {})
 
 
 def test_a_report_past_its_deadline_that_is_not_handed_in_is_overdue(no_marks):
@@ -41,7 +41,7 @@ def test_the_chase_email_is_due_a_week_before_the_deadline(no_marks):
 
 
 def test_the_follow_up_is_due_a_week_after_the_email_and_can_be_overdue(monkeypatch):
-    monkeypatch.setattr(deadlines, "load_marks", lambda: {"1": {"mail": "2026-11-20"}})
+    monkeypatch.setattr(deadlines, "load_marks", lambda *a, **k: {"1": {"mail": "2026-11-20"}})
     rows = deadlines.build_rows({"report_rows": [_report(1, "2026-11-25", bucket="overdue")]}, TODAY)
     assert rows[0]["followup_due"] == "2026-11-27"
     assert rows[0]["followup_overdue"] is True

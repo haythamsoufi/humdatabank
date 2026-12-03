@@ -81,11 +81,13 @@ def assignment_badges(assignment_entity_statuses: List[Any]):
         a = answers.get(aes.id, {})
         if not a.get("overall"):
             continue
-        badges = [AssignmentBadge("Overall", a["overall"], TONE[data.assessment_light(a["overall"])])]
+        # on a project card: Overall (dot), spending rate (value), Activities (dot)
+        badges = [AssignmentBadge("Overall", a["overall"], TONE[data.assessment_light(a["overall"])], display="dot", order=1)]
         if a.get("activities"):
-            badges.append(AssignmentBadge("Activities", a["activities"], TONE[data.assessment_light(a["activities"])]))
+            badges.append(AssignmentBadge("Activities", a["activities"], TONE[data.assessment_light(a["activities"])],
+                                          display="dot", order=3))
         if kind in data.SPENDING_KINDS and a.get("actual") is not None and a.get("expected"):
             rate = round(100.0 * a["actual"] / a["expected"], 1)
-            badges.append(AssignmentBadge("Spending", f"{rate:g}%", TONE[data.spend_light(rate)]))
+            badges.append(AssignmentBadge("Spending", f"{rate:g}%", TONE[data.spend_light(rate)], display="value", order=2))
         out[aes.id] = badges
     return out

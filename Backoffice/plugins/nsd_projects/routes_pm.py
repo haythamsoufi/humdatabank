@@ -67,14 +67,15 @@ def project_detail(reference):
     from app.models import AssignedForm, AssignmentEntityStatus
     from app.models.enums import AssignmentScope, EntityType
     from app.services.assignments.access_service import apply_assignment_access
-    from app.services.projects.access import can_see_project, can_view_all_projects
+    from app.services.projects.access import can_see_project
     from app.services.projects.dashboard_cards import project_report_progress
     from app.utils.common.datetime_helpers import utcnow
 
     project = Project.query.filter_by(reference=reference.strip()).first()
     if project is None:
         abort(404)
-    if not (can_see_project(current_user, project) or can_view_all_projects(current_user)):
+    # its project manager, the NSD team, and project admins (the same people as core's project page)
+    if not can_see_project(current_user, project):
         abort(404)
 
     detail = data.project_detail(project.reference) or {}
@@ -95,19 +96,22 @@ def project_detail(reference):
     outcomes = _outcomes_view(project, detail)
     from urllib.parse import urlsplit
 
+    from flask_babel import gettext as _
+
     from app.services.organization.authorization_service import AuthorizationService
     from app.utils.http.redirect_utils import is_safe_redirect_url
 
-    # Back goes to where the user came from (the link carries ?back=); without it an NSD admin goes back to the
+    # Back goes to where the user came from (the link carries ?back=); without it the NSD team goes back to the
     # programme page and everyone else to the dashboard.
+    programme_url = url_for("project_assignments.portfolio_page", portfolio_key="NSD")
     back = (request.args.get("back") or "").strip()
     if back and is_safe_redirect_url(back):
         back_url = back
     elif AuthorizationService.has_rbac_permission(current_user, NSD_ADMIN_PERMISSION) and not AuthorizationService.is_system_manager(current_user):
-        back_url = url_for("project_assignments.portfolio_page", portfolio_key="NSD")
+        back_url = programme_url
     else:
         back_url = url_for("main.dashboard")
-    back_label = "Back to projects" if urlsplit(back_url).path.startswith("/admin/assignments/projects/portfolio") else "Back to dashboard"
+    back_label = _("Back to projects") if urlsplit(back_url).path == urlsplit(programme_url).path else _("Back to dashboard")
 
     can_settings = AuthorizationService.is_system_manager(current_user) or AuthorizationService.has_rbac_permission(
         current_user, "admin.assignments.view"
@@ -157,15 +161,41 @@ def _outcomes_view(project, detail) -> list:
 @pm_bp.route("/tracking/<path:reference>", methods=["GET"])
 @login_required
 def tracking(reference):
-    """The NSIA tracking table of a project as JSON (project page and the end of the NSIA reports)."""
-    from app.services.projects.access import can_see_project, can_view_all_projects
+    """The NSIA tracking table of a project as JSON (project page and the end of the NSIA reports).
+
+    Open to whoever may see the project page, and to whoever may open one of the project's reports (the National
+    Society focal point fills the NSIA reports that show this table).
+    """
+    from app.services.projects.access import can_see_project
 
     project = Project.query.filter_by(reference=reference.strip()).first()
-    if project is None or not (can_see_project(current_user, project) or can_view_all_projects(current_user)):
+    if project is None or not (can_see_project(current_user, project) or _can_open_a_report(current_user, project)):
         abort(404)
     resp = jsonify(data.tracking_table(project.reference) or {})
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+def _can_open_a_report(user, project) -> bool:
+    """Whether ``user`` may open at least one report of ``project`` (Access Groups and project access)."""
+    from app.models import AssignedForm, AssignmentEntityStatus
+    from app.models.enums import AssignmentScope, EntityType
+    from app.services.assignments.access_service import apply_assignment_access
+    from app.services.organization.authorization_service import AuthorizationService
+
+    if not AuthorizationService.user_can_access_entity(user, EntityType.project.value, project.id):
+        return False
+    return (
+        apply_assignment_access(
+            AssignmentEntityStatus.query.join(AssignedForm, AssignedForm.id == AssignmentEntityStatus.assigned_form_id),
+            user, AssignmentEntityStatus.assigned_form_id,
+        )
+        .filter(AssignedForm.scope == AssignmentScope.project_cycle.value,
+                AssignedForm.project_id == project.id,
+                AssignmentEntityStatus.entity_type == EntityType.project.value)
+        .first()
+        is not None
+    )
 
 
 @pm_bp.route("/links", methods=["GET"])

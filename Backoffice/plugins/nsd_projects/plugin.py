@@ -192,8 +192,13 @@ class NsdProjectsPlugin(BasePlugin):
         return [NsdLogframeFieldType(), NsdListFieldType(), NsdTrackingFieldType()]
 
     def get_models(self) -> List:
-        # Project registry lives in core (app.models.projects.Project)
-        return []
+        # The project registry lives in core (app.models.projects.Project); the plugin keeps the Deadlines marks.
+        from plugins.nsd_projects.models import NsdDeadlineMark
+
+        return [NsdDeadlineMark]
+
+    def get_migrations(self) -> List[str]:
+        return ["rename_nsd_report_forms_to_projects", "add_nsd_deadline_marks"]
 
     def get_blueprint(self):
         from plugins.nsd_projects import bp, load_routes
@@ -365,53 +370,49 @@ class NsdProjectsPlugin(BasePlugin):
                         icon="fas fa-diagram-project", permission=NSD_ADMIN_PERMISSION, priority=1)]
 
     def get_landing_url(self, user):
-        """NSD admins (not System Managers, who work across the whole platform) land on the NSD programme page."""
+        """NSD admins land on the NSD programme page (core never redirects System Managers)."""
         from flask import url_for
 
         from app.services.organization.authorization_service import AuthorizationService
 
-        if AuthorizationService.is_system_manager(user):
-            return None
         if not AuthorizationService.has_rbac_permission(user, NSD_ADMIN_PERMISSION):
             return None
         return url_for("nsd_projects.home")
 
+    def get_portfolio_team_permissions(self):
+        """NSD admins open every NSD project, and no other programme's."""
+        return {"NSD": NSD_ADMIN_PERMISSION}
+
     def get_portfolio_tabs(self, portfolio_key, projects, monitoring):
-        """The Deadlines tab of the NSD programme page (after MOMO's Deadlines Tracker)."""
+        """The Deadlines tab of the NSD programme page (after MOMO's Deadlines Tracker), loaded when opened."""
         if (portfolio_key or "").strip() != "NSD":
             return []
-        from flask import render_template, url_for
+        from flask import url_for
         from flask_login import current_user
-        from markupsafe import Markup
 
         from app.services.organization.authorization_service import AuthorizationService
-        from app.utils.common.datetime_helpers import utcnow
-        from plugins.nsd_projects import deadlines
 
-        today = utcnow().date()
-        rows = deadlines.build_rows(monitoring, today)
-        managers = {}
-        for row in rows:
-            if row["pm_email"]:
-                managers.setdefault(row["pm_email"].lower(), {"email": row["pm_email"].lower(), "label": row["pm"] or row["pm_email"]})
-        html = render_template(
-            "plugins/nsd_projects/nsd_deadlines/panel.html",
-            rows=rows,
-            funds=sorted({row["fund"] for row in rows if row["fund"]}),
-            managers=sorted(managers.values(), key=lambda m: m["label"].casefold()),
-            today=today.isoformat(),
-            mark_url=url_for("nsd_projects.mark_deadline"),
-            back_url=url_for("project_assignments.portfolio_page", portfolio_key="NSD") + "#deadlines",
-            can_mark=AuthorizationService.has_rbac_permission(current_user, NSD_ADMIN_PERMISSION),
-        )
+        if not AuthorizationService.has_rbac_permission(current_user, NSD_ADMIN_PERMISSION):
+            return []
+        from flask_babel import gettext as _
+
         return [{
             "id": "deadlines",
-            "label": "Deadlines",
+            "label": _("Deadlines"),
             "icon": "fas fa-calendar-check",
-            "html": Markup(html),
-            "styles": ["/plugins/static/nsd_projects/css/nsd-deadlines.css"],
-            "scripts": ["/plugins/static/nsd_projects/js/nsd-deadlines.js"],
+            "url": url_for("nsd_projects.deadlines_panel"),
+            "styles": [url_for("plugin_static.serve_plugin_static", plugin_name=self.plugin_id, filename="css/nsd-deadlines.css")],
+            "scripts": [url_for("plugin_static.serve_plugin_static", plugin_name=self.plugin_id, filename="js/nsd-deadlines.js")],
         }]
+
+    def get_project_report_layout(self, assigned_form):
+        """NSD reports open as a plain form, like MOMO's report pages."""
+        from app.models.projects import Project
+
+        project = Project.query.get(assigned_form.project_id) if getattr(assigned_form, "project_id", None) else None
+        if project is None or (project.portfolio or "").strip() != "NSD":
+            return None
+        return "plain"
 
     def get_project_report_heading(self, assigned_form):
         """"CBF Quarterly review, Year 1, Quarter 1" with the reporting period under it, as in MOMO."""
@@ -457,17 +458,16 @@ class NsdProjectsPlugin(BasePlugin):
         subtitle = f"{start.strftime('%d/%m/%Y')} – {end.strftime('%d/%m/%Y')}" if start and end else ""
         return {"title": title.strip(), "subtitle": subtitle}
 
-    def get_project_overview_url(self, project):
-        """The title of an NSD project card opens the PM-facing project page."""
+    def get_project_overview_url(self, project, user):
+        """The read-only, MOMO-style page of an NSD project, for its project manager and the NSD team."""
         if (getattr(project, "portfolio", None) or "").strip() != "NSD" or not getattr(project, "reference", None):
             return None
         from flask import url_for
-        from flask_login import current_user
 
-        from app.services.projects.access import can_see_project, can_view_all_projects
+        from app.services.projects.access import can_see_project
 
         # a National Society focal point has no project page: their card opens the final report
-        if not (can_see_project(current_user, project) or can_view_all_projects(current_user)):
+        if not can_see_project(user, project):
             return None
         return url_for("nsd_pm.project_detail", reference=project.reference)
 
@@ -531,8 +531,10 @@ class NsdProjectsPlugin(BasePlugin):
                 name="Admin: NSD funds",
                 description="Opens the NSD project overview and master import. Who may open an NSD report is an "
                             "Access Group on that assignment, not this role.",
+                # NSD_ADMIN_PERMISSION opens every NSD project (get_portfolio_team_permissions), not other
+                # programmes'; the assignment.* rights below therefore reach NSD reports only.
                 permission_codes=[
-                    NSD_ADMIN_PERMISSION, NSD_PM_PERMISSION, "admin.projects.view_all",
+                    NSD_ADMIN_PERMISSION, NSD_PM_PERMISSION,
                     "admin.assignments.view", "admin.assignments.edit", "admin.assignments.entities.status",
                     "assignment.view", "assignment.enter", "assignment.submit",
                     "assignment.approve", "assignment.reopen",

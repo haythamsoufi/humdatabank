@@ -1,8 +1,10 @@
 /* Deadlines tab of the NSD programme page: filters over the server-rendered rows, and the "sent" marks. */
 (function () {
     'use strict';
-    var root = document.querySelector('[data-nsd-deadlines]');
-    if (!root) return;
+
+function start(root) {
+    if (!root || root.getAttribute('data-started')) return;
+    root.setAttribute('data-started', '1');
 
     var today = root.getAttribute('data-today');
     var canMark = root.getAttribute('data-can-mark') === 'true';
@@ -132,9 +134,16 @@
             // reload the tab's rows from the server so the follow-up dates stay right
             window.location.reload();
         }).catch(function () {
-            window.alert('Could not save the mark.');
+            window.alert(root.getAttribute('data-error-save') || 'Could not save the mark.');
         });
     }
 
     paint();
+}
+
+    // The tab is loaded when it is first opened (programme page); start then, or now if it is already there.
+    document.addEventListener('portfolio:tab-loaded', function (e) {
+        start(e.detail && e.detail.panel ? e.detail.panel.querySelector('[data-nsd-deadlines]') : null);
+    });
+    start(document.querySelector('[data-nsd-deadlines]'));
 })();

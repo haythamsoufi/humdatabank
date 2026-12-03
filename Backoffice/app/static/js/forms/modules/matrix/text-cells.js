@@ -80,11 +80,12 @@ export function __setMatrixTextCellValue(el, raw) {
 /**
  * Build the control for one text/dropdown cell.
  * @param {Object} column - matrix column config ({name, type, options})
- * @param {Object} opts - {rowId, rowRef, columnName, cellKey, ariaLabel, canEdit}
+ * @param {Object} opts - {rowId, rowRef, columnName, cellKey, ariaLabel, canEdit, maxLength}
  *   rowRef is the value for data-row (row label for list rows, row id for added rows).
+ *   maxLength caps a text cell (the server cuts longer text: MATRIX_TEXT_CELL_MAX_LENGTH).
  */
 export function __createMatrixTextCellControl(column, {
-    rowId, rowRef, columnName, cellKey, ariaLabel, canEdit = true,
+    rowId, rowRef, columnName, cellKey, ariaLabel, canEdit = true, maxLength = 0,
 } = {}) {
     const type = column && column.type === 'select' ? 'select' : 'text';
     let el;
@@ -110,6 +111,8 @@ export function __createMatrixTextCellControl(column, {
         el.rows = 1;
         el.className = `${MATRIX_TEXT_CELL_CLASS} ${EDITABLE_CONTROL_CLASSES}`;
         el.setAttribute('autocomplete', 'off');
+        const max = Number(maxLength);
+        if (Number.isFinite(max) && max > 0) el.maxLength = max;
     }
     el.setAttribute('data-row', String(rowRef ?? rowId ?? ''));
     el.setAttribute('data-row-id', String(rowId ?? ''));

@@ -164,8 +164,8 @@
     {% set matrix_config_client = dict(matrix_config, columns=matrix_columns, column_groups=matrix_column_groups) %}
 {% endif %}
 {# "Add row": people filling the form add their own rows below the fixed rows (manual mode only). #}
-{% set _allow_user_rows_raw = matrix_config.get('allow_user_rows') %}
-{% set _allow_user_rows = _row_mode == 'manual' and (_allow_user_rows_raw is sameas true or (_allow_user_rows_raw is string and _allow_user_rows_raw|lower in ['true', '1', 'yes', 'on'])) %}
+{# Same rule as the save path and the API (app/utils/api/api_serialization.py::matrix_allows_user_rows). #}
+{% set _allow_user_rows = matrix_allows_user_rows(matrix_config) %}
 {# Only text/dropdown columns: nothing to add up, so no total row or column. #}
 {% set _matrix_has_numbers = matrix_has_numeric_columns(matrix_columns) %}
 {% if not _matrix_has_numbers %}
@@ -200,7 +200,13 @@
      data-user-row-label-placeholder="{{ _('Row label')|forceescape }}"
      data-user-row-remove-title="{{ _('Remove row')|forceescape }}"
      data-user-row-unnamed="{{ _('Unnamed row')|forceescape }}"
+     {# Accessible name of an added row without a name; user-rows.js puts the row number in {n}. #}
+     data-user-row-numbered="{{ _('Row %(number)s', number='{n}')|forceescape }}"
+     data-user-rows-max="{{ MATRIX_USER_ROWS_MAX }}"
+     data-user-row-label-max="{{ MATRIX_USER_ROW_LABEL_MAX_LENGTH }}"
      {% endif %}
+     data-text-cell-max="{{ MATRIX_TEXT_CELL_MAX_LENGTH }}"
+     data-required-column-message="{{ _('Required in every row that has data.')|forceescape }}"
      {% if matrix_highlight_prefilled_cells %}data-highlight-prefilled-cells="true"{% endif %}
      {% if matrix_is_carry_forward or matrix_has_carry_forward_ref %}data-carry-forward="true"{% endif %}
      {% if matrix_has_carry_forward_ref %}data-carry-forward-ref='{{ matrix_carry_forward_ref | tojson }}'{% endif %}
@@ -564,6 +570,7 @@
                                         </select>
                                         {% else %}
                                         <textarea rows="1"
+                                               maxlength="{{ MATRIX_TEXT_CELL_MAX_LENGTH }}"
                                                class="matrix-text-cell w-full px-2 py-1 border-0 bg-transparent text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                                                data-row="{{ row_id }}"
                                                data-row-id="{{ row_id }}"

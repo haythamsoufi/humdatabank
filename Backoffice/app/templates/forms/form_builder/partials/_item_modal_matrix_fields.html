@@ -106,6 +106,13 @@
                                     <div id="matrix-add-row-label-wrapper" class="hidden mt-2 ml-6">
                                         <label for="matrix-add-row-label" class="block text-xs font-medium text-gray-600 mb-1">{{ _('Add row button text') }}</label>
                                         <input type="text" id="matrix-add-row-label" class="w-full max-w-md px-2 py-1.5 border border-gray-300 rounded-md text-sm" placeholder="{{ _('Add row')|forceescape }}">
+                                        <div class="flex items-center gap-2 flex-wrap mt-2">
+                                            <label class="inline-flex items-center">
+                                                <input type="checkbox" id="matrix-start-with-row" class="form-checkbox h-4 w-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500">
+                                                <span class="ml-2 text-sm text-gray-700">{{ _('Start with one empty row') }}</span>
+                                            </label>
+                                            {{ field_help(_('The table opens with one blank row to type in, so people do not have to click "Add row" first. Nothing is saved for that row until something is typed in it.')) }}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -290,6 +297,10 @@
                                         <option value="text">{{ _('Text') }}</option>
                                         <option value="select">{{ _('Dropdown') }}</option>
                                     </select>
+                                    <label class="column-required-label flex items-center text-xs text-gray-600 whitespace-nowrap shrink-0" title="{{ _('Must be filled in every row that has data.')|forceescape }}">
+                                        <input type="checkbox" class="column-required mr-1">
+                                        <span>{{ _('Required') }}</span>
+                                    </label>
                                     <label class="column-decimals-label flex items-center text-xs text-gray-600 whitespace-nowrap shrink-0" style="display: none;">
                                         <span class="mr-1">{{ _('Decimals') }}</span>
                                         <input type="number" class="column-decimals shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-14 sm:text-sm border-gray-300 rounded-md" min="0" max="6" step="1" value="2">

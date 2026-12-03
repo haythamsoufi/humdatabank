@@ -7,10 +7,21 @@ from typing import Any, Optional
 # Keep in sync with app.utils.api.api_serialization.MATRIX_HEADER_KEY_PREFIX
 # (selectable-headers.js stores the chosen column-header value under this key).
 MATRIX_HEADER_KEY_PREFIX = "col_header|"
-# Keep in sync with app.utils.api_serialization.MATRIX_ROW_LABEL_PREFIX
+# Keep in sync with app.utils.api.api_serialization.MATRIX_ROW_LABEL_PREFIX
 # (name of a row added in the entry form, keyed by its generated row id).
 MATRIX_ROW_LABEL_KEY_PREFIX = "row_label|"
+# Untranslated heading; matrix_row_label_activity_column() gives the shown one.
 MATRIX_ROW_LABEL_ACTIVITY_COLUMN = "Row label"
+
+
+def matrix_row_label_activity_column() -> str:
+    """Heading for an added row's name in activity diffs, in the reader's language."""
+    try:
+        from flask_babel import gettext as _
+
+        return str(_("Row label"))
+    except Exception:  # no app / Babel (scripts, some tests)
+        return MATRIX_ROW_LABEL_ACTIVITY_COLUMN
 
 # Internal grouping key for selectable column-header changes (col_header|{column}).
 # render_matrix_change() labels each change with the column name or code.
@@ -41,7 +52,7 @@ def split_matrix_activity_cell_key(key: Any) -> tuple[str, str]:
         column_name = key_str[len(MATRIX_HEADER_KEY_PREFIX) :].strip()
         return MATRIX_HEADER_ACTIVITY_ROW, column_name
     if key_str.startswith(MATRIX_ROW_LABEL_KEY_PREFIX):
-        return key_str[len(MATRIX_ROW_LABEL_KEY_PREFIX) :].strip(), MATRIX_ROW_LABEL_ACTIVITY_COLUMN
+        return key_str[len(MATRIX_ROW_LABEL_KEY_PREFIX) :].strip(), matrix_row_label_activity_column()
     if "_" in key_str:
         row_code, col_label = key_str.split("_", 1)
         return row_code, col_label

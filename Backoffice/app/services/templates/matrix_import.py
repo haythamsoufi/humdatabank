@@ -51,7 +51,7 @@ class TemplateExcelMatrixMixin(TemplateExcelBase):
         'legend_text', 'legend_text_translations', 'legend_hide', 'lookup_list_id',
         'list_display_column', 'list_filters', 'group_by_column', 'group_dropdown_enabled',
         'group_table_enabled', 'search_placeholder', 'search_placeholder_translations',
-        'plugin_config', 'allow_user_rows', 'add_row_label',
+        'plugin_config', 'allow_user_rows', 'add_row_label', 'start_with_row', 'display_mode',
     })
 
     @classmethod

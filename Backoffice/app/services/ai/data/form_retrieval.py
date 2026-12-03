@@ -56,14 +56,20 @@ from app.services.data_retrieval.form_helpers import (
     load_submission_values_by_kpi_code,
     enrich_matrix_share_display_rows,
     infer_matrix_share_denominator_kpi_code,
+    parse_matrix_disagg_payload,
+)
+from app.utils.api.api_serialization import (
+    _is_matrix_metadata_key,
+    matrix_config_can_split_keys,
+    sum_numeric_matrix_cells,
 )
 
 logger = logging.getLogger(__name__)
 
 
-def numeric_from_formdata_value(value: Any, disagg_data: Any) -> Optional[float]:
+def numeric_from_formdata_value(value: Any, disagg_data: Any, matrix_config: Optional[dict] = None) -> Optional[float]:
     """Public alias for extract_numeric_from_formdata (tests / tooling)."""
-    return extract_numeric_from_formdata(value, disagg_data)
+    return extract_numeric_from_formdata(value, disagg_data, matrix_config=matrix_config)
 
 
 def get_indicator_timeseries(
@@ -169,6 +175,7 @@ def get_indicator_timeseries(
                 AssignedForm.period_end.label("period_end"),
                 FormData.value.label("value"),
                 FormData.disagg_data.label("disagg_data"),
+                FormData.form_item_id.label("form_item_id"),
             )
             .join(AssignedForm, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
             .join(FormData, FormData.assignment_entity_status_id == AssignmentEntityStatus.id)
@@ -255,7 +262,11 @@ def get_indicator_timeseries(
 
             return None
 
-        def _numeric(value: Any, disagg_data: Any) -> Optional[float]:
+        # Matrix items linked to the indicator: only their numeric columns add up
+        # (never text / dropdown cells or row names).
+        _matrix_config_for = _matrix_config_resolver(linked_items)
+
+        def _numeric(value: Any, disagg_data: Any, matrix_config: Optional[dict] = None) -> Optional[float]:
             def _parse_numeric_str(s: str) -> Optional[float]:
                 try:
                     t = (s or "").strip()
@@ -304,7 +315,7 @@ def get_indicator_timeseries(
                 if isinstance(obj, dict):
                     for k, v in obj.items():
                         try:
-                            if isinstance(k, str) and k.startswith("_"):
+                            if isinstance(k, str) and (k.startswith("_") or _is_matrix_metadata_key(k)):
                                 continue
                         except Exception as e:
                             logger.debug("_sum_numeric_leaves: skip key check failed: %s", e)
@@ -343,6 +354,8 @@ def get_indicator_timeseries(
                             logger.debug("_numeric: disagg_data json.loads failed: %s", exc)
                             dd = None
                     if isinstance(dd, dict):
+                        if matrix_config_can_split_keys(matrix_config):
+                            return sum_numeric_matrix_cells(parse_matrix_disagg_payload(dd), matrix_config)
                         # Common disagg format: {"values": {...}}
                         vals = dd.get("values", None)
                         if isinstance(vals, dict):
@@ -374,7 +387,7 @@ def get_indicator_timeseries(
                     "has_numeric": False,
                 }
                 by_submission[sid] = entry
-            n = _numeric(getattr(r, "value", None), getattr(r, "disagg_data", None))
+            n = _numeric(getattr(r, "value", None), getattr(r, "disagg_data", None), _matrix_config_for(r))
             if n is None:
                 continue
             entry["has_numeric"] = True
@@ -1492,6 +1505,36 @@ def resolve_indicator_to_primary_id(
     return int(scored[0][0].id)
 
 
+def _matrix_config_resolver(form_items) -> Callable[[Any], Optional[dict]]:
+    """``row -> matrix_config`` for rows of matrix items (None for other items).
+
+    The config is resolved for the row's submission (``row.submission_id``) so
+    ``[variable]`` column names match the saved keys; rows need ``form_item_id``.
+    Used so numeric totals add only number columns (see ``sum_numeric_matrix_cells``).
+    """
+    configs: Dict[int, dict] = {}
+    for fi in form_items or []:
+        if getattr(fi, "item_type", None) != "matrix":
+            continue
+        cfg = getattr(fi, "config", None)
+        mc = cfg.get("matrix_config") if isinstance(cfg, dict) else None
+        if isinstance(mc, dict):
+            configs[int(fi.id)] = mc
+
+    def _for(row) -> Optional[dict]:
+        mc = configs.get(int(getattr(row, "form_item_id", 0) or 0))
+        if not mc:
+            return None
+        try:
+            from app.utils.api.api_serialization import _resolve_matrix_config_for_submission
+            return _resolve_matrix_config_for_submission(mc, "assigned", int(row.submission_id))
+        except Exception as exc:
+            logger.debug("_matrix_config_resolver: resolve failed: %s", exc)
+            return mc
+
+    return _for
+
+
 def get_indicator_values_for_all_countries(
     indicator_name: str,
     period: Optional[str] = None,
@@ -1711,6 +1754,7 @@ def get_indicator_values_for_all_countries(
                 AssignedForm.assigned_at.label("assigned_at"),
                 AssignedForm.template_id.label("template_id"),
                 FormData.id.label("formdata_id"),
+                FormData.form_item_id.label("form_item_id"),
                 FormData.value.label("value"),
                 FormData.disagg_data.label("disagg_data"),
             )
@@ -1776,8 +1820,13 @@ def get_indicator_values_for_all_countries(
                 period_end=e.get("period_end"),
             )
 
-        def _numeric_from_row(value: Any, disagg_data: Any) -> float | None:
-            num = extract_numeric_from_formdata(value, disagg_data)
+        # Matrices linked to the indicator add up only their number columns.
+        _matrix_config_for = _matrix_config_resolver(
+            FormItem.query.filter(FormItem.id.in_(item_ids), FormItem.item_type == "matrix").all()
+        )
+
+        def _numeric_from_row(value: Any, disagg_data: Any, matrix_config: Optional[dict] = None) -> float | None:
+            num = extract_numeric_from_formdata(value, disagg_data, matrix_config=matrix_config)
             return float(num) if num is not None else None
 
         # Aggregate by (country, indicator, submission) (indicator is effectively constant here)
@@ -1805,7 +1854,7 @@ def get_indicator_values_for_all_countries(
                 }
                 subs[sid] = entry
 
-            num = _numeric_from_row(r.value, r.disagg_data)
+            num = _numeric_from_row(r.value, r.disagg_data, _matrix_config_for(r))
             if isinstance(num, (int, float)):
                 entry["has_numeric"] = True
                 n = float(num)
@@ -1938,9 +1987,12 @@ def get_indicator_values_for_all_countries(
         return service_error(GENERIC_ERROR_MESSAGE, rows=[], count=0)
 
 
-def numeric_from_formdata_value(value: Any, disagg_data: Any) -> Optional[float]:
-    """Extract a single numeric from FormData.value or disagg_data (for assignment list)."""
-    return extract_numeric_from_formdata(value, disagg_data)
+def numeric_from_formdata_value(value: Any, disagg_data: Any, matrix_config: Optional[dict] = None) -> Optional[float]:
+    """Extract a single numeric from FormData.value or disagg_data (for assignment list).
+
+    Pass the item's ``matrix_config`` for a matrix so text / dropdown cells are not added.
+    """
+    return extract_numeric_from_formdata(value, disagg_data, matrix_config=matrix_config)
 
 def get_assignment_indicator_values(
     country_identifier: Union[int, str],
@@ -2036,7 +2088,17 @@ def get_assignment_indicator_values(
             val = fd.value
             disagg = getattr(fd, "disagg_data", None)
             # Sum disagg_data when value is None so we return a numeric for disaggregated indicators
-            num = numeric_from_formdata_value(val, disagg)
+            matrix_config = None
+            if getattr(fi, "item_type", None) == "matrix" and isinstance(fi.config, dict):
+                matrix_config = fi.config.get("matrix_config")
+                try:
+                    from app.utils.api.api_serialization import _resolve_matrix_config_for_submission
+                    matrix_config = _resolve_matrix_config_for_submission(
+                        matrix_config, "assigned", getattr(fd, "assignment_entity_status_id", None)
+                    )
+                except Exception as exc:
+                    logger.debug("numeric_from_formdata_value: resolve failed: %s", exc)
+            num = numeric_from_formdata_value(val, disagg, matrix_config)
             if num is not None:
                 val = num
             elif disagg and not val:
@@ -2428,6 +2490,7 @@ def get_form_field_values_for_all_countries(
                 AssignedForm.period_end.label("period_end"),
                 AssignedForm.assigned_at.label("assigned_at"),
                 AssignedForm.template_id.label("template_id"),
+                FormData.form_item_id.label("form_item_id"),
                 FormData.value.label("value"),
                 FormData.disagg_data.label("disagg_data"),
             )
@@ -2463,6 +2526,8 @@ def get_form_field_values_for_all_countries(
 
         by_country_submissions: Dict[int, List[dict]] = {}
         template_ids_seen: set = set()
+        # Matrices add up only their number columns (never text / dropdown cells).
+        _matrix_config_for = _matrix_config_resolver(items)
         for r in records:
             cid = int(r.country_id)
             sid = int(r.submission_id)
@@ -2471,6 +2536,7 @@ def get_form_field_values_for_all_countries(
                 r.value,
                 r.disagg_data,
                 matrix_row_filter=matrix_row_filter,
+                matrix_config=_matrix_config_for(r),
             )
             if total is None and breakdown:
                 total = sum(breakdown.values())

@@ -74,6 +74,7 @@ _buildMatrixRowCell(matrixInfo, container, column, columnIndex, finalRowId, rowL
             cellKey: `${finalRowId}_${columnName}`,
             ariaLabel: `${_t('Value for')} ${ariaRow} ${_t('and')} ${columnDisplayName}`,
             canEdit: this._canEditMatrix(container),
+            maxLength: Number(container?.dataset?.textCellMax) || 0,
         });
         if (textControl.tagName !== 'SPAN') {
             this._applyMatrixInputEditability(textControl, container, false);
@@ -594,9 +595,24 @@ handleRemoveRowClick(button) {
             }
         }
 
+        // Keyboard users keep their place: focus moves to the next row (or "Add row")
+        // instead of falling back to the top of the page.
+        const isAddedRow = row.getAttribute('data-user-row') === 'true';
+        const focusTarget = isAddedRow && typeof this._focusTargetAfterUserRowRemoval === 'function'
+            ? this._focusTargetAfterUserRowRemoval(row)
+            : null;
+
         // Remove the DOM element
         row.remove();
         this.calculateMatrixTotals(fieldId);
+        if (isAddedRow) {
+            if (typeof this._refreshUserRowNames === 'function') this._refreshUserRowNames(container);
+            if (typeof this._updateAddUserRowButton === 'function') this._updateAddUserRowButton(container);
+            const addButton = container.querySelector('.matrix-add-user-row-btn:not([disabled])');
+            const target = (focusTarget && focusTarget.isConnected) ? focusTarget : addButton;
+            // After the confirmation dialog has closed (it is removed after this callback).
+            if (target) setTimeout(() => { if (target.isConnected) target.focus(); }, 0);
+        }
 
         // Reapply duplicate highlighting after removal (in case removal fixed duplicates)
         this.applyDuplicateEntityHighlighting(fieldId);

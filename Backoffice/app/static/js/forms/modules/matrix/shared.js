@@ -5,7 +5,7 @@ export const ROW_TOTAL_COLUMN_NAME = 'Total';
 /**
  * Name of a row added in the entry form ("Add row"), stored as "row_label|<rowId>".
  * Like "col_header|", the pipe keeps it from parsing as a "rowId_columnName" cell.
- * Keep in sync with MATRIX_ROW_LABEL_PREFIX in app/utils/api_serialization.py.
+ * Keep in sync with MATRIX_ROW_LABEL_PREFIX in app/utils/api/api_serialization.py.
  */
 export const MATRIX_ROW_LABEL_PREFIX = 'row_label|';
 

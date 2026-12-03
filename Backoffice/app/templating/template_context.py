@@ -123,6 +123,13 @@ def register_template_context(app, config_class):
 
     app.jinja_env.globals['matrix_counts_toward_row_total'] = matrix_counts_toward_row_total
     app.jinja_env.globals['matrix_has_numeric_columns'] = matrix_has_numeric_columns
+    # One rule for "Add row" in templates, the save path, exports and the API.
+    from app.utils.api.api_serialization import matrix_allows_user_rows
+    from app.utils.forms import matrix_user_rows as _matrix_user_rows
+    app.jinja_env.globals['matrix_allows_user_rows'] = matrix_allows_user_rows
+    app.jinja_env.globals['MATRIX_USER_ROWS_MAX'] = _matrix_user_rows.MATRIX_USER_ROWS_MAX
+    app.jinja_env.globals['MATRIX_USER_ROW_LABEL_MAX_LENGTH'] = _matrix_user_rows.MATRIX_USER_ROW_LABEL_MAX_LENGTH
+    app.jinja_env.globals['MATRIX_TEXT_CELL_MAX_LENGTH'] = _matrix_user_rows.MATRIX_TEXT_CELL_MAX_LENGTH
     app.jinja_env.globals['matrix_formula_column_sum'] = matrix_formula_column_sum
     app.jinja_env.globals['matrix_formula_display'] = matrix_formula_display
     app.jinja_env.globals['matrix_formula_number'] = matrix_formula_number

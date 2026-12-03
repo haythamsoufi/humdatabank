@@ -27,7 +27,7 @@ function isBlank(value) {
 
 /**
  * Free-text and dropdown columns hold strings: never part of totals or formulas.
- * Keep in sync with MATRIX_TEXT_COLUMN_TYPES in app/utils/matrix_calculation.py.
+ * Keep in sync with MATRIX_TEXT_COLUMN_TYPES in app/utils/forms/matrix_calculation.py.
  */
 export const MATRIX_TEXT_COLUMN_TYPES = Object.freeze(['text', 'select']);
 

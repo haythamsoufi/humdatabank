@@ -1,9 +1,67 @@
 /** Matrix validation helpers. */
 
 import { _t, MATRIX_ROW_LABEL_PREFIX } from './shared.js';
-import { __readMatrixMaxDecimals, __rawValueHasNonZeroFraction, __syncWholeNumberViolationHighlight } from './formatting.js';
+import { __readMatrixMaxDecimals, __rawValueHasNonZeroFraction, __syncWholeNumberViolationHighlight, __strictConfigFlag } from './formatting.js';
 import { __rowTotalManualEnabled, __rowTotalValidation, __updateRowTotalConflict, __storedRowTotalManualScalar } from './totals.js';
 import { __isMatrixTextCellControl } from './text-cells.js';
+
+/**
+ * False for calculated and read-only lookup (variable) columns: the form fills those.
+ * Same as _person_fills_column in app/utils/forms/matrix_user_rows.py.
+ */
+export function __matrixPersonFillsColumn(column) {
+    if (!column || typeof column !== 'object') return false;
+    const type = column.type || 'number';
+    if (type === 'calculated') return false;
+    const isVariable = column.is_variable === true || type === 'variable';
+    if (isVariable && column.variable_readonly !== false) return false;
+    return true;
+}
+
+/** Names of the columns marked "required" that a person fills in. */
+export function __requiredMatrixColumnNames(config) {
+    const columns = (config && (config.columns || (config.matrix_config || {}).columns)) || [];
+    return columns
+        .filter((column) => column && column.name && __strictConfigFlag(column.required) && __matrixPersonFillsColumn(column))
+        .map((column) => String(column.name));
+}
+
+function _matrixControlFilled(control) {
+    if (control.type === 'checkbox') return control.checked;
+    return String(control.value ?? '').trim() !== '';
+}
+
+/**
+ * Empty cells of required columns, as a list of controls.
+ *
+ * One rule for the browser and the server (matrix_required_column_gaps in
+ * app/utils/forms/matrix_user_rows.py): a required column needs a value in every row
+ * that has any value (a cell a person fills, or the name of an added row). Rows with
+ * nothing in them, such as the blank row a table can start with, are ignored, and so
+ * are disabled cells (not applicable, or a header that still has to be chosen).
+ */
+export function __matrixRequiredColumnGaps(container, config) {
+    const required = __requiredMatrixColumnNames(config);
+    if (!container || !required.length) return [];
+    const columns = (config.columns || (config.matrix_config || {}).columns || []);
+    const personFilled = new Set(columns.filter(__matrixPersonFillsColumn).map((column) => String(column.name)));
+    const gaps = [];
+    container.querySelectorAll('tr.matrix-data-row').forEach((tr) => {
+        const controls = Array.from(tr.querySelectorAll(
+            'input[data-cell-key], textarea[data-cell-key], select[data-cell-key]'
+        )).filter((control) => control.type !== 'hidden' && control.getAttribute('data-is-row-total') !== 'true');
+        const name = tr.querySelector('.matrix-user-row-label-input');
+        const hasData = (name && String(name.value || '').trim() !== '')
+            || controls.some((control) => personFilled.has(control.getAttribute('data-column')) && _matrixControlFilled(control));
+        if (!hasData) return;
+        controls.forEach((control) => {
+            if (!required.includes(control.getAttribute('data-column'))) return;
+            if (control.disabled || _matrixControlFilled(control)) return;
+            gaps.push(control);
+        });
+    });
+    return gaps;
+}
 
 export const matrixValidationMixin = {
 /**
@@ -57,7 +115,9 @@ buildMatrixValidationError(input, message, type = 'matrix_cell') {
         if (labelEl) matrixLabel = labelEl.textContent.replace(/\*/g, '').trim();
     }
 
-    const rowLabel = input.getAttribute('data-row') || input.getAttribute('data-row-id') || '';
+    // Added rows have generated ids; show their name (or "Row <n>") instead.
+    const rowLabel = input.closest?.('tr')?.getAttribute('data-accessible-name')
+        || input.getAttribute('data-row') || input.getAttribute('data-row-id') || '';
     const columnLabel = input.getAttribute('data-column') || '';
 
     let fullMessage = message;
@@ -131,19 +191,8 @@ collectMatrixValidationErrors() {
             this.clearMatrixError(fieldId);
         }
 
-        // columns marked "required" in the matrix settings need a value in every row
-        const requiredColumns = (matrix.config.columns || (matrix.config.matrix_config || {}).columns || [])
-            .filter((column) => column && column.required && column.name)
-            .map((column) => column.name);
-        if (requiredColumns.length) {
-            container.querySelectorAll('input[data-column], textarea[data-column], select[data-column]').forEach((input) => {
-                if (!requiredColumns.includes(input.getAttribute('data-column'))) return;
-                if (String(input.value || '').trim() !== '') return;
-                const message = _t('This field is required.');
-                errors.push(this.buildMatrixValidationError(input, message));
-                this.showInputError(input, message);
-            });
-        }
+        // Columns marked "required": a value in every row that has data (see __matrixRequiredColumnGaps).
+        errors.push(...this.collectMatrixRequiredColumnErrors(fieldId));
 
         if (__rowTotalManualEnabled(matrix.config) && !this.validateRowTotalConflictsForMatrix(fieldId)) {
             const validation = __rowTotalValidation(matrix.config);
@@ -166,6 +215,35 @@ collectMatrixValidationErrors() {
     });
 
     return errors;
+},
+
+/**
+ * Errors for required columns left empty in rows that have data (and clear the
+ * marks on cells that are now filled).
+ */
+collectMatrixRequiredColumnErrors(fieldId) {
+    const matrix = this.matrices.get(fieldId);
+    const container = matrix?.container;
+    if (!container || !this._canEditMatrix(container)) return [];
+    const required = __requiredMatrixColumnNames(matrix.config);
+    if (!required.length) return [];
+    const block = container.closest('.form-item-block') || container.parentElement || document;
+    const markedNotAvailable = block.querySelector(
+        `input[name="matrix_${fieldId}_data_not_available"]:checked, input[name="matrix_${fieldId}_not_applicable"]:checked`
+    );
+    const gaps = markedNotAvailable ? [] : __matrixRequiredColumnGaps(container, matrix.config);
+    const message = container.getAttribute('data-required-column-message') || _t('This field is required.');
+    const gapSet = new Set(gaps);
+    // Clear the mark on cells that are fine now (a number cell keeps its number error).
+    container.querySelectorAll('input[data-cell-key], textarea[data-cell-key], select[data-cell-key]').forEach((control) => {
+        if (gapSet.has(control) || !required.includes(control.getAttribute('data-column'))) return;
+        if (this.getMatrixInputValidationMessage(control)) return;
+        this.clearInputError(control);
+    });
+    return gaps.map((control) => {
+        this.showInputError(control, message);
+        return this.buildMatrixValidationError(control, message, 'matrix_required_column');
+    });
 },
 
 /**

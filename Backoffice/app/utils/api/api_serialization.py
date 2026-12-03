@@ -260,6 +260,25 @@ def _lookup_matrix_column_label(matrix_config, column_key, *, language='en'):
     return str(column_key)
 
 
+def _lookup_matrix_column_type(matrix_config, column_key):
+    """Builder type of a matrix column (``number`` when the column has none).
+
+    The row-total column (``Total``) is numeric. Unknown keys return None.
+    """
+    if not column_key:
+        return None
+    for col in (matrix_config or {}).get('columns') or []:
+        if isinstance(col, dict):
+            name = col.get('name') if col.get('name') is not None else col.get('key')
+            if str(name) == str(column_key):
+                return str(col.get('type') or 'number').strip().lower() or 'number'
+        elif col is not None and str(col) == str(column_key):
+            return 'number'
+    if str(column_key) == MATRIX_ROW_TOTAL_COLUMN:
+        return 'number'
+    return None
+
+
 def _lookup_manual_matrix_row_label(matrix_config, row_entity_id):
     """Resolve a manual-matrix row label from configured row definitions."""
     if row_entity_id is None:
@@ -331,6 +350,7 @@ def build_matrix_context(
     join_dimension=None,
     column_key=None,
     column_label=None,
+    column_type=None,
     column_header=None,
     column_header_code=None,
     source='reported',
@@ -354,6 +374,10 @@ def build_matrix_context(
         'column': {
             'key': column_key,
             'label': column_label,
+            # Column type from the builder (number_whole, number_decimal, tick, calculated,
+            # text, select, ...). "text" / "select" cells hold strings, so BI tools can
+            # split them from numeric values.
+            'type': column_type,
             # Value picked in a selectable column header (e.g. the emergency appeal behind
             # "EA1") and the appeal code (MDR...) parsed from it, when there is one.
             'header': column_header,
@@ -460,6 +484,7 @@ def enrich_matrix_cells(
             join_dimension=join_dimension,
             column_key=column_key,
             column_label=column_label,
+            column_type=_lookup_matrix_column_type(matrix_config, column_key),
             column_header=cell.get('column_header'),
             column_header_code=cell.get('column_header_code'),
             source=cell.get('source') or 'reported',
@@ -509,7 +534,9 @@ def _is_matrix_metadata_key(key: str) -> bool:
 def matrix_user_row_labels(values) -> dict:
     """``{rowId: label}`` for rows added in the entry form (``row_label|<rowId>`` keys).
 
-    The label may be an empty string when the row only holds cell values.
+    The label may be an empty string when the row only holds cell values. Only ids the
+    entry form generates (``MATRIX_USER_ROW_ID_RE``) count, so a stray ``row_label|``
+    key can never rename a fixed row or a list (e.g. National Society) row.
     """
     labels = {}
     if not isinstance(values, dict):
@@ -518,7 +545,7 @@ def matrix_user_row_labels(values) -> dict:
         if not isinstance(key, str) or not key.startswith(MATRIX_ROW_LABEL_PREFIX):
             continue
         row_id = key[len(MATRIX_ROW_LABEL_PREFIX):]
-        if not row_id:
+        if not row_id or not MATRIX_USER_ROW_ID_RE.match(row_id):
             continue
         labels[row_id] = '' if raw is None else str(raw).strip()
     return labels
@@ -530,17 +557,37 @@ def matrix_user_row_labels(values) -> dict:
 MATRIX_USER_ROW_ID_RE = re.compile(r'^u[0-9a-z]{9,}$')
 
 
+_MATRIX_TRUTHY_FLAG_STRINGS = frozenset({'true', '1', 'yes', 'y', 'on'})
+
+
+def matrix_flag_on(value) -> bool:
+    """Matrix config flag truthiness, the same in Python, Jinja and JS.
+
+    ``True``, the number ``1`` and the strings true/1/yes/y/on (any case) are on;
+    anything else (missing, other numbers, other strings, objects) is off. Keep in sync
+    with ``__strictConfigFlag`` in static/js/forms/modules/matrix/formatting.js.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value == 1
+    if isinstance(value, str):
+        return value.strip().lower() in _MATRIX_TRUTHY_FLAG_STRINGS
+    return False
+
+
 def matrix_allows_user_rows(matrix_config) -> bool:
-    """True for a manual matrix whose builder setting lets people add their own rows."""
+    """True for a manual matrix whose builder setting lets people add their own rows.
+
+    The single rule for "Add row": used by the save path, exports, the API and (as a
+    Jinja global) matrix_table.html. JS: ``__matrixAllowsUserRows`` in formatting.js.
+    """
     if not isinstance(matrix_config, dict):
         return False
     row_mode = str(matrix_config.get('row_mode') or 'manual').strip().lower()
     if row_mode != 'manual':
         return False
-    flag = matrix_config.get('allow_user_rows')
-    if isinstance(flag, str):
-        return flag.strip().lower() in ('1', 'true', 'yes', 'on')
-    return flag is True or (isinstance(flag, int) and flag == 1)
+    return matrix_flag_on(matrix_config.get('allow_user_rows'))
 
 
 def matrix_user_row_ids(matrix_data, column_names, fixed_row_ids=()) -> list:
@@ -732,6 +779,50 @@ def _iter_matrix_data_cells(values, matrix_config, *, row_total_only=False):
         if row_total_only and included and column_key not in included:
             continue
         yield row_id, column_key, _matrix_cell_value_to_number(raw)
+
+
+def _matrix_cell_has_number(raw):
+    value = _resolve_matrix_cell(raw)
+    if isinstance(value, bool) or isinstance(value, (int, float)):
+        return True
+    if isinstance(value, str):
+        try:
+            float(value.replace(',', '').strip())
+            return True
+        except ValueError:
+            return False
+    return False
+
+
+def matrix_config_can_split_keys(matrix_config):
+    """True when the config has columns whose names match saved keys (no ``[variable]`` left)."""
+    defs = _matrix_column_defs(matrix_config)
+    return bool(defs) and not any('[' in col['name'] for col in defs)
+
+
+def sum_numeric_matrix_cells(values, matrix_config, *, row_filter=None):
+    """Grand total of a matrix: numeric cells of the columns that count toward the row total.
+
+    Text and dropdown columns, ``row_label|`` / ``col_header|`` metadata and stored
+    ``{row}_Total`` keys never count (a dropdown "2024" is not a number of people).
+    ``row_filter`` keeps keys containing that text. Returns None when no cell holds a
+    number. ``matrix_config`` must match the saved keys (see
+    ``matrix_config_can_split_keys``).
+    """
+    if not isinstance(values, dict):
+        return None
+    candidates = {
+        key: raw for key, raw in values.items()
+        if isinstance(key, str) and not key.startswith('_')
+        and (not row_filter or row_filter in key)
+        and _matrix_cell_has_number(raw)
+    }
+    total = 0.0
+    found = False
+    for _row, _column, number in _iter_matrix_data_cells(candidates, matrix_config, row_total_only=True):
+        total += float(number)
+        found = True
+    return total if found else None
 
 
 def _matrix_formula_by_row(values, matrix_config):

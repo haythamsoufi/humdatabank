@@ -1619,10 +1619,70 @@ class FormDataService(
                         is_valid = False
                         errors.append(field_validation['error'])
 
+                if cls._matrix_required_columns_for(field):
+                    entry = cls._get_data_model(assignment_entity_status).query.filter_by(
+                        **cls._get_data_query_filter(assignment_entity_status, field.id)
+                    ).first()
+                    column_error = cls._matrix_required_column_error(field, entry, assignment_entity_status)
+                    if column_error:
+                        is_valid = False
+                        errors.append(column_error)
+
         return {
             'is_valid': is_valid,
             'errors': errors
         }
+
+    @staticmethod
+    def _matrix_required_columns_for(field) -> List[dict]:
+        """Columns marked ``required`` on a matrix item ([] for other items)."""
+        if getattr(field, 'item_type', None) != 'matrix':
+            return []
+        config = getattr(field, 'config', None)
+        matrix_config = config.get('matrix_config') if isinstance(config, dict) else None
+        if not isinstance(matrix_config, dict):
+            return []
+        from app.utils.forms.matrix_user_rows import required_matrix_columns
+        return required_matrix_columns(matrix_config)
+
+    @classmethod
+    def _matrix_required_column_error(cls, field, entry, assignment_entity_status, *, entry_label=None) -> Optional[str]:
+        """Message when a required matrix column is empty in a row that has data, else None.
+
+        Same rule as the browser (matrix/validation.js): rows with nothing in them are
+        ignored, so an optional matrix left empty passes; "data not available" /
+        "not applicable" skip the check. Cell keys are matched against the matrix config
+        resolved for this assignment, so ``[variable]`` columns match their saved keys.
+        """
+        if entry is None or getattr(entry, 'data_not_available', False) or getattr(entry, 'not_applicable', False):
+            return None
+        disagg = None
+        for attr in ('disagg_data', 'prefilled_disagg_data', 'imputed_disagg_data'):
+            value = getattr(entry, attr, None)
+            if isinstance(value, dict) and value:
+                disagg = value
+                break
+        if not disagg:
+            return None
+        matrix_config = (field.config or {}).get('matrix_config') or {}
+        try:
+            from app.services.forms.variable_resolution_service import VariableResolutionService
+            matrix_config = VariableResolutionService.resolve_matrix_config_for_assignment(
+                matrix_config, assignment_entity_status
+            ) or matrix_config
+        except Exception as e:
+            logger.debug(f"Matrix field {getattr(field, 'id', None)}: could not resolve column placeholders: {e}")
+        from app.utils.forms.matrix_user_rows import matrix_required_column_gaps
+        gaps = matrix_required_column_gaps(disagg, matrix_config)
+        if not gaps:
+            return None
+        from flask_babel import gettext as _
+        label = entry_label or getattr(field, 'display_label', None) or getattr(field, 'label', '') or ''
+        return _(
+            '%(table)s: fill in %(columns)s in every row that has data.',
+            table=label,
+            columns=', '.join(f'"{gap}"' for gap in gaps),
+        )
 
     @classmethod
     def _validate_required_field(cls, field, assignment_entity_status) -> Dict[str, Any]:
@@ -1794,6 +1854,32 @@ class FormDataService(
             # No entries, but nothing required either — an empty optional repeat section is valid.
             return {'is_valid': True, 'errors': []}
 
+        # Matrices with required columns: checked in every entry that is shown.
+        column_errors = []
+        matrix_fields = [
+            field for field in (getattr(section, 'fields_ordered', None) or [])
+            if not (hidden_field_ids and getattr(field, 'id', None) in hidden_field_ids)
+            and cls._matrix_required_columns_for(field)
+        ]
+        if matrix_fields:
+            from app.models import RepeatGroupData
+            for instance in repeat_instances:
+                if getattr(instance, 'is_hidden', False):
+                    continue
+                for field in matrix_fields:
+                    entry = RepeatGroupData.query.filter_by(
+                        repeat_instance_id=instance.id, form_item_id=field.id
+                    ).first()
+                    base_label = getattr(field, 'display_label', None) or getattr(field, 'label', '') or ''
+                    column_error = cls._matrix_required_column_error(
+                        field, entry, assignment_entity_status,
+                        entry_label=f"{base_label} #{instance.instance_number}",
+                    )
+                    if column_error:
+                        column_errors.append(column_error)
+        if column_errors:
+            return {'is_valid': False, 'errors': column_errors}
+
         # Check if at least one instance has all required fields filled
         for instance in repeat_instances:
             if cls._is_repeat_instance_complete(instance, section):
@@ -1836,22 +1922,6 @@ class FormDataService(
             return {"not_applicable": True}
         else:
             return stored_value
-
-    @staticmethod
-    def _missing_required_matrix_columns(matrix: FormItem, disagg) -> List[str]:
-        """Names of the columns marked ``required`` in the matrix config that have no value in any row."""
-        cfg = (matrix.config or {}).get("matrix_config") or {}
-        required = [c.get("name") for c in (cfg.get("columns") or []) if isinstance(c, dict) and c.get("required") and c.get("name")]
-        if not required:
-            return []
-        data = disagg if isinstance(disagg, dict) else {}
-
-        def filled(value) -> bool:
-            if isinstance(value, dict):
-                value = value.get("modified") if value.get("modified") not in (None, "") else value.get("original")
-            return str(value if value is not None else "").strip() not in ("", "None")
-
-        return [name for name in required if not any(str(k).endswith("_" + name) and filled(v) for k, v in data.items())]
 
     @classmethod
     def _process_matrix_data(cls, matrix: FormItem, assignment_entity_status, validation_errors: List, *, skip_required_validation: bool = False) -> List[Dict]:
@@ -1900,6 +1970,22 @@ class FormDataService(
                         f"no longer matching current columns: {dropped_keys}"
                     )
                 matrix_data = pruned_matrix_data
+                # Rows added in the form, text and dropdown cells: keep only what the form
+                # can produce (row names of generated ids, length caps, dropdown options).
+                from app.utils.forms.matrix_user_rows import sanitize_matrix_submission
+                previous_entry = None
+                try:
+                    previous_entry = cls._get_data_model(assignment_entity_status).query.filter_by(
+                        **cls._get_data_query_filter(assignment_entity_status, matrix.id)
+                    ).first()
+                except Exception as e:
+                    logger.debug(f"Matrix field {matrix.id}: could not load the saved value: {e}")
+                matrix_data = sanitize_matrix_submission(
+                    matrix_data,
+                    matrix_config,
+                    getattr(previous_entry, 'disagg_data', None),
+                    log_prefix=f"Matrix field {matrix.id}",
+                )
 
             # Determine final value and disagg_data
             if data_not_available:
@@ -1952,10 +2038,6 @@ class FormDataService(
                         currency_code,
                         rate_for_date(end_date, currency_code),
                     )
-
-            if not skip_required_validation and not (data_not_available or not_applicable):
-                for _column in cls._missing_required_matrix_columns(matrix, final_disagg_data):
-                    validation_errors.append(f"Required column '{_column}' of '{matrix.label}' has no value.")
 
             if data_entry:
                 # Track old value for change detection - handle matrix data stored in disagg_data

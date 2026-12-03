@@ -215,7 +215,20 @@ export function __matrixAllowsUserRows(config) {
     if (!config || typeof config !== 'object') return false;
     const rowMode = String(config.row_mode || 'manual').trim().toLowerCase();
     if (rowMode !== 'manual') return false;
-    return __configFlag(config.allow_user_rows, false);
+    return __strictConfigFlag(config.allow_user_rows);
+}
+
+/**
+ * Config flag that is on only for true, the number 1 and the strings
+ * true/1/yes/y/on (any case). Same rule as matrix_flag_on in
+ * app/utils/api/api_serialization.py, so the browser, templates and server agree
+ * (unlike __configFlag, unknown strings and objects are off).
+ */
+export function __strictConfigFlag(value) {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number') return value === 1;
+    if (typeof value === 'string') return TRUTHY_FLAG_STRINGS.has(value.trim().toLowerCase());
+    return false;
 }
 
 

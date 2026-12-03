@@ -260,7 +260,8 @@ class RepeatGroupProcessorMixin:
 
                     # Process the field data using comprehensive processing
                     processed_value, data_not_available, not_applicable, has_meaningful_data = cls._process_repeat_field_data_comprehensive(
-                        field, field_values, field_index, instance_number
+                        field, field_values, field_index, instance_number,
+                        repeat_instance_id=repeat_instance.id,
                     )
 
                     cls._log_verbose(f"Processed value: {processed_value}, has_meaningful_data: {has_meaningful_data}")
@@ -517,7 +518,7 @@ class RepeatGroupProcessorMixin:
             return str(val_str) if val_str else None
 
     @classmethod
-    def _process_repeat_field_data_comprehensive(cls, field, field_values, field_index, instance_number):
+    def _process_repeat_field_data_comprehensive(cls, field, field_values, field_index, instance_number, repeat_instance_id=None):
         """Process repeat field data with comprehensive handling like the original"""
         data_not_available = False
         not_applicable = False
@@ -537,7 +538,15 @@ class RepeatGroupProcessorMixin:
             elif field.is_document_field:
                 final_value_to_store = cls._process_repeat_document_data_comprehensive(field, field_values, field_index)
             elif field.item_type == 'matrix':
-                final_value_to_store = cls._process_repeat_matrix_data_comprehensive(field, field_values, field_index)
+                previous_data = None
+                if repeat_instance_id is not None:
+                    previous_entry = RepeatGroupData.query.filter_by(
+                        repeat_instance_id=repeat_instance_id, form_item_id=field.id
+                    ).first()
+                    previous_data = getattr(previous_entry, 'disagg_data', None)
+                final_value_to_store = cls._process_repeat_matrix_data_comprehensive(
+                    field, field_values, field_index, previous_data
+                )
             else:
                 # Unknown field type - try to find any value
                 final_value_to_store = None
@@ -793,11 +802,19 @@ class RepeatGroupProcessorMixin:
         return None
 
     @staticmethod
-    def _find_repeat_matrix_payload(field_values, field_index, skip_key=None) -> str:
-        """First ``field_{index}_N`` value that decodes to a JSON object, else ''.
+    def _find_repeat_matrix_payload(field_values, field_index) -> dict:
+        """The matrix payload among the ``field_{index}_N`` values of one repeat entry.
 
-        Cell inputs of the same matrix are posted too (as plain numbers or text);
-        only the hidden payload is ``b64:``-encoded or a JSON object.
+        In a repeat entry every input of the matrix gets a ``field_{index}_N`` name, in
+        page order: the search box (list matrices), every cell (numbers, text,
+        dropdowns), then the hidden payload. The position of the hidden payload depends
+        on the matrix, so it is recognised by its content instead: the serializer
+        always posts it ``b64:``-encoded, so a ``b64:`` value that decodes to a JSON
+        object wins; a plain JSON object (older cached JS) comes next. Cell values never
+        count, so a number or text typed in a cell is never stored as the whole matrix.
+
+        Returns the decoded dict, or {} when there is none (the caller then leaves the
+        saved entry untouched).
         """
         prefix = f'field_{field_index}_'
 
@@ -808,62 +825,58 @@ class RepeatGroupProcessorMixin:
                 return 1 << 30
 
         keys = sorted(
-            (k for k in (field_values or {}) if isinstance(k, str) and k.startswith(prefix) and k != skip_key),
+            (k for k in (field_values or {}) if isinstance(k, str) and k.startswith(prefix)),
             key=_index,
         )
+        plain_candidate = None
         for key in keys:
             raw = field_values.get(key)
             if not isinstance(raw, str):
                 continue
             text = raw.strip()
-            if not (text.startswith('b64:') or text.startswith('{')):
+            encoded = text.startswith('b64:')
+            if not encoded and not text.startswith('{'):
                 continue
             try:
-                decoded = decode_b64_matrix_json(text)
-                if isinstance(json.loads(decoded), dict):
-                    return decoded
-            except (MatrixJsonDecodeError, ValueError, TypeError):
+                parsed = json.loads(decode_b64_matrix_json(text))
+            except (MatrixJsonDecodeError, ValueError, TypeError) as e:
+                if encoded:
+                    logger.warning(f"Repeat matrix {key}: b64 value could not be decoded: {e}")
                 continue
-        return ''
+            if not isinstance(parsed, dict):
+                continue
+            if encoded:
+                return parsed
+            if plain_candidate is None:
+                plain_candidate = parsed
+        return plain_candidate or {}
 
     @classmethod
-    def _process_repeat_matrix_data_comprehensive(cls, field, field_values, field_index):
-        """Process repeat matrix data with comprehensive handling"""
-        import json
+    def _process_repeat_matrix_data_comprehensive(cls, field, field_values, field_index, previous_data=None):
+        """Matrix payload of one repeat entry, checked like a top-level matrix save.
 
+        Stale column keys are pruned and the "Add row" / text / dropdown rules applied
+        (``sanitize_matrix_submission``); ``previous_data`` is the saved disagg_data of
+        this entry (keeps a saved dropdown choice that was later removed from the
+        options). Returns a dict, or None when nothing usable was posted.
+        """
         cls._log_verbose(f"Processing repeat matrix {field.id} with field_values: {field_values}")
 
-        # Matrix data is stored in the hidden field: field_{field_index}_1
-        # The first input (index 0) is the search input, the second (index 1) is the hidden field
-        matrix_data_key = f'field_{field_index}_1'
-        try:
-            matrix_data_json = decode_b64_matrix_json(field_values.get(matrix_data_key, ''))
-        except MatrixJsonDecodeError as e:
-            # Returning None here is safe (not a silent wipe): the caller only
-            # updates/creates a RepeatGroupData row when has_meaningful_data is
-            # True (see should_create_data_availability_entry), so a None here
-            # simply leaves any previously-saved entry untouched.
-            logger.error(f"Repeat matrix field {field.id}: {e}")
+        matrix_data = cls._find_repeat_matrix_payload(field_values, field_index)
+        cls._log_verbose(f"Parsed matrix data for field {field.id}: {matrix_data}")
+        if not matrix_data:
             return None
 
-        if not matrix_data_json:
-            # Matrices without a search input (manual rows, rows added with "Add row")
-            # put their hidden payload at another input index. Take the first value of
-            # this field that is an encoded or JSON object payload.
-            matrix_data_json = cls._find_repeat_matrix_payload(field_values, field_index, matrix_data_key)
+        config = getattr(field, 'config', None)
+        matrix_config = config.get('matrix_config') if isinstance(config, dict) else None
+        if isinstance(matrix_config, dict):
+            from app.utils.api.api_serialization import prune_stale_matrix_cell_keys
+            from app.utils.forms.matrix_user_rows import sanitize_matrix_submission
+            matrix_data = prune_stale_matrix_cell_keys(matrix_data, matrix_config)
+            matrix_data = sanitize_matrix_submission(
+                matrix_data, matrix_config, previous_data,
+                log_prefix=f"Repeat matrix field {field.id}",
+            )
 
-        cls._log_verbose(f"Matrix data key: {matrix_data_key}, value: {matrix_data_json}")
-
-        # Parse matrix data
-        matrix_data = {}
-        if matrix_data_json:
-            try:
-                matrix_data = json.loads(matrix_data_json)
-                cls._log_verbose(f"Parsed matrix data for field {field.id}: {matrix_data}")
-            except (json.JSONDecodeError, TypeError) as e:
-                logger.warning(f"Invalid matrix data for field {field.id}: {matrix_data_json} - {e}")
-                matrix_data = {}
-
-        # Return the matrix data dict (will be stored in disagg_data)
-        # Return None if empty to indicate no data
-        return matrix_data if matrix_data else None
+        # Return the matrix data dict (will be stored in disagg_data); None if empty.
+        return matrix_data if isinstance(matrix_data, dict) and matrix_data else None

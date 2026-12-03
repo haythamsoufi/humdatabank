@@ -49,8 +49,21 @@ def extract_numeric_from_formdata(
     row_label: Optional[str] = None,
     column: Optional[str] = None,
     matrix_row_filter: Optional[str] = None,
+    matrix_config: Optional[dict] = None,
 ) -> Optional[float]:
-    """Extract numeric value from FormData.value / disagg_data."""
+    """Extract numeric value from FormData.value / disagg_data.
+
+    For a matrix, pass its ``matrix_config`` (resolved for the submission): only the
+    numeric columns that count toward the total are added up, never text or dropdown
+    cells. Without it every numeric-looking cell is added (row names and other
+    metadata keys are always skipped).
+    """
+    from app.utils.api.api_serialization import (
+        _is_matrix_metadata_key,
+        matrix_config_can_split_keys,
+        sum_numeric_matrix_cells,
+    )
+
     try:
         if row_label and column:
             payload = parse_matrix_disagg_payload(disagg_data)
@@ -84,10 +97,12 @@ def extract_numeric_from_formdata(
                     dd = None
             if isinstance(dd, dict):
                 payload = parse_matrix_disagg_payload(dd)
+                if matrix_config_can_split_keys(matrix_config):
+                    return sum_numeric_matrix_cells(payload, matrix_config, row_filter=matrix_row_filter)
                 total = 0.0
                 found = False
                 for k, v in payload.items():
-                    if k.startswith("_"):
+                    if k.startswith("_") or _is_matrix_metadata_key(k):
                         continue
                     if matrix_row_filter and matrix_row_filter not in str(k):
                         continue

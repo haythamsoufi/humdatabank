@@ -16,6 +16,12 @@
        class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 whitespace-nowrap">
       <i class="fas fa-chart-line" aria-hidden="true"></i>{{ _('Open monitoring') }}
     </a>
+    {% if nsd_can_edit_projects %}
+    <a href="{{ url_for('nsd_settings.settings_page', tab='import') }}"
+       class="inline-flex items-center gap-2 rounded-md border border-blue-300 bg-white px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 whitespace-nowrap">
+      <i class="fas fa-file-import" aria-hidden="true"></i>{{ _('Import master workbook') }}
+    </a>
+    {% endif %}
   </div>
 
   {% if show_nsd_subtabs %}

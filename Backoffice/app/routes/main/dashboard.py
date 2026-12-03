@@ -44,7 +44,6 @@ from app.plugins.data_explorer import get_data_explorer_nav_permissions
 from app.routes.main import bp
 
 # True (default when the user has projects) = show only the "My projects" cards, across all countries.
-DASHBOARD_ALL_SESSION_KEY = "dashboard_all_projects"
 from app.utils.indicators.data_quality_constants import is_data_quality_dashboard_enabled
 from app.services.data_quality.service import list_data_quality_templates_for_entity
 from app.routes.main.helpers import (
@@ -421,12 +420,6 @@ def dashboard():
         and "self_report_template_id" not in request.form
     )
 
-    if entity_select_submitted and request.values.get("entity_select") == "all":
-        session[DASHBOARD_ALL_SESSION_KEY] = True
-        return redirect(url_for("main.dashboard"))
-    if country_select_submitted or entity_select_submitted:
-        session[DASHBOARD_ALL_SESSION_KEY] = False
-
     if country_select_submitted or entity_select_submitted or request.method == "POST":
         if country_select_submitted:
             selected_country_id_str = request.values.get('country_select')
@@ -572,12 +565,7 @@ def dashboard():
         # After handling either country selection or self-report, redirect to GET to show updated state
         return redirect(url_for("main.dashboard"))
 
-    # "All my projects" is the default only for people whose only work is projects. Anyone who also has a
-    # country (or another entity) starts in the normal one-entity view; the "My projects" section shows in both.
-    only_projects = not any(e["entity_type"] != EntityType.project.value for e in user_entities)
-    all_scope = bool(my_project_groups) and session.get(DASHBOARD_ALL_SESSION_KEY, only_projects)
-
-    if user_entities and not all_scope:
+    if user_entities:
         # If it's a GET request or POST handling didn't redirect, determine the selected entity
         # Check for entity selection in session (new multi-entity system)
         if SELECTED_ENTITY_TYPE_SESSION_KEY in session and SELECTED_ENTITY_ID_SESSION_KEY in session:
@@ -1069,7 +1057,6 @@ def dashboard():
                        all_forms_for_display=all_forms_for_display,
                        current_assignments=current_assignments,
                        my_project_groups=my_project_groups,
-                       all_scope=all_scope,
                        past_assignments=past_assignments,
                        past_assignment_periods=past_assignment_periods,
                        show_country_select=show_country_select,

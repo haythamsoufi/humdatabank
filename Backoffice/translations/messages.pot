@@ -37763,3 +37763,22 @@ msgstr ""
 #: app/routes/main/assignments.py:374
 msgid "You do not have permission to validate this page."
 msgstr ""
+
+#: plugins/nsd_projects/plugin.py:380
+#, python-format
+msgid "Y%(year)s Q%(quarter)s"
+msgstr ""
+
+#: plugins/nsd_projects/plugin.py:379
+#, python-format
+msgid "Y%(year)s annual"
+msgstr ""
+
+#: plugins/nsd_projects/plugin.py:377
+#, python-format
+msgid "Y%(year)s semi-annual"
+msgstr ""
+
+#: plugins/nsd_projects/templates/nsd_explorer/tab_panel.html:22
+msgid "Import master workbook"
+msgstr ""

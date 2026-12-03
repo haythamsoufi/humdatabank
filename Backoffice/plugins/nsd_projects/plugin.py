@@ -363,6 +363,29 @@ class NsdProjectsPlugin(BasePlugin):
             out[project.id] = [f"CHF {float(project.amount_granted):,.0f}"]
         return out
 
+    def get_project_report_kpi_slots(self, project):
+        """Every NSD report row has the same three slots: Overall, Spending, Activities."""
+        if (getattr(project, "portfolio", None) or "").strip() != "NSD":
+            return []
+        return [{"label": "Overall", "display": "dot"}, {"label": "Spending", "display": "value"},
+                {"label": "Activities", "display": "dot"}]
+
+    def get_project_report_label(self, project, slot):
+        """NSIA reports are not all quarterly: Q2 is the semi-annual report and Q4 the annual one."""
+        from flask_babel import gettext as _
+
+        from plugins.nsd_projects.constants import is_nsia, parse_quarter_slot
+
+        parsed = parse_quarter_slot(slot) if is_nsia(getattr(project, "fund", None)) else None
+        if not parsed:
+            return None
+        year, quarter = parsed
+        if quarter == 2:
+            return _("Y%(year)s semi-annual", year=year)
+        if quarter == 4:
+            return _("Y%(year)s annual", year=year)
+        return _("Y%(year)s Q%(quarter)s", year=year, quarter=quarter)
+
     def get_nav_items(self):
         from app.plugins.base import NavItem
 

@@ -74,9 +74,7 @@
                         user_entities=user_entities,
                         selected_entity=selected_entity,
                         selected_entity_type=selected_entity_type,
-                        selected_entity_id=selected_entity_id,
-                        all_scope=all_scope,
-                        show_all_option=(my_project_groups|length > 0)
+                        selected_entity_id=selected_entity_id
                     %}
                         {% include 'components/entity_dropdown.html' %}
                     {% endwith %}
@@ -152,6 +150,10 @@
         }
         .dashboard-assignment-card--overdue {
             animation: dashboard-overdue-bounce 4s ease-in-out infinite;
+        }
+        /* project cards hold many overdue reports; they stay still */
+        .dashboard-project-group-card.dashboard-assignment-card--overdue {
+            animation: none;
         }
         .dashboard-assignment-due--overdue-glow {
             animation: dashboard-due-line-glow 4s ease-in-out infinite;
@@ -1232,7 +1234,8 @@
     {% if selected_entity or selected_country %}
         {% include "core/dashboard/_assignments_tab.html" %}
         {% include "core/dashboard/_admin_panel.html" %}
-    {% elif not user_countries %}
+    {# People named on projects work from "My projects"; only ask for a country when there is nothing at all #}
+    {% elif not user_countries and not my_project_groups %}
         {% include "core/dashboard/_access_requests.html" %}
     {% endif %}
 

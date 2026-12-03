@@ -13,11 +13,17 @@
 <div class="dashboard-assignment-card dashboard-project-group-card p-4 rounded-lg shadow-md flex flex-col justify-between relative transition-all duration-200 ease-out hover:shadow-xl {% if not is_overdue %}hover:-translate-y-0.5{% endif %} motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:shadow-md {% if is_overdue %}dashboard-assignment-card--overdue{% endif %} bg-gray-50 border {% if is_overdue %}border-2 border-red-500 ring-2 ring-red-300{% else %}border-gray-300 hover:border-gray-400 hover:bg-white{% endif %}"
      data-project-dashboard-card>
     <div class="dashboard-project-card-main min-w-0">
+        {% if item.project_fund %}<p class="mb-1"><span class="inline-block rounded px-2 py-0.5 text-xs font-bold uppercase tracking-wide bg-blue-100 text-blue-800" data-project-card-fund>{{ item.project_fund }}</span></p>{% endif %}
         <p class="text-base font-semibold text-gray-900 leading-snug pr-2">
+            {# report-list cards without a project page (e.g. a focal point) open reports from the list, not from the title #}
+            {% if item.report_list|default(false) and not item.overview_url %}
+            <span>{{ item.project_card_title or item.project_title or item.project_reference }}</span>
+            {% else %}
             <a href="{{ item.overview_url or url_for('assignments.view_assignment', aes_id=active_cycle.item_object.id) }}"
                class="hover:text-blue-700 hover:underline focus:outline-none focus:underline">
-                {% if item.project_fund %}{{ item.project_fund }}: {% endif %}{{ item.project_card_title or item.project_title or item.project_reference }}
+                {{ item.project_card_title or item.project_title or item.project_reference }}
             </a>
+            {% endif %}
         </p>
         {% if item.project_card_subtitle %}
         <p class="text-xs text-gray-500 mt-1 font-medium">{{ item.project_card_subtitle }}</p>
@@ -25,8 +31,10 @@
         <p class="text-xs text-gray-500 mt-1 font-medium">{{ item.project_reference }}</p>
         {% endif %}
         {% set card_facts = item.card_facts|default([]) %}
-        {% if card_facts or item.period_start or item.period_end %}
+        {% set card_country = item.project_country_name|default(none) %}
+        {% if card_country or card_facts or item.period_start or item.period_end %}
         <p class="text-xs text-gray-600 mt-1" data-project-card-facts>
+            {%- if card_country %}<span class="font-medium text-gray-700" data-project-card-country>{{ card_country }}</span>{% if card_facts or item.period_start or item.period_end %} · {% endif %}{% endif -%}
             {%- for fact in card_facts %}{{ fact }}{% if not loop.last or item.period_start or item.period_end %} · {% endif %}{% endfor -%}
             {%- if item.period_start or item.period_end -%}
                 {{ item.period_start|format_date_localized('medium') if item.period_start else '…' }} – {{ item.period_end|format_date_localized('medium') if item.period_end else '…' }}

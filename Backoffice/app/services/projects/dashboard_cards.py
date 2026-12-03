@@ -1,5 +1,5 @@
 """What a project card on the dashboard shows beyond the current round: how many reports are handed in, the next
-report to hand in, and a short facts line (period, plus what plugins add, such as the amount granted).
+report to hand in, and a short facts line (country and period, plus what plugins add, such as the amount granted).
 
 The card itself is ``core/dashboard/_project_group_card.html``; the rounds come from
 ``group_dashboard_project_assignments``.
@@ -54,8 +54,9 @@ def project_report_progress(
     ``visible_aes_ids`` limits this to the reports the viewer may open (a focal point may see only the final
     report); None counts every report.
 
-    The next report is the earliest one still to hand in, as on the programme's monitoring page. Closed reports
-    and cancelled ones are left out.
+    The next report is the earliest one still to hand in, as on the programme's monitoring page. For funded
+    projects (those with a fund, i.e. NSD) it is the one with the next deadline from today instead; overdue
+    reports are counted and marked, not "next". Closed reports and cancelled ones are left out.
     """
     from app.services.projects.service import cycle_phase, parse_cycle_slot
 
@@ -77,6 +78,7 @@ def project_report_progress(
         )
         .all()
     )
+    funded = {int(pid) for (pid,) in db.session.query(Project.id).filter(Project.id.in_(ids), Project.fund.isnot(None), Project.fund != "").all()}
     visible = None if visible_aes_ids is None else {int(i) for i in visible_aes_ids}
     by_project: Dict[int, List[dict]] = {}
     for pid, aes_id, status, due, period, closed, reopened, start, end in rows:
@@ -95,10 +97,10 @@ def project_report_progress(
             "opens_on": _date(start) if upcoming else None,
         })
 
-    return {pid: summarize_cycles(cycles, current_date) for pid, cycles in by_project.items()}
+    return {pid: summarize_cycles(cycles, current_date, next_deadline_only=pid in funded) for pid, cycles in by_project.items()}
 
 
-def summarize_cycles(cycles: List[dict], current_date: dt.date) -> Dict[str, Any]:
+def summarize_cycles(cycles: List[dict], current_date: dt.date, next_deadline_only: bool = False) -> Dict[str, Any]:
     """Progress of one project from its reports (dicts with aes_id, status, due, label, open, and optionally
     upcoming and opens_on)."""
     cycles = sorted(cycles, key=lambda c: (c["due"] is None, c["due"] or dt.date.max, c["label"]))
@@ -106,7 +108,13 @@ def summarize_cycles(cycles: List[dict], current_date: dt.date) -> Dict[str, Any
     def to_do(c):
         return c["open"] and c["status"] not in HANDED_IN
 
-    nxt = next((c for c in cycles if to_do(c)), None)
+    if next_deadline_only:
+        # funded (NSD) projects: the next deadline from today. Once every deadline has passed, the last report
+        # (the final one) is the one to hand in next; earlier overdue ones are only marked overdue.
+        remaining = [c for c in cycles if to_do(c)]
+        nxt = next((c for c in remaining if c["due"] and c["due"] >= current_date), None) or (remaining[-1] if remaining else None)
+    else:
+        nxt = next((c for c in cycles if to_do(c)), None)
     overdue = [c for c in cycles if to_do(c) and c["due"] and c["due"] < current_date]
     done = sum(1 for c in cycles if c["status"] in HANDED_IN)
     reports = [
@@ -187,6 +195,7 @@ def enrich_project_groups(
     facts: Dict[int, List[str]] = {}
     overview_urls: Dict[int, str] = {}
     plain: Dict[int, bool] = {}
+    kpi_slots: Dict[int, list] = {}
     try:
         from flask import current_app
 
@@ -194,6 +203,12 @@ def enrich_project_groups(
         if manager is not None:
             facts = manager.get_project_card_facts(list(projects.values()))
             overview_urls = manager.get_project_overview_urls(list(projects.values()), user)
+            for group in groups:
+                project = projects.get(group["project_id"])
+                if project:
+                    kpi_slots[project.id] = manager.get_project_report_kpi_slots(project)
+                for r in (progress.get(group["project_id"]) or {}).get("reports", []):
+                    r["display"] = (manager.get_project_report_label(project, r["label"]) if project else None) or r["label"]
             for group in groups:
                 form = _first_assigned_form(group)
                 plain[group["project_id"]] = bool(form is not None and manager.get_project_report_layout(form) == "plain")
@@ -205,12 +220,26 @@ def enrich_project_groups(
         # Programmes whose reports use the plain layout show every report on the card (report list);
         # the others keep core's card with the current round and its inline actions.
         group["report_list"] = plain.get(pid, False)
+        group["report_kpi_slots"] = kpi_slots.get(pid, [])
         group["report_progress"] = progress.get(pid)
         group["card_facts"] = facts.get(pid, [])
         group["project_fund"] = project.fund if project else None
+        group["project_country_name"] = _country_name(project.country) if project else None
         group["overview_url"] = overview_urls.get(pid)
         group["period_start"] = project.start_date if project else None
         group["period_end"] = project.end_date if project else None
+
+
+def _country_name(country) -> Optional[str]:
+    """The country's name in the viewer's language (plain name outside a request)."""
+    if country is None:
+        return None
+    try:
+        from app.utils.forms.form_localization import get_localized_country_name
+
+        return get_localized_country_name(country) or country.name
+    except Exception:
+        return getattr(country, "name", None)
 
 
 def _first_assigned_form(group: dict):

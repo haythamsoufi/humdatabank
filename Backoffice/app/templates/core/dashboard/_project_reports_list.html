@@ -2,49 +2,69 @@
    Long projects are split per year; the year with the next report is open.
    Needs: progress (from app.services.projects.dashboard_cards), assignment_badges (KPI chips per report). #}
 {% from "components/_status_label.html" import status_label, status_label_for_assignment %}
-{% macro report_row(r) %}
+<style nonce="{{ csp_nonce() }}">
+    /* one row per report: label, status, due date, KPIs (or "next"), button; narrow cards move the due date to a second line */
+    [data-project-card-reports] ul { container-type: inline-size; }
+    .project-report-row { grid-template-columns: 6.5rem 5.75rem 6.5rem minmax(5.5rem, 1fr) 5.25rem; }
+    .project-report-row .project-report-due { grid-column: 3; }
+    @container (max-width: 33rem) {
+        .project-report-row { grid-template-columns: 6.5rem 5.75rem minmax(4.5rem, 1fr) 5.25rem; }
+        .project-report-row .project-report-due { grid-column: 1 / -1; grid-row: 2; }
+    }
+</style>
+{% macro report_row(r, kpi_slots=[]) %}
     {% set kpis = assignment_badges.get(r.aes_id, []) if assignment_badges is defined else [] %}
-    <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md px-3 py-2 text-sm
+    {# One grid per row so every row lines up: label, status, due date, overdue flag, KPIs (or "next to hand in"), button #}
+    <li class="project-report-row grid items-center gap-x-1.5 gap-y-1 rounded-md px-2 py-2 text-sm
                {% if r.is_next %}border-2 {{ 'border-red-400 bg-red-50' if r.overdue else 'border-blue-400 bg-blue-50' }}{% else %}border border-gray-200 bg-white{% endif %}"
+        data-project-report-row
         {% if r.is_next %}data-project-report-next{% endif %}>
-        <div class="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div class="min-w-0">
             <a href="{{ url_for('assignments.view_assignment', aes_id=r.aes_id) }}"
-               class="font-semibold text-gray-900 hover:text-blue-700 hover:underline focus:outline-none focus:underline">{{ r.label }}</a>
-            {{ status_label_for_assignment(r.status) }}
-            {% if r.due %}
-                <span class="text-xs {{ 'text-red-600 font-semibold' if r.overdue else 'text-gray-600' }}">{{ _('Due') }} {{ r.due|format_date_localized('medium') }}</span>
+               class="font-semibold text-gray-900 hover:text-blue-700 hover:underline focus:outline-none focus:underline whitespace-nowrap">{{ r.display|default(r.label) }}</a>
+            {% if r.is_next %}<div class="text-[10px] uppercase tracking-wide font-semibold whitespace-nowrap {{ 'text-red-700' if r.overdue else 'text-blue-700' }}">{{ _('Next to hand in') }}</div>{% endif %}
+        </div>
+        <span class="project-report-status">{{ status_label_for_assignment(r.status) }}</span>
+        {# overdue shows as the red due date and in the card's "n overdue" count #}
+        <span class="project-report-due text-xs whitespace-nowrap {{ 'text-red-600 font-semibold' if r.overdue else 'text-gray-600' }}">{% if r.due %}{{ _('Due') }} {{ r.due|format_date_localized('medium') }}{% endif %}</span>
+        <div class="project-report-kpis flex justify-end min-w-0">
+            {% if kpi_slots or kpis %}
+            <div class="flex items-center gap-2" data-project-report-kpis>
+                {# A plugin decides per badge: a coloured dot (words in the tooltip), the value alone, or a chip.
+                   With slots, a report without that badge shows the slot empty (open circle / dash). #}
+                {% set by_label = {} %}
+                {% for b in kpis %}{% set _ = by_label.update({b.label: b}) %}{% endfor %}
+                {% for slot in (kpi_slots or kpis|sort(attribute='order')) %}
+                    {% set b = by_label.get(slot.label) if kpi_slots else slot %}
+                    {% if not b %}
+                        {% if slot.display == 'dot' %}<span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300" aria-hidden="true"></span>
+                        {% else %}<span class="text-sm tabular-nums text-gray-400" aria-hidden="true">&ndash;</span>{% endif %}
+                    {% elif b.display == 'value' %}
+                        <span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ (b.label ~ ': ' ~ b.value)|forceescape }}">{{ b.value }}</span>
+                    {% elif b.display == 'dot' %}
+                        <span class="inline-block h-3.5 w-3.5 rounded-full"
+                              style="background: {{ {'success': '#22c55e', 'warning': '#f59e0b', 'danger': '#ef4444'}.get(b.tone, '#cbd5e1') }}"
+                              title="{{ (b.label ~ ': ' ~ b.value)|forceescape }}" role="img" aria-label="{{ (b.label ~ ': ' ~ b.value)|forceescape }}"></span>
+                    {% else %}
+                        {{ status_label(b.label ~ ': ' ~ b.value, b.tone, '') }}
+                    {% endif %}
+                {% endfor %}
+            </div>
             {% endif %}
-            {% if r.overdue %}{{ status_label(_('Overdue'), 'danger', '') }}{% endif %}
-            {% if r.is_next %}<span class="text-[11px] uppercase tracking-wide font-semibold {{ 'text-red-700' if r.overdue else 'text-blue-700' }}">{{ _('Next to hand in') }}</span>{% endif %}
         </div>
         {# every report can be opened from the card; the button says whether it can be filled in or only viewed #}
         <a href="{{ url_for('assignments.view_assignment', aes_id=r.aes_id) }}"
-           class="shrink-0 inline-flex items-center gap-1 rounded-md bg-white px-3 py-1 text-sm font-medium border focus:outline-none focus:ring-2 focus:ring-blue-500 {{ 'text-blue-700 border-blue-300 hover:bg-blue-100' if r.is_next else 'text-gray-600 border-gray-300 hover:bg-gray-100' }}">
+           class="project-report-open inline-flex items-center justify-center gap-1 rounded-md bg-white px-2 py-1 text-sm font-medium border focus:outline-none focus:ring-2 focus:ring-blue-500 {{ 'text-blue-700 border-blue-300 hover:bg-blue-100' if r.is_next else 'text-gray-600 border-gray-300 hover:bg-gray-100' }}">
             {% if r.upcoming %}{{ _('View') }}{% elif not r.editable %}{{ _('Open') }}{% elif r.status in ['in_progress', 'requires_revision', 'sent_for_review'] %}{{ _('Continue') }}{% else %}{{ _('Start') }}{% endif %}
             <i class="fas fa-arrow-right text-xs rtl:rotate-180" aria-hidden="true"></i>
         </a>
         {% if r.upcoming and r.opens_on %}
-            <span class="w-full text-xs text-gray-500">{{ _('Opens on %(date)s', date=r.opens_on|format_date_localized('medium')) }}</span>
-        {% endif %}
-        {% if kpis %}
-        <div class="flex items-center gap-2" data-project-report-kpis>
-            {# A plugin decides per badge: a coloured dot (words in the tooltip), the value alone, or a chip. #}
-            {% for b in kpis|sort(attribute='order') %}
-                {% if b.display == 'value' %}
-                    <span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ (b.label ~ ': ' ~ b.value)|forceescape }}">{{ b.value }}</span>
-                {% elif b.display == 'dot' %}
-                    <span class="inline-block h-4 w-4 rounded-full"
-                          style="background: {{ {'success': '#22c55e', 'warning': '#f59e0b', 'danger': '#ef4444'}.get(b.tone, '#cbd5e1') }}"
-                          title="{{ (b.label ~ ': ' ~ b.value)|forceescape }}" role="img" aria-label="{{ (b.label ~ ': ' ~ b.value)|forceescape }}"></span>
-                {% else %}
-                    {{ status_label(b.label ~ ': ' ~ b.value, b.tone, '') }}
-                {% endif %}
-            {% endfor %}
-        </div>
+            <span class="text-xs text-gray-500" style="grid-column: 1 / -1;">{{ _('Opens on %(date)s', date=r.opens_on|format_date_localized('medium')) }}</span>
         {% endif %}
     </li>
 {% endmacro %}
 {% if progress and progress.reports %}
+{% set kpi_slots = item.report_kpi_slots|default([]) if item is defined else [] %}
 <details class="mt-3 group" open data-project-card-reports>
     <summary class="cursor-pointer select-none text-sm font-medium text-gray-700 hover:text-gray-900 flex items-center gap-2">
         <i class="fas fa-chevron-down text-xs text-gray-500 transition-transform group-open:rotate-180" aria-hidden="true"></i>
@@ -55,10 +75,10 @@
             {% if block.title %}
             <details class="rounded-md" {% if block.open %}open{% endif %}>
                 <summary class="cursor-pointer select-none text-xs font-semibold tracking-wide text-gray-500 py-1">{{ _('Year %(n)s', n=block.year) if block.year else block.title }}{% set block_overdue = block.reports|selectattr('overdue')|list|length %}{% if block_overdue and not block.open %} <span class="normal-case font-medium text-red-700">· {{ _('%(n)s overdue', n=block_overdue) }}</span>{% endif %}</summary>
-                <ul class="mt-1 space-y-1.5">{% for r in block.reports %}{{ report_row(r) }}{% endfor %}</ul>
+                <ul class="mt-1 space-y-1.5">{% for r in block.reports %}{{ report_row(r, kpi_slots) }}{% endfor %}</ul>
             </details>
             {% else %}
-            <ul class="space-y-1.5">{% for r in block.reports %}{{ report_row(r) }}{% endfor %}</ul>
+            <ul class="space-y-1.5">{% for r in block.reports %}{{ report_row(r, kpi_slots) }}{% endfor %}</ul>
             {% endif %}
         {% endfor %}
     </div>

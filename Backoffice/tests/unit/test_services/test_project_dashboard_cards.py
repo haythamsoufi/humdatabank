@@ -10,8 +10,8 @@ def _cycle(aes_id, label, due, status="pending", open_=True):
     return {"aes_id": aes_id, "label": label, "due": due, "status": status, "open": open_}
 
 
-def test_next_report_is_the_earliest_one_still_to_hand_in():
-    # same rule as the programme's monitoring page: an old gap is the next report, and it is overdue
+def test_funded_next_report_is_the_next_deadline_and_overdue_ones_are_counted():
+    # an old gap is overdue, but the next report is the next deadline from today
     cycles = [
         _cycle(1, "Y1Q1", dt.date(2026, 1, 1)),
         _cycle(2, "Y1Q2", dt.date(2026, 4, 1), "submitted"),
@@ -19,10 +19,35 @@ def test_next_report_is_the_earliest_one_still_to_hand_in():
         _cycle(4, "Y1Q4", dt.date(2026, 10, 1), "in_progress"),
         _cycle(5, "Final", dt.date(2027, 3, 31)),
     ]
-    out = summarize_cycles(cycles, TODAY)
+    out = summarize_cycles(cycles, TODAY, next_deadline_only=True)
     assert (out["done"], out["total"], out["pct"]) == (2, 5, 40)
-    assert out["next"]["aes_id"] == 1 and out["next"]["overdue"] is True
+    assert out["next"]["aes_id"] == 5 and out["next"]["overdue"] is False
     assert out["overdue_count"] == 2
+    assert [r["aes_id"] for r in out["reports"] if r["overdue"]] == [1, 4]
+    assert [r["aes_id"] for r in out["reports"] if r["is_next"]] == [5]
+
+
+def test_funded_next_report_due_today_is_not_overdue():
+    cycles = [_cycle(1, "Y1Q1", dt.date(2026, 1, 1)), _cycle(2, "Y1Q2", TODAY), _cycle(3, "Y1Q3", dt.date(2027, 1, 1))]
+    out = summarize_cycles(cycles, TODAY, next_deadline_only=True)
+    assert out["next"]["aes_id"] == 2 and out["next"]["overdue"] is False
+
+
+def test_funded_when_every_deadline_has_passed_the_last_report_is_next():
+    cycles = [
+        _cycle(1, "Y1Q1", dt.date(2026, 1, 1), "submitted"),
+        _cycle(2, "Y1Q2", dt.date(2026, 4, 1)),
+        _cycle(3, "Y1Q3", dt.date(2026, 7, 1)),
+    ]
+    out = summarize_cycles(cycles, TODAY, next_deadline_only=True)
+    assert out["next"]["aes_id"] == 3 and out["next"]["overdue"] is True and out["overdue_count"] == 2
+
+
+def test_other_projects_keep_the_earliest_unhanded_report_as_next():
+    # core behaviour (as on the monitoring page): an old gap is the next report, and it is overdue
+    cycles = [_cycle(1, "Y1Q1", dt.date(2026, 1, 1)), _cycle(2, "Final", dt.date(2027, 3, 31))]
+    out = summarize_cycles(cycles, TODAY)
+    assert out["next"]["aes_id"] == 1 and out["next"]["overdue"] is True
 
 
 def test_handed_in_means_submitted_or_approved_and_closed_reports_are_not_to_do():

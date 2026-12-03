@@ -283,7 +283,7 @@ def _report_rows_modern(ctx: Ctx, project_ids: Dict[str, int], with_answers: boo
     q = (db.session.query(AssignedForm.template_id, AssignedForm.period_name, AssignedForm.is_active,
                           AssignedForm.is_closed, AssignedForm.id,
                           AssignmentEntityStatus.id, AssignmentEntityStatus.entity_id, AssignmentEntityStatus.status,
-                          AssignmentEntityStatus.due_date, AssignmentEntityStatus.completion_rate,
+                          AssignmentEntityStatus.due_date,
                           AssignmentEntityStatus.submitted_at, AssignmentEntityStatus.status_timestamp)
          .join(AssignmentEntityStatus, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
          .filter(AssignedForm.template_id.in_(list(tpl_ids)),
@@ -295,7 +295,7 @@ def _report_rows_modern(ctx: Ctx, project_ids: Dict[str, int], with_answers: boo
         .filter(Project.id.in_(list(id_to_ref.keys()))).all()
     }
     reports: Dict[int, dict] = {}
-    for (tpl_id, period_name, active, closed, af_id, aes_id, project_id, status, due, comp,
+    for (tpl_id, period_name, active, closed, af_id, aes_id, project_id, status, due,
          submitted_at, status_ts) in q.all():
         ref = id_to_ref.get(project_id)
         if not ref:
@@ -306,7 +306,6 @@ def _report_rows_modern(ctx: Ctx, project_ids: Dict[str, int], with_answers: boo
             'kind': tpl_ids[tpl_id],
             'active': bool(active), 'closed': bool(closed),
             'status': status_value(status), 'due': due,
-            'completion': float(comp) if comp is not None else None,
             'submitted_at': submitted_at or status_ts,
             'country_id': country_by_ref.get(ref), 'project_id': project_id,
             'overall': None, 'activities': None, 'actual': None, 'expected': None, 'author': None, 'frame': None,
@@ -328,7 +327,7 @@ def _report_rows_legacy(ctx: Ctx, reference: Optional[str] = None, with_answers:
         return {}
     q = (db.session.query(AssignedForm.template_id, AssignedForm.period_name, AssignedForm.is_active,
                           AssignmentEntityStatus.id, AssignmentEntityStatus.entity_id, AssignmentEntityStatus.status,
-                          AssignmentEntityStatus.due_date, AssignmentEntityStatus.completion_rate,
+                          AssignmentEntityStatus.due_date,
                           AssignmentEntityStatus.submitted_at, AssignmentEntityStatus.status_timestamp)
          .join(AssignmentEntityStatus, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
          .filter(AssignedForm.template_id.in_(list(tpl_ids)),
@@ -342,7 +341,7 @@ def _report_rows_legacy(ctx: Ctx, reference: Optional[str] = None, with_answers:
             return {}
         q = q.filter(or_(*[AssignedForm.period_name.like(_like_escape(r) + ' %', escape='\\') for r in wanted_refs]))
     reports: Dict[int, dict] = {}
-    for tpl_id, period_name, active, aes_id, country_id, status, due, comp, submitted_at, status_ts in q.all():
+    for tpl_id, period_name, active, aes_id, country_id, status, due, submitted_at, status_ts in q.all():
         ref, _, period = period_name.rpartition(' ')
         if not ref or (reference and ref != reference) or (wanted_refs is not None and ref not in wanted_refs):
             continue
@@ -351,7 +350,6 @@ def _report_rows_legacy(ctx: Ctx, reference: Optional[str] = None, with_answers:
             continue
         reports[aes_id] = {'aes_id': aes_id, 'reference': ref, 'period': period, 'kind': tpl_ids[tpl_id],
                            'active': bool(active), 'status': status_value(status), 'due': due,
-                           'completion': float(comp) if comp is not None else None,
                            'submitted_at': submitted_at or status_ts, 'country_id': country_id,
                            'overall': None, 'activities': None, 'actual': None, 'author': None, 'frame': None}
     if reports and with_answers:

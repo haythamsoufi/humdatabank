@@ -1862,6 +1862,30 @@ class PluginManager:
                 merged.setdefault(int(project_id), []).extend(str(f) for f in facts or [] if f)
         return merged
 
+    def get_project_report_kpi_slots(self, project) -> list:
+        """The first plugin that lists KPI slots for a project decides (see BasePlugin hook)."""
+        for plugin_id, plugin in self._integrating_plugins().items():
+            try:
+                slots = plugin.get_project_report_kpi_slots(project)
+            except Exception as exc:
+                self.logger.warning("get_project_report_kpi_slots failed for plugin %s: %s", plugin_id, exc)
+                continue
+            if slots:
+                return list(slots)
+        return []
+
+    def get_project_report_label(self, project, slot) -> Optional[str]:
+        """The first plugin that names a project's report slot decides how the card shows it (see BasePlugin hook)."""
+        for plugin_id, plugin in self._integrating_plugins().items():
+            try:
+                label = plugin.get_project_report_label(project, slot)
+            except Exception as exc:
+                self.logger.warning("get_project_report_label failed for plugin %s: %s", plugin_id, exc)
+                continue
+            if label:
+                return str(label)
+        return None
+
     def get_project_report_layout(self, assigned_form) -> Optional[str]:
         """The first plugin that answers decides the layout of a project report (see BasePlugin hook)."""
         for plugin_id, plugin in self._integrating_plugins().items():

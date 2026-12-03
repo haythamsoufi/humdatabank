@@ -22,9 +22,7 @@
 {% set show_list_label = _('Show entities') %}
 {% set no_results_message = _('No entities found matching your search.') %}
 
-{% if show_all_option|default(false) %}
-    {% set field_label = _('View') %}
-{% elif single_entity_type_mode %}
+{% if single_entity_type_mode %}
     {% if sole_entity_type == 'country' %}
         {% set field_label = _('Country') %}
         {% set search_placeholder = _('Search countries...') %}
@@ -101,19 +99,6 @@
     {# Dropdown with search results #}
     <div id="entity_search_dropdown" class="absolute z-50 w-96 max-w-screen-sm mt-1 bg-white border border-gray-300 rounded-md shadow-lg hidden max-h-96 overflow-y-auto overflow-x-hidden">
         <div id="entity_search_list" class="py-1">
-            {% if show_all_option|default(false) %}
-                {# "All": only the user's own project cards, across every country #}
-                <div class="dropdown-option px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-900 cursor-pointer flex items-start justify-between"
-                     data-item-id="all"
-                     data-item-name="{{ _('All my projects')|forceescape }}"
-                     data-search-text="{{ _('All my projects')|forceescape }}"
-                     data-item-type="all"
-                     {% if all_scope|default(false) %}data-selected="true"{% endif %}>
-                    <div class="flex-1 min-w-0">
-                        <div class="text-sm font-medium text-gray-900 whitespace-normal break-words item-name">{{ _('All my projects') }}</div>
-                    </div>
-                </div>
-            {% endif %}
             {% if single_entity_type_mode %}
                 {# Flat list when every accessible entity is the same type #}
                 {% set sorted_entities = [] %}
@@ -362,11 +347,7 @@
     let highlightedIndex = -1; // For keyboard navigation
 
     // Set initial value if entity is selected
-    {% if all_scope|default(false) %}
-        selectedEntityId = 'all';
-        selectedEntityName = {{ _('All my projects') | tojson }};
-        searchInput.value = {{ _('All my projects') | tojson }};
-    {% elif selected_entity_display_name is defined and selected_entity_display_name %}
+    {% if selected_entity_display_name is defined and selected_entity_display_name %}
         selectedEntityId = '{{ selected_entity_type }}:{{ selected_entity_id }}';
         selectedEntityName = {{ selected_entity_display_name | tojson }};
         searchInput.value = {{ selected_entity_display_name | tojson }};

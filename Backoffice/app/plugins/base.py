@@ -571,10 +571,25 @@ class BasePlugin(ABC):
     def get_project_card_facts(self, projects: List[Any]) -> Dict[int, List[str]]:
         """Short facts for the dashboard project cards, such as the amount granted.
 
-        ``projects`` are core ``Project`` rows. Return ``{project_id: ["CHF 95,500 granted", ...]}`` for the
+        ``projects`` are core ``Project`` rows. Return ``{project_id: ["CHF 100,000 granted", ...]}`` for the
         projects this plugin owns; core shows the project period itself. Called once per dashboard load.
         """
         return {}
+
+    def get_project_report_kpi_slots(self, project: Any) -> List[Dict[str, Any]]:
+        """The KPI slots of one report row on ``project``'s dashboard card, in order, or an empty list.
+
+        Each slot is ``{"label": "Overall", "display": "dot" | "value"}`` and matches the ``AssignmentBadge`` with that
+        label. A report without a badge for a slot shows it empty (an open circle, or a dash), so the rows line up.
+        """
+        return []
+
+    def get_project_report_label(self, project: Any, slot: str) -> Optional[str]:
+        """The name to show for one report of ``project`` on its dashboard card, instead of the slot (``Y1Q2``).
+
+        ``slot`` is ``Y1Q2`` / ``Final``. Return None to keep the slot. The first plugin that answers wins.
+        """
+        return None
 
     def get_landing_url(self, user: Any) -> Optional[str]:
         """Page ``user`` lands on right after signing in instead of the dashboard, or None for the dashboard.

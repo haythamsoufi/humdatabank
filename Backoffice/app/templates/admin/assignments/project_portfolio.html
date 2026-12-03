@@ -122,7 +122,6 @@
                             <th class="py-2 pr-3">{{ _('Project manager') }}</th>
                             <th class="py-2 pr-3 text-right">{{ _('Amount granted') }}</th>
                             <th class="py-2 pr-3 text-center">{{ _('Reports handed in') }}</th>
-                            <th class="py-2 pr-3 text-center">{{ _('Overdue') }}</th>
                             <th class="py-2 pr-3 text-center">{{ _('Latest assessment') }}</th>
                             <th class="py-2 pr-3">{{ _('Next report') }}</th>
                         </tr>
@@ -141,7 +140,6 @@
                             <td class="py-3 pr-3 text-gray-700">{{ row.pm or '—' }}</td>
                             <td class="py-3 pr-3 text-right tabular-nums text-gray-700">{{ '{:,.0f}'.format(row.granted) if row.granted else '—' }}</td>
                             <td class="py-3 pr-3 text-center tabular-nums text-gray-700">{{ row.reports_done }} / {{ row.reports_total }}</td>
-                            <td class="py-3 pr-3 text-center tabular-nums {{ 'text-red-600 font-semibold' if row.reports_overdue else 'text-gray-400' }}">{{ row.reports_overdue or '—' }}</td>
                             <td class="py-3 pr-3">
                                 {% if row.overall or row.activities or row.spending_rate is not none %}
                                 <span class="flex items-center justify-center gap-2">
@@ -149,7 +147,7 @@
                                     {% if row.spending_rate is not none %}<span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ _('Spending') }}">{{ row.spending_rate }}%</span>{% endif %}
                                     <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.activities, '#cbd5e1') }}" title="{{ _('Activities') }}"></span>
                                 </span>
-                                {% else %}<span class="block text-center text-gray-400">—</span>{% endif %}
+                                {% else %}<span class="flex items-center justify-center gap-2 text-gray-400" title="{{ _('No assessment yet') }}"><span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"></span><span>–</span><span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"></span></span>{% endif %}
                             </td>
                             <td class="py-3 pr-3 text-gray-700">
                                 {% if row.next_report %}
@@ -160,7 +158,7 @@
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="9" class="py-6 text-center text-gray-500">{{ _('No projects match these filters.') }}</td>
+                            <td colspan="8" class="py-6 text-center text-gray-500">{{ _('No projects match these filters.') }}</td>
                         </tr>
                         {% endfor %}
                     </tbody>

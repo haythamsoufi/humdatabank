@@ -60,8 +60,9 @@ export function renderTracking(el, data) {
             ${indicatorRows(oc.indicators || [], years, 'nsdtr-outcome')}
             ${outputs}`;
     }).join('');
-    el.innerHTML = `<div class="nsdtr"><div class="nsdtr-scroll"><table class="nsdtr-table">${head(years)}<tbody>${body}</tbody></table></div>
+    const markup = `<div class="nsdtr"><div class="nsdtr-scroll"><table class="nsdtr-table">${head(years)}<tbody>${body}</tbody></table></div>
         <p class="nsdtr-note"><strong>Note:</strong> This table tracks the progression of outcomes, outputs, and indicators across the project lifecycle. Values are automatically filled based on annual report submissions and final project results.</p></div>`;
+    el.replaceChildren(...new DOMParser().parseFromString(markup, 'text/html').body.childNodes);
     // title rows are as wide as the visible area (not the scrolling table) and stay at the left while scrolling
     const scroll = el.querySelector('.nsdtr-scroll');
     const fit = () => scroll.style.setProperty('--nsdtr-visible', `${Math.max(240, scroll.clientWidth - 24)}px`);
@@ -115,7 +116,7 @@ export class NsdTrackingField {
         if (!reference) {
             const block = [...document.querySelectorAll('.form-item-block')].find((bl) => {
                 const l = bl.querySelector('label');
-                return l && l.textContent.replace('*', '').trim() === 'Reference';
+                return l && l.textContent.replace(/\*/g, '').trim() === 'Reference';
             });
             const input = block && block.querySelector('input,textarea');
             reference = input ? input.value.trim() : '';

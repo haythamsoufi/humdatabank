@@ -143,11 +143,11 @@
                             <td class="py-3 pr-3">
                                 {% if row.overall or row.activities or row.spending_rate is not none %}
                                 <span class="flex items-center justify-center gap-2">
-                                    <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.overall, '#cbd5e1') }}" title="{{ _('Overall') }}"></span>
-                                    {% if row.spending_rate is not none %}<span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ _('Spending') }}">{{ row.spending_rate }}%</span>{% else %}<span class="text-gray-400" title="{{ _('Spending') }}">–</span>{% endif %}
-                                    <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.activities, '#cbd5e1') }}" title="{{ _('Activities') }}"></span>
+                                    <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.overall, '#cbd5e1') }}" title="{{ _('Overall')|forceescape }}"></span>
+                                    {% if row.spending_rate is not none %}<span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ _('Spending')|forceescape }}">{{ row.spending_rate }}%</span>{% else %}<span class="text-gray-400" title="{{ _('Spending')|forceescape }}">–</span>{% endif %}
+                                    <span class="inline-block h-3.5 w-3.5 rounded-full" style="background: {{ light.get(row.activities, '#cbd5e1') }}" title="{{ _('Activities')|forceescape }}"></span>
                                 </span>
-                                {% else %}<span class="flex items-center justify-center gap-2 text-gray-400" title="{{ _('No assessment yet') }}"><span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"></span><span>–</span><span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"></span></span>{% endif %}
+                                {% else %}<span class="flex items-center justify-center gap-2 text-gray-400" title="{{ _('No assessment yet')|forceescape }}"><span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"></span><span>–</span><span class="inline-block h-3.5 w-3.5 rounded-full border border-gray-300"></span></span>{% endif %}
                             </td>
                             <td class="py-3 pr-3 text-gray-700">
                                 {% if row.next_report %}
@@ -272,7 +272,7 @@ window.manageAssignmentConfig = {
             .then(function (html) {
                 var holder = panel.querySelector('[data-tab-loading]');
                 var box = document.createElement('div');
-                box.innerHTML = html;
+                box.append(...new DOMParser().parseFromString(html, 'text/html').body.childNodes);
                 if (holder) holder.replaceWith(box); else panel.appendChild(box);
                 panel.setAttribute('data-tab-loaded', 'yes');
                 document.dispatchEvent(new CustomEvent('portfolio:tab-loaded', { detail: { id: tabId, panel: panel } }));

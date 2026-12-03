@@ -48,7 +48,7 @@ function toggleFor(el, form) {
 function paintToggle(button, expanded, form) {
     const text = labels(form);
     button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    button.innerHTML = '';
+    button.textContent = '';
     const icon = document.createElement('i');
     icon.className = `fas ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'} text-[10px]`;
     icon.setAttribute('aria-hidden', 'true');

@@ -10,9 +10,10 @@ def _cycle(aes_id, label, due, status="pending", open_=True):
     return {"aes_id": aes_id, "label": label, "due": due, "status": status, "open": open_}
 
 
-def test_next_report_follows_the_latest_one_handed_in():
+def test_next_report_is_the_earliest_one_still_to_hand_in():
+    # same rule as the programme's monitoring page: an old gap is the next report, and it is overdue
     cycles = [
-        _cycle(1, "Y1Q1", dt.date(2026, 1, 1)),                      # old gap, still overdue
+        _cycle(1, "Y1Q1", dt.date(2026, 1, 1)),
         _cycle(2, "Y1Q2", dt.date(2026, 4, 1), "submitted"),
         _cycle(3, "Y1Q3", dt.date(2026, 7, 1), "approved"),
         _cycle(4, "Y1Q4", dt.date(2026, 10, 1), "in_progress"),
@@ -20,20 +21,40 @@ def test_next_report_follows_the_latest_one_handed_in():
     ]
     out = summarize_cycles(cycles, TODAY)
     assert (out["done"], out["total"], out["pct"]) == (2, 5, 40)
-    assert out["next"]["aes_id"] == 4 and out["next"]["overdue"] is True
+    assert out["next"]["aes_id"] == 1 and out["next"]["overdue"] is True
     assert out["overdue_count"] == 2
 
 
-def test_reports_with_the_reviewer_count_as_handed_in_and_closed_ones_are_not_to_do():
+def test_handed_in_means_submitted_or_approved_and_closed_reports_are_not_to_do():
+    # a report with the reviewer is not handed in yet (monitoring counts it as in progress)
     cycles = [
         _cycle(1, "Y1Q1", dt.date(2026, 1, 1), "sent_for_review"),
         _cycle(2, "Y1Q2", dt.date(2026, 4, 1), open_=False),
         _cycle(3, "Final", dt.date(2027, 1, 31)),
     ]
     out = summarize_cycles(cycles, TODAY)
-    assert out["done"] == 1
-    assert out["next"]["aes_id"] == 3 and out["next"]["overdue"] is False
-    assert out["overdue_count"] == 0
+    assert out["done"] == 0
+    assert out["next"]["aes_id"] == 1 and out["next"]["overdue"] is True
+    assert out["overdue_count"] == 1
+
+
+def test_handed_in_matches_monitoring():
+    from app.services.projects.dashboard_cards import HANDED_IN
+    from app.services.projects.monitoring import DONE_STATUSES
+
+    assert tuple(HANDED_IN) == tuple(DONE_STATUSES)
+
+
+def test_rows_say_whether_the_report_can_be_filled_in():
+    cycles = [
+        dict(_cycle(1, "Y1Q1", dt.date(2026, 1, 1), "approved")),
+        dict(_cycle(2, "Y1Q2", dt.date(2026, 4, 1), open_=False)),
+        dict(_cycle(3, "Y1Q3", dt.date(2026, 12, 15), "in_progress")),
+        dict(_cycle(4, "Y2Q1", dt.date(2027, 4, 1)), upcoming=True, opens_on=dt.date(2027, 1, 1)),
+    ]
+    rows = {r["aes_id"]: r for r in summarize_cycles(cycles, TODAY)["reports"]}
+    assert [rows[i]["editable"] for i in (1, 2, 3, 4)] == [False, False, True, False]
+    assert rows[4]["upcoming"] is True and rows[4]["opens_on"] == dt.date(2027, 1, 1)
 
 
 def test_nothing_left_to_do():
@@ -84,6 +105,7 @@ def test_a_longer_list_is_split_per_year_and_final_joins_the_last_year():
 
     reports = [_report(f"Y1Q{q}") for q in range(1, 5)] + [_report("Y2Q1"), _report("Final", is_next=True)]
     blocks = group_reports(reports)
+    assert [b["year"] for b in blocks] == [1, 2]
     assert [b["title"] for b in blocks] == ["Year 1", "Year 2"]
     assert [len(b["reports"]) for b in blocks] == [4, 2]
     assert [b["open"] for b in blocks] == [False, True]

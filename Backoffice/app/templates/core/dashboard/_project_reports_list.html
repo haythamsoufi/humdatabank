@@ -17,23 +17,27 @@
             {% if r.overdue %}{{ status_label(_('Overdue'), 'danger', '') }}{% endif %}
             {% if r.is_next %}<span class="text-[11px] uppercase tracking-wide font-semibold {{ 'text-red-700' if r.overdue else 'text-blue-700' }}">{{ _('Next to hand in') }}</span>{% endif %}
         </div>
-        {# every report can be opened from the card; the next one to hand in stands out #}
+        {# every report can be opened from the card; the button says whether it can be filled in or only viewed #}
         <a href="{{ url_for('assignments.view_assignment', aes_id=r.aes_id) }}"
            class="shrink-0 inline-flex items-center gap-1 rounded-md bg-white px-3 py-1 text-sm font-medium border focus:outline-none focus:ring-2 focus:ring-blue-500 {{ 'text-blue-700 border-blue-300 hover:bg-blue-100' if r.is_next else 'text-gray-600 border-gray-300 hover:bg-gray-100' }}">
-            {% if r.status in ['in_progress', 'requires_revision'] %}{{ _('Continue') }}{% elif r.status == 'pending' %}{{ _('Start') }}{% else %}{{ _('Open') }}{% endif %}
-            <i class="fas fa-arrow-right text-xs" aria-hidden="true"></i>
+            {% if r.upcoming %}{{ _('View') }}{% elif not r.editable %}{{ _('Open') }}{% elif r.status in ['in_progress', 'requires_revision', 'sent_for_review'] %}{{ _('Continue') }}{% else %}{{ _('Start') }}{% endif %}
+            <i class="fas fa-arrow-right text-xs rtl:rotate-180" aria-hidden="true"></i>
         </a>
+        {% if r.upcoming and r.opens_on %}
+            <span class="w-full text-xs text-gray-500">{{ _('Opens on %(date)s', date=r.opens_on|format_date_localized('medium')) }}</span>
+        {% endif %}
         {% if kpis %}
         <div class="flex items-center gap-2" data-project-report-kpis>
-            {# Overall (circle), spending rate, activities (circle); circle colour = assessment. The words are only in the tooltip. #}
-            {% set ordered_kpis = (kpis|selectattr('label','equalto','Overall')|list) + (kpis|selectattr('label','equalto','Spending')|list) + (kpis|selectattr('label','equalto','Activities')|list) %}
-            {% for b in ordered_kpis %}
-                {% if b.label == 'Spending' %}
-                    <span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ (_('Spending') ~ ': ' ~ b.value)|forceescape }}">{{ b.value }}</span>
-                {% else %}
+            {# A plugin decides per badge: a coloured dot (words in the tooltip), the value alone, or a chip. #}
+            {% for b in kpis|sort(attribute='order') %}
+                {% if b.display == 'value' %}
+                    <span class="text-sm font-semibold tabular-nums text-gray-800" title="{{ (b.label ~ ': ' ~ b.value)|forceescape }}">{{ b.value }}</span>
+                {% elif b.display == 'dot' %}
                     <span class="inline-block h-4 w-4 rounded-full"
                           style="background: {{ {'success': '#22c55e', 'warning': '#f59e0b', 'danger': '#ef4444'}.get(b.tone, '#cbd5e1') }}"
                           title="{{ (b.label ~ ': ' ~ b.value)|forceescape }}" role="img" aria-label="{{ (b.label ~ ': ' ~ b.value)|forceescape }}"></span>
+                {% else %}
+                    {{ status_label(b.label ~ ': ' ~ b.value, b.tone, '') }}
                 {% endif %}
             {% endfor %}
         </div>
@@ -50,7 +54,7 @@
         {% for block in progress.report_groups %}
             {% if block.title %}
             <details class="rounded-md" {% if block.open %}open{% endif %}>
-                <summary class="cursor-pointer select-none text-xs font-semibold tracking-wide text-gray-500 py-1">{{ block.title }}{% set block_overdue = block.reports|selectattr('overdue')|list|length %}{% if block_overdue and not block.open %} <span class="normal-case font-medium text-red-700">· {{ _('%(n)s overdue', n=block_overdue) }}</span>{% endif %}</summary>
+                <summary class="cursor-pointer select-none text-xs font-semibold tracking-wide text-gray-500 py-1">{{ _('Year %(n)s', n=block.year) if block.year else block.title }}{% set block_overdue = block.reports|selectattr('overdue')|list|length %}{% if block_overdue and not block.open %} <span class="normal-case font-medium text-red-700">· {{ _('%(n)s overdue', n=block_overdue) }}</span>{% endif %}</summary>
                 <ul class="mt-1 space-y-1.5">{% for r in block.reports %}{{ report_row(r) }}{% endfor %}</ul>
             </details>
             {% else %}

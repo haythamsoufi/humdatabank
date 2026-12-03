@@ -325,7 +325,6 @@ def ensure_project_cycle_assignment(
             custom_name=f"{project.reference}{CYCLE_PERIOD_SEP}{slot}",
             is_active=True if is_active is None else bool(is_active),
             is_closed=not project.is_open,
-            enable_export_pdf=True,
         )
         db.session.add(af)
         db.session.flush()

@@ -14,9 +14,10 @@ from app import db
 from app.models.assignments import AssignedForm, AssignmentEntityStatus
 from app.models.enums import AssignmentScope, EntityType
 from app.models.projects import Project
+from app.services.projects.monitoring import DONE_STATUSES
 
-# A report counts as handed in once it left the reporter: submitted, approved, or waiting for a reviewer.
-HANDED_IN = ("submitted", "approved", "sent_for_review")
+# Handed in means the same as "done" on the programme's monitoring page: submitted or approved.
+HANDED_IN = DONE_STATUSES
 
 
 def _status(value) -> str:
@@ -53,10 +54,10 @@ def project_report_progress(
     ``visible_aes_ids`` limits this to the reports the viewer may open (a focal point may see only the final
     report); None counts every report.
 
-    The next report is the first one not handed in after the latest one handed in, so an old gap does not hide the
-    report that is due now; older gaps still count as overdue. Closed reports and cancelled ones are left out.
+    The next report is the earliest one still to hand in, as on the programme's monitoring page. Closed reports
+    and cancelled ones are left out.
     """
-    from app.services.projects.service import parse_cycle_slot
+    from app.services.projects.service import cycle_phase, parse_cycle_slot
 
     ids = sorted({int(i) for i in project_ids if i})
     if not ids:
@@ -65,7 +66,7 @@ def project_report_progress(
         db.session.query(
             AssignedForm.project_id, AssignmentEntityStatus.id, AssignmentEntityStatus.status,
             AssignmentEntityStatus.due_date, AssignedForm.period_name, AssignedForm.is_closed,
-            AssignmentEntityStatus.reopened_after_close,
+            AssignmentEntityStatus.reopened_after_close, AssignedForm.period_start, AssignedForm.period_end,
         )
         .join(AssignedForm, AssignedForm.id == AssignmentEntityStatus.assigned_form_id)
         .filter(
@@ -78,39 +79,46 @@ def project_report_progress(
     )
     visible = None if visible_aes_ids is None else {int(i) for i in visible_aes_ids}
     by_project: Dict[int, List[dict]] = {}
-    for pid, aes_id, status, due, period, closed, reopened in rows:
+    for pid, aes_id, status, due, period, closed, reopened, start, end in rows:
         status = _status(status)
         if status == "cancelled" or (visible is not None and aes_id not in visible):
             continue
+        # same rule as the entry form: a pending report whose window has not started opens read-only ("Upcoming")
+        upcoming = status == "pending" and cycle_phase(start, end, current_date) == "upcoming"
         by_project.setdefault(int(pid), []).append({
             "aes_id": aes_id,
             "status": status,
             "due": _date(due),
             "label": parse_cycle_slot(period) or (period or ""),
             "open": not closed or bool(reopened),
+            "upcoming": upcoming,
+            "opens_on": _date(start) if upcoming else None,
         })
 
     return {pid: summarize_cycles(cycles, current_date) for pid, cycles in by_project.items()}
 
 
 def summarize_cycles(cycles: List[dict], current_date: dt.date) -> Dict[str, Any]:
-    """Progress of one project from its reports (dicts with aes_id, status, due, label, open)."""
+    """Progress of one project from its reports (dicts with aes_id, status, due, label, open, and optionally
+    upcoming and opens_on)."""
     cycles = sorted(cycles, key=lambda c: (c["due"] is None, c["due"] or dt.date.max, c["label"]))
-    handed = [i for i, c in enumerate(cycles) if c["status"] in HANDED_IN]
-    start = handed[-1] + 1 if handed else 0
 
     def to_do(c):
         return c["open"] and c["status"] not in HANDED_IN
 
-    nxt = next((c for c in cycles[start:] if to_do(c)), None) or next((c for c in cycles if to_do(c)), None)
+    nxt = next((c for c in cycles if to_do(c)), None)
     overdue = [c for c in cycles if to_do(c) and c["due"] and c["due"] < current_date]
-    done = len(handed)
+    done = sum(1 for c in cycles if c["status"] in HANDED_IN)
     reports = [
         {
             "aes_id": c["aes_id"], "label": c["label"], "status": c["status"], "due": c["due"],
             "done": c["status"] in HANDED_IN,
             "overdue": bool(to_do(c) and c["due"] and c["due"] < current_date),
             "is_next": bool(nxt and c["aes_id"] == nxt["aes_id"]),
+            # what the row's button does: fill in the report, or only look at it
+            "editable": bool(c["open"] and not c.get("upcoming") and c["status"] not in HANDED_IN),
+            "upcoming": bool(c.get("upcoming")),
+            "opens_on": c.get("opens_on"),
         }
         for c in cycles
     ]
@@ -147,7 +155,9 @@ def group_reports(reports: List[dict]) -> List[Dict[str, Any]]:
                 continue
             year = 0
         if year not in by_year:
-            by_year[year] = {"title": f"Year {year}" if year else (r["label"] or ""), "reports": [], "open": False}
+            # the template says "Year n" in the viewer's language; ``title`` is the plain fallback
+            by_year[year] = {"year": year or None, "title": f"Year {year}" if year else (r["label"] or ""),
+                             "reports": [], "open": False}
             blocks.append(by_year[year])
         by_year[year]["reports"].append(r)
     for block in blocks:
@@ -158,32 +168,43 @@ def group_reports(reports: List[dict]) -> List[Dict[str, Any]]:
 
 
 def enrich_project_groups(
-    items: List[dict], current_date: dt.date, visible_aes_ids: Optional[Iterable[int]] = None
+    items: List[dict], current_date: dt.date, visible_aes_ids: Optional[Iterable[int]] = None, user=None
 ) -> None:
     """Add report progress, the next report and the facts line to the project cards in ``items`` (in place).
 
     ``visible_aes_ids``: the reports the viewer may open; progress and the next report count only those.
+    ``user``: the viewer, for the plugins' project page links (default: the signed-in user). Cards already
+    enriched are skipped, so calling this twice on the same items costs nothing.
     """
-    groups = [i for i in items or [] if i.get("type") == "project_group"]
+    groups = [i for i in items or [] if i.get("type") == "project_group" and "report_progress" not in i]
     if not groups:
         return
+    if user is None:
+        from flask_login import current_user as user
     ids = [g["project_id"] for g in groups]
     progress = project_report_progress(ids, current_date, visible_aes_ids)
     projects = {p.id: p for p in Project.query.filter(Project.id.in_(ids)).all()}
     facts: Dict[int, List[str]] = {}
     overview_urls: Dict[int, str] = {}
+    plain: Dict[int, bool] = {}
     try:
         from flask import current_app
 
         manager = getattr(current_app, "plugin_manager", None)
         if manager is not None:
             facts = manager.get_project_card_facts(list(projects.values()))
-            overview_urls = manager.get_project_overview_urls(list(projects.values()))
+            overview_urls = manager.get_project_overview_urls(list(projects.values()), user)
+            for group in groups:
+                form = _first_assigned_form(group)
+                plain[group["project_id"]] = bool(form is not None and manager.get_project_report_layout(form) == "plain")
     except Exception:  # plugin facts are extras; the card works without them
-        facts, overview_urls = {}, {}
+        facts, overview_urls, plain = {}, {}, {}
     for group in groups:
         pid = group["project_id"]
         project = projects.get(pid)
+        # Programmes whose reports use the plain layout show every report on the card (report list);
+        # the others keep core's card with the current round and its inline actions.
+        group["report_list"] = plain.get(pid, False)
         group["report_progress"] = progress.get(pid)
         group["card_facts"] = facts.get(pid, [])
         group["project_fund"] = project.fund if project else None
@@ -192,9 +213,19 @@ def enrich_project_groups(
         group["period_end"] = project.end_date if project else None
 
 
+def _first_assigned_form(group: dict):
+    for cycle in group.get("cycles") or []:
+        aes = cycle.get("item_object") if isinstance(cycle, dict) else None
+        form = getattr(aes, "assigned_form", None)
+        if form is not None:
+            return form
+    return None
+
+
 def project_overview_url(assigned_form) -> Optional[str]:
     """The page a project report links back to: the plugin's project overview, else the dashboard. None if not a project report."""
     from flask import current_app, url_for
+    from flask_login import current_user
 
     if assigned_form is None or getattr(assigned_form, "project_id", None) is None:
         return None
@@ -205,7 +236,7 @@ def project_overview_url(assigned_form) -> Optional[str]:
     manager = getattr(current_app, "plugin_manager", None)
     if project is not None and manager is not None:
         try:
-            url = manager.get_project_overview_urls([project]).get(project.id)
+            url = manager.get_project_overview_urls([project], current_user).get(project.id)
         except Exception:
             url = None
         if url:

@@ -34,7 +34,7 @@
         </p>
         {% endif %}
         {% set progress = item.report_progress|default(none) %}
-        {% if progress and progress.total %}
+        {% if item.report_list|default(false) and progress and progress.total %}
         <div class="mt-2" data-project-card-progress>
             <div class="flex items-center justify-between text-xs text-gray-600">
                 <span>{{ _('Reports handed in') }}</span>

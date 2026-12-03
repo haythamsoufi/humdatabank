@@ -1,0 +1,58 @@
+{# Under the project cards: what happened lately on these projects, and who is on them. Built by
+   build_my_project_activities / build_my_project_contacts (app/routes/main/helpers.py). #}
+{% from "components/_profile_icon.html" import profile_icon %}
+{% set contacts = my_project_contacts|default({}) %}
+{% if my_project_activities or contacts.focal or contacts.managers %}
+<div class="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-4" data-my-projects-side>
+    <div class="lg:col-span-2">
+        <h3 class="text-base font-semibold text-gray-700 mb-2">
+            <i class="fas fa-clock mr-2 text-green-700" aria-hidden="true"></i>{{ _('Recent activities') }}
+        </h3>
+        {% if my_project_activities %}
+        <ul class="space-y-2 max-h-96 overflow-y-auto border border-gray-100 rounded-lg p-2" data-my-projects-activities>
+            {% for activity in my_project_activities %}
+            {% set sp = activity.summary_params if activity.summary_params else {} %}
+            {% set title = sp.get('assignment_title') or sp.get('template') %}
+            {% set href = url_for('assignments.view_assignment', aes_id=activity.assignment_id) if activity.assignment_id else '' %}
+            {% set inner %}
+                    <span class="flex-shrink-0">{{ profile_icon(activity.user, 'md', false, false, false, 'avatar-circle') }}</span>
+                    <span class="min-w-0 text-sm">
+                        <span class="font-semibold text-gray-900">{{ (activity.user.name or activity.user.email.split('@')[0]) if activity.user else _('Unknown User') }}</span>
+                        <span class="text-xs text-gray-500 ml-1">{{ activity.time_ago }}{% if activity.timestamp %} <span class="text-gray-400">({{ activity.timestamp|format_datetime_localized('short', 'short') }})</span>{% endif %}</span>
+                        {% if title %}<span class="block text-xs text-gray-600 mt-0.5"><i class="fas fa-file-alt text-gray-400 mr-1" aria-hidden="true"></i>{{ title }}</span>{% endif %}
+                        <span class="block text-gray-700 mt-1">{{ render_activity_summary(activity) }}</span>
+                    </span>
+            {% endset %}
+            <li>
+                {% if href %}
+                <a href="{{ href }}" class="flex items-start gap-3 bg-white border border-gray-200 rounded-lg p-3 shadow-sm hover:shadow-md transition-shadow">{{ inner }}</a>
+                {% else %}
+                <div class="flex items-start gap-3 bg-white border border-gray-200 rounded-lg p-3 shadow-sm">{{ inner }}</div>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-sm text-gray-500">{{ _('No recent activities') }}</p>
+        {% endif %}
+    </div>
+    <div>
+        {% for label, people in ((_('National Society focal points'), contacts.focal|default([])), (_('IFRC project managers'), contacts.managers|default([]))) %}
+        {% if people %}
+        <h3 class="text-base font-semibold text-gray-700 mb-2 {{ 'mt-4' if not loop.first }}">
+            <i class="fas fa-users mr-2 text-gray-600" aria-hidden="true"></i>{{ label }}
+        </h3>
+        <ul class="space-y-2" data-my-projects-contacts>
+            {% for person in people %}
+            <li class="bg-white border border-gray-200 rounded-lg p-3 text-sm">
+                <span class="font-semibold text-gray-900">{{ person.name }}</span>
+                <a href="mailto:{{ person.email }}" class="block text-xs text-blue-700 hover:underline break-all">{{ person.email }}</a>
+                <span class="block text-xs text-gray-500 mt-1">{{ person.projects|join(', ') }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% endfor %}
+    </div>
+</div>
+{% endif %}

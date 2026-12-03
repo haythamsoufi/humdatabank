@@ -2272,6 +2272,59 @@ def dashboard_assigned_item_is_current(item, now) -> bool:
     return status_ts >= now - timedelta(days=365)
 
 
+def build_my_project_activities(user, limit=10):
+    """Latest activity on the user's projects (reports saved, handed in, approved, reopened), newest first.
+
+    Same rows and wording as the country activity list; reports the user may not open are left out.
+    """
+    from sqlalchemy import desc
+
+    from app.models import EntityActivityLog
+    from app.models.enums import EntityType
+    from app.services.notification.core import enhance_activity_with_audit_data
+    from app.services.projects.dashboard_cards import my_project_ids
+
+    project_ids = my_project_ids(user)
+    if not project_ids:
+        return []
+    rows = (
+        EntityActivityLog.query.filter(
+            EntityActivityLog.entity_type == EntityType.project.value,
+            EntityActivityLog.entity_id.in_(project_ids),
+        )
+        .order_by(desc(EntityActivityLog.timestamp))
+        .limit(limit * 4)
+        .all()
+    )
+    activities = filter_dashboard_assignment_activities([enhance_activity_with_audit_data(a, [], []) for a in rows])[:limit]
+    try:
+        enrich_dashboard_recent_activities(activities)
+    except Exception as exc:
+        current_app.logger.debug("Could not enrich project activities: %s", exc)
+    return activities
+
+
+def build_my_project_contacts(groups, user):
+    """The people on the user's projects, like the country focal points: National Society focal points and IFRC
+    project managers, one row per person with the projects they are on. The user themself is left out."""
+    from app.models import Project
+
+    ids = [g["project_id"] for g in groups or []]
+    if not ids:
+        return {"focal": [], "managers": []}
+    me = (getattr(user, "email", "") or "").strip().casefold()
+    out = {"focal": {}, "managers": {}}
+    for p in Project.query.filter(Project.id.in_(ids)).all():
+        title = p.title or p.reference
+        for key, name, email in (("focal", p.focal_name, p.focal_email), ("managers", p.manager_name, p.manager_email)):
+            email = (email or "").strip()
+            if not email or email.casefold() == me:
+                continue
+            entry = out[key].setdefault(email.casefold(), {"name": (name or "").strip() or email, "email": email, "projects": []})
+            entry["projects"].append(title)
+    return {k: sorted(v.values(), key=lambda e: e["name"].casefold()) for k, v in out.items()}
+
+
 def build_my_project_groups(user, current_date):
     """One project card per project that names ``user`` as manager or focal person, in every country.
 

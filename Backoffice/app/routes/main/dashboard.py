@@ -62,6 +62,8 @@ from app.routes.main.helpers import (
     group_dashboard_project_assignments,
     dashboard_assigned_item,
     dashboard_assigned_item_is_current,
+    build_my_project_activities,
+    build_my_project_contacts,
     build_my_project_groups,
 )
 
@@ -381,6 +383,13 @@ def dashboard():
         my_project_groups, my_project_aes = build_my_project_groups(current_user, current_date)
     except Exception as my_err:
         current_app.logger.warning("My projects could not be built: %s", my_err)
+    my_project_activities, my_project_contacts = [], {"focal": [], "managers": []}
+    if my_project_groups:
+        try:
+            my_project_activities = build_my_project_activities(current_user)
+            my_project_contacts = build_my_project_contacts(my_project_groups, current_user)
+        except Exception as side_err:
+            current_app.logger.warning("My projects activity and contacts could not be built: %s", side_err)
 
     if not user_entities:
         # Project managers, focal persons and programme teams work on projects, not on a country: nothing is missing.
@@ -1057,6 +1066,8 @@ def dashboard():
                        all_forms_for_display=all_forms_for_display,
                        current_assignments=current_assignments,
                        my_project_groups=my_project_groups,
+                       my_project_activities=my_project_activities,
+                       my_project_contacts=my_project_contacts,
                        past_assignments=past_assignments,
                        past_assignment_periods=past_assignment_periods,
                        show_country_select=show_country_select,

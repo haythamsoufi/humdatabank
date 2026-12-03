@@ -38096,3 +38096,11 @@ msgid ""
 "and returns that response. Use Original API as a contingency when a path "
 "should be served by the original system again."
 msgstr ""
+
+#: app/templates/core/dashboard/_my_projects_side.html:40
+msgid "IFRC project managers"
+msgstr ""
+
+#: app/templates/core/dashboard/_my_projects_side.html:40
+msgid "National Society focal points"
+msgstr ""

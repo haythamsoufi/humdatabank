@@ -5,7 +5,18 @@ Projects are stored in core ``project``. Each report is an AES on a *per-project
 with ``entity_type=project``.
 
 analyze() reads only. run() writes, one project per transaction, so one bad project
-never blocks the others.
+never blocks the others. run() holds the NSD import lock (``lock.py``), so the uploaded-file
+import, the daily refresh and ``flask nsd-refresh`` never run at the same time.
+
+What a run may change (see README, "Who owns which field"):
+- project fields (title, dates, amounts, contacts, status) follow MOMO;
+- the due date, active flag and NSD audience of a report follow MOMO until a Databank admin
+  changes them (``ownership.py``);
+- report answers are written only into reports nobody worked on yet (or with the overwrite
+  option), never into a report that was handed in (submitted, sent for review, approved);
+  unchanged values are not rewritten and ``submitted_at`` is never moved by a refresh;
+- contacts get access to their own project only; deactivated accounts stay deactivated;
+- report templates are not touched: they change only with ``flask nsd-ensure-templates``.
 """
 import datetime as dt
 import json
@@ -31,11 +42,21 @@ from plugins.nsd_projects import schedule as nsd_schedule
 
 from plugins.nsd_projects import final_labels as fl
 from plugins.nsd_projects import nsia_labels as nl
+from . import lock as import_lock
 from . import restrictions
 from . import layout
+from .ownership import FieldOwnership
 from .workbook import Book, logframe_structure
 
-ENTITY = 'country'  # geography grants still use country
+ENTITY = 'project'  # contacts get access to the projects that name them, not to the whole country
+ENSURE_TEMPLATES_HINT = nsd_schedule.ENSURE_TEMPLATES_HINT
+
+# A report in one of these states was handed in: a refresh never writes into it.
+HANDED_IN = frozenset({
+    AssignmentEntityStatusValue.submitted.value,
+    AssignmentEntityStatusValue.sent_for_review.value,
+    AssignmentEntityStatusValue.approved.value,
+})
 
 # items the importer prefills in each report; they do not count as report history
 PREFILLED = {
@@ -90,21 +111,14 @@ class Lookups:
     def __init__(self, write: bool = False):
         self.templates: Dict[str, dict] = {}
         self.problems: List[str] = []
-        # Only a real import creates templates and Access Groups; analysis must not write.
-        if write:
-            try:
-                from plugins.nsd_projects.ensure_templates import ensure_cbf_report_templates
-
-                ensure_cbf_report_templates(commit=True)
-            except Exception as exc:
-                self.problems.append(f'Could not prepare NSD report templates: {exc}')
+        # Templates are never built here: only `flask nsd-ensure-templates` creates or changes them.
         # Profile template is optional (identity lives in core project); quarter + final are required.
         for key, name in layout.TEMPLATE_NAMES.items():
             required = key != 'profile' and write
             self._load_template(key, name, required=required)
         self.ns_index, self.ns_by_country = self._ns_index()
         self.ns_country = {i: c for i, c in db.session.query(NationalSociety.id, NationalSociety.country_id).all()}
-        self.user_ids = {(e or '').strip().casefold(): uid for uid, e in db.session.query(User.id, User.email).all() if e}
+        self.user_ids = {restrictions.email_key(e): uid for uid, e in db.session.query(User.id, User.email).all() if e}
         self.nsd_roles = restrictions.load_roles()
         for code in restrictions.missing_roles(self.nsd_roles):
             self.problems.append(f'Role "{code}" does not exist yet. Run the RBAC seed so the NSD admin permission role is created.')
@@ -130,9 +144,7 @@ class Lookups:
                .filter(FormTemplateVersion.name == name).first())
         if not row:
             if required:
-                self.problems.append(
-                    f'Template "{name}" is not published and could not be auto-created.'
-                )
+                self.problems.append(f'Template "{name}" is not published. {ENSURE_TEMPLATES_HINT}')
             return
         tpl, ver = row
         # plain objects, not ORM rows: ORM rows expire at every commit and would re-query on each access
@@ -189,13 +201,14 @@ class Lookups:
         if section:
             cands = [i for i in cands if _norm(t['sections'][i.section_id].name) == _norm(section)]
         if not cands:
-            raise TemplateProblem(f'Template "{layout.TEMPLATE_NAMES[key]}" has no item "{label}"' + (f' in section "{section}"' if section else ''))
+            raise TemplateProblem(f'Template "{layout.TEMPLATE_NAMES[key]}" has no item "{label}"'
+                                  + (f' in section "{section}"' if section else '') + f'. {ENSURE_TEMPLATES_HINT}')
         return cands[0]
 
     def section(self, key: str, name: str):
         s = self.templates[key]['sections_by_name'].get(_norm(name))
         if not s:
-            raise TemplateProblem(f'Template "{layout.TEMPLATE_NAMES[key]}" has no section "{name}"')
+            raise TemplateProblem(f'Template "{layout.TEMPLATE_NAMES[key]}" has no section "{name}". {ENSURE_TEMPLATES_HINT}')
         return s
 
 
@@ -211,15 +224,18 @@ def analyze(book: Book) -> dict:
             r for (r,) in db.session.query(Project.reference).filter(Project.reference.in_(refs)).all()
         }
     unmatched_ns = sorted({p['ns_name'] for p in projects if lk.match_ns(p['ns_name'], p['country_iso3']) is None})
-    emails = {p[k].strip().casefold() for p in projects for k in ('ns_focal_email', 'ifrc_pm_email') if p.get(k)}
+    emails = {restrictions.email_key(p[k]) for p in projects for k in ('ns_focal_email', 'ifrc_pm_email') if p.get(k)}
     unknown_emails = sorted(e for e in emails if e not in lk.user_ids)
 
     sched = book.rows['Schedule']
     types = defaultdict(int)
     for r in sched:
         types[r['report_type']] += 1
+    missing = nsd_schedule.missing_templates()
+    problems = list(lk.problems) + ([f'NSD report templates are not published: {", ".join(missing)}. '
+                                     f'{ENSURE_TEMPLATES_HINT}'] if missing else [])
     return {
-        'problems': lk.problems,
+        'problems': problems,
         'projects': {'total': len(projects), 'new': len(projects) - len(existing), 'existing': len(existing)},
         'ns': {'matched': len(projects) - sum(1 for p in projects if lk.match_ns(p['ns_name'], p['country_iso3']) is None),
                'unmatched_names': unmatched_ns[:30], 'unmatched_count': len(unmatched_ns)},
@@ -249,9 +265,16 @@ class Run:
         self.book, self.uid, self.overwrite = book, user_id, overwrite_reports
         self.progress, self.cancelled = progress, cancelled
         self.lk = Lookups(write=True)
+        self.ownership = FieldOwnership.load()
         self.stats = defaultdict(int)
         self.roles = {}
         self.messages: List[str] = []
+        # Collected for the compact summary at the top of the change log.
+        self.inactive_contacts: Dict[str, List[str]] = defaultdict(list)   # email -> project references
+        self.ambiguous_contacts: Dict[str, List[str]] = defaultdict(list)
+        self.revoked: List[str] = []
+        self.team_changes: Dict[str, List[str]] = {'added': [], 'removed': []}
+        self._touched = False  # did the current report get a changed value?
         self.logframes = defaultdict(list)
         for r in book.rows['Logframe']:
             self.logframes[r['reference']].append(r)
@@ -268,9 +291,73 @@ class Run:
         if len(self.messages) < 200:
             self.messages.append(msg)
 
+    def flag_missing_projects(self) -> None:
+        """NSD projects in the Databank that this workbook no longer has. They are listed, never deleted."""
+        refs = {p['reference'] for p in self.book.rows['Projects']}
+        rows = db.session.query(Project.reference).filter(Project.portfolio == 'NSD').all()
+        self.missing_projects = sorted(r for (r,) in rows if r and r not in refs)
+        self.stats['projects_not_in_momo'] = len(self.missing_projects)
+
+    def summary(self) -> List[str]:
+        """Short lines for the top of the change log (it shows only the first messages)."""
+        lines = []
+
+        def sample(values, n=8):
+            values = list(values)
+            return ', '.join(values[:n]) + (f' and {len(values) - n} more' if len(values) > n else '')
+
+        kept = self.ownership.kept
+        if kept:
+            names = {'due': 'due date', 'active': 'active flag', 'audience': 'NSD groups'}
+            lines.append(f'Kept {len(kept)} Databank change(s) an admin made after the last import (MOMO not applied): '
+                         + sample(f"{k['cycle']} {names.get(k['field'], k['field'])}" for k in kept))
+        if self.inactive_contacts:
+            lines.append(f'{len(self.inactive_contacts)} MOMO contact(s) have a deactivated account; they were not '
+                         'reactivated and got no access: '
+                         + sample(f"{e} ({', '.join(sorted(set(r)))})" for e, r in sorted(self.inactive_contacts.items())))
+        if self.ambiguous_contacts:
+            lines.append(f'{len(self.ambiguous_contacts)} MOMO contact email(s) match more than one active account; '
+                         'no access granted: ' + sample(sorted(self.ambiguous_contacts)))
+        if self.revoked:
+            lines.append(f'Removed project access of {len(self.revoked)} former contact(s): ' + sample(self.revoked))
+        added, removed = self.team_changes.get('added') or [], self.team_changes.get('removed') or []
+        if added or removed:
+            lines.append(f'NSD Team group synced with the NSD admins: {len(added)} added'
+                         + (f' ({sample(added)})' if added else '') + f', {len(removed)} removed'
+                         + (f' ({sample(removed)})' if removed else '') + '.')
+        missing = getattr(self, 'missing_projects', [])
+        if missing:
+            lines.append(f'{len(missing)} NSD project(s) are in the Databank but not in this MOMO workbook '
+                         '(left unchanged, check in MOMO): ' + sample(missing))
+        if self.ownership.first_tracked:
+            lines.append(f'{self.ownership.first_tracked} due date / active / group value(s) set from MOMO for the '
+                         'first time since change tracking started.')
+        return lines
+
+    def result(self, failed: int, cancelled: bool = False) -> dict:
+        return {'stats': dict(self.stats), 'messages': self.summary() + self.messages, 'failed': failed,
+                'cancelled': cancelled}
+
     # -- low level writers
+    @staticmethod
+    def same_answer(fd, value=None, disagg=None, dtype=None) -> bool:
+        """True when the stored answer already is what the import would write."""
+        if fd.data_not_available or fd.not_applicable:
+            return False
+        if disagg is not None:
+            return fd.value is None and fd.disagg_data == disagg and (fd.disagg_type or None) == (dtype or None)
+        stored = fd.disagg_data
+        if stored not in (None, {}, []):
+            return False
+        return (fd.value if fd.value not in ('',) else None) == (None if value is None else str(value))
+
     def put(self, aes, item, value=None, disagg=None, dtype=None, when=None):
+        """Write one answer. An answer that is already what MOMO has is left alone, so a refresh does not touch the
+        row (``FormData.submitted_at`` has ``onupdate=utcnow`` and would otherwise move on every run)."""
         fd = FormData.query.filter_by(assignment_entity_status_id=aes.id, form_item_id=item.id).first()
+        if fd is not None and self.same_answer(fd, value, disagg, dtype):
+            self.stats['values_unchanged'] += 1
+            return
         if fd is None:
             fd = FormData(assignment_entity_status_id=aes.id, form_item_id=item.id, created_by_user_id=self.uid)
             db.session.add(fd)
@@ -283,7 +370,9 @@ class Run:
             fd.not_applicable = False
         else:
             fd.set_simple_value(value)
+        # Set explicitly, so the column's onupdate does not pick "now" for an answer MOMO dates.
         fd.submitted_at = when or utcnow()
+        self._touched = True
         self.stats['values'] += 1
 
     def get_assignment(
@@ -313,6 +402,7 @@ class Run:
             existed_aes = AssignmentEntityStatus.query.filter_by(
                 assigned_form_id=existed_af.id, entity_type=ENTITY_TYPE, entity_id=proj.project.id
             ).first()
+        was_active = bool(existed_af.is_active) if existed_af is not None else None
         aes = nsd_schedule.ensure_project_aes(
             proj.project,
             slot,
@@ -321,8 +411,11 @@ class Run:
             template_id=tpl_id,
             period_start=period_start,
             period_end=period_end,
+            ownership=self.ownership,
         )
-        if not proj.active:
+        # An admin's "reopen after close" stays, unless this import is what closes the cycle (or creates it closed).
+        af_now = db.session.get(AssignedForm, aes.assigned_form_id)
+        if af_now is not None and not af_now.is_active and was_active in (None, True) and aes.reopened_after_close:
             aes.reopened_after_close = False
         if existed_af is None:
             self.stats['assignments_created'] += 1
@@ -348,10 +441,15 @@ class Run:
         return False
 
     def finish_aes(self, aes, status: str, when: Optional[dt.datetime]):
+        """Recount completion and set the MOMO status, only when something changed (no new timestamps otherwise)."""
+        new = AssignmentEntityStatusValue.submitted if status == 'Submitted' else AssignmentEntityStatusValue.in_progress
+        current = getattr(aes.status, 'value', aes.status)
+        if not self._touched and current == new.value:
+            return
         db.session.flush()
         AssignmentCompletionService.refresh_and_persist(aes.id)
-        new = AssignmentEntityStatusValue.submitted if status == 'Submitted' else AssignmentEntityStatusValue.in_progress
-        apply_entity_status_change(aes, new, self.uid, now=when or utcnow())
+        if current != new.value:
+            apply_entity_status_change(aes, new, self.uid, now=when or utcnow())
 
     def repeat_rows(self, aes, key: str, section_name: str, rows: List[dict], fields: Dict[str, str]):
         """Replace the instances of one repeat section; fields maps item label -> key in the row dict."""
@@ -389,7 +487,10 @@ class Run:
             self.note(f'{ref}: National Society "{p["ns_name"]}" not found, project skipped')
             return
         frame = logframe_structure(self.logframes.get(ref, []))
-        existed = Project.query.filter_by(reference=ref).first() is not None
+        before = Project.query.filter_by(reference=ref).first()
+        existed = before is not None
+        previous_contacts = {restrictions.email_key(e) for e in ((before.focal_email, before.manager_email) if before else ())
+                             if e and e.strip()}
         project = nsd_schedule.upsert_project_from_import(p, country_id, logframe=frame or None)
         self.stats['projects_updated' if existed else 'projects_created'] += 1
         self.stats['profiles'] += 1
@@ -402,51 +503,69 @@ class Run:
             project=project,
         )
 
-        self._ensure_contacts(p, country_id)
+        self._ensure_contacts(p, project, previous_contacts)
 
         for s in self.sched.get(ref, []):
             self.write_schedule_row(proj, s)
         if ref in self.final and not any(s['report_type'] == 'CBF final report' for s in self.sched.get(ref, [])):
             self.write_schedule_row(proj, {'report_type': 'CBF final report', 'period': layout.FINAL_PERIOD, 'deadline': ''})
 
-    def _ensure_contacts(self, p: dict, country_id: int) -> None:
-        """Create missing contact users, put them in NSD Access Groups, grant country access."""
+    def _ensure_contacts(self, p: dict, project: Project, previous_contacts=frozenset()) -> None:
+        """Give the project's MOMO contacts access to this project's reports.
+
+        A contact gets (or keeps) an account, the NSD Access Group of their role and access to this one project
+        (``UserEntityPermission('project', id)``), not to the whole country. Deactivated accounts are not reactivated
+        and get nothing; they are listed in the change log. When MOMO names a different contact than last time, the
+        previous contact's access to this project is removed (other access they have is not touched).
+        """
         groups = getattr(self.lk, 'access_groups', None) or {}
         editor = getattr(self.lk, 'editor_role', None)
         pm_role = getattr(self.lk, 'pm_overview_role', None)
+        ref = p['reference']
 
         contacts = (
             ('ns_focal_email', 'ns_focal_name', 'focal', False),
             ('ifrc_pm_email', 'ifrc_pm_name', 'pm', True),
         )
-        for email_key, name_key, group_key, is_pm in contacts:
-            email = (p.get(email_key) or '').strip()
+        current = set()
+        for email_field, name_field, group_key, is_pm in contacts:
+            email = (p.get(email_field) or '').strip()
             if not email or '@' not in email:
                 continue
+            current.add(restrictions.email_key(email))
             group = groups.get(group_key)
             if group is None:
-                # Fall back to country grant only when groups could not be prepared
-                uid = self.lk.user_ids.get(email.casefold())
-                if uid:
-                    db.session.get(User, uid).add_entity_permission(ENTITY, country_id)
-                    self.stats['access_grants'] += 1
-                continue
+                raise RuntimeError('NSD Access Groups are not ready; no access was granted')
             also = [r for r in (editor, pm_role if is_pm else None) if r is not None]
             try:
-                user, created = restrictions.ensure_contact_user(
+                user, outcome = restrictions.ensure_contact_user(
                     email=email,
-                    name=(p.get(name_key) or '').strip(),
+                    name=(p.get(name_field) or '').strip(),
                     group=group,
                     also_roles=also,
                 )
             except ValueError:
                 continue
-            user.add_entity_permission(ENTITY, country_id)
-            self.lk.user_ids[email.casefold()] = user.id
-            self.stats['access_grants'] += 1
-            if created:
+            if outcome == restrictions.CONTACT_INACTIVE:
+                self.inactive_contacts[restrictions.email_key(email)].append(ref)
+                self.stats['contacts_inactive'] += 1
+                continue
+            if outcome == restrictions.CONTACT_AMBIGUOUS or user is None:
+                self.ambiguous_contacts[restrictions.email_key(email)].append(ref)
+                self.stats['contacts_ambiguous'] += 1
+                continue
+            if getattr(user.add_entity_permission(ENTITY, project.id), 'id', 0) is None:  # new, not yet flushed
+                self.stats['access_grants'] += 1
+            self.lk.user_ids[restrictions.email_key(email)] = user.id
+            if outcome == restrictions.CONTACT_CREATED:
                 self.stats['users_created'] += 1
             self.stats['group_memberships'] += 1
+
+        for old in sorted(previous_contacts - current):
+            for user in restrictions.users_with_email(old):
+                if user.remove_entity_permission(ENTITY, project.id):
+                    self.revoked.append(f'{old} on {ref}')
+                    self.stats['access_revoked'] += 1
 
     @staticmethod
     def _date(v: str) -> str:
@@ -533,6 +652,12 @@ class Run:
             period_end=s.get('period_end'),
         )
         self.stats['schedule_rows'] += 1
+        status = getattr(aes.status, 'value', aes.status)
+        if status in HANDED_IN:
+            # Handed in (submitted, sent for review or approved): the report is left exactly as it is.
+            self.stats['reports_skipped_handed_in'] += 1
+            return
+        self._touched = False
         self.prefill(aes, key, proj.p, suffix)
         if rtype in NSIA_KINDS:
             row = (self.nsia.get((proj.reference, rtype, period))
@@ -553,7 +678,9 @@ class Run:
             self.finish_prefilled(aes)
 
     def finish_prefilled(self, aes):
-        """A report with only the prefilled information keeps its pending status."""
+        """A report with only the prefilled information keeps its status; completion is recounted only on change."""
+        if not self._touched:
+            return
         db.session.flush()
         AssignmentCompletionService.refresh_and_persist(aes.id)
 
@@ -696,31 +823,51 @@ class Run:
 
 
 def run(book: Book, user_id: int, overwrite_reports: bool, progress, cancelled) -> dict:
-    """Write everything. Returns {'stats', 'messages', 'failed'}."""
+    """Write everything. Returns {'stats', 'messages', 'failed', 'cancelled'} (and 'busy' when the lock is taken).
+
+    Runs under the NSD import lock, so an upload, the daily refresh and ``flask nsd-refresh`` never overlap.
+    """
+    projects = book.rows['Projects']
+    try:
+        with import_lock.single_import():
+            return _run_locked(book, user_id, overwrite_reports, progress, cancelled)
+    except import_lock.ImportBusy:
+        return {'stats': {}, 'messages': ['Another NSD import or refresh is running; try again later.'],
+                'failed': len(projects), 'cancelled': False, 'busy': True}
+
+
+def _run_locked(book: Book, user_id: int, overwrite_reports: bool, progress, cancelled) -> dict:
+    projects = book.rows['Projects']
+    missing = nsd_schedule.missing_templates()
+    if missing:
+        return {'stats': {}, 'messages': ['NSD report templates are not published: ' + ', '.join(missing) + '. '
+                                          + ENSURE_TEMPLATES_HINT], 'failed': len(projects), 'cancelled': False}
     r = Run(book, user_id, overwrite_reports, progress, cancelled)
     if r.lk.problems:
-        return {'stats': {}, 'messages': r.lk.problems, 'failed': len(book.rows['Projects']), 'cancelled': False}
-    r.note('NSD reports use per-project cycle assignments (scope=project_cycle) with entity_type=project. '
-           'Country access for contact emails still opens those project reports.')
+        return {'stats': {}, 'messages': r.lk.problems, 'failed': len(projects), 'cancelled': False}
     try:
-        nsd_schedule.ensure_cbf_templates_ready()
-        db.session.flush()
-    except RuntimeError as exc:
-        return {'stats': {}, 'messages': [str(exc)], 'failed': len(book.rows['Projects']), 'cancelled': False}
-    projects = book.rows['Projects']
+        r.team_changes = restrictions.sync_nsd_team()
+    except Exception as exc:
+        db.session.rollback()
+        r.note(f'NSD Team group could not be synced with the NSD admins: {type(exc).__name__}: {str(exc)[:200]}')
     failed = 0
     for i, p in enumerate(projects, 1):
         if cancelled():
-            return {'stats': dict(r.stats), 'messages': r.messages, 'failed': failed, 'cancelled': True}
+            return r.result(failed, cancelled=True)
         try:
             r.import_project(p)
+            r.ownership.stage()
             db.session.commit()
+            r.ownership.committed()
         except TemplateProblem as exc:
             db.session.rollback()
+            r.ownership.rolled_back()
             return {'stats': dict(r.stats), 'messages': [str(exc)], 'failed': len(projects), 'cancelled': False}
         except Exception as exc:  # one project must not stop the others
             db.session.rollback()
+            r.ownership.rolled_back()
             failed += 1
             r.note(f'{p["reference"]}: {type(exc).__name__}: {str(exc)[:200]}')
         progress(i, len(projects), p['reference'])
-    return {'stats': dict(r.stats), 'messages': r.messages, 'failed': failed, 'cancelled': False}
+    r.flag_missing_projects()
+    return r.result(failed)

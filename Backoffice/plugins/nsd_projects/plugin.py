@@ -488,24 +488,23 @@ class NsdProjectsPlugin(BasePlugin):
         return role_ids
 
     def get_scheduled_jobs(self) -> List[ScheduledJob]:
-        """Refresh from MOMO a minute after start, then every NSD_REFRESH_INTERVAL_HOURS (off by default)."""
-        import datetime as dt
+        """Daily MOMO refresh at a fixed UTC time, like the Emergency Operations GO sync (off by default).
 
+        The job imports the prepared master workbook under the NSD import lock; it never runs NSD_REFRESH_COMMAND
+        (that is `flask nsd-refresh`, for cron). See refresh.py.
+        """
         from plugins.nsd_projects import refresh
 
         if not refresh.is_enabled():
             return []
+        hour, minute = refresh.schedule_utc()
         return [
             ScheduledJob(
                 job_id="nsd_projects_refresh",
-                name="Refresh NSD projects from MOMO (on start, then daily)",
-                func=refresh.run_refresh,
-                trigger="interval",
-                trigger_args={
-                    "hours": refresh.interval_hours(),
-                    # timezone-aware: the scheduler reads a naive time in its own zone, not the process clock's
-                    "next_run_time": dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1),
-                },
+                name="Refresh NSD projects from the MOMO workbook (daily)",
+                func=refresh.scheduled_refresh,
+                trigger="cron",
+                trigger_args={"hour": hour, "minute": minute, "timezone": "UTC"},
             ),
         ]
 

@@ -1,13 +1,15 @@
-"""Create and publish the NSD CBF report templates when missing.
+"""Create the NSD report templates, and bring existing ones up to the NSD structure, on explicit request only.
 
-The master import and shared-slot schedule require published templates named in
-``layout.TEMPLATE_NAMES``. Admins no longer need to build them by hand first —
-this module creates a usable published structure (sections + items the importer
-writes to) and fills any missing labels on an already-published version.
+The import needs published templates named in ``layout.TEMPLATE_NAMES``. They are built by
+``flask nsd-ensure-templates`` (see :func:`ensure_cbf_report_templates`), never by the import or the refresh. Changes
+to a template that reports already use are limited to settings; structural changes go to a draft version that an
+admin reviews and deploys in the Form Builder, and an item that holds answers is never renamed or archived here.
 """
 from __future__ import annotations
 
+import json
 import logging
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from app import db
@@ -287,10 +289,18 @@ def _archive_old_followup(version: FormTemplateVersion) -> None:
             section.archived = True
 
 
+# Ids of the sections a version had before the current builder run. ``_archive_empty_sections`` only archives sections
+# the run itself created, never one an admin made (also when called from ensure_nsia).
+_PREEXISTING_SECTIONS: Optional[set] = None
+
+
 def _archive_empty_sections(version: FormTemplateVersion) -> None:
     """Sections the builder created for items that already live elsewhere (a template built by hand names its
-    sections differently) stay empty; they would show as blank cards in the report."""
+    sections differently) stay empty; they would show as blank cards in the report. Only sections created by this run
+    are archived."""
     for section in FormSection.query.filter_by(version_id=version.id, archived=False).all():
+        if _PREEXISTING_SECTIONS is not None and section.id in _PREEXISTING_SECTIONS:
+            continue
         has_items = FormItem.query.filter_by(section_id=section.id, archived=False).first() is not None
         has_children = FormSection.query.filter_by(parent_section_id=section.id, archived=False).first() is not None
         if not has_items and not has_children:
@@ -605,103 +615,312 @@ def _builders() -> Dict[str, Any]:
     }
 
 
-def _get_or_create_published(name: str, description: str, owner_id: Optional[int]) -> Tuple[FormTemplate, FormTemplateVersion, bool]:
-    """Return published (template, version). Creates or promotes when needed."""
-    version = (
-        FormTemplateVersion.query.filter(FormTemplateVersion.name == name)
-        .order_by(FormTemplateVersion.id.desc())
-        .first()
-    )
-    created = False
-    if version is None:
-        template = FormTemplate(created_by=owner_id, owned_by=owner_id)
-        db.session.add(template)
-        db.session.flush()
-        now = utcnow()
-        version = FormTemplateVersion(
-            template_id=template.id,
-            version_number=1,
-            status=FormTemplateVersionStatusValue.published,
-            name=name,
-            description=description,
-            created_by=owner_id,
-            updated_by=owner_id,
-            created_at=now,
-            updated_at=now,
-            enable_export_pdf=True,
-            enable_export_excel=True,
-        )
-        db.session.add(version)
-        db.session.flush()
-        template.published_version_id = version.id
-        created = True
-        log.info("NSD templates: created published template %r (id=%s)", name, template.id)
-        return template, version, created
+# --------------------------------------------------------------------------------------------- the safe builder
+@dataclass
+class TemplateReport:
+    """What ``ensure_cbf_report_templates`` did (or would do) for one template."""
 
-    template = version.template
-    if template is None:
-        raise RuntimeError(f"FormTemplateVersion {version.id} has no template")
+    key: str
+    name: str
+    template_id: Optional[int] = None
+    version_id: Optional[int] = None
+    outcome: str = "unchanged"  # created | updated | unchanged | refused | missing
+    changes: List[str] = field(default_factory=list)
+    reason: str = ""
+    pdf_export: Optional[bool] = None
 
-    changed = False
-    if version.status != FormTemplateVersionStatusValue.published:
-        version.status = FormTemplateVersionStatusValue.published
-        changed = True
-    if template.published_version_id != version.id:
-        template.published_version_id = version.id
-        changed = True
-    if changed:
-        log.info("NSD templates: published existing version for %r (id=%s)", name, template.id)
-    return template, version, created
+    def line(self) -> str:
+        head = f"{self.name}: {self.outcome}"
+        if self.version_id:
+            head += f" (template {self.template_id}, version {self.version_id})"
+        if self.reason:
+            head += f" - {self.reason}"
+        return head
 
 
-def ensure_cbf_report_templates(*, commit: bool = True) -> Dict[str, int]:
-    """Ensure quarter + final CBF templates exist and are published with required fields.
-
-    Returns ``{template_key: template_id}`` for the required report templates.
-    """
-    owner_id = _owner_id()
-    out: Dict[str, int] = {}
-    dirty = False
-
+def _specs() -> List[Tuple[str, str, str]]:
     from plugins.nsd_projects import nsia_labels as nl
 
-    specs = (
-        (
-            "CBF quarter",
-            layout.TEMPLATE_NAMES["CBF quarter"],
-            "NSD CBF quarterly progress report (auto-created for master import).",
-        ),
-        (
-            "CBF final report",
-            layout.TEMPLATE_NAMES["CBF final report"],
-            "NSD CBF final report (auto-created for master import).",
-        ),
-    ) + tuple(
-        (kind, layout.TEMPLATE_NAMES[kind], f"{nl.TEMPLATE_NAMES[kind]} (auto-created for master import).")
-        for kind in nl.KINDS
-    )
-    builders = _builders()
+    return [
+        ("CBF quarter", layout.TEMPLATE_NAMES["CBF quarter"], "NSD CBF quarterly progress report."),
+        ("CBF final report", layout.TEMPLATE_NAMES["CBF final report"], "NSD CBF final report."),
+    ] + [(kind, layout.TEMPLATE_NAMES[kind], f"{nl.TEMPLATE_NAMES[kind]}.") for kind in nl.KINDS]
 
-    for key, name, description in specs:
-        before_items = 0
-        template, version, created = _get_or_create_published(name, description, owner_id)
-        before_items = FormItem.query.filter_by(version_id=version.id, archived=False).count()
-        builder = builders[key]
+
+def _published(name: str) -> Optional[Tuple[FormTemplate, FormTemplateVersion]]:
+    row = (
+        db.session.query(FormTemplate, FormTemplateVersion)
+        .join(FormTemplateVersion, FormTemplateVersion.id == FormTemplate.published_version_id)
+        .filter(FormTemplateVersion.name == name)
+        .order_by(FormTemplate.id)
+        .first()
+    )
+    return (row[0], row[1]) if row else None
+
+
+def _create_published(name: str, description: str, owner_id: Optional[int]) -> Tuple[FormTemplate, FormTemplateVersion]:
+    """A brand-new template whose first version is published (nothing can hold answers yet). PDF export is on, so new
+    NSD reports inherit it through the core template defaults (``inherit_on_new_report``)."""
+    template = FormTemplate(created_by=owner_id, owned_by=owner_id)
+    db.session.add(template)
+    db.session.flush()
+    now = utcnow()
+    version = FormTemplateVersion(
+        template_id=template.id,
+        version_number=1,
+        status=FormTemplateVersionStatusValue.published,
+        name=name,
+        description=description,
+        created_by=owner_id,
+        updated_by=owner_id,
+        created_at=now,
+        updated_at=now,
+        enable_export_pdf=True,
+        enable_export_excel=True,
+    )
+    db.session.add(version)
+    db.session.flush()
+    template.published_version_id = version.id
+    return template, version
+
+
+def _lock_template(template_id: int) -> None:
+    """Row lock on the template, like the Form Builder takes before a version change."""
+    FormTemplate.query.filter_by(id=template_id).with_for_update().first()
+
+
+def _snapshot(version_id: int) -> Dict[str, Dict[int, tuple]]:
+    def cfg(value) -> str:
+        return json.dumps(value, sort_keys=True, default=str)
+
+    sections = {
+        s.id: (s.name, bool(s.archived), s.parent_section_id, float(s.order or 0), cfg(s.config))
+        for s in FormSection.query.filter_by(version_id=version_id).all()
+    }
+    items = {
+        i.id: (i.label, bool(i.archived), i.section_id, i.item_type, i.type, float(i.order or 0), cfg(i.config),
+               i.stable_key)
+        for i in FormItem.query.filter_by(version_id=version_id).all()
+    }
+    return {"sections": sections, "items": items}
+
+
+def _diff(before: dict, after: dict) -> Tuple[List[str], List[str], List[int]]:
+    """(structural changes, settings changes, ids of existing items renamed, archived or retyped)."""
+    structural: List[str] = []
+    settings: List[str] = []
+    touched_items: List[int] = []
+    for sid, now in after["sections"].items():
+        was = before["sections"].get(sid)
+        if was is None:
+            structural.append(f'new section "{now[0]}"' + (" (archived, empty)" if now[1] else ""))
+            continue
+        if was[0] != now[0]:
+            structural.append(f'section "{was[0]}" renamed to "{now[0]}"')
+        if was[1] != now[1]:
+            structural.append(f'section "{now[0]}" ' + ("archived" if now[1] else "restored"))
+        if was[2] != now[2]:
+            structural.append(f'section "{now[0]}" moved')
+        if was[3] != now[3]:
+            settings.append(f'section "{now[0]}" order')
+        if was[4] != now[4]:
+            settings.append(f'section "{now[0]}" settings')
+    for iid, now in after["items"].items():
+        was = before["items"].get(iid)
+        if was is None:
+            structural.append(f'new item "{now[0]}"')
+            continue
+        if was[0] != now[0]:
+            structural.append(f'item "{was[0]}" renamed to "{now[0]}"')
+            touched_items.append(iid)
+        if was[1] != now[1]:
+            structural.append(f'item "{now[0]}" ' + ("archived" if now[1] else "restored"))
+            touched_items.append(iid)
+        if was[2] != now[2]:
+            structural.append(f'item "{now[0]}" moved to another section')
+        if (was[3], was[4]) != (now[3], now[4]):
+            structural.append(f'item "{now[0]}" type changed')
+            touched_items.append(iid)
+        if was[5] != now[5]:
+            settings.append(f'item "{now[0]}" order')
+        if was[6] != now[6]:
+            settings.append(f'item "{now[0]}" settings')
+    return structural, settings, touched_items
+
+
+def _items_with_answers(template_id: int, item_ids: Sequence[int]) -> List[str]:
+    """Labels of the given items that hold answers, here or (by stable key) in another version of the template."""
+    from app.models import FormData, RepeatGroupData
+
+    out = []
+    for item in FormItem.query.filter(FormItem.id.in_(list(item_ids))).all():
+        ids = {item.id}
+        if item.stable_key:
+            ids |= {i.id for i in FormItem.query.filter_by(template_id=template_id, stable_key=item.stable_key).all()}
+        has = (
+            db.session.query(FormData.id).filter(FormData.form_item_id.in_(ids)).first() is not None
+            or db.session.query(RepeatGroupData.id).filter(RepeatGroupData.form_item_id.in_(ids)).first() is not None
+        )
+        if has:
+            out.append(item.label)
+    return out
+
+
+def _template_in_use(template_id: int) -> bool:
+    from app.models import AssignedForm
+
+    return db.session.query(AssignedForm.id).filter(AssignedForm.template_id == template_id).first() is not None
+
+
+def _apply_builder(report: TemplateReport, template: FormTemplate, version: FormTemplateVersion, builder, *,
+                   allow_structural: bool, dry_run: bool) -> None:
+    """Run the builder on ``version`` inside a savepoint; keep the result only when it is safe."""
+    global _PREEXISTING_SECTIONS
+
+    before = _snapshot(version.id)
+    savepoint = db.session.begin_nested()
+    _PREEXISTING_SECTIONS = set(before["sections"])
+    try:
         builder(template, version)
         db.session.flush()
         _archive_empty_sections(version)
         db.session.flush()
-        after_items = FormItem.query.filter_by(version_id=version.id, archived=False).count()
-        if created or after_items > before_items:
-            dirty = True
-            log.info(
-                "NSD templates: ensured %r structure (%s -> %s items)",
-                name,
-                before_items,
-                after_items,
-            )
-        out[key] = int(template.id)
+    except Exception:
+        savepoint.rollback()
+        raise
+    finally:
+        _PREEXISTING_SECTIONS = None
+    structural, settings, touched = _diff(before, _snapshot(version.id))
+    report.changes = structural + settings
+    answered = _items_with_answers(template.id, touched) if touched else []
+    if answered:
+        savepoint.rollback()
+        report.outcome = "refused"
+        report.reason = ("it would rename, archive or retype items that hold answers: " + ", ".join(answered[:10])
+                         + ". Make such a change by hand in the Form Builder (draft, then deploy).")
+        return
+    if structural and not allow_structural:
+        savepoint.rollback()
+        report.outcome = "refused"
+        report.reason = ("reports use the published version, so structural changes are not made in place. "
+                         "Create a draft in the Form Builder (New version), run `flask nsd-ensure-templates --draft`, "
+                         "review the draft and deploy it there.")
+        return
+    if not report.changes:
+        savepoint.rollback()
+        report.outcome = "unchanged"
+        return
+    if dry_run:
+        savepoint.rollback()
+    else:
+        savepoint.commit()
+    report.outcome = "updated"
 
-    if commit:
-        db.session.commit()  # also relabels / restyles items of templates that already existed
-    return out
+
+def ensure_cbf_report_templates(*, commit: bool = True, dry_run: bool = False, draft: bool = False,
+                                enable_pdf: bool = False) -> List[TemplateReport]:
+    """Create the NSD report templates that do not exist yet, and bring existing ones up to the NSD structure safely.
+
+    Only ``flask nsd-ensure-templates`` calls this; the import and the refresh never build templates.
+
+    * A template that does not exist at all is created with a published first version (PDF export on).
+    * A published version that no report uses yet is updated in place.
+    * A published version that reports use only gets setting changes (hints, placeholders, table styles, order);
+      structural changes (new, renamed, archived or moved items and sections) are refused and reported. With
+      ``draft=True`` they are made on the template's existing draft version instead, to review and deploy in the Form
+      Builder (deploy moves the answers). A draft is never published here.
+    * Renaming, archiving or retyping an item that holds answers is always refused.
+    * A template that exists only as an unpublished version is reported, not published.
+
+    With ``dry_run`` nothing is kept. ``enable_pdf`` turns PDF export on for the published versions that have it off
+    (new reports take the template's PDF default when their project has no saved report settings).
+    """
+    owner_id = _owner_id()
+    builders = _builders()
+    reports: List[TemplateReport] = []
+
+    for key, name, description in _specs():
+        report = TemplateReport(key=key, name=name)
+        reports.append(report)
+        found = _published(name)
+        if found is None:
+            other = (
+                FormTemplateVersion.query.filter(FormTemplateVersion.name == name)
+                .order_by(FormTemplateVersion.id.desc())
+                .first()
+            )
+            if other is not None:
+                report.template_id, report.version_id = other.template_id, other.id
+                report.outcome = "missing"
+                report.reason = (f"only an unpublished version ({getattr(other.status, 'value', other.status)}) "
+                                 "exists. Publish or deploy it in the Form Builder; it is not published here.")
+                continue
+            savepoint = db.session.begin_nested()
+            template, version = _create_published(name, description, owner_id)
+            builders[key](template, version)
+            db.session.flush()
+            report.template_id, report.version_id = template.id, version.id
+            report.outcome = "created"
+            report.pdf_export = True
+            report.changes = [f"{len(_snapshot(version.id)['items'])} items"]
+            if dry_run:
+                savepoint.rollback()
+            else:
+                savepoint.commit()
+            log.info("NSD templates: created %r", name)
+            continue
+
+        template, published = found
+        _lock_template(template.id)
+        report.template_id = template.id
+        report.pdf_export = bool(published.enable_export_pdf)
+        pdf_note: List[str] = []
+        if enable_pdf and not published.enable_export_pdf:
+            if not dry_run:
+                published.enable_export_pdf = True
+            report.pdf_export = True
+            pdf_note.append("PDF export turned on")
+
+        if draft:
+            target = (
+                FormTemplateVersion.query.filter_by(template_id=template.id,
+                                                    status=FormTemplateVersionStatusValue.draft)
+                .order_by(FormTemplateVersion.id.desc())
+                .first()
+            )
+            if target is None:
+                report.version_id = published.id
+                report.outcome = "updated" if pdf_note else "missing"
+                report.changes = pdf_note
+                report.reason = "no draft version. Create one in the Form Builder (New version), then run again."
+                continue
+            report.version_id = target.id
+            _apply_builder(report, template, target, builders[key], allow_structural=True, dry_run=dry_run)
+        else:
+            report.version_id = published.id
+            _apply_builder(report, template, published, builders[key],
+                           allow_structural=not _template_in_use(template.id), dry_run=dry_run)
+        report.changes = pdf_note + report.changes
+        if pdf_note and report.outcome == "unchanged":
+            report.outcome = "updated"
+
+    if dry_run:
+        db.session.rollback()
+    elif commit:
+        db.session.commit()
+    return reports
+
+
+def describe(reports: List[TemplateReport]) -> List[str]:
+    """Readable lines for the CLI."""
+    lines = []
+    for r in reports:
+        lines.append(r.line())
+        for change in r.changes[:25]:
+            lines.append(f"    {change}")
+        if len(r.changes) > 25:
+            lines.append(f"    ... and {len(r.changes) - 25} more")
+        if r.pdf_export is False:
+            lines.append("    PDF export is off on this template: new reports of projects without saved report "
+                         "settings start without PDF. Turn it on in the Form Builder or run with --enable-pdf.")
+    return lines

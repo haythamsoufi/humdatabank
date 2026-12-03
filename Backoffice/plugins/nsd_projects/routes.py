@@ -47,6 +47,12 @@ _STAT_LABELS = {
     "quarterly_reports": "Quarterly reports",
     "final_reports": "Final reports",
     "values": "Values written",
+    "values_unchanged": "Values already up to date",
+    "reports_skipped_handed_in": "Handed-in reports left as-is",
+    "contacts_inactive": "Contacts with a deactivated account (no access given)",
+    "contacts_ambiguous": "Contacts with more than one account (no access given)",
+    "access_revoked": "Former contacts' access removed",
+    "projects_not_in_momo": "Projects no longer in MOMO (kept)",
 }
 
 MAX_UPLOAD_BYTES = 40 * 1024 * 1024
@@ -243,7 +249,10 @@ def run_import():
     path = _stored_path(str(data.get('file_id') or ''))
     if path is None:
         return json_bad_request('Uploaded file not found. Please upload it again.')
-    if jobs.any_running():
+    from plugins.nsd_projects.importer.lock import import_running
+
+    # this process, or another instance / the daily refresh (the shared database lock)
+    if jobs.any_running() or import_running():
         return json_bad_request('Another NSD import is still running.')
     overwrite = bool(data.get('overwrite_reports', False))
     user_id = current_user.id

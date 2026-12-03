@@ -7,7 +7,7 @@ on top of **core project reporting** (`app.models.projects.Project`, `entity_typ
 
 | Layer | Owns |
 |---|---|
-| **Core** | `project` table, one project row on Admin → Assignments, shared `ProjectAssignment` settings copied onto per-project cycles (`AssignedForm.scope=project_cycle`), EntityService / access via country |
+| **Core** | `project` table, one project row on Admin → Assignments, shared `ProjectAssignment` settings copied onto per-project cycles (`AssignedForm.scope=project_cycle`), EntityService / access via the project (or its country) |
 | **This plugin** | CBF templates & field types, relative slots `Y1Q1`…`Final`, master Excel import, MOMO-style overview / PM / API |
 
 ## Admin UI
@@ -28,35 +28,92 @@ plugin supplies the overall/activities assessment and spending to date of the qu
 
 1. **Admin → Assignments → New project** — create a project (reference, country, dates, contacts, …).
 2. Open the project row. **Settings** (PDF, Excel, review, access groups, data owner) is saved once and copied onto every report. **Reports** adds `Y1Qn` or `Final`. Each report keeps its own dates and open or closed state. Plugin audiences stay: Final includes focal points and project managers; quarterly reports include project managers. Admin-chosen groups are added on top.
-3. Focal points with **country** access (and the right assignment roles / NSD Access Groups) open those submissions. The entry form reads the flags on the report, which match the project settings.
+3. Focal points and project managers with access to the **project** (and the right assignment roles / NSD Access Groups) open those submissions. The entry form reads the flags on the report, which match the project settings.
 
-**CBF master import** (automates projects + scheduled cycles):  
-Settings → Master import. Needs **Admin: NSD funds** (or System Manager).  
-The tab uses the standard Excel dropzone. Uploaded workbooks stay on disk (name, size, upload time), and each run records a last-import line plus a change log.  
-Missing published templates (`NSD Quarterly report - CBF`, `NSD Final report - CBF`) are auto-created on first import/check.  
-Inactive National Societies are matched (not skipped). Missing contact emails create users and add them to Access Groups **NSD Focal Points** (`ns_focal_email`, Final reports only) and **NSD PMs** (`ifrc_pm_email`, all report slots), with country access and Assignment Editor/Submitter.
+**CBF master import** (automates projects + scheduled cycles):
+Settings → Master import. Needs **Admin: NSD funds** (or System Manager).
+The tab uses the standard Excel dropzone. Uploaded workbooks stay on disk (name, size, upload time), and each run records a last-import line plus a change log.
+The import needs the published NSD templates (`NSD Quarterly report - CBF`, `NSD Final report - CBF` and the NSIA ones). It never builds or changes templates; when one is missing it stops and says to run `flask nsd-ensure-templates`.
+Inactive National Societies are matched (not skipped). Contact emails are matched on `lower(trim(email))`. A missing contact gets a new account; every contact is put in the Access Group **NSD Focal Points** (`ns_focal_email`, the reports the focal point fills) or **NSD PMs** (`ifrc_pm_email`, all reports), gets Assignment Editor/Submitter and access to **that project** (`UserEntityPermission('project', id)`), not to the whole country. A deactivated account is never reactivated and gets nothing; it is listed at the top of the change log. When MOMO names a new contact, the previous contact's access to that project is removed. Two active accounts with the same email get nothing and are listed.
 
-## Refresh from MOMO on start-up
+Only one NSD import runs at a time: the upload, the daily refresh and `flask nsd-refresh` share a PostgreSQL advisory lock (`importer/lock.py`, id 915100201, override with `NSD_IMPORT_LOCK_ID`) across workers and App Service instances. A run that finds it taken is skipped.
 
-Like MOMO's own start-up refresh, the plugin can bring the projects up to date when the application starts, then
-once a day: it runs a command that rebuilds the master workbook from MOMO, then imports that workbook with the normal
-master import (reports that already have answers are left as they are). If the command fails, the import is skipped.
-The run shows in the import history as "Scheduled refresh".
+### What an import writes, and what it leaves alone
 
-It is a core scheduled job, so it runs in one worker only and never in tests or migrations. In development the
-scheduler itself is off unless `SCHEDULER_ENABLED=true`. A run within `NSD_REFRESH_MIN_INTERVAL_MINUTES` of the
-previous one is skipped, so code reloads and restarts do not repeat it.
+* **Handed-in reports** (submitted, sent for review, approved) are skipped entirely, also with "overwrite".
+* An answer that already has MOMO's value is not written again, so its `submitted_at` and the report's status time stay.
+  Reports that already have answers beyond the prefilled project information are left as they are unless "overwrite"
+  (`NSD_REFRESH_OVERWRITE_REPORTS` for the refresh) is set.
+* **Projects missing from the workbook** are listed in the change log ("not in this MOMO workbook") and never deleted.
+
+### Who owns which field
+
+| Field | Owner |
+|---|---|
+| Project record (title, dates, amounts, contacts, status, logframe plan) | MOMO: every import writes it |
+| Prefilled project information in a report that is not handed in | MOMO |
+| Report due date, report active flag, NSD Access Groups on a report | MOMO **until an admin changes it in the Databank** |
+| Other report settings (PDF, Excel, review, data owner, other Access Groups), close / reopen | Databank (core project settings) |
+| Answers | whoever fills the report; MOMO only fills empty reports (or with "overwrite") |
+
+For the three shared fields the import remembers the value it last took from MOMO (`plugin_data` row
+`nsd_projects.momo_import`, written in the same transaction as the project). On the next run it writes MOMO's value only
+when the Databank still has that remembered value. If an admin changed it, the admin's value stays and the change log
+says so ("Kept … Databank change(s)"). To hand a field back to MOMO, set it to MOMO's value. Data imported before this
+tracking existed follows MOMO once and is tracked from then on. `flask nsd-sync-audience` sets the NSD groups on every
+report on purpose and records them as MOMO's.
+
+### NSD Team and NSD admins
+
+The **NSD Team** Access Group holds exactly the holders of the role **Admin: NSD funds**: added and removed at every
+import and refresh, and with `flask nsd-sync-team`. Core has no hook on role changes, so between runs the two can differ
+for up to a day.
+
+## Daily refresh from MOMO
+
+The refresh imports the master workbook MOMO's export builds, with the normal master import (rules above). It shows in
+the import history as "Scheduled refresh" or "flask nsd-refresh".
+
+* **Scheduled job** (`NSD_REFRESH_ENABLED=true`): a core cron job once a day at `NSD_REFRESH_HOUR_UTC:NSD_REFRESH_MINUTE_UTC`
+  (like the Emergency Operations GO sync). It only imports the workbook; it never runs the refresh command. In
+  development the scheduler itself is off unless `SCHEDULER_ENABLED=true`.
+* **`flask nsd-refresh`**: runs `NSD_REFRESH_COMMAND` first (`--skip-command` to leave it out), then the same import.
+  Use it from cron or a WebJob, and wherever `SCHEDULER_DISABLE_ALL_WORKERS=true`. If the command fails the import is
+  skipped. Exit code 1 when it failed, 2 when some projects failed.
 
 | Setting | Default | |
 |---|---|---|
-| `NSD_REFRESH_ENABLED` | false | turn it on |
-| `NSD_REFRESH_COMMAND` | none | shell command run first, e.g. the laptop script `refresh_and_build.py <workbook>` (starts MOMO's SQL Server, refreshes the Postgres copy of MOMO, builds the workbook) |
-| `NSD_REFRESH_WORKBOOK` | none | the workbook to import |
+| `NSD_REFRESH_ENABLED` | false | turn the scheduled job on |
+| `NSD_REFRESH_HOUR_UTC` / `NSD_REFRESH_MINUTE_UTC` | 4 / 40 | time of the daily run (UTC) |
+| `NSD_REFRESH_WORKBOOK` | none | the workbook to import (required) |
+| `NSD_REFRESH_USER_EMAIL` | none | active service account the import is recorded under (required; there is no fallback) |
+| `NSD_REFRESH_COMMAND` | none | `flask nsd-refresh` only: shell command run first, e.g. `refresh_and_build.py <workbook>` (starts MOMO's SQL Server, refreshes the Postgres copy of MOMO, builds the workbook) |
 | `NSD_REFRESH_TIMEOUT_SECONDS` | 1800 | limit for the command |
-| `NSD_REFRESH_INTERVAL_HOURS` | 24 | hours between runs after the first, one minute after start |
-| `NSD_REFRESH_MIN_INTERVAL_MINUTES` | 60 | skip a run this soon after the previous one |
-| `NSD_REFRESH_OVERWRITE_REPORTS` | false | true replaces answers in existing reports |
-| `NSD_REFRESH_USER_EMAIL` | first System Manager | account the import is recorded under |
+| `NSD_REFRESH_MAX_AGE_HOURS` | 36 | warn in the change log when the workbook is older (0 = no check) |
+| `NSD_REFRESH_OVERWRITE_REPORTS` | false | true replaces answers in reports that are not handed in |
+
+## Templates
+
+`flask nsd-ensure-templates` creates the NSD report templates that do not exist (first version published, PDF export
+on, so new reports get PDF through the core template default) and brings existing ones up to the NSD structure:
+
+* a published version no report uses yet is updated in place;
+* a published version reports use only gets setting changes (hints, placeholders, table style, order); structural
+  changes are refused and listed. Create a draft in the Form Builder, run `flask nsd-ensure-templates --draft`, review
+  the draft and deploy it there (deploy moves the answers);
+* an item that holds answers is never renamed, archived or retyped; a draft is never published;
+* `--dry-run` shows the changes without writing them; `--enable-pdf` turns PDF export on where it is off.
+
+## CLI
+
+| Command | |
+|---|---|
+| `flask nsd-refresh [--skip-command]` | refresh command, then import (cron) |
+| `flask nsd-ensure-templates [--dry-run] [--draft] [--enable-pdf]` | create / update the NSD templates safely |
+| `flask nsd-sync-team [--dry-run]` | NSD Team = holders of Admin: NSD funds |
+| `flask nsd-revoke-country-grants [--apply]` | list (default) or remove the country grants old imports gave to MOMO contacts; removes only when the person has no other roles and never worked in a non-project report, after giving access to their NSD projects |
+| `flask nsd-sync-audience` | NSD Access Groups on every NSD report (overrides admin changes on purpose) |
+| `flask nsd-migrate-projects`, `nsd-migrate-slots`, `nsd-clean-empty-outcomes`, `nsd-convert-action-points`, `nsd-convert-partner-lists` | one-off data migrations (`--dry-run`) |
 
 ## Assignment model
 
@@ -75,7 +132,9 @@ These rows are filtered out of campaign lists, Gantt and campaign counts. The As
 2. Enable the **Projects** entity group in System Settings if it is not already on.
 3. Legacy profile → project: `flask nsd-migrate-projects`
 4. Shared slots → per-project cycles: `flask nsd-migrate-slots` (also runs as part of `nsd-migrate-projects`)
-5. Ongoing CBF updates: Settings → Master import.
+5. Templates: `flask nsd-ensure-templates`.
+6. Ongoing CBF updates: Settings → Master import, or the daily refresh.
+7. Once, after upgrading from country access: `flask nsd-revoke-country-grants` (list), then `--apply`.
 
 ## NSIA reports
 

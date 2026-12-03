@@ -22,6 +22,7 @@ def is_empty_outcome(outcome: Any) -> bool:
         str(outcome.get("category") or "").strip()
         or str(outcome.get("definition") or "").strip()
         or _number(outcome.get("planned_budget")) > 0
+        or _number(outcome.get("actual_budget")) > 0  # a report's amount spent is an answer, even on a bare outcome
         or outcome.get("indicators")
         or outcome.get("outputs")
     )

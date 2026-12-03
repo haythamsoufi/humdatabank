@@ -60,6 +60,7 @@ def convert(dry_run: bool = False) -> Dict[str, int]:
             rows = rows_for(item.label, row.disagg_data)
             if rows:
                 row.disagg_data = matrix_rows(rows)
+                row.disagg_type = "matrix"  # as the importer and the form save a matrix answer
                 row.value = None
                 stats["answers"] += 1
         cfg = {k: v for k, v in (item.config or {}).items() if k not in ("plugin_type", "plugin_config")}

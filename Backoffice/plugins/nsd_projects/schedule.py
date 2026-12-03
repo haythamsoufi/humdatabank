@@ -1,15 +1,18 @@
-"""NSD CBF schedule: per-project report cycles on core Project AES rows."""
+"""NSD schedule: per-project report cycles on core Project AES rows."""
 from __future__ import annotations
 
 import datetime as dt
 import logging
-from typing import List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 from app import db
-from app.models import FormTemplate, FormTemplateVersion
+from app.models import AssignedForm, AssignmentEntityStatus, FormTemplate, FormTemplateVersion
+from app.models.enums import AssignmentScope, EntityType
 from app.models.projects import Project
 from app.services.projects.service import (
+    cycle_period_name,
     ensure_project_cycle_assignment,
+    parse_cycle_slot,
     upsert_project,
 )
 
@@ -26,6 +29,8 @@ from plugins.nsd_projects.importer import layout
 
 log = logging.getLogger(__name__)
 
+ENSURE_TEMPLATES_HINT = "Run `flask nsd-ensure-templates` to create them."
+
 
 def _template_id(key: str) -> Optional[int]:
     name = layout.TEMPLATE_NAMES[key]
@@ -38,23 +43,21 @@ def _template_id(key: str) -> Optional[int]:
     return int(row[0]) if row else None
 
 
-def ensure_cbf_templates_ready() -> Tuple[int, int]:
-    """Ensure published CBF quarter + final templates exist. Returns (quarter_id, final_id)."""
-    from plugins.nsd_projects.ensure_templates import ensure_cbf_report_templates
+def missing_templates(keys: Optional[Iterable[str]] = None) -> List[str]:
+    """Names of the NSD report templates (all report kinds by default) that have no published version."""
+    keys = list(keys) if keys is not None else [k for k in layout.TEMPLATE_NAMES if k != "profile"]
+    return [layout.TEMPLATE_NAMES[k] for k in keys if _template_id(k) is None]
 
-    ensure_cbf_report_templates(commit=True)
-    q_tpl = _template_id(QUARTER_TEMPLATE_KEY)
-    f_tpl = _template_id(FINAL_TEMPLATE_KEY)
-    if q_tpl is None or f_tpl is None:
-        missing = []
-        if q_tpl is None:
-            missing.append(layout.TEMPLATE_NAMES[QUARTER_TEMPLATE_KEY])
-        if f_tpl is None:
-            missing.append(layout.TEMPLATE_NAMES[FINAL_TEMPLATE_KEY])
-        raise RuntimeError(
-            "NSD report templates are not published: " + ", ".join(missing)
-        )
-    return q_tpl, f_tpl
+
+def ensure_cbf_templates_ready() -> Tuple[int, int]:
+    """Check that the CBF quarter and final templates are published. Returns (quarter_id, final_id).
+
+    Nothing is built here: templates are created or changed only by ``flask nsd-ensure-templates``.
+    """
+    missing = missing_templates((QUARTER_TEMPLATE_KEY, FINAL_TEMPLATE_KEY))
+    if missing:
+        raise RuntimeError("NSD report templates are not published: " + ", ".join(missing) + ". " + ENSURE_TEMPLATES_HINT)
+    return _template_id(QUARTER_TEMPLATE_KEY), _template_id(FINAL_TEMPLATE_KEY)
 
 
 def slot_for_schedule_row(report_type: str, period: str) -> Optional[Tuple[str, str]]:
@@ -72,22 +75,25 @@ def slot_for_schedule_row(report_type: str, period: str) -> Optional[Tuple[str, 
     return None
 
 
-def _sync_audience(af, slot: str, fund=None) -> None:
-    """Apply NSD Access Group audience on a per-project cycle assignment."""
-    try:
-        from plugins.nsd_projects.importer import restrictions
+def _sync_audience(af, slot: str, fund=None, *, ownership=None, created: bool = False, label: str = "") -> None:
+    """Apply the NSD Access Group audience on a per-project cycle assignment.
 
-        restrictions.sync_nsd_audience_on_assignment(
-            af.id,
-            allow_focal=focal_may_report(fund, slot),
-            allow_pm=True,
-        )
-    except Exception as exc:
-        log.warning(
-            "NSD schedule: could not sync Access Groups on %s: %s",
-            af.period_name,
-            exc,
-        )
+    A failure is raised, not swallowed: a cycle left without its audience would be open to anyone with access to the
+    project, so the project's import is rolled back instead. With ``ownership`` an existing cycle whose NSD groups an
+    admin changed since the last import keeps the admin's groups (see ``importer/ownership.py``).
+    """
+    from plugins.nsd_projects.importer import restrictions
+
+    current, desired = restrictions.nsd_audience(af.id, allow_focal=focal_may_report(fund, slot), allow_pm=True)
+    if ownership is None:
+        restrictions.set_nsd_audience(af.id, current, desired)
+        return
+    if created:
+        restrictions.set_nsd_audience(af.id, current, desired)
+        ownership.remember(af.id, "audience", desired)
+        return
+    if ownership.decide(af.id, "audience", current, desired, label=label):
+        restrictions.set_nsd_audience(af.id, current, desired)
 
 
 def _window_date(value):
@@ -104,6 +110,24 @@ def _window_date(value):
         return None
 
 
+def existing_cycle(project: Project, template_id: int, slot: str):
+    """(AssignedForm, AES) of this project's cycle, as core ``ensure_project_cycle_assignment`` would find them."""
+    af = AssignedForm.query.filter_by(template_id=int(template_id), period_name=cycle_period_name(project.reference, slot)).first()
+    if af is None and project.id is not None:
+        for cand in AssignedForm.query.filter_by(
+            project_id=project.id, scope=AssignmentScope.project_cycle.value, template_id=int(template_id)
+        ).all():
+            if parse_cycle_slot(cand.period_name) == slot:
+                af = cand
+                break
+    if af is None:
+        return None, None
+    aes = AssignmentEntityStatus.query.filter_by(
+        assigned_form_id=af.id, entity_type=EntityType.project.value, entity_id=project.id
+    ).first()
+    return af, aes
+
+
 def ensure_project_aes(
     project: Project,
     slot: str,
@@ -113,14 +137,28 @@ def ensure_project_aes(
     template_id=None,
     period_start=None,
     period_end=None,
+    ownership=None,
 ):
-    """AES for this project on its own cycle assignment for ``slot`` (Y1Q2 / Final)."""
+    """AES for this project on its own cycle assignment for ``slot`` (Y1Q2 / Final).
+
+    With ``ownership`` (the import), the due date and the active flag of an existing cycle follow MOMO only while the
+    Databank still has what MOMO gave last time; an admin's change is kept and reported.
+    """
     if template_id is None:
         key = template_key_for(project.fund, slot) or QUARTER_TEMPLATE_KEY
         template_id = _template_id(key)
         if template_id is None:
-            raise RuntimeError(f"NSD template missing for slot {slot}")
+            raise RuntimeError(f"NSD template missing for slot {slot}. {ENSURE_TEMPLATES_HINT}")
     want_active = project.is_open if active is None else active
+    label = cycle_period_name(project.reference, slot)
+    prev_af, prev_aes = existing_cycle(project, template_id, slot) if ownership is not None else (None, None)
+    if prev_af is not None:
+        if not ownership.decide(prev_af.id, "active", prev_af.is_active, want_active, label=label):
+            want_active = None
+        if due is not None and prev_aes is not None and not ownership.decide(
+            prev_af.id, "due", prev_aes.due_date, due, label=label
+        ):
+            due = None
     af, aes = ensure_project_cycle_assignment(
         project,
         int(template_id),
@@ -130,7 +168,11 @@ def ensure_project_aes(
         due_date=due,
         is_active=want_active,
     )
-    _sync_audience(af, slot, project.fund)
+    created = ownership is not None and prev_af is None
+    if created:
+        ownership.remember(af.id, "active", af.is_active)
+        ownership.remember(af.id, "due", aes.due_date)
+    _sync_audience(af, slot, project.fund, ownership=ownership, created=created, label=label)
     return aes
 
 
@@ -170,7 +212,7 @@ def apply_schedule(project: Project, schedule_rows: List[dict]):
 
 
 def upsert_project_from_import(p: dict, country_id: int, logframe=None) -> Project:
-    """Map an NSD master-workbook Projects row onto the core Project registry."""
+    """Map an NSD master-workbook Projects row onto the core Project registry (MOMO owns these fields)."""
     return upsert_project(
         reference=(p.get("reference") or "").strip(),
         country_id=country_id,

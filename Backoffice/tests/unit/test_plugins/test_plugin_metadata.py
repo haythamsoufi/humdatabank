@@ -40,6 +40,17 @@ def test_settings_plugin_info_uses_live_plugin_metadata(app):
     assert info["homepage"] == PLUGIN_HOMEPAGE
 
 
+@pytest.fixture
+def active_first_party_plugins(app, monkeypatch):
+    """Settings pages answer 404 for an inactive plugin, and the activation state is shared through the database:
+    earlier tests (plugin manager) may leave plugins inactive. Treat the loaded plugins as active here and
+    do not let the activation sync read the shared state back in."""
+    manager = app.plugin_manager
+    monkeypatch.setattr(manager, "active_plugins", set(manager.plugins))
+    monkeypatch.setattr(manager, "sync_activation_state_throttled", lambda *args, **kwargs: False)
+    return manager
+
+
 @pytest.mark.parametrize(
     ("path", "title"),
     [
@@ -50,7 +61,7 @@ def test_settings_plugin_info_uses_live_plugin_metadata(app):
         ("/admin/plugins/ifrc/settings", b"P&amp;B Progress Plugin Settings"),
     ],
 )
-def test_settings_pages_render_author_homepage(logged_in_sm_client, path, title):
+def test_settings_pages_render_author_homepage(active_first_party_plugins, logged_in_sm_client, path, title):
     response = logged_in_sm_client.get(path)
     assert response.status_code == 200
     assert title in response.data

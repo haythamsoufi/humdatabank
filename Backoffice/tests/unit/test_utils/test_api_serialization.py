@@ -205,6 +205,7 @@ class TestFormatCountryInfoMinimal:
             'iso3': 'TST',
             'iso2': 'TS',
             'region': 'Europe',
+            'secretariat_regional_office_id': country.secretariat_regional_office_id,
         }
 
     def test_no_national_society_or_translations_in_result(self):

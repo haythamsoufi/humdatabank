@@ -841,7 +841,7 @@ class TestRenderMatrixChange:
                 {"_matrix_change": True, "13_SP2": ""},
                 {"_matrix_change": True, "13_SP2": 108020},
             )
-        assert "108020" in result
+        assert "108,020" in result  # numbers are shown with thousands separators
         assert "removed" not in result
 
     def test_equal_zero_cells_not_rendered(self, app):

@@ -239,7 +239,9 @@ def classify_item(item: ItemView) -> str:
     """One role per form item. Matrix roles are emitted as cells; the rest as measures."""
     label = (item.label or "").strip().lower()
     section = (item.section_name or "").strip().lower()
-    if item.item_type == "question" or "comment" in section:
+    if item.item_type in {
+        "question", "text", "textarea", "single_choice", "multiple_choice", "blank", "date", "datetime",
+    } or "comment" in section:
         return "comment"
     if item.template_id == REPORT_TEMPLATE_ID:
         return _classify_report(item, label)
@@ -263,7 +265,7 @@ def _classify_report(item: ItemView, label: str) -> str:
         return "expenditure"
     if item.bank_id in _KPI_BANK_ID_SET or label in _NS_LABELS:
         return "ns_data"
-    if item.item_type == "indicator" and "bilateral" not in (item.section_name or "").lower():
+    if (item.item_type == "indicator" or item.bank_id) and "bilateral" not in (item.section_name or "").lower():
         return "core"
     return "skip"
 
@@ -1780,6 +1782,8 @@ def _merge_master_pns_plan_funding(
         if submission_id is None:
             merged.append(row)
             continue
+        if (row.get("Round"), row.get("NS")) not in reported:
+            continue
         target = host_rows.get(_master_funding_key(row))
         if target is not None:
             target["PNS Value"] = row.get("PNS Value")
@@ -2019,7 +2023,8 @@ def build_upr_data(
         if not place.get("ns") and place.get("country_id"):
             place["ns"] = ns_by_country.get(place["country_id"])
 
-    aes_ids = [place["submission_id"] for place in all_places]
+    fact_places = _places_visible_in_country_data(all_places)
+    aes_ids = [place["submission_id"] for place in fact_places]
     entries = _load_form_data(aes_ids)
     if scope and scope.get("item_id") is not None:
         entries = [entry for entry in entries if entry.form_item_id == int(scope["item_id"])]
@@ -2066,7 +2071,7 @@ def build_upr_data(
 
     item_scoped = bool(scope and scope.get("item_id") is not None)
     if not item_scoped:
-        facts.extend(_dynamic_facts(places, by_submission))
+        facts.extend(_dynamic_facts(fact_places, by_submission))
     assignment_scoped = bool(
         scope and any(scope.get(key) is not None for key in ("submission_id", "assignment_ids", "template_id", "period_name"))
     )
@@ -2137,6 +2142,20 @@ _REPORTED_STATUSES = {"submitted", "approved"}
 def _pns_reported(place: dict[str, Any]) -> bool:
     """A PNS has reported once its form is submitted or approved."""
     return _status_text(place.get("status")).lower() in _REPORTED_STATUSES
+
+
+def _places_visible_in_country_data(places: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drop PNS plan/report assignments that are still saved or in progress.
+
+    Host country assignments stay, whatever their status. A PNS figure is country
+    data only after that PNS submits or is approved.
+    """
+    visible: list[dict[str, Any]] = []
+    for place in places:
+        if place.get("template_id") in (PNS_PLAN_TEMPLATE_ID, PNS_REPORT_TEMPLATE_ID) and not _pns_reported(place):
+            continue
+        visible.append(place)
+    return visible
 
 
 def _supplementary_pns_plan_places(places: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -2270,11 +2289,7 @@ def _merge_pns_plan_funding(
                 merged_funding.append(row)
             continue
 
-        for row in pns_members:
-            if row.get("PNS Value") is None:
-                row["PNS Value"] = row.get("ValueNum")
-            row["Value"] = row["ValueNum"] = row.get("PNS Value")
-            merged_funding.append(row)
+        # Saved or in-progress PNS figures are not country data. The host's own rows stay.
 
     for gkey, host_members in host_groups.items():
         if gkey in superseded:
@@ -2391,7 +2406,8 @@ def build_upr_master(
         if not place.get("ns") and place.get("country_id"):
             place["ns"] = ns_by_country.get(place["country_id"])
 
-    aes_ids = [place["submission_id"] for place in all_places]
+    fact_places = _places_visible_in_country_data(all_places)
+    aes_ids = [place["submission_id"] for place in fact_places]
     entries = _load_form_data(aes_ids)
     if scope and scope.get("item_id") is not None:
         entries = [entry for entry in entries if entry.form_item_id == int(scope["item_id"])]
@@ -2430,7 +2446,7 @@ def build_upr_master(
 
     _fill_funding_ea_codes(rows, emergency_index, area_key="Area")
     rows = _merge_master_pns_plan_funding(rows, all_places, extra_places, hosts={p["iso3"] for p in places})
-    rows.extend(_dynamic_facts(places, by_submission, master=True))
+    rows.extend(_dynamic_facts(fact_places, by_submission, master=True))
     if section and not excel:
         wanted = section.strip().lower()
         rows = [row for row in rows if str(row.get("Section") or "").strip().lower() == wanted]

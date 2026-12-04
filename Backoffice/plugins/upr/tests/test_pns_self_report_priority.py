@@ -12,8 +12,9 @@ from plugins.upr.dashboards.pns_funding import (
     PnsPlanOverride,
     overrides_for_year,
     strip_pns_rows,
+    t22_confirmed_by_year,
     t22_funding_cells_by_year,
-    t22_host_funding_by_pns,
+    t22_host_confirmed_by_pns,
 )
 from plugins.upr.dashboards.support import _plan_support
 
@@ -93,12 +94,55 @@ def test_overrides_for_year_defaults_missing_year_to_zero():
 
 
 @pytest.mark.unit
-def test_t22_host_funding_by_pns_uses_year_columns():
-    entry = _entry({"1_SP1_2026": 100, "1_SP2_2026": 50, "1_SP1_2027": 999})
-    assert t22_host_funding_by_pns([entry], 1, {10: 49}, 2026) == {}  # entry has no AES mapping yet
+def test_t22_confirmed_by_year_is_the_confirmedfn_cell_only():
+    by_year = t22_confirmed_by_year(
+        {
+            "1_SP1_2026": 100,
+            "1_SP2_2026": 50,
+            "1_fr_tot_2026": 999,
+            "1_confirmedfn_2026": 7,
+            "1_confirmedfn_2027": {"original": 40, "modified": "", "isModified": True},
+            "1_confirmedfn_2028": {"original": 1, "modified": "80", "isModified": True},
+            "2_confirmedfn_2026": 5_000,
+        },
+        HOST_COUNTRY,
+        2026,
+    )
+    assert by_year == {2026: 7, 2028: 80}
+
+
+@pytest.mark.unit
+def test_t22_confirmed_by_year_legacy_cell_belongs_to_first_year():
+    assert t22_confirmed_by_year({"1_confirmedfn": 40, "1_Total": 1_700_000}, HOST_COUNTRY, 2026) == {2026: 40}
+    # A year-suffixed cell wins; the legacy cell is not added to it.
+    assert t22_confirmed_by_year(
+        {"1_confirmedfn": 40, "1_confirmedfn_2026": 7}, HOST_COUNTRY, 2026
+    ) == {2026: 7}
+
+
+@pytest.mark.unit
+def test_t22_host_confirmed_by_pns_reads_each_year_cell():
+    entry = _entry(
+        {
+            "1_SP1_2026": 100,
+            "1_SP2_2026": 50,
+            "1_confirmedfn_2026": 7,
+            "1_confirmedfn_2027": 80,
+            "1_fr_tot_2027": 999,
+        }
+    )
+    assert t22_host_confirmed_by_pns([entry], 1, {10: 49}, 2026) == {}
     entry.assignment_entity_status_id = 10
-    assert t22_host_funding_by_pns([entry], 1, {10: 49}, 2026) == {49: 150}
-    assert t22_host_funding_by_pns([entry], 1, {10: 49}, 2027) == {49: 999}
+    assert t22_host_confirmed_by_pns([entry], 1, {10: 49}, 2026) == {49: {2026: 7, 2027: 80}}
+
+
+@pytest.mark.unit
+def test_t22_host_confirmed_by_pns_does_not_add_a_second_assignment():
+    first = _entry({"1_confirmedfn_2026": 100, "1_SP1_2026": 5_000})
+    first.assignment_entity_status_id = 10
+    second = _entry({"1_confirmedfn_2026": 40})
+    second.assignment_entity_status_id = 11
+    assert t22_host_confirmed_by_pns([first, second], 1, {10: 49, 11: 49}, 2026) == {49: {2026: 100}}
 
 
 @pytest.mark.unit
@@ -156,7 +200,7 @@ def test_plan_financial_without_overrides_uses_country_figures(monkeypatch):
 @pytest.mark.unit
 def test_plan_support_pns_self_report_takes_priority(monkeypatch):
     monkeypatch.setattr("plugins.upr.dashboards.support.load_t22_pns_overrides", lambda *_a, **_k: _overrides())
-    monkeypatch.setattr("plugins.upr.dashboards.support._load_t22_funding_by_pns", lambda *_a, **_k: {})
+    monkeypatch.setattr("plugins.upr.dashboards.support._load_t22_confirmed_by_pns", lambda *_a, **_k: {})
     monkeypatch.setattr(
         "plugins.upr.dashboards.support._ns_names",
         lambda ids: {7: "British Red Cross", 12: "Austrian Red Cross", 20: "Danish Red Cross"},

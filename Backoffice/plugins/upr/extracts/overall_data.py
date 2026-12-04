@@ -237,7 +237,7 @@ def ur_role(item: ItemView) -> str:
     """Role of a Unified Reporting item. Adds the NS funding matrix, and reads item 1404 as a scalar."""
     role = classify_item(item)
     if role == "funding":
-        if item.item_type == "indicator" and _is_ns_expenditure(item):
+        if (item.item_type == "indicator" or item.bank_id) and _is_ns_expenditure(item):
             return "expenditure"
         if item.item_type == "matrix" and item.id == REPORT_ITEM_FALLBACKS["funding_sources"]:
             return "ur_funding_sources"
@@ -443,8 +443,9 @@ def _planning_data_source(fact: dict[str, Any]) -> str:
 def _planning_and_pns_facts(*, iso3: str | None, year: int | None) -> list[dict[str, Any]]:
     """Plan and PNS facts labelled by where they came from.
 
-    Same status coverage as ``/api/v1/upr/data`` (not approved-only): a PNS can have entered
-    host-country figures while its assignment is still pending. PNS forms (templates 22/23)
+    Same status coverage as ``/api/v1/upr/data``. Host plans are included at any status.
+    A PNS plan or report contributes host-country figures only once it is submitted or
+    approved; a saved or in-progress PNS assignment does not. PNS forms (templates 22/23)
     are assigned to the PNS country, but each matrix row is remapped to the host; filter by
     host ``ISO3`` after build.
 

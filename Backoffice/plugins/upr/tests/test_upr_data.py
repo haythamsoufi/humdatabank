@@ -1042,6 +1042,52 @@ def test_pns_merge_total_country_value_from_host_themes_when_host_has_no_total()
     assert total["Country Value"] == 779120
 
 
+def test_unsubmitted_pns_confirmed_funding_is_omitted_from_country_data():
+    from plugins.upr.dashboards.catalog import PLAN_TEMPLATE_ID, PNS_PLAN_TEMPLATE_ID
+    from plugins.upr.extracts.upr_data import _merge_pns_plan_funding, _places_visible_in_country_data
+
+    places = {
+        1: {"template_id": PLAN_TEMPLATE_ID, "round": "P27", "ns": "Bangladesh Red Crescent", "status": "approved"},
+        2: {"template_id": PNS_PLAN_TEMPLATE_ID, "round": "P27", "ns": "British Red Cross", "status": "in_progress"},
+    }
+    host = {
+        "Round": "P27",
+        "ISO3": "BGD",
+        "NS": "British Red Cross",
+        "Section": "Funding",
+        "Indicator": "Funding Requirement",
+        "Year": 2027,
+        "Attribute": "Total",
+        "SP/EF": None,
+        "Source": "Country Data",
+        "Entity": "PNS",
+        "submission_id": 1,
+        "Value": 1_581_429,
+        "ValueNum": 1_581_429,
+        "Country Value": None,
+        "PNS Value": None,
+        "PNS reported": None,
+    }
+    draft = {
+        **host,
+        "Indicator": "Confirmed Funding",
+        "Source": "PNS Data",
+        "submission_id": 2,
+        "Value": 1_200_000,
+        "ValueNum": 1_200_000,
+        "PNS Value": 1_200_000,
+    }
+    out = _merge_pns_plan_funding([host, draft], places, [], hosts={"BGD"})
+    assert len(out) == 1
+    assert out[0]["Source"] == "Country Data"
+    assert out[0]["ValueNum"] == 1_581_429
+    assert out[0].get("PNS reported") is None
+    visible = _places_visible_in_country_data(
+        [{"template_id": PNS_PLAN_TEMPLATE_ID, "status": "in_progress", "submission_id": 2}, places[1] | {"status": "submitted", "submission_id": 3}]
+    )
+    assert [place["submission_id"] for place in visible] == [3]
+
+
 def test_master_pns_reported_value_wins_over_country_value():
     from plugins.upr.dashboards.catalog import PLAN_TEMPLATE_ID, PNS_PLAN_TEMPLATE_ID
     from plugins.upr.extracts.upr_data import _merge_master_pns_plan_funding, _master_pns_plan_funding_rows

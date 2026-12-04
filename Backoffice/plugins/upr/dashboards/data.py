@@ -87,7 +87,7 @@ from plugins.upr.dashboards.pns_funding import (
     pns_area_funding_from_plan_cells,
     pns_funding_from_plan_cells,
     sum_t23_host_cells,
-    t22_host_funding_by_pns,
+    t22_host_confirmed_by_pns,
     t23_host_funding_by_pns,
 )
 from plugins.upr.dashboards.i18n import (

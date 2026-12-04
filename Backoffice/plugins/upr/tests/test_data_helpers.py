@@ -40,7 +40,7 @@ from plugins.upr.dashboards.data import (
     spef_icon_srcs,
     sum_t23_host_cells,
     support_total_from_rows,
-    t22_host_funding_by_pns,
+    t22_host_confirmed_by_pns,
     t23_host_funding_by_pns,
 )
 from plugins.upr.dashboards.catalog import SUPPORT_AREA_CODES
@@ -318,7 +318,7 @@ def test_expand_plan_support_years_emits_year_rows(monkeypatch):
             2027: {},
             2028: {},
         },
-        confirmed={12: 100_000},
+        confirmed={12: {2026: 100_000}, 7: {2026: 10, 2028: 30}},
         years=[2026, 2027, 2028],
     )
     by_name: dict[str, list] = {}
@@ -334,7 +334,18 @@ def test_expand_plan_support_years_emits_year_rows(monkeypatch):
     assert len(austrian) == 1
     assert austrian[0]["area_amounts"]["SP2"] == 489_000
     assert austrian[0]["confirmed_display"] == "100,000"
+    british = {row["year"]: row for row in by_name["British Red Cross"]}
+    assert british[2026]["confirmed"] == 10
+    assert british[2027]["confirmed"] is None
+    assert british[2028]["confirmed"] == 30
     assert support_total_from_rows(rows)["value"] == 11_289_000
+
+
+@pytest.mark.unit
+def test_expand_plan_support_years_shows_confirmed_cell_without_a_requirement(monkeypatch):
+    monkeypatch.setattr("plugins.upr.dashboards.support._ns_names", lambda ids: {12: "Austrian Red Cross"})
+    rows = _expand_plan_support_years([], {}, {}, {12: {2027: 50_000}}, [2026, 2027, 2028])
+    assert [(row["year"], row["funding"], row["confirmed"]) for row in rows] == [(2027, None, 50_000)]
 
 
 @pytest.mark.unit
@@ -485,7 +496,7 @@ def test_report_support_does_not_use_planning_requirement(monkeypatch):
         lambda *_args, **_kwargs: {7: 100_000},
     )
     monkeypatch.setattr(
-        "plugins.upr.dashboards.support._load_t22_funding_by_pns",
+        "plugins.upr.dashboards.support._load_t22_confirmed_by_pns",
         lambda *_args, **_kwargs: {7: 2_600_000, 12: 9_000_000},
     )
     monkeypatch.setattr(
@@ -506,16 +517,16 @@ def test_report_support_does_not_use_planning_requirement(monkeypatch):
 
 
 @pytest.mark.unit
-def test_t22_host_funding_by_pns_prefers_total():
+def test_t22_host_confirmed_by_pns_ignores_requirement_total():
     entry = SimpleNamespace(
         assignment_entity_status_id=10,
         get_display_disagg_data=lambda: {
             "mode": "matrix",
-            "values": {"1_SP2": 100_000, "1_Total": 1_700_000},
+            "values": {"1_SP2": 100_000, "1_Total": 1_700_000, "1_confirmedfn": 40_000},
         },
     )
-    amounts = t22_host_funding_by_pns([entry], 1, {10: 49})
-    assert amounts[49] == 1_700_000
+    amounts = t22_host_confirmed_by_pns([entry], 1, {10: 49}, 2026)
+    assert amounts == {49: {2026: 40_000}}
 
 
 @pytest.mark.unit

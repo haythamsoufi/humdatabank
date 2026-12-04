@@ -140,6 +140,7 @@ def _load_t23_pns_totals(host_ns_id: int, period_name: str, year: int | None) ->
         .filter(AssignedForm.template_id == PNS_REPORT_TEMPLATE_ID)
         .filter(AssignedForm.period_name.in_(period_names))
         .filter(FormData.form_item_id == item_id)
+        .filter(AssignmentEntityStatus.status.in_(T22_SELF_REPORTED_STATUSES))
         .all()
     )
     return sum_t23_host_cells(entries, host_ns_id)
@@ -149,22 +150,42 @@ def _load_t23_funding_by_pns(host_ns_id: int, period_name: str, year: int | None
     item_id = _pns_report_funding_item_id()
     if not item_id:
         return {}
-    rows = _pns_country_matrix_rows(PNS_REPORT_TEMPLATE_ID, item_id, _period_names(period_name, year))
+    rows = _pns_country_matrix_rows(
+        PNS_REPORT_TEMPLATE_ID,
+        item_id,
+        _period_names(period_name, year),
+        statuses=T22_SELF_REPORTED_STATUSES,
+    )
     if not rows:
         return {}
     pns_ns_by_aes = _pns_ns_id_by_aes([aes for _entry, aes in rows])
     return t23_host_funding_by_pns([entry for entry, _aes in rows], host_ns_id, pns_ns_by_aes)
 
 
-def _load_t22_funding_by_pns(host_country_id: int, period_name: str, year: int | None) -> dict[int, float]:
+def _load_t22_confirmed_by_pns(
+    host_country_id: int,
+    period_name: str,
+    year: int | None,
+) -> dict[int, dict[int, float]]:
+    """``{ns_id: {plan_year: confirmedfn cell}}`` from submitted or approved T22 forms.
+
+    A saved or in-progress PNS plan does not appear on the host visual.
+    """
     item_id = _pns_plan_funding_item_id()
     if not item_id:
         return {}
-    rows = _pns_country_matrix_rows(PNS_PLAN_TEMPLATE_ID, item_id, _period_names(period_name, year))
+    rows = _pns_country_matrix_rows(
+        PNS_PLAN_TEMPLATE_ID,
+        item_id,
+        _period_names(period_name, year),
+        statuses=T22_SELF_REPORTED_STATUSES,
+    )
     if not rows:
         return {}
     pns_ns_by_aes = _pns_ns_id_by_aes([aes for _entry, aes in rows])
-    return t22_host_funding_by_pns([entry for entry, _aes in rows], host_country_id, pns_ns_by_aes, year)
+    return t22_host_confirmed_by_pns(
+        [entry for entry, _aes in rows], host_country_id, pns_ns_by_aes, year
+    )
 
 
 @dataclass(frozen=True)
@@ -205,6 +226,9 @@ def t22_funding_cells_by_year(
     Year-suffixed columns (``SP1_2027``) belong to that year; the SP/EF cells win and the year's
     total column (``fr_tot_2027``) is only a fallback. Legacy plain ``SP1`` / ``Total`` cells
     belong to *first_year*, where ``Total`` wins as it always did. Blank cells count as zero.
+
+    ``confirmedfn`` is secured funding, not part of the requirement. It is read on its own by
+    :func:`t22_confirmed_by_year`.
     """
     prefix = f"{int(host_country_id)}_"
     areas: dict[int, dict[str, float]] = {}
@@ -326,10 +350,16 @@ def _period_names(period_name: str, year: int | None) -> list[str]:
     return names
 
 
-def _pns_country_matrix_rows(template_id: int, item_id: int, period_names: list[str]):
+def _pns_country_matrix_rows(
+    template_id: int,
+    item_id: int,
+    period_names: list[str],
+    *,
+    statuses: tuple | None = None,
+):
     if not item_id or not period_names:
         return []
-    return (
+    query = (
         db.session.query(FormData, AssignmentEntityStatus)
         .join(AssignmentEntityStatus, FormData.assignment_entity_status_id == AssignmentEntityStatus.id)
         .join(AssignedForm, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
@@ -337,8 +367,10 @@ def _pns_country_matrix_rows(template_id: int, item_id: int, period_names: list[
         .filter(AssignedForm.period_name.in_(period_names))
         .filter(FormData.form_item_id == int(item_id))
         .filter(AssignmentEntityStatus.entity_type == "country")
-        .all()
     )
+    if statuses:
+        query = query.filter(AssignmentEntityStatus.status.in_(statuses))
+    return query.all()
 
 
 def _pns_ns_id_by_aes(assignments: list[AssignmentEntityStatus]) -> dict[int, int]:
@@ -564,30 +596,69 @@ def t23_host_funding_by_pns(
     return by_pns
 
 
-def t22_host_funding_by_pns(
+_T22_CONFIRMED_COLUMN = re.compile(r"^confirmedfn(?:_(?P<year>\d{4}))?$", re.IGNORECASE)
+
+
+def t22_confirmed_by_year(
+    cells: dict[str, Any],
+    host_country_id: int,
+    first_year: int | None,
+) -> dict[int, float]:
+    """The host country's ``confirmedfn`` cell for each plan year.
+
+    One cell per year (``confirmedfn_2027``, or a legacy unsuffixed ``confirmedfn`` on
+    *first_year*). Strategic-priority, enabling-function, and ``fr_tot`` cells are not read
+    and are never added into this figure.
+    """
+    prefix = f"{int(host_country_id)}_"
+    suffixed: dict[int, float] = {}
+    legacy: float | None = None
+    for key, raw in cells.items():
+        if not str(key).startswith(prefix):
+            continue
+        row, col = _split_cell_key(str(key))
+        if str(row) != str(host_country_id):
+            continue
+        match = _T22_CONFIRMED_COLUMN.match((col or "").strip())
+        if not match:
+            continue
+        number = to_number(_resolve_matrix_cell(raw))
+        if not number:
+            continue
+        if match.group("year"):
+            year = int(match.group("year"))
+            # A second write of the same cell is not another amount to add.
+            suffixed.setdefault(year, number)
+        elif legacy is None:
+            legacy = number
+    if legacy is not None:
+        year = first_year if first_year is not None else 0
+        suffixed.setdefault(year, legacy)
+    return suffixed
+
+
+def t22_host_confirmed_by_pns(
     entries: list,
     host_country_id: int,
     pns_ns_by_aes: dict[int, int],
-    year: int | None = None,
-) -> dict[int, float]:
-    """Per-PNS host-country totals from T22 item 1303 for the first plan year *year*.
+    first_year: int | None = None,
+) -> dict[int, dict[int, float]]:
+    """``{ns_id: {plan_year: confirmedfn}}`` from T22 item 1303.
 
-    Reads the year's SP/EF columns (``SP1_2026``) or, for rows saved before the multi-year
-    columns, the legacy ``{country_id}_Total`` / plain SP sum.
+    Each year is that year's ``confirmedfn`` cell. A second assignment for the same
+    National Society does not add another copy of the cell.
     """
-    by_pns: dict[int, float] = {}
+    by_pns: dict[int, dict[int, float]] = {}
     for entry in entries:
         pns_ns_id = pns_ns_by_aes.get(int(getattr(entry, "assignment_entity_status_id", 0) or 0))
         if not pns_ns_id:
             continue
-        by_year = t22_funding_cells_by_year(_matrix_cells(entry), host_country_id, year)
-        if year is None and by_year:
-            year_key = min(by_year)
-        else:
-            year_key = year
-        value = by_year[year_key].total if year_key in by_year else 0.0
-        if value:
-            by_pns[int(pns_ns_id)] = by_pns.get(int(pns_ns_id), 0.0) + value
+        by_year = t22_confirmed_by_year(_matrix_cells(entry), host_country_id, first_year)
+        if not by_year:
+            continue
+        slot = by_pns.setdefault(int(pns_ns_id), {})
+        for year, value in by_year.items():
+            slot.setdefault(year, value)
     return by_pns
 
 

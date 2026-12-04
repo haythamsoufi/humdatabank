@@ -32,7 +32,7 @@ from plugins.upr.dashboards.pns_funding import (
     load_t22_pns_overrides,
     overrides_for_year,
     _find_country_aes_for_year,
-    _load_t22_funding_by_pns,
+    _load_t22_confirmed_by_pns,
     _load_t23_funding_by_pns,
     pns_area_funding_from_plan_cells,
     pns_funding_from_plan_cells,
@@ -78,10 +78,11 @@ def _plan_support(
             {**row, "funding": None, "funding_display": ""} if row.get("ns_id") in overrides else row
             for row in tick_rows
         ]
-    confirmed: dict[int, float] = {}
+    # Secured amount is the PNS form's confirmedfn cell for that year, not a sum of the requirement.
+    confirmed: dict[int, dict[int, float]] = {}
     if country_id and years:
         try:
-            confirmed = _load_t22_funding_by_pns(int(country_id), period_name, years[0])
+            confirmed = _load_t22_confirmed_by_pns(int(country_id), period_name, years[0])
         except Exception:
             logger.exception(
                 "UPR: failed to load T22 confirmed PNS funding for host country %s",
@@ -164,14 +165,24 @@ def _support_from_cells(cells: dict[str, Any], *, planned: bool) -> list[dict[st
     return rows
 
 
+def _confirmed_for_year(confirmed: dict[int, dict[int, float]], ns_id: int, year: int | None) -> float:
+    """That year's ``confirmedfn`` cell. Missing year or a non-year row is blank."""
+    if year is None:
+        return 0.0
+    by_year = confirmed.get(int(ns_id)) or {}
+    if not isinstance(by_year, dict):
+        return 0.0
+    return float(by_year.get(year) or 0)
+
+
 def _expand_plan_support_years(
     tick_rows: list[dict[str, Any]],
     year_totals: dict[int, dict[int, float]],
     year_areas: dict[int, dict[int, dict[str, float]]],
-    confirmed: dict[int, float],
+    confirmed: dict[int, dict[int, float]],
     years: list[int],
 ) -> list[dict[str, Any]]:
-    """One row per National Society × plan year that has ticks or funding."""
+    """One row per National Society × plan year that has ticks, a requirement, or confirmed funding."""
     by_ns = {int(row["ns_id"]): row for row in tick_rows if row.get("ns_id") is not None}
     all_ids: set[int] = set(by_ns)
     for totals in year_totals.values():
@@ -194,17 +205,17 @@ def _expand_plan_support_years(
         for year in year_list:
             total = float((year_totals.get(year) or {}).get(ns_id) or 0)
             area_amt = (year_areas.get(year) or {}).get(ns_id) or {}
-            if total or any(area_amt.values()):
+            if total or any(area_amt.values()) or _confirmed_for_year(confirmed, ns_id, year):
                 active_years.append(year)
         if not active_years:
-            if any(areas.get(code) for code in SUPPORT_AREA_CODES) or confirmed.get(ns_id) or tick.get("funding"):
+            if any(areas.get(code) for code in SUPPORT_AREA_CODES) or tick.get("funding"):
                 active_years = [first_year]
         for year in active_years:
             total = float((year_totals.get(year) or {}).get(ns_id) or 0)
             if not total and year == first_year:
                 total = float(tick.get("funding") or 0)
             area_amt = (year_areas.get(year) or {}).get(ns_id) or {}
-            conf = float(confirmed.get(ns_id) or 0) if year == first_year else 0.0
+            conf = _confirmed_for_year(confirmed, ns_id, year)
             rows.append(
                 {
                     "ns_id": int(ns_id),

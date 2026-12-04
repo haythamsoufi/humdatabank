@@ -1,5 +1,7 @@
 {% extends "core/layout.html" %}
 {% from "components/_page_header.html" import page_header %}
+{% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes %}
+{% from "components/_status_label.html" import status_label %}
 {% from "plugins/emergency_operations_monitoring/_status.html" import dref_status %}
 
 {% block title %}{{ dref_tr('Emergency Operations') }}{% endblock %}
@@ -8,17 +10,36 @@
 {% include "components/_ui_style_stylesheets.html" %}
 {% endblock %}
 
+{% macro match_label(state) -%}
+  {%- if state == 'matched' -%}{{ status_label(dref_tr('Matched'), 'success') }}
+  {%- elif state == 'adapted' -%}{{ status_label(dref_tr('Temporarily matched'), 'warning') }}
+  {%- else -%}{{ status_label(dref_tr('No match'), 'danger') }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro match_bar(row) -%}
+  {%- if row.total -%}
+  <div class="flex h-2 w-full min-w-[6rem] overflow-hidden rounded-full bg-gray-100" role="img" aria-label="{{ row.matched }} / {{ row.adapted }} / {{ row.unmatched }}">
+    <div class="bg-green-500" style="width: {{ (100 * row.matched / row.total)|round(1) }}%"></div>
+    <div class="bg-amber-400" style="width: {{ (100 * row.adapted / row.total)|round(1) }}%"></div>
+    <div class="bg-red-500" style="width: {{ (100 * row.unmatched / row.total)|round(1) }}%"></div>
+  </div>
+  {%- else -%}-{%- endif -%}
+{%- endmacro %}
+
 {% block content %}
 {% set ui_style_root_id = 'dref-style-root' %}
 {% include "components/_ui_style_root_start.html" %}
+{% set active_tab = active_tab|default('operations') %}
 <div class="container mx-auto px-4 py-6">
     {% set header_actions = namespace(items=[]) %}
+    {% set tab_args = {'tab': 'matching'} if active_tab == 'matching' else {} %}
     {% if include_closed %}
         {% set __ = header_actions.items.append({
             'type': 'link',
             'text': dref_tr('Hide closed'),
             'icon': 'fas fa-eye-slash',
-            'url': url_for('emergency_operations_monitoring.operations_page'),
+            'url': url_for('emergency_operations_monitoring.operations_page', **tab_args),
             'classes': 'professional-action-btn'
         }) %}
     {% else %}
@@ -26,7 +47,7 @@
             'type': 'link',
             'text': dref_tr('Show closed'),
             'icon': 'fas fa-eye',
-            'url': url_for('emergency_operations_monitoring.operations_page', include_closed=1),
+            'url': url_for('emergency_operations_monitoring.operations_page', include_closed=1, **tab_args),
             'classes': 'professional-action-btn'
         }) %}
     {% endif %}
@@ -34,44 +55,309 @@
     {{ page_header(
         title=dref_tr('Emergency Operations'),
         icon='fas fa-clipboard-list',
-        subtitle=none if include_closed else dref_tr('Active approved emergency operations from GO.'),
+        subtitle=none if (include_closed or active_tab == 'matching') else dref_tr('Active approved emergency operations from GO.'),
         breadcrumbs=[
             {'name': dref_tr('Emergency Operations'), 'url': url_for('emergency_operations_monitoring.operations_page')},
-            {'name': dref_tr('Operations')}
+            {'name': dref_tr('Operations') if active_tab == 'operations' else dref_tr('Indicator matching')}
         ],
         actions=header_actions.items
     ) }}
 
-    <div class="bg-white rounded-lg border border-gray-200 overflow-x-auto">
-        <table class="w-full text-sm text-left">
-            <thead class="bg-gray-50 text-gray-600">
-                <tr>
-                    <th class="px-3 py-2">{{ dref_tr('Appeal') }}</th>
-                    <th class="px-3 py-2">{{ dref_tr('Type') }}</th>
-                    <th class="px-3 py-2">{{ dref_tr('Country') }}</th>
-                    <th class="px-3 py-2">{{ dref_tr('Hazard') }}</th>
-                    <th class="px-3 py-2">{{ dref_tr('Workflow') }}</th>
-                    {% if include_closed %}<th class="px-3 py-2">{{ dref_tr('Status') }}</th>{% endif %}
-                    <th class="px-3 py-2"></th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for operation in operations %}
-                {% set is_closed = (operation.operation_status or '')|string|lower in ['closed', 'unspecified'] %}
-                <tr class="border-t {% if is_closed %}bg-slate-100 border-l-4 border-slate-300 text-gray-600{% else %}border-gray-200{% endif %}"{% if is_closed %} data-closed="1"{% endif %}>
-                    <td class="px-3 py-2 font-medium {% if is_closed %}text-gray-600{% else %}text-gray-900{% endif %}">{{ operation.appeal_code }}</td>
-                    <td class="px-3 py-2">{{ dref_appeal_label(operation.appeal_type) }}</td>
-                    <td class="px-3 py-2">{{ operation.country_name }}</td>
-                    <td class="px-3 py-2">{{ operation.hazard }}</td>
-                    <td class="px-3 py-2">{% if (operation.workflow_status or '')|string|lower == 'monitoring' %}{{ dref_status(operation.workflow_status, variant='success') }}{% else %}{{ dref_status(operation.workflow_status) }}{% endif %}</td>
-                    {% if include_closed %}<td class="px-3 py-2">{{ dref_status(operation.operation_status, variant='danger' if (operation.operation_status or '')|string|lower == 'closed' else '') }}</td>{% endif %}
-                    <td class="px-3 py-2"><a class="text-blue-700 underline" href="{{ url_for('emergency_operations_monitoring.operation_page', operation_id=operation.id) }}">{{ dref_tr('Open') }}</a></td>
-                </tr>
-                {% else %}
-                <tr><td class="px-3 py-6 text-gray-600" colspan="{{ 7 if include_closed else 6 }}">{{ dref_tr('No open operations' if not include_closed else 'No operations yet') }}</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
+    <div class="bg-white rounded-lg border border-gray-200">
+        {% call scroll_tab_bar(inner_id='dref-operations-tabs', aria_label=dref_tr('Emergency Operations')) %}
+            <a role="tab" id="dref-ops-tab-operations" data-tab="operations"
+               href="{{ url_for('emergency_operations_monitoring.operations_page', include_closed=1 if include_closed else None) }}"
+               aria-selected="{{ 'true' if active_tab == 'operations' else 'false' }}"
+               class="{{ admin_underline_tab_btn_classes(active_tab == 'operations') }}">
+                <i class="fas fa-list mr-1.5" aria-hidden="true"></i>{{ dref_tr('Operations') }}
+            </a>
+            <a role="tab" id="dref-ops-tab-matching" data-tab="matching"
+               href="{{ url_for('emergency_operations_monitoring.operations_page', tab='matching', include_closed=1 if include_closed else None) }}"
+               aria-selected="{{ 'true' if active_tab == 'matching' else 'false' }}"
+               class="{{ admin_underline_tab_btn_classes(active_tab == 'matching') }}">
+                <i class="fas fa-link mr-1.5" aria-hidden="true"></i>{{ dref_tr('Indicator matching') }}
+            </a>
+        {% endcall %}
+
+        {% if active_tab == 'operations' %}
+        <div class="overflow-x-auto" role="tabpanel" aria-labelledby="dref-ops-tab-operations">
+            <table class="w-full text-sm text-left">
+                <thead class="bg-gray-50 text-gray-600">
+                    <tr>
+                        <th class="px-3 py-2">{{ dref_tr('Appeal') }}</th>
+                        <th class="px-3 py-2">{{ dref_tr('Type') }}</th>
+                        <th class="px-3 py-2">{{ dref_tr('Country') }}</th>
+                        <th class="px-3 py-2">{{ dref_tr('Hazard') }}</th>
+                        <th class="px-3 py-2">{{ dref_tr('Workflow') }}</th>
+                        {% if include_closed %}<th class="px-3 py-2">{{ dref_tr('Status') }}</th>{% endif %}
+                        <th class="px-3 py-2"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for operation in operations %}
+                    {% set is_closed = (operation.operation_status or '')|string|lower in ['closed', 'unspecified'] %}
+                    <tr class="border-t {% if is_closed %}bg-slate-100 border-l-4 border-slate-300 text-gray-600{% else %}border-gray-200{% endif %}"{% if is_closed %} data-closed="1"{% endif %}>
+                        <td class="px-3 py-2 font-medium {% if is_closed %}text-gray-600{% else %}text-gray-900{% endif %}">{{ operation.appeal_code }}</td>
+                        <td class="px-3 py-2">
+                            {{ dref_appeal_label(operation.appeal_type) }}
+                            {% if operation.id in dref_origins %}
+                            <span data-dref-origin>{{ status_label(dref_tr('From DREF'), 'info', 'ml-1', dref_tr('Started as a DREF. Stages stored:') ~ ' ' ~ dref_origins[operation.id]) }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-3 py-2">{{ operation.country_name }}</td>
+                        <td class="px-3 py-2">{{ operation.hazard }}</td>
+                        <td class="px-3 py-2">{% if (operation.workflow_status or '')|string|lower == 'monitoring' %}{{ dref_status(operation.workflow_status, variant='success') }}{% else %}{{ dref_status(operation.workflow_status) }}{% endif %}</td>
+                        {% if include_closed %}<td class="px-3 py-2">{{ dref_status(operation.operation_status, variant='danger' if (operation.operation_status or '')|string|lower == 'closed' else '') }}</td>{% endif %}
+                        <td class="px-3 py-2"><a class="text-blue-700 underline" href="{{ url_for('emergency_operations_monitoring.operation_page', operation_id=operation.id) }}">{{ dref_tr('Open') }}</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td class="px-3 py-6 text-gray-600" colspan="{{ 7 if include_closed else 6 }}">{{ dref_tr('No open operations' if not include_closed else 'No operations yet') }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        {% set overall = matching.overall %}
+        <div class="p-6 space-y-6" role="tabpanel" aria-labelledby="dref-ops-tab-matching" data-dref-matching>
+            <p class="text-sm text-gray-600">{{ dref_tr('Each DREF application names its indicators. This compares them with the indicator bank, on the current monitoring plan of every DREF you can see. Emergency Appeals are left out: they take their indicators from the bank.') }}</p>
+
+            {% if not matching.dref_count %}
+            <p class="text-sm text-gray-500 text-center py-8 border border-gray-200 rounded-lg">{{ dref_tr('No DREFs to analyse yet') }}</p>
+            {% else %}
+            <section class="space-y-4" aria-label="{{ dref_tr('Summary') }}">
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+                        <p class="text-xs font-medium text-gray-500">{{ dref_tr('DREFs') }}</p>
+                        <p class="mt-1 text-lg font-semibold text-gray-900" data-matching-count="drefs">{{ matching.dref_count }}</p>
+                        {% if matching.without_indicators %}
+                        <p class="mt-1 text-xs text-amber-700">{{ dref_tr('{count} without indicators from GO').format(count=matching.without_indicators) }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+                        <p class="text-xs font-medium text-gray-500">{{ dref_tr('Indicators') }}</p>
+                        <p class="mt-1 text-lg font-semibold text-gray-900" data-matching-count="total">{{ overall.total|format_number }}</p>
+                        <p class="mt-1 text-xs text-gray-500">{{ dref_tr('Match rate') }} {{ overall.rate }}%</p>
+                    </div>
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+                        <p class="text-xs font-medium text-gray-500">{{ dref_tr('Matched') }}</p>
+                        <p class="mt-1 text-lg font-semibold text-green-700" data-matching-count="matched">{{ overall.matched|format_number }}</p>
+                        <p class="mt-1 text-xs text-gray-500">{{ ((100 * overall.matched / overall.total)|round(1)) if overall.total else 0 }}%</p>
+                    </div>
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+                        <p class="text-xs font-medium text-gray-500">{{ dref_tr('Temporarily matched') }}</p>
+                        <p class="mt-1 text-lg font-semibold text-amber-700" data-matching-count="adapted">{{ overall.adapted|format_number }}</p>
+                        <p class="mt-1 text-xs text-gray-500">{{ ((100 * overall.adapted / overall.total)|round(1)) if overall.total else 0 }}%</p>
+                    </div>
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+                        <p class="text-xs font-medium text-gray-500">{{ dref_tr('No match') }}</p>
+                        <p class="mt-1 text-lg font-semibold text-red-700" data-matching-count="unmatched">{{ overall.unmatched|format_number }}</p>
+                        <p class="mt-1 text-xs text-gray-500">{{ ((100 * overall.unmatched / overall.total)|round(1)) if overall.total else 0 }}%</p>
+                    </div>
+                </div>
+                {{ match_bar(overall) }}
+                <p class="text-xs text-gray-500">{{ dref_tr('Matched: the title is an emergency indicator of the same sector in the bank. Temporarily matched: a GO wording that a temporary rule linked to a bank indicator. No match: nothing in the bank corresponds to the title.') }}</p>
+            </section>
+
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                <section class="border border-gray-200 rounded-lg overflow-hidden">
+                    <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
+                        <h2 class="text-sm font-semibold text-gray-800"><i class="fas fa-layer-group text-gray-500 mr-2" aria-hidden="true"></i>{{ dref_tr('By sector') }}</h2>
+                    </div>
+                    <div class="overflow-x-auto max-h-96 overflow-y-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-white text-gray-600 border-b border-gray-200 sticky top-0">
+                                <tr>
+                                    <th class="px-4 py-2 font-medium">{{ dref_tr('Sector') }}</th>
+                                    <th class="px-4 py-2 font-medium text-right">{{ dref_tr('Indicators') }}</th>
+                                    <th class="px-4 py-2 font-medium text-right">{{ dref_tr('Matched') }}</th>
+                                    <th class="px-4 py-2 font-medium text-right">{{ dref_tr('Temporarily matched') }}</th>
+                                    <th class="px-4 py-2 font-medium text-right">{{ dref_tr('No match') }}</th>
+                                    <th class="px-4 py-2 font-medium">{{ dref_tr('Match rate') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sector in matching.sectors %}
+                                <tr class="border-t border-gray-200">
+                                    <td class="px-4 py-2 font-medium text-gray-900">{{ dref_label(sector.label) }}</td>
+                                    <td class="px-4 py-2 text-right">{{ sector.total }}</td>
+                                    <td class="px-4 py-2 text-right">{{ sector.matched }}</td>
+                                    <td class="px-4 py-2 text-right">{{ sector.adapted }}</td>
+                                    <td class="px-4 py-2 text-right">{{ sector.unmatched }}</td>
+                                    <td class="px-4 py-2">
+                                        <div class="flex items-center gap-2">{{ match_bar(sector) }}<span class="text-xs text-gray-600">{{ sector.rate }}%</span></div>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr><td class="px-4 py-6 text-gray-500" colspan="6">{{ dref_tr('No indicators to show') }}</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="border border-gray-200 rounded-lg overflow-hidden">
+                    <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
+                        <h2 class="text-sm font-semibold text-gray-800"><i class="fas fa-triangle-exclamation text-gray-500 mr-2" aria-hidden="true"></i>{{ dref_tr('Titles with no match, most frequent first') }}</h2>
+                    </div>
+                    <div class="overflow-x-auto max-h-96 overflow-y-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-white text-gray-600 border-b border-gray-200 sticky top-0">
+                                <tr>
+                                    <th class="px-4 py-2 font-medium">{{ dref_tr('Indicator in the DREF') }}</th>
+                                    <th class="px-4 py-2 font-medium text-right">{{ dref_tr('Times') }}</th>
+                                    <th class="px-4 py-2 font-medium text-right">{{ dref_tr('DREFs') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in matching.top_unmatched %}
+                                <tr class="border-t border-gray-200">
+                                    <td class="px-4 py-2 text-gray-900 break-words">{{ item.title }}</td>
+                                    <td class="px-4 py-2 text-right">{{ item.count }}</td>
+                                    <td class="px-4 py-2 text-right">{{ item.operations }}</td>
+                                </tr>
+                                {% else %}
+                                <tr><td class="px-4 py-6 text-gray-500" colspan="3">{{ dref_tr('Every indicator has a match') }}</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <section class="border border-gray-200 rounded-lg overflow-hidden">
+                <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
+                    <h2 class="text-sm font-semibold text-gray-800"><i class="fas fa-clipboard-list text-gray-500 mr-2" aria-hidden="true"></i>{{ dref_tr('By DREF') }}</h2>
+                </div>
+                <div class="overflow-x-auto max-h-96 overflow-y-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-white text-gray-600 border-b border-gray-200 sticky top-0">
+                            <tr>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Appeal') }}</th>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Country') }}</th>
+                                <th class="px-4 py-2 font-medium text-right">{{ dref_tr('Indicators') }}</th>
+                                <th class="px-4 py-2 font-medium text-right">{{ dref_tr('Matched') }}</th>
+                                <th class="px-4 py-2 font-medium text-right">{{ dref_tr('Temporarily matched') }}</th>
+                                <th class="px-4 py-2 font-medium text-right">{{ dref_tr('No match') }}</th>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Match rate') }}</th>
+                                <th class="px-4 py-2 font-medium"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in matching.operations %}
+                            <tr class="border-t border-gray-200">
+                                <td class="px-4 py-2 font-medium text-gray-900">{{ item.appeal_code }}</td>
+                                <td class="px-4 py-2">{{ item.country }}</td>
+                                {% if item.total %}
+                                <td class="px-4 py-2 text-right">{{ item.total }}</td>
+                                <td class="px-4 py-2 text-right">{{ item.matched }}</td>
+                                <td class="px-4 py-2 text-right">{{ item.adapted }}</td>
+                                <td class="px-4 py-2 text-right">{{ item.unmatched }}</td>
+                                <td class="px-4 py-2">
+                                    <div class="flex items-center gap-2">{{ match_bar(item) }}<span class="text-xs text-gray-600">{{ item.rate }}%</span></div>
+                                </td>
+                                {% else %}
+                                <td class="px-4 py-2 text-gray-500" colspan="5">{{ dref_tr('No indicators from GO') }}</td>
+                                {% endif %}
+                                <td class="px-4 py-2 text-right"><a class="text-blue-700 underline" href="{{ url_for('emergency_operations_monitoring.operation_page', operation_id=item.id, tab='plan') }}">{{ dref_tr('Open') }}</a></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="border border-gray-200 rounded-lg overflow-hidden" aria-label="{{ dref_tr('Detailed list') }}">
+                <div class="px-4 py-3 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-sm font-semibold text-gray-800"><i class="fas fa-list-check text-gray-500 mr-2" aria-hidden="true"></i>{{ dref_tr('Detailed list') }}</h2>
+                    <a class="btn btn-secondary btn-sm" href="{{ url_for('emergency_operations_monitoring.export_matching_route', include_closed=1 if include_closed else None, state=matching_filters.state or None, q=matching_filters.q or None, sector=matching_filters.sector or None) }}">
+                        <i class="fas fa-file-excel" aria-hidden="true"></i>{{ dref_tr('Export Excel') }}
+                    </a>
+                </div>
+                <form method="get" action="{{ url_for('emergency_operations_monitoring.operations_page') }}" class="px-4 py-3 border-b border-gray-200 grid grid-cols-1 md:grid-cols-4 gap-3 items-end" data-dref-matching-filters>
+                    <input type="hidden" name="tab" value="matching">
+                    {% if include_closed %}<input type="hidden" name="include_closed" value="1">{% endif %}
+                    <label class="block text-xs font-medium text-gray-600 md:col-span-2">{{ dref_tr('Search') }}
+                        <input type="search" name="q" value="{{ matching_filters.q }}" maxlength="100" class="form-input mt-1 w-full px-3 py-2 text-sm text-gray-900 bg-white" placeholder="{{ dref_tr('Search appeal, country, sector, or indicator') }}">
+                    </label>
+                    <label class="block text-xs font-medium text-gray-600">{{ dref_tr('Match') }}
+                        <select name="state" class="form-input mt-1 w-full px-3 py-2 text-sm text-gray-900 bg-white">
+                            <option value="">{{ dref_tr('All') }}</option>
+                            <option value="matched" {% if matching_filters.state == 'matched' %}selected{% endif %}>{{ dref_tr('Matched') }}</option>
+                            <option value="adapted" {% if matching_filters.state == 'adapted' %}selected{% endif %}>{{ dref_tr('Temporarily matched') }}</option>
+                            <option value="unmatched" {% if matching_filters.state == 'unmatched' %}selected{% endif %}>{{ dref_tr('No match') }}</option>
+                        </select>
+                    </label>
+                    <label class="block text-xs font-medium text-gray-600">{{ dref_tr('Sector') }}
+                        <select name="sector" class="form-input mt-1 w-full px-3 py-2 text-sm text-gray-900 bg-white">
+                            <option value="">{{ dref_tr('All') }}</option>
+                            {% for sector in matching.sectors %}
+                            <option value="{{ sector.label }}" {% if matching_filters.sector == sector.label %}selected{% endif %}>{{ dref_label(sector.label) }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <div class="md:col-span-4 flex flex-wrap gap-2">
+                        <button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-filter" aria-hidden="true"></i>{{ dref_tr('Filter') }}</button>
+                        <a class="btn btn-secondary btn-sm" href="{{ url_for('emergency_operations_monitoring.operations_page', tab='matching', include_closed=1 if include_closed else None) }}">{{ dref_tr('Reset') }}</a>
+                    </div>
+                </form>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left" data-dref-matching-list>
+                        <thead class="bg-white text-gray-600 border-b border-gray-200">
+                            <tr>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Appeal') }}</th>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Country') }}</th>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Sector') }}</th>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Indicator in the DREF') }}</th>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Match') }}</th>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Indicator bank') }}</th>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Unit') }}</th>
+                                <th class="px-4 py-2 font-medium text-right">{{ dref_tr('Target') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in matching_rows %}
+                            <tr class="border-t border-gray-200 align-top" data-matching-state="{{ row.state }}">
+                                <td class="px-4 py-2 font-medium text-gray-900 whitespace-nowrap">
+                                    <a class="text-blue-700 underline" href="{{ url_for('emergency_operations_monitoring.operation_page', operation_id=row.operation_id, tab='plan') }}">{{ row.appeal_code }}</a>
+                                </td>
+                                <td class="px-4 py-2">{{ row.country }}</td>
+                                <td class="px-4 py-2">
+                                    {{ dref_label(row.sector) }}
+                                    {% if not row.sector_in_bank %}<span class="block text-xs text-amber-700">{{ dref_tr('Sector not in the indicator bank') }}</span>{% endif %}
+                                </td>
+                                <td class="px-4 py-2 text-gray-900 break-words">{{ row.title }}</td>
+                                <td class="px-4 py-2 whitespace-nowrap">{{ match_label(row.state) }}</td>
+                                <td class="px-4 py-2 text-gray-700 break-words">{{ row.bank_name or '-' }}</td>
+                                <td class="px-4 py-2">{{ row.unit or '-' }}</td>
+                                <td class="px-4 py-2 text-right">{% if row.target is not none %}{{ row.target|format_number }}{% else %}-{% endif %}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td class="px-4 py-6 text-gray-500" colspan="8">{{ dref_tr('No indicators to show') }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if matching_total %}
+                <div class="px-4 py-3 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">
+                    <p>{{ dref_tr('Showing') }} {{ matching_first }}–{{ matching_last }} / {{ matching_total }}</p>
+                    {% if matching_pages > 1 %}
+                    {% set page_args = {'tab': 'matching', 'include_closed': 1 if include_closed else None, 'state': matching_filters.state or None, 'q': matching_filters.q or None, 'sector': matching_filters.sector or None} %}
+                    <nav class="flex items-center gap-2" aria-label="{{ dref_tr('Page') }}">
+                        {% if matching_page > 1 %}
+                        <a class="btn btn-secondary btn-sm" href="{{ url_for('emergency_operations_monitoring.operations_page', page=matching_page - 1, **page_args) }}">{{ dref_tr('Previous') }}</a>
+                        {% endif %}
+                        <span>{{ dref_tr('Page') }} {{ matching_page }} / {{ matching_pages }}</span>
+                        {% if matching_page < matching_pages %}
+                        <a class="btn btn-secondary btn-sm" href="{{ url_for('emergency_operations_monitoring.operations_page', page=matching_page + 1, **page_args) }}">{{ dref_tr('Next') }}</a>
+                        {% endif %}
+                    </nav>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </section>
+            {% endif %}
+        </div>
+        {% endif %}
     </div>
 </div>
 {% include "components/_ui_style_root_end.html" %}

@@ -150,6 +150,13 @@ tr[data-dref-indicator-row]:not(.dref-plan-flat) td:first-child {
     overflow-wrap: anywhere;
 }
 
+/* An indicator with no activities spans Activity and Status, so the title uses both. */
+.dref-plan-flat .dref-plan-fold-body,
+.dref-plan-flat .dref-plan-name {
+    width: auto;
+    max-width: none;
+}
+
 .dref-plan-toggle {
     display: inline-flex;
     align-items: center;

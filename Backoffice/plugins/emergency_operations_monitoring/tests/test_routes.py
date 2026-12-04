@@ -13,7 +13,7 @@ pytestmark = pytest.mark.db
 def test_plugin_class_loads():
     plugin = EmergencyOperationsMonitoringPlugin()
     assert plugin.plugin_id == "emergency_operations_monitoring"
-    assert plugin.version == "0.15.0"
+    assert plugin.version == "0.16.0"
     assert plugin.get_blueprint().name == "emergency_operations_monitoring"
     assert plugin.get_seed_permissions()
     assert plugin.get_scheduled_jobs()
@@ -215,7 +215,15 @@ def test_an_earlier_plan_can_be_viewed_and_copied_back(app, db_session, logged_i
         assert "data-dref-plan-start" not in body
         assert "data-dref-funds-toggle" in body
         assert 'id="dref-plan-versions-modal"' in body
-        assert "Use this version" in body
+        assert 'aria-label="Use this version"' in body
+        assert 'aria-label="View"' in body
+        assert 'aria-label="Delete"' in body
+        assert 'aria-label="Viewing"' in body
+        assert ">Use this version</button>" not in body
+        assert ">View</a>" not in body
+        assert "fa-trash" in body
+        assert f"/emergency-operations/operations/{operation.id}/plan/delete" in body
+        assert "Delete version 1?" in body
         assert "Plan versions" in body
         assert "Export Excel" in body
         assert f"/emergency-operations/operations/{operation.id}/export?plan_version=1" in body
@@ -253,5 +261,23 @@ def test_an_earlier_plan_can_be_viewed_and_copied_back(app, db_session, logged_i
         assert copied.status == "draft"
         assert copied.source == "restored"
         assert DrefPlan.query.filter_by(operation_id=operation.id, version=1).one().status == "validated"
+
+        removed = logged_in_sm_client.post(
+            f"/emergency-operations/operations/{operation.id}/plan/delete",
+            data={"version": "2", "tab": "plan"},
+            follow_redirects=True,
+        )
+        assert removed.status_code == 200
+        removed_body = removed.get_data(as_text=True)
+        assert "Version 2 was deleted." in removed_body
+        assert DrefPlan.query.filter_by(operation_id=operation.id, version=2).first() is None
+        assert "Clinic support kept" in removed_body
+        kept = logged_in_sm_client.post(
+            f"/emergency-operations/operations/{operation.id}/plan/delete",
+            data={"version": "3", "tab": "plan"},
+            follow_redirects=True,
+        )
+        assert "Reporting uses the current version, so it cannot be deleted." in kept.get_data(as_text=True)
+        assert DrefPlan.query.filter_by(operation_id=operation.id, version=3).one().status == "draft"
     finally:
         app.plugin_manager.active_plugins = previous

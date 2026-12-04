@@ -909,8 +909,10 @@ CODE_LABELS = {
 
 
 from plugins.emergency_operations_monitoring.phrases_appeal import ROWS as _APPEAL_ROWS  # noqa: E402
+from plugins.emergency_operations_monitoring.phrases_matching import ROWS as _MATCHING_ROWS  # noqa: E402
 from plugins.emergency_operations_monitoring.phrases_narrative import ROWS as _NARRATIVE_ROWS  # noqa: E402
 
 ROWS.update(_NARRATIVE_ROWS)
 ROWS.update(_APPEAL_ROWS)
+ROWS.update(_MATCHING_ROWS)
 

@@ -55,7 +55,7 @@
 
 {% block extra_css %}
 {% include "components/_ui_style_stylesheets.html" %}
-<link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='css/plan_inline.css') }}?v=23">
+<link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='css/plan_inline.css') }}?v=24">
 <link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='css/ai_writing.css') }}?v=2">
 {% endblock %}
 
@@ -213,6 +213,9 @@
                         {{ fact(dref_tr('Region'), operation.region) }}
                         {{ fact(dref_tr('Hazard'), operation.hazard) }}
                         {{ fact(dref_tr('Appeal type'), dref_appeal_label(operation.appeal_type)) }}
+                        {% if dref_origin_stages %}
+                        {{ fact(dref_tr('Started as a DREF'), dref_tr('DREF stages stored:') ~ ' ' ~ dref_origin_stages) }}
+                        {% endif %}
                         {{ fact(dref_tr('Pillar'), operation.pillar) }}
                         {{ fact(dref_tr('Allocation'), operation.allocation_type) }}
                         {{ fact(dref_tr('Onset'), operation.onset) }}
@@ -456,7 +459,7 @@
                             {% set flat = plan_is_appeal and not block.activities %}
                             {% if not block.bare %}
                             <tr class="dref-plan-indicator border-t border-gray-200{% if flat %} dref-plan-flat{% endif %}{% if not block.enabled %} dref-plan-off{% endif %}" data-dref-sector="{{ section.group.id }}" data-dref-indicator="{{ indicator_key }}" data-dref-indicator-row>
-                                <td class="{% if flat %}dref-plan-wrap dref-plan-name{% else %}px-4{% endif %} py-3" {% if not flat %}colspan="4"{% endif %} data-dref-indicator-cell="{{ indicator_key }}">
+                                <td class="px-4 py-3" colspan="{{ 2 if flat else 4 }}" data-dref-indicator-cell="{{ indicator_key }}">
                                     <div class="dref-plan-fold-head">
                                         {% if not flat %}
                                         {{ fold_button('indicator', dref_label(indicator.title) if indicator else dref_tr('Other activities')) }}
@@ -475,9 +478,6 @@
                                                 {{ dref_tr('Report on this indicator') }}
                                             </label>
                                             {% endif %}
-                                            {% endif %}
-                                            {% if indicator.unit %}
-                                            <p class="mt-1 text-xs text-gray-500">{{ dref_label(indicator.unit) }}</p>
                                             {% endif %}
                                             {% if indicator.bank_adapted %}
                                             <p class="mt-1 text-xs font-medium text-amber-700">{{ dref_tr('Temporarily matched to the indicator bank') }}</p>
@@ -499,7 +499,6 @@
                                     </div>
                                 </td>
                                 {% if flat %}
-                                <td class="dref-plan-col dref-plan-col--status px-4 py-3 text-gray-500">-</td>
                                 <td class="dref-plan-col dref-plan-col--choice px-4 py-3 text-gray-500">-</td>
                                 <td class="dref-plan-col dref-plan-col--choice px-4 py-3 text-gray-500">-</td>
                                 {% endif %}
@@ -1113,7 +1112,7 @@
 {% if plan_versions %}
 {% call modal_shell('dref-plan-versions-modal', dref_tr('Plan versions'), max_width='max-w-4xl') %}
     <div class="text-sm text-gray-600 space-y-4">
-        <p>{{ dref_tr('The current version is the one reporting uses. An older version can be opened, or copied into a new draft. Reset builds a new draft from the latest approved GO stage and keeps every version already stored.') }}</p>
+        <p>{{ dref_tr('The current version is the one reporting uses. An older version can be opened, copied into a new draft, or deleted when nothing has been reported against it. Reset builds a new draft from the latest approved GO stage and keeps every version already stored.') }}</p>
         {% if baseline %}
         <p>{{ dref_tr('Compared with the latest stored GO stage, {stage}, synced on {date}.').format(stage=baseline.stage, date=baseline.synced_at.date().isoformat() if baseline.synced_at else '-') }}</p>
         <p>{{ dref_tr('A change on GO to sectors, budgets, targets, or activities is picked up on the next sync. A confirmed plan stays in this list, and that sync opens a new draft.') }}</p>
@@ -1183,17 +1182,33 @@
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap items-center justify-end gap-2">
                                 {% if plan_history and plan and plan.version == row.version %}
-                                <span class="text-xs font-medium text-gray-500">{{ dref_tr('Viewing') }}</span>
+                                <span class="inline-flex items-center justify-center text-gray-400" title="{{ dref_tr('Viewing') }}" aria-label="{{ dref_tr('Viewing') }}">
+                                    <i class="fas fa-eye" aria-hidden="true"></i>
+                                </span>
                                 {% elif row.current and not plan_history %}
                                 {% else %}
-                                <a class="btn btn-secondary btn-sm" href="{{ url_for('emergency_operations_monitoring.operation_page', operation_id=operation.id, tab='plan') if row.current else url_for('emergency_operations_monitoring.operation_page', operation_id=operation.id, tab='plan', plan_version=row.version) }}">{{ dref_tr('View') }}</a>
+                                <a class="inline-flex items-center justify-center text-gray-500 hover:text-gray-900" href="{{ url_for('emergency_operations_monitoring.operation_page', operation_id=operation.id, tab='plan') if row.current else url_for('emergency_operations_monitoring.operation_page', operation_id=operation.id, tab='plan', plan_version=row.version) }}" title="{{ dref_tr('View') }}" aria-label="{{ dref_tr('View') }}">
+                                    <i class="fas fa-eye" aria-hidden="true"></i>
+                                </a>
                                 {% endif %}
                                 {% if can_enter and not row.current %}
-                                <form method="post" action="{{ url_for('emergency_operations_monitoring.restore_plan_route', operation_id=operation.id) }}" data-dref-plan-confirm="{{ dref_tr('Copy this version into a new draft? The version you are copying stays as it is.') }}">
+                                <form class="inline-flex" method="post" action="{{ url_for('emergency_operations_monitoring.restore_plan_route', operation_id=operation.id) }}" data-dref-plan-confirm="{{ dref_tr('Copy this version into a new draft? The version you are copying stays as it is.') }}">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <input type="hidden" name="tab" value="plan">
                                     <input type="hidden" name="version" value="{{ row.version }}">
-                                    <button type="submit" class="btn btn-secondary btn-sm">{{ dref_tr('Use this version') }}</button>
+                                    <button type="submit" class="inline-flex items-center justify-center text-gray-500 hover:text-gray-900" title="{{ dref_tr('Use this version') }}" aria-label="{{ dref_tr('Use this version') }}">
+                                        <i class="fas fa-copy" aria-hidden="true"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                                {% if row.can_delete %}
+                                <form class="inline-flex" method="post" action="{{ url_for('emergency_operations_monitoring.delete_plan_route', operation_id=operation.id) }}" data-dref-plan-confirm="{{ dref_tr('Delete version {version}? It is removed from this list. This cannot be undone.').format(version=row.version) }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="tab" value="plan">
+                                    <input type="hidden" name="version" value="{{ row.version }}">
+                                    <button type="submit" class="inline-flex items-center justify-center text-red-600 hover:text-red-800" title="{{ dref_tr('Delete') }}" aria-label="{{ dref_tr('Delete') }}">
+                                        <i class="fas fa-trash" aria-hidden="true"></i>
+                                    </button>
                                 </form>
                                 {% endif %}
                             </div>

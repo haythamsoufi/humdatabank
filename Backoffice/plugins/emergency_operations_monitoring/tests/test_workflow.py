@@ -12,10 +12,12 @@ import pytest
 from plugins.emergency_operations_monitoring.access import Actor
 from app.extensions import db
 from plugins.emergency_operations_monitoring.models import (
+    DrefActivity,
     DrefActivityUpdate,
     DrefChangeRequest,
     DrefDateHistory,
     DrefDraft,
+    DrefGroup,
     DrefMember,
     DrefOperation,
     DrefPeriod,
@@ -30,6 +32,7 @@ from plugins.emergency_operations_monitoring.services.go_sync import apply_rows,
 from plugins.emergency_operations_monitoring.constants import ENTER_PERMISSION
 from plugins.emergency_operations_monitoring.services.plans import (
     activities_for,
+    delete_plan_version,
     edit_activity,
     groups_for,
     latest_baseline,
@@ -693,6 +696,52 @@ def test_reset_keeps_a_confirmed_plan_and_opens_a_draft_from_the_sync(seeded):
     assert db.session.get(DrefPlan, approved.id).status == "validated"
     assert restore_plan_version(operation, 3, entry, date(2026, 2, 3)) == "This version is already the current plan."
     assert restore_plan_version(operation, 9, entry, date(2026, 2, 3)) == "That plan version was not found."
+
+    assert delete_plan_version(operation, 3, entry) == "Reporting uses the current version, so it cannot be deleted."
+    assert delete_plan_version(operation, 1, entry) == "You cannot delete a confirmed plan."
+    draft = DrefPlan.query.filter_by(operation_id=operation.id, version=2).one()
+    draft_activity_id = activities_for(groups_for(draft.id)[0].id)[0].id
+    assert delete_plan_version(operation, 2, entry) is None
+    db.session.commit()
+    assert db.session.get(DrefPlan, draft.id) is None
+    assert db.session.get(DrefActivity, draft_activity_id) is None
+    assert DrefGroup.query.filter_by(plan_id=draft.id).count() == 0
+    assert latest_plan(operation.id).version == 3
+
+    old = DrefPlan.query.filter_by(operation_id=operation.id, version=1).one()
+    old_activity = activities_for(groups_for(old.id)[0].id)[0]
+    period = DrefPeriod.query.filter_by(operation_id=operation.id).order_by(DrefPeriod.sequence).first()
+    assert period is not None
+    report = DrefReport.query.filter_by(period_id=period.id).first()
+    if report is None:
+        report = DrefReport(period_id=period.id, operation_id=operation.id)
+        db.session.add(report)
+        db.session.flush()
+    update = DrefActivityUpdate(report_id=report.id, activity_id=old_activity.id, status="ongoing")
+    pending = DrefChangeRequest(
+        operation_id=operation.id,
+        plan_id=old.id,
+        target_type="activity",
+        target_id=old_activity.id,
+        field="title",
+        status="pending",
+    )
+    db.session.add_all([update, pending])
+    db.session.commit()
+    assert delete_plan_version(operation, 1, _manager(user.id)) == (
+        "This version has been reported on and cannot be deleted."
+    )
+    db.session.delete(update)
+    db.session.commit()
+    assert delete_plan_version(operation, 1, _manager(user.id)) == (
+        "This version still has a change waiting for sign-off."
+    )
+    db.session.delete(pending)
+    db.session.commit()
+    assert delete_plan_version(operation, 1, _manager(user.id)) is None
+    db.session.commit()
+    assert DrefPlan.query.filter_by(operation_id=operation.id, version=1).first() is None
+    assert activities_for(groups_for(latest_plan(operation.id).id)[0].id)[0].title == "Clinic support kept"
 
 
 def test_a_plan_that_still_matches_go_is_named_and_a_draft_is_not_copied_again(seeded):

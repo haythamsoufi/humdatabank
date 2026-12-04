@@ -100,15 +100,18 @@ from plugins.emergency_operations_monitoring.services.go_sync_job import (
     request_go_sync_cancel,
     status_payload,
 )
+from plugins.emergency_operations_monitoring.services import matching, origin
 from plugins.emergency_operations_monitoring.services.ops_strategy import draft_plan_from_strategy, public_strategy
 from plugins.emergency_operations_monitoring.services.plans import (
     add_appeal_indicators,
     decide_change,
+    delete_plan_version,
     edit_activity,
     go_source_notices,
     latest_baseline,
     latest_plan,
     plan_can_take_strategy,
+    plan_delete_error,
     plan_matches_sync,
     plan_sections,
     plan_source_label,
@@ -321,7 +324,7 @@ def _day(value) -> str:
     return value.isoformat()
 
 
-def _plan_version_rows(operation: DrefOperation, baseline, current_id: int | None) -> list[dict]:
+def _plan_version_rows(operation: DrefOperation, baseline, current_id: int | None, actor) -> list[dict]:
     plans = plans_for(operation.id)
     user_ids = [plan.validated_by_user_id for plan in plans if plan.validated_by_user_id]
     users = {}
@@ -342,6 +345,7 @@ def _plan_version_rows(operation: DrefOperation, baseline, current_id: int | Non
                 "opened_on": _day(plan.created_at),
                 "confirmed_on": _day(plan.validated_at),
                 "confirmed_by": (person.name or person.email) if person is not None else "",
+                "can_delete": plan_delete_error(operation, plan, actor) is None,
             }
         )
     return rows
@@ -471,19 +475,94 @@ def assignment_activities(aes_id):
     return jsonify(assignment_activity_payload(operation, period))
 
 
+_MATCHING_PAGE_SIZE = 100
+
+
+def _visible_operations(include_closed: bool) -> list[DrefOperation]:
+    query = operations_for(_actor())
+    if not include_closed:
+        query = query.filter(DrefOperation.operation_status.notin_(("closed", "unspecified")))
+    return query.order_by(DrefOperation.end_date.desc()).all()
+
+
+def _matching_filters() -> dict:
+    state = (request.args.get("state") or "").strip()
+    return {
+        "state": state if state in matching.STATES else "",
+        "q": (request.args.get("q") or "").strip()[:100],
+        "sector": (request.args.get("sector") or "").strip()[:180],
+    }
+
+
+def _matching_rows(operations) -> tuple[list[dict], list[dict], dict]:
+    """Every indicator of the visible DREFs, the ones that pass the filters, and the summary."""
+    rows, drefs = matching.indicator_rows(operations)
+    summary = matching.summarize(rows, drefs)
+    filters = _matching_filters()
+    shown = matching.filter_rows(rows, **filters)
+    shown.sort(key=lambda row: row["appeal_code"] or "")
+    return rows, shown, summary
+
+
 @bp.route("/emergency-operations/operations", methods=["GET"])
 @permission_required_any(*_ANY)
 def operations_page():
-    actor = _actor()
     include_closed = request.args.get("include_closed") == "1"
-    query = operations_for(actor)
-    if not include_closed:
-        query = query.filter(DrefOperation.operation_status.notin_(("closed", "unspecified")))
-    operations = query.order_by(DrefOperation.end_date.desc()).all()
+    operations = _visible_operations(include_closed)
+    active_tab = "matching" if request.args.get("tab") == "matching" else "operations"
+    context = {}
+    if active_tab == "matching":
+        _all_rows, shown, summary = _matching_rows(operations)
+        pages = max(1, -(-len(shown) // _MATCHING_PAGE_SIZE))
+        page = min(max(request.args.get("page", 1, type=int) or 1, 1), pages)
+        start = (page - 1) * _MATCHING_PAGE_SIZE
+        context = {
+            "matching": summary,
+            "matching_rows": shown[start : start + _MATCHING_PAGE_SIZE],
+            "matching_total": len(shown),
+            "matching_filters": _matching_filters(),
+            "matching_page": page,
+            "matching_pages": pages,
+            "matching_first": start + 1 if shown else 0,
+            "matching_last": min(start + _MATCHING_PAGE_SIZE, len(shown)),
+        }
     return render_template(
         f"plugins/{PLUGIN_ID}/operations.html",
         operations=operations,
         include_closed=include_closed,
+        active_tab=active_tab,
+        dref_origins=(
+            {op_id: ", ".join(dict.fromkeys(stages)) for op_id, stages in origin.dref_origins(operations).items()}
+            if active_tab == "operations"
+            else {}
+        ),
+        **context,
+    )
+
+
+@bp.route("/emergency-operations/operations/indicator-matching/export", methods=["GET"])
+@permission_required_any(*_ANY)
+def export_matching_route():
+    """Download the detailed indicator-matching list, with the filters on the page applied."""
+    _all_rows, shown, _summary = _matching_rows(_visible_operations(request.args.get("include_closed") == "1"))
+    labels = {
+        "appeal": translate("Appeal"),
+        "country": translate("Country"),
+        "sector": translate("Sector"),
+        "indicator": translate("Indicator in the DREF"),
+        "match": translate("Match"),
+        "bank_indicator": translate("Indicator bank"),
+        "unit": translate("Unit"),
+        "target": translate("Target"),
+        matching.MATCHED: translate("Matched"),
+        matching.ADAPTED: translate("Temporarily matched"),
+        matching.UNMATCHED: translate("No match"),
+    }
+    return send_file(
+        BytesIO(matching.export_workbook(shown, labels)),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name="dref-indicator-matching.xlsx",
     )
 
 
@@ -560,7 +639,7 @@ def operation_page(operation_id: int):
     can_enter = actor.allows(operation, "enter")
     can_validate = actor.allows(operation, "validate")
     baseline = latest_baseline(operation.id)
-    plan_versions = _plan_version_rows(operation, baseline, None if plan is None else plan.id)
+    plan_versions = _plan_version_rows(operation, baseline, None if plan is None else plan.id, actor)
     current_plan_matches_go = any(row["current"] and row["matches_go"] for row in plan_versions)
     can_reset_plan = baseline is not None and plan is not None and (
         can_validate if plan.status == PLAN_VALIDATED else can_enter
@@ -578,9 +657,11 @@ def operation_page(operation_id: int):
     previewed = valid_frequency(request.args.get("frequency"))
     is_appeal = is_emergency_appeal(operation.appeal_type or "")
     strategy_link = public_strategy(baseline)
+    dref_stages = origin.dref_origins([operation]).get(operation.id)
     return render_template(
         f"plugins/{PLUGIN_ID}/operation.html",
         operation=operation,
+        dref_origin_stages=", ".join(dict.fromkeys(dref_stages)) if dref_stages else "",
         **_schedule_context(operation, request.args.get("frequency"), plan_history=plan_history),
         plan_is_appeal=is_appeal,
         plan_subtab=(
@@ -705,6 +786,22 @@ def restore_plan_route(operation_id: int):
     else:
         db.session.commit()
         flash(_("Version %(version)s was copied into a new draft.", version=version), "success")
+    return _operation_redirect(operation.id)
+
+
+@bp.route("/emergency-operations/operations/<int:operation_id>/plan/delete", methods=["POST"])
+@permission_required_any(*_ANY)
+def delete_plan_route(operation_id: int):
+    """Remove a stored plan version. The version reporting uses stays."""
+    operation = _operation(operation_id, "enter")
+    raw = str(request.form.get("version") or "").strip()
+    version = int(raw) if raw.isdigit() else 0
+    error = delete_plan_version(operation, version, _actor())
+    if _flash_error(error):
+        db.session.rollback()
+    else:
+        db.session.commit()
+        flash(_("Version %(version)s was deleted.", version=version), "success")
     return _operation_redirect(operation.id)
 
 

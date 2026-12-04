@@ -17,6 +17,7 @@ from plugins.emergency_operations_monitoring.constants import (
     ACTIVITY_TYPES,
     CARRIED_OUT_BY,
     CHANGE_APPROVED,
+    CHANGE_PENDING,
     PLAN_DRAFT,
     PLAN_VALIDATED,
     SECTOR_LABELS,
@@ -29,11 +30,14 @@ from plugins.emergency_operations_monitoring.constants import (
 )
 from plugins.emergency_operations_monitoring.models import (
     DrefActivity,
+    DrefActivityUpdate,
     DrefBaseline,
     DrefChangeRequest,
     DrefDateHistory,
+    DrefDelay,
     DrefGroup,
     DrefIndicator,
+    DrefIndicatorValue,
     DrefMember,
     DrefOperation,
     DrefPlan,
@@ -1233,6 +1237,110 @@ def apply_indicator_switches(changes: dict[int, bool], indicator_map: dict[int, 
             row.enabled = enabled
             count += 1
     return count
+
+
+def _ids(query) -> list[int]:
+    return [row[0] for row in query.all()]
+
+
+def _plan_activity_ids(plan_id: int) -> list[int]:
+    return _ids(
+        db.session.query(DrefActivity.id)
+        .join(DrefGroup, DrefActivity.group_id == DrefGroup.id)
+        .filter(DrefGroup.plan_id == plan_id)
+    )
+
+
+def _plan_indicator_ids(plan_id: int, activity_ids: list[int]) -> list[int]:
+    found = _ids(
+        db.session.query(DrefIndicator.id)
+        .join(DrefGroup, DrefIndicator.group_id == DrefGroup.id)
+        .filter(DrefGroup.plan_id == plan_id)
+    )
+    if activity_ids:
+        found.extend(
+            _ids(db.session.query(DrefIndicator.id).filter(DrefIndicator.activity_id.in_(activity_ids)))
+        )
+    return list(dict.fromkeys(found))
+
+
+def _version_was_reported(plan_id: int, activity_ids: list[int], indicator_ids: list[int]) -> bool:
+    if activity_ids and (
+        DrefActivityUpdate.query.filter(DrefActivityUpdate.activity_id.in_(activity_ids)).first()
+        or DrefDelay.query.filter(DrefDelay.activity_id.in_(activity_ids)).first()
+    ):
+        return True
+    if indicator_ids and DrefIndicatorValue.query.filter(DrefIndicatorValue.indicator_id.in_(indicator_ids)).first():
+        return True
+    return False
+
+
+def plan_delete_error(operation: DrefOperation, plan: DrefPlan, actor) -> str | None:
+    """Why this stored version cannot be removed. None when delete is allowed."""
+    current = latest_plan(operation.id)
+    if current is not None and current.id == plan.id:
+        return "Reporting uses the current version, so it cannot be deleted."
+    if plan.status == PLAN_VALIDATED:
+        if not actor.allows(operation, "validate"):
+            return "You cannot delete a confirmed plan."
+    elif not actor.allows(operation, "enter"):
+        return "You cannot change this plan."
+    activity_ids = _plan_activity_ids(plan.id)
+    indicator_ids = _plan_indicator_ids(plan.id, activity_ids)
+    if _version_was_reported(plan.id, activity_ids, indicator_ids):
+        return "This version has been reported on and cannot be deleted."
+    if DrefChangeRequest.query.filter_by(plan_id=plan.id, status=CHANGE_PENDING).first():
+        return "This version still has a change waiting for sign-off."
+    return None
+
+
+def _delete_plan_tree(plan: DrefPlan) -> None:
+    """Remove a plan and the rows that belong only to it."""
+    activity_ids = _plan_activity_ids(plan.id)
+    indicator_ids = _plan_indicator_ids(plan.id, activity_ids)
+    group_ids = _ids(db.session.query(DrefGroup.id).filter(DrefGroup.plan_id == plan.id))
+    if activity_ids:
+        DrefActivityUpdate.query.filter(DrefActivityUpdate.activity_id.in_(activity_ids)).delete(
+            synchronize_session="fetch"
+        )
+        DrefDateHistory.query.filter(DrefDateHistory.activity_id.in_(activity_ids)).delete(
+            synchronize_session="fetch"
+        )
+    if indicator_ids:
+        DrefIndicatorValue.query.filter(DrefIndicatorValue.indicator_id.in_(indicator_ids)).delete(
+            synchronize_session="fetch"
+        )
+        DrefActivity.query.filter(DrefActivity.indicator_id.in_(indicator_ids)).update(
+            {DrefActivity.indicator_id: None}, synchronize_session="fetch"
+        )
+        DrefIndicator.query.filter(DrefIndicator.id.in_(indicator_ids)).update(
+            {DrefIndicator.activity_id: None}, synchronize_session="fetch"
+        )
+        db.session.flush()
+        DrefIndicator.query.filter(DrefIndicator.id.in_(indicator_ids)).delete(synchronize_session="fetch")
+    if activity_ids:
+        DrefActivity.query.filter(DrefActivity.id.in_(activity_ids)).delete(synchronize_session="fetch")
+    if group_ids:
+        DrefGroup.query.filter(DrefGroup.id.in_(group_ids)).delete(synchronize_session="fetch")
+    DrefChangeRequest.query.filter_by(plan_id=plan.id).delete(synchronize_session="fetch")
+    db.session.delete(plan)
+    db.session.flush()
+
+
+def delete_plan_version(operation: DrefOperation, version: int, actor) -> str | None:
+    """Remove a stored plan version. The version reporting uses stays."""
+    try:
+        number = int(version)
+    except (TypeError, ValueError):
+        return "That plan version was not found."
+    plan = DrefPlan.query.filter_by(operation_id=operation.id, version=number).first()
+    if plan is None:
+        return "That plan version was not found."
+    error = plan_delete_error(operation, plan, actor)
+    if error:
+        return error
+    _delete_plan_tree(plan)
+    return None
 
 
 def restore_plan_version(operation: DrefOperation, version: int, actor, today) -> str | None:

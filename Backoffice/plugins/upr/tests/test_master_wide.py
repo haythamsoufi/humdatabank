@@ -1,4 +1,4 @@
-from plugins.upr.master_wide import compute_new_totals, melt_master_long, pivot_master_wide
+from plugins.upr.extracts.master_wide import compute_new_totals, melt_master_long, pivot_master_wide
 
 
 def _row(**kw):
@@ -60,6 +60,7 @@ def test_pivot_builds_one_ordered_row_per_country():
         _row(Section="Funding", Indicator="Funding Requirement", Entity="HNS", Area="EA2", ValueNum=10),
         _row(Section="Funding", Indicator="Funding Requirement", Entity="IFRC Secretariat", ValueNum=200),
         _row(Section="Funding", Indicator="Funding Requirement", Entity="IFRC Secretariat", Area="EA1", ValueNum=50),
+        _row(Section="Funding", Indicator="Funding Requirement", Entity="IFRC Secretariat", Area="SP1", ValueNum=15),
         _row(Section="Funding", Indicator="Funding Requirement", Entity="PNS", NS="Danish RC", Area="SP2", ValueNum=100),
         _row(Section="Funding", Indicator="Funding Requirement", Entity="PNS", NS="Danish RC", Area="SP3", ValueNum=300),
         _row(Section="Funding", Indicator="Funding Requirement", Entity="PNS", NS="Norwegian RC", Area="SP3", ValueNum=50),
@@ -89,6 +90,7 @@ def test_pivot_builds_one_ordered_row_per_country():
     assert out["HNS 2027 SP1"] == 40
     assert out["HNS 2027 EAs"] == 10
     assert out["IFRC 2027 EAs"] == 50
+    assert out["IFRC 2027 SP1"] == 15
     assert out["IFRC 2027 Total"] == 200
     assert out["IFRC 2027 EAs SPRM/OPS"] == 250
     assert out["IFRC 2027 New Total"] == 450
@@ -97,11 +99,13 @@ def test_pivot_builds_one_ordered_row_per_country():
     assert out["Austrian RC 2027"] == 570
     assert out["Total PNSs 2027"] == 1020
     assert out["Total FR 2027"] == 2220
-    assert out["2027 New Total"] == 1000 + 450 + 1020
+    assert out["Total FR 2027 (SPRM)"] == 1000 + 450 + 1020
     assert columns.index("HNS 2027 Total") < columns.index("IFRC 2027 Total")
-    assert columns.index("IFRC 2027 EAs SPRM/OPS") < columns.index("IFRC 2027 New Total")
+    assert columns.index("IFRC 2027 EAs SPRM/OPS") == columns.index("IFRC 2027 EAs") + 1
+    assert columns.index("IFRC 2027 EAs SPRM/OPS") < columns.index("IFRC 2027 SP1")
+    assert columns.index("IFRC 2027 New Total") == columns.index("IFRC 2027 Total") + 1
     assert columns.index("IFRC 2027 New Total") < columns.index("Austrian RC 2027")
-    assert columns.index("Total FR 2027") < columns.index("2027 New Total")
+    assert columns.index("Total FR 2027 (SPRM)") == columns.index("Total FR 2027") + 1
 
 
 def test_melt_long_uses_combined_attribute_names():
@@ -146,6 +150,39 @@ def test_melt_long_uses_combined_attribute_names():
             first_seen.append(row["Attribute"])
     assert first_seen.index("Volunteers") < first_seen.index("HNS 2027 SP1")
     assert first_seen.index("HNS 2027 SP1") < first_seen.index("Danish RC 2027")
+
+
+def test_new_total_is_planning_year_only():
+    rows = [
+        _row(Section="Funding", Indicator="Funding Requirement", Entity="HNS", ValueNum=1000, Year=2027),
+        _row(Section="Funding", Indicator="Funding Requirement", Entity="HNS", ValueNum=800, Year=2028),
+        _row(Section="Funding", Indicator="Funding Requirement", Entity="HNS", ValueNum=600, Year=2029),
+        _row(Section="Funding", Indicator="Funding Requirement", Entity="IFRC Secretariat", ValueNum=200, Year=2027),
+        _row(Section="Funding", Indicator="Funding Requirement", Entity="IFRC Secretariat", ValueNum=150, Year=2028),
+        _row(Section="Funding", Indicator="Funding Requirement", Entity="PNS", NS="Danish RC", ValueNum=40, Year=2029),
+    ]
+    columns, wide = pivot_master_wide(rows, region_by_iso={"KEN": "Africa"}, context=_context())
+    out = wide[0]
+
+    assert out["IFRC 2027 New Total"] == 200 + 250
+    assert out["Total FR 2027 (SPRM)"] == 1000 + 450
+    assert out["Total FR 2027"] == 1000 + 200
+    assert out["Total FR 2028"] == 800 + 150
+    assert out["HNS 2028 Total"] == 800
+    assert out["IFRC 2028 Total"] == 150
+    assert out["Total FR 2029"] == 600 + 40
+    assert out["Danish RC 2029"] == 40
+    assert columns.index("Total FR 2027 (SPRM)") == columns.index("Total FR 2027") + 1
+    assert columns.index("Total FR 2027 (SPRM)") < columns.index("Total FR 2028")
+    assert columns.index("Total FR 2028") < columns.index("Total FR 2029")
+    for column in (
+        "Total FR 2028 (SPRM)",
+        "Total FR 2029 (SPRM)",
+        "IFRC 2028 New Total",
+        "IFRC 2029 New Total",
+    ):
+        assert column not in columns
+        assert column not in out
 
 
 def test_compute_new_totals_without_sprm_keeps_ifrc_total():

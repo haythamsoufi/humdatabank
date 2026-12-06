@@ -57,7 +57,12 @@
       const chosen = select.options[select.selectedIndex];
       if (!select.value || !chosen) return;
       const code = codeFromOption(chosen);
-      if (code) selectedCodes.add(code);
+      // A saved option kept because its text left the list is still this appeal
+      // when the code is one of the current options.
+      if (code && applicable.has(code)) {
+        selectedCodes.add(code);
+        return;
+      }
       if (chosen.dataset.staleSavedValue === "true" || (code && !applicable.has(code))) {
         stale.push(chosen.textContent.trim());
       }
@@ -172,14 +177,13 @@
       if (!select.value || !chosen || select.value === "__other__") return;
       const label = chosen.textContent.trim() || select.value;
       const code = codeFromOption(chosen) || label;
-      const stored = chosen.dataset.storedHeaderValue === "true"
-        || chosen.dataset.filterMismatch === "true"
-        || chosen.dataset.goUnmatched === "true";
-      if (stored || !applicable.has(code)) {
-        stale.push(label);
+      // Stored and filter-mismatch options keep an older label ("Name (CODE)").
+      // The code still identifies the current appeal, so that column counts as added.
+      if (applicable.has(code)) {
+        selectedCodes.add(code);
         return;
       }
-      selectedCodes.add(code);
+      stale.push(label);
     });
     const missing = [];
     applicable.forEach(function (label, code) {
@@ -202,12 +206,11 @@
       const label = (row.getAttribute("data-row-label") || row.getAttribute("data-row-id") || "").trim();
       if (!label) return;
       const code = codeFromText(label) || label;
-      const unmatched = !!row.querySelector(".matrix-go-unmatched-row-header");
-      if (unmatched || !applicable.has(code)) {
-        stale.push(label);
+      if (applicable.has(code)) {
+        selectedCodes.add(code);
         return;
       }
-      selectedCodes.add(code);
+      stale.push(label);
     });
     const missing = [];
     applicable.forEach(function (label, code) {

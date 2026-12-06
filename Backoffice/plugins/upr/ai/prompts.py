@@ -19,7 +19,7 @@ import os
 from functools import lru_cache
 from typing import Any, Dict, List, Optional
 
-from plugins.upr.catalog import UPR_FORM_TEMPLATE_IDS
+from plugins.upr.dashboards.catalog import UPR_FORM_TEMPLATE_IDS
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +116,8 @@ def get_upr_prompt_section() -> str:
         "\n"
         "UPL-vs-UPR disambiguation:\n"
         "- Document titles use \"UPL\" not \"UPR\"; list_documents with \"UPR\" returns 0.\n"
-        "- For \"which documents exist\" / inventory (e.g. \"which countries have UPL-2026 PDFs\"): use list_documents first. The \"query\" is matched as substring on title/filename — use ONE short term (e.g. \"UPL-\" or \"Unified Plan\").\n"
+        "- For \"which documents exist\" / inventory (e.g. \"which countries have UPL-2026 PDFs\"): use list_documents. It reads the public documents catalog. Unified Plans: document_category \"unified_plan\" (or query \"unified plan\" / a code such as \"UPL-2026\"). Not \"UPR\".\n"
+        "- Emergency operations (DREF, Emergency Appeal, operations updates, situation reports) use the same catalog: document_category \"emergency\" or dref, emergency_appeal, operations_update, sitrep. That is not a title substring.\n"
         "- Map/list of which countries have UPL/documents in a region (no specific metric): use ONLY list_documents(\"UPL-\"). Filter by region. Output country list with value=1 (has UPL document). Do NOT show KPI numbers.\n"
         "\n"
         "Map payload – UPR:\n"
@@ -160,7 +161,7 @@ def get_upr_formdata_validation_prompt(context: Optional[Dict[str, Any]] = None)
     period = ctx.get("period_name") or ctx.get("period_year") or "the assignment period"
     effective_label = (ctx.get("upr_effective_label") or ctx.get("form_item_label") or "").strip()
 
-    from plugins.upr.catalog import (
+    from plugins.upr.dashboards.catalog import (
         PLAN_TEMPLATE_ID,
         PNS_PLAN_TEMPLATE_ID,
         PNS_REPORT_TEMPLATE_ID,
@@ -313,13 +314,19 @@ def get_upr_assignment_review_prompt(
         "collapsed 'In good shape' list) are ALREADY COMPUTED and will be shown to the user exactly as given — "
         "you are NOT regenerating or re-emitting them, so do not copy any finding's text verbatim.\n"
         "Your only job is two short pieces of NEW text that add value on top of those lists:\n"
-        "1. headline — one sentence naming the single most important thing right now (usually the top flag, "
-        "in your own words, not copy-pasted).\n"
+        "1. headline — one sentence naming the single most important thing right now, in your own words, "
+        "not copy-pasted. When PER-FIELD AI OPINIONS are present, that sentence is about those checks: name "
+        "the most important discrepancy or failed value, or say the checked values look consistent when none "
+        "are discrepant. Mention a structural gap from the pack only when the field checks are clean, or when "
+        "that gap is more serious than the field checks. When there are no per-field opinions, name the top "
+        "structural flag.\n"
         "2. narrative — at most 2-3 short sentences that connect findings the lists can't show on their own: "
         "which issue to fix first and why, whether two findings compound into a bigger risk, and whether the "
         "reporting-country comment explains or excuses a gap found elsewhere. If you have nothing to add beyond "
         "what the lists already say, return an empty string for narrative rather than restating them.\n"
-        "Per-field AI opinions can be wrong or too local — the ASSIGNMENT REVIEW PACK is authoritative for those checks.\n"
+        "Per-field AI opinions are the check of each reported value. Prefer them for the headline when they "
+        "exist. The ASSIGNMENT REVIEW PACK is authoritative for structural gaps (missing emergencies, an empty "
+        "section, funding coverage) that a single value check does not cover.\n"
         "If the reporting-country comment is not English, translate the meaning yourself and use it to inform "
         "the narrative (it is shown to the user separately, so do not just repeat it either).\n"
         "WRITING STYLE (read by a non-technical National Society focal point, not a developer): never use words "

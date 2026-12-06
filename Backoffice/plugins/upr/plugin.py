@@ -16,6 +16,8 @@ from app.plugins.base import (
 )
 from plugins.metadata import FirstPartyPluginMetadata
 
+VERSION = "2.0.0"  # keep equal to plugin.json
+
 _UPR_PDF_VIEWER_CSP = (
     "default-src 'self'; "
     "script-src 'self'; "
@@ -80,7 +82,7 @@ def support_flow_csp() -> str:
 
 _UPR_DOCUMENTS_GALLERY_CSP = (
     "default-src 'self'; "
-    "script-src 'unsafe-inline'; "
+    "script-src 'self'; "
     "style-src 'unsafe-inline'; "
     "img-src 'self'; "
     "font-src 'self'; "
@@ -97,7 +99,9 @@ class UprPlugin(FirstPartyPluginMetadata, BasePlugin):
         return "upr"
 
     def get_optional_plugins(self) -> list[str]:
-        return ["emergency_operations", "interactive_map"]
+        # Mapbox tiles/config are read from interactive_map when present, but UPR
+        # serves its own tile proxy and falls back to MAPBOX_ACCESS_TOKEN / OSM.
+        return ["emergency_operations"]
 
     @property
     def display_name(self) -> str:
@@ -105,7 +109,7 @@ class UprPlugin(FirstPartyPluginMetadata, BasePlugin):
 
     @property
     def version(self) -> str:
-        return "2.0.0"
+        return VERSION
 
     @property
     def description(self) -> str:
@@ -128,7 +132,7 @@ class UprPlugin(FirstPartyPluginMetadata, BasePlugin):
         return bp
 
     def get_api_endpoints(self):
-        from plugins.upr.upr_data_routes import API_ENDPOINTS
+        from plugins.upr.extracts.upr_data_routes import API_ENDPOINTS
 
         return list(API_ENDPOINTS)
 
@@ -136,6 +140,38 @@ class UprPlugin(FirstPartyPluginMetadata, BasePlugin):
         from plugins.upr.excel.import_routes import bp as excel_import_bp, legacy_bp as excel_import_legacy_bp
 
         return [excel_import_bp, excel_import_legacy_bp]
+
+    def get_matrix_detail_lines(self, **context):
+        from plugins.upr.ai.matrix_details import upr_matrix_detail_lines
+
+        return upr_matrix_detail_lines(
+            disagg_data=context.get("disagg_data"),
+            form_item=context.get("form_item"),
+            template_id=context.get("template_id"),
+            item_label=context.get("item_label") or "",
+            section_name=context.get("section_name") or "",
+            subsection_name=context.get("subsection_name") or "",
+        )
+
+    def build_matrix_line_verdicts(self, lines, **context):
+        from plugins.upr.ai.matrix_details import build_matrix_line_verdicts
+
+        return build_matrix_line_verdicts(
+            lines,
+            parent_verdict=context.get("parent_verdict"),
+            parent_opinion=context.get("parent_opinion"),
+            parent_confidence=context.get("parent_confidence"),
+            comparison=context.get("comparison"),
+            llm_json=context.get("llm_json"),
+        )
+
+    def get_mobile_handlers(self):
+        from plugins.upr.documents import mobile
+
+        return {
+            "unified_planning_config": mobile.unified_planning_config,
+            "unified_planning_thumbnail": mobile.unified_planning_thumbnail,
+        }
 
     def is_admin_feature(self) -> bool:
         return True
@@ -162,14 +198,15 @@ class UprPlugin(FirstPartyPluginMetadata, BasePlugin):
                 manage_requires_system_manager=True,
             ),
             DataExplorerTabConfig(
-                tab_id="upr-impact",
+                tab_id="upr-analysis",
                 label="UPR Analysis",
                 permission="admin.data_explore.upr_impact",
                 priority=46,
-                panel_template="plugins/upr/upr/impact_panel.html",
+                panel_template="plugins/upr/upr/analysis_panel.html",
                 plugin_id=self.plugin_id,
                 icon="fas fa-arrow-trend-up",
                 manage_requires_system_manager=False,
+                legacy_tab_ids=("upr-impact",),
             ),
         ]
 
@@ -215,7 +252,7 @@ class UprPlugin(FirstPartyPluginMetadata, BasePlugin):
         unregister_pack(RULE_PACK_UPR)
 
     def get_entry_form_assets(self, template_id: int | None) -> list[dict[str, str]]:
-        from plugins.upr.catalog import PLAN_TEMPLATE_ID, REPORT_TEMPLATE_ID
+        from plugins.upr.dashboards.catalog import PLAN_TEMPLATE_ID, REPORT_TEMPLATE_ID
         from plugins.upr.routes import upr_static_url
 
         if template_id not in (PLAN_TEMPLATE_ID, REPORT_TEMPLATE_ID):
@@ -331,7 +368,7 @@ class UprPlugin(FirstPartyPluginMetadata, BasePlugin):
         can_manage = flags.get("can_manage_upr", False)
         active_job = None
         if can_manage:
-            from plugins.upr.bulk_job import get_active_bulk_export_job
+            from plugins.upr.dashboards.bulk_job import get_active_bulk_export_job
 
             active_job = get_active_bulk_export_job()
         return {

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from plugins.upr.overall_data import (
+import pytest
+
+from plugins.upr.extracts.overall_data import (
     OVERALL_COLUMNS,
     SOURCE_FDRS,
     SOURCE_PNS_REPORTING,
@@ -10,10 +12,12 @@ from plugins.upr.overall_data import (
     _COLLAPSE_KEY_FIELDS,
     _finish,
     _planning_data_source,
+    apply_overall_filters,
     fdrs_role,
     merge_facts,
+    resolve_area,
 )
-from plugins.upr.upr_data import (
+from plugins.upr.extracts.upr_data import (
     ItemView,
     collapse_breakdowns,
     data_status_label,
@@ -167,6 +171,16 @@ def test_fdrs_role_only_carries_bank_indicators():
     assert fdrs_role(_item(item_type="matrix", bank_id=None)) == "skip"
 
 
+def test_fdrs_role_reads_data_type_rows_after_the_item_type_migration():
+    """``item_type`` is the data type now; the standard indicator is the bank link."""
+    assert fdrs_role(_item(item_type="number", bank_id=724)) == "ns_data"
+    assert fdrs_role(_item(item_type="number", bank_id=733)) == "fdrs_funding"
+    assert fdrs_role(_item(item_type="percentage", bank_id=618, bank_name="Reach")) == "core"
+    assert fdrs_role(_item(item_type="number", bank_id=None)) == "skip"
+    # A linked choice field keeps the question widget, so it is not an indicator.
+    assert fdrs_role(_item(item_type="single_choice", bank_id=724)) == "skip"
+
+
 def _by_source(tagged):
     return {rank: row for row, rank in merge_facts(tagged)}
 
@@ -201,6 +215,31 @@ def test_planning_and_pns_rows_get_their_own_data_source():
     assert _planning_data_source({"Round": "P27", "Source": "Country Data"}) == "Unified Planning"
     assert _planning_data_source({"Round": "P26", "Source": "PNS Data"}) == "PNS Planning"
     assert _planning_data_source({"Round": "MYR26", "Source": "PNS Data"}) == "PNS Reporting"
+
+
+def test_finish_planning_upr_value_uses_country_value_not_winning_value():
+    """When PNS wins Value, UPR Value must still show the host Country Value (e.g. Rwanda 779120)."""
+    fact = {
+        "Round": "P27",
+        "Source": "PNS Data",
+        "Entity": "PNS",
+        "NS": "Spanish Red Cross",
+        "Section": "Funding",
+        "Attribute": "Total",
+        "Indicator": "Funding",
+        "Value": 583939,
+        "ValueNum": 583939,
+        "Country Value": 779120,
+        "PNS Value": 583939,
+        "PNS reported": "Yes",
+        "UPR Value": 583939,  # stale from unkeyed merge_facts
+        "_data_source": "PNS Planning",
+    }
+    out = _finish(fact, ANNUAL)
+    assert out["Data source"] == "PNS Planning"
+    assert out["UPR Value"] == 779120
+    assert out["PNS Value"] == 583939
+    assert out["ValueNum"] == 583939
 
 
 def test_data_status_is_title_cased():
@@ -261,7 +300,7 @@ def test_funding_sources_ur_wins_when_fdrs_has_none():
 
 
 def test_ur_source_entity_maps_pns_to_other_national_society():
-    from plugins.upr.overall_data import _ur_source_entity
+    from plugins.upr.extracts.overall_data import _ur_source_entity
 
     assert _ur_source_entity("PNSs") == "Other National Society"
     assert _ur_source_entity("PNS") == "Other National Society"
@@ -378,3 +417,41 @@ def test_blank_entity_defaults_to_hns_or_pns():
     kept = {"Entity": "IFRC Secretariat", "Source": "Country Data"}
     fill_entity(kept)
     assert kept["Entity"] == "IFRC Secretariat"
+
+
+def test_resolve_area_accepts_code_and_migration_names():
+    assert resolve_area("SP4") == "SP4"
+    assert resolve_area("sp4") == "SP4"
+    assert resolve_area("SP 4") == "SP4"
+    assert resolve_area("migration") == "SP4"
+    assert resolve_area("Migration and displacement") == "SP4"
+    assert resolve_area("Migration & displacement") == "SP4"
+    assert resolve_area("Resilience - Migration and displacement") == "SP4"
+
+
+def test_resolve_area_cross_cutting_uses_the_stored_label():
+    assert resolve_area("CC1") == "Cross-cutting"
+    assert resolve_area("cross-cutting") == "Cross-cutting"
+
+
+def test_resolve_area_rejects_unknown_and_ambiguous_names():
+    with pytest.raises(ValueError, match="one SP/EF"):
+        resolve_area("not-an-area")
+    with pytest.raises(ValueError, match="more than one"):
+        resolve_area("and")
+
+
+def test_area_filter_keeps_the_matching_sp_ef_rows():
+    rows = [
+        {"Section": "Core indicators", "SP/EF": "SP4", "Indicator": "Migrants"},
+        {"Section": "Core indicators", "SP/EF": "SP3", "Indicator": "Health"},
+        {"Section": "Funding", "SP/EF": None, "Indicator": "Funding (CHF)"},
+        {"Section": "Funding", "SP/EF": "SP4", "Indicator": "Funding SP4"},
+    ]
+    kept = [row["Indicator"] for row in apply_overall_filters(rows, area="migration")]
+    assert kept == ["Migrants", "Funding SP4"]
+    both = [
+        row["Indicator"]
+        for row in apply_overall_filters(rows, section="Funding", area="SP4")
+    ]
+    assert both == ["Funding SP4"]

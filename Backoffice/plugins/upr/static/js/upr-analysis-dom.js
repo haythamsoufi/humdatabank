@@ -1,4 +1,4 @@
-/* UPR Analysis — DOM renderers for a view (plugins/upr/analysis_spec.py):
+/* UPR Analysis — DOM renderers for a view (plugins/upr/analysis/analysis_spec.py):
  * KPI cards, visual cards, notes and the drill-down table dialog. They only
  * read the view they are given, so the presentation and the A4 report reuse the
  * very same cards (renderBlock). Charts are not drawn here: renderCard reports
@@ -168,6 +168,52 @@
         return wrap;
     }
 
+    function overviewBoard(visual) {
+        var data = (visual && visual.overview) || {};
+        var rows = data.rows || [];
+        var board = node('div', 'upri-overview');
+        if (data.year != null) board.setAttribute('data-year', String(data.year));
+
+        board.appendChild(node('h4', 'upri-overview__title', (visual && visual.title) || ''));
+
+        var max = 0;
+        rows.forEach(function (row) {
+            var n = Number(row.value);
+            if (isFinite(n) && n > max) max = n;
+        });
+
+        // Same cluster as the Global Plan executive summary: IFRC largest,
+        // Participating National Societies smallest, Host National Societies between.
+        var order = { ifrc: 0, pns: 1, hns: 2 };
+        var stage = node('div', 'upri-overview__bubbles');
+        rows.slice().sort(function (a, b) {
+            var ai = order[a.id] == null ? 9 : order[a.id];
+            var bi = order[b.id] == null ? 9 : order[b.id];
+            return ai - bi;
+        }).forEach(function (row) {
+            var n = Number(row.value);
+            if (!isFinite(n) || n < 0) n = 0;
+            var scale = max > 0 && n > 0 ? Math.sqrt(n / max) : 0;
+            var size = Math.round(70 + scale * 130);
+            var bubble = node('div', 'upri-bubble');
+            bubble.setAttribute('data-overview-bubble', row.id || '');
+            bubble.style.width = size + 'px';
+            bubble.style.height = size + 'px';
+            bubble.style.background = row.color || '#9ca3af';
+            bubble.title = (row.label || '') + ': ' + (row.display || '');
+            bubble.appendChild(node('span', 'upri-bubble__value', row.display || '—'));
+            bubble.appendChild(node('span', 'upri-bubble__label', row.label || ''));
+            stage.appendChild(bubble);
+        });
+        board.appendChild(stage);
+
+        var total = node('p', 'upri-overview__network-total');
+        total.appendChild(node('span', null, data.total_label || 'Total'));
+        total.appendChild(node('strong', null, data.total_display || '—'));
+        board.appendChild(total);
+        return board;
+    }
+
     // Printed and projected cards cannot click through to a list, so each gap
     // is spelled out with the countries it names.
     function gapLists(gaps, options) {
@@ -204,7 +250,11 @@
         var interactive = !options || options.interactive !== false;
         var size = (options && options.size) || {};
         var plots = [];
-        var section = node('section', 'upri-card' + (visual.wide ? ' upri-card--wide' : ''));
+        var isOverview = visual.kind === 'overview';
+        var section = node(
+            'section',
+            'upri-card' + (visual.wide ? ' upri-card--wide' : '') + (isOverview ? ' upri-card--overview' : '')
+        );
         var headingId = 'upri-vis-' + visual.id + '-h';
         section.setAttribute('data-upri-visual', visual.id);
         section.setAttribute('aria-labelledby', headingId);
@@ -219,7 +269,7 @@
         copy.appendChild(node('p', 'upri-card__hint', hint));
         head.appendChild(copy);
 
-        if (visual.table && interactive) {
+        if (visual.table && interactive && visual.kind !== 'table') {
             var label = visual.table_label || ((text.view_table || 'View as table') + ': ' + visual.title);
             var btn = node('button', 'upri-table-btn');
             btn.type = 'button';
@@ -245,12 +295,33 @@
             section.appendChild(seg);
         }
 
+        // Scale toggle (100% stack vs actual amounts). The drawn chart is modes[0];
+        // exports leave the control off and keep that default.
+        if (interactive && visual.modes && visual.modes.length > 1) {
+            var modes = node('div', 'upri-seg upri-card__modes');
+            modes.setAttribute('role', 'group');
+            if (visual.modes_label) modes.setAttribute('aria-label', visual.modes_label);
+            visual.modes.forEach(function (mode, index) {
+                var button = node('button', 'upri-seg__btn' + (index === 0 ? ' is-active' : ''), mode.label);
+                button.type = 'button';
+                button.setAttribute('data-upri-mode', mode.id);
+                button.setAttribute('aria-pressed', index === 0 ? 'true' : 'false');
+                modes.appendChild(button);
+            });
+            section.appendChild(modes);
+        }
+
         if (visual.kind === 'panels') {
             var grid = node('div', 'upri-chart upri-cap-grid');
             (visual.panels || []).forEach(function (panel) { grid.appendChild(panelBlock(panel, plots, size)); });
             section.appendChild(grid);
         } else if (visual.kind === 'gaps') {
             section.appendChild(interactive ? gapButtons(visual.gaps) : gapLists(visual.gaps, options));
+        } else if (isOverview) {
+            section.appendChild(overviewBoard(visual));
+        } else if (visual.kind === 'table') {
+            section.classList.add('upri-card--table');
+            section.appendChild(renderTable(visual.table || { columns: [], rows: [] }, options));
         } else {
             var host = node('div', 'upri-chart');
             section.appendChild(host);
@@ -281,6 +352,15 @@
         var expandable = !(options && options.static);
         var details = expandable ? (row.countries || []) : [];
         var tr = document.createElement('tr');
+        if (row.tone) tr.classList.add('upri-table__row--' + row.tone);
+        if (row.span) {
+            var spanned = document.createElement('td');
+            spanned.colSpan = row.span;
+            spanned.textContent = root.format.cellText(cells[0]);
+            tr.appendChild(spanned);
+            body.appendChild(tr);
+            return;
+        }
         cells.forEach(function (value, index) {
             var td = document.createElement('td');
             if (index === 0 && details.length) {

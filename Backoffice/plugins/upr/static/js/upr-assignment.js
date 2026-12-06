@@ -96,8 +96,10 @@
       return;
     }
     if (!tabsEl) return;
-    tabsEl.querySelectorAll(".upr-embed__tab").forEach((el) => {
-      el.classList.toggle("is-active", el.dataset.dashboard === dashboardId);
+    tabsEl.querySelectorAll('[role="tab"]').forEach((el) => {
+      const on = el.dataset.dashboard === dashboardId;
+      if (window.AdminUnderlineTabs) window.AdminUnderlineTabs.setStripButtonActive(el, on);
+      el.setAttribute("aria-selected", on ? "true" : "false");
     });
   }
 
@@ -144,9 +146,13 @@
     (dashboards || []).forEach((dash) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "upr-embed__tab" + (dash.id === activeDashboard ? " is-active" : "");
+      btn.setAttribute("role", "tab");
+      btn.className = window.AdminUnderlineTabs
+        ? window.AdminUnderlineTabs.buttonClasses(false, "chip")
+        : "tab-chip settings-tab inline-flex items-center whitespace-nowrap cursor-pointer";
       btn.textContent = dash.title;
       btn.dataset.dashboard = dash.id;
+      btn.setAttribute("aria-selected", dash.id === activeDashboard ? "true" : "false");
       btn.addEventListener("click", () => {
         if (dash.id === activeDashboard) return;
         if (showFromCache(dash.id)) return;

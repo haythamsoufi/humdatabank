@@ -45,6 +45,40 @@ def test_import_multilateral_and_eas(tmp_path, monkeypatch):
     assert "KEN" not in load_eas_sprm_ops("P27")
 
 
+def test_import_eas_sprm_ops_uses_funding_gap_not_year_columns(tmp_path, monkeypatch):
+    """Appeal workbook: keep sec_funding_gap and ignore yearly amount columns."""
+    from plugins.upr.secondary import paths
+    from plugins.upr.secondary import imports as imp
+    from plugins.upr.secondary.loaders import load_eas_sprm_ops
+
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(paths, "EAS_SPRM_OPS_DIR", tmp_path / "eas")
+    monkeypatch.setattr(imp, "touch_source", lambda *a, **k: k)
+
+    raw = (
+        "source,type,iso3,country,appeal_id,name,start,end,"
+        "total_sec_funding_requirement,sec_funding_gap,rate_beyond_2027,2027,2028,top_ups,comments\n"
+        "GO,EA,AFG,Afghanistan,MDRAF001,Floods,2026-01-01,2028-12-31,9000,1000,0.2,4000,5000,100,note\n"
+        "GO,EA,AFG,Afghanistan,MDRAF002,Quake,2027-01-01,2027-12-31,1500,250,0,1500,0,0,\n"
+        "GO,EA,KEN,Kenya,MDRKE001,Drought,2028-01-01,2028-12-31,800,0,0,99999,800,0,\n"
+        "GO,EA,SOM,Somalia,MDRSO001,Floods,2027-01-01,2027-12-31,800,800,0,0,0,50,\n"
+    ).encode()
+
+    result = imp.import_eas_sprm_ops("P27", "appeals.csv", raw)
+    assert result["row_count"] == 2
+    loaded = load_eas_sprm_ops("P27")
+    assert loaded["AFG"] == 1250
+    assert loaded["SOM"] == 800
+    assert "KEN" not in loaded
+
+    with pytest.raises(ValueError, match="sec_funding_gap"):
+        imp.import_eas_sprm_ops(
+            "P27",
+            "totals.csv",
+            b"iso3,total_sec_funding_requirement,2027\nAFG,3200,4000\n",
+        )
+
+
 def test_import_multilateral_pledges_excel(tmp_path, monkeypatch):
     from io import BytesIO
 
@@ -52,6 +86,7 @@ def test_import_multilateral_pledges_excel(tmp_path, monkeypatch):
 
     from plugins.upr.secondary import paths
     from plugins.upr.secondary import imports as imp
+    from plugins.upr.secondary import registry
     from plugins.upr.secondary.loaders import load_multilateral
     from plugins.upr.secondary.preview import preview_source
 
@@ -59,6 +94,8 @@ def test_import_multilateral_pledges_excel(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "MULTILATERAL_DIR", tmp_path / "multilateral")
     monkeypatch.setattr(paths, "EAS_SPRM_OPS_DIR", tmp_path / "eas")
     monkeypatch.setattr(imp, "touch_source", lambda *a, **k: k)
+    # Preview reads source status from PluginData. This test only has the files it just wrote.
+    monkeypatch.setattr(registry, "load_secondary_meta", lambda: {"sources": {}})
     monkeypatch.setattr(
         imp,
         "country_name_to_iso3",

@@ -701,8 +701,10 @@
 
   function setMode(mode) {
     const preview = mode === "preview";
-    els.tabGenerate.classList.toggle("is-active", !preview);
-    els.tabPreview.classList.toggle("is-active", preview);
+    if (window.AdminUnderlineTabs) {
+      window.AdminUnderlineTabs.setStripButtonActive(els.tabGenerate, !preview);
+      window.AdminUnderlineTabs.setStripButtonActive(els.tabPreview, preview);
+    }
     els.tabGenerate.setAttribute("aria-selected", preview ? "false" : "true");
     els.tabPreview.setAttribute("aria-selected", preview ? "true" : "false");
     els.paneGenerate.hidden = preview;
@@ -775,9 +777,13 @@
     (dashboards || []).forEach((dash) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "upr-embed__tab" + (dash.id === previewDashboard ? " is-active" : "");
+      btn.setAttribute("role", "tab");
+      btn.className = window.AdminUnderlineTabs
+        ? window.AdminUnderlineTabs.buttonClasses(false, "chip")
+        : "tab-chip settings-tab inline-flex items-center whitespace-nowrap cursor-pointer";
       btn.textContent = dash.title;
       btn.dataset.dashboard = dash.id;
+      btn.setAttribute("aria-selected", dash.id === previewDashboard ? "true" : "false");
       btn.addEventListener("click", () => {
         if (dash.id === previewDashboard) return;
         previewDashboard = dash.id;
@@ -794,8 +800,10 @@
     if (shared.markActiveTab) {
       shared.markActiveTab(els.previewTabs, dashboardId);
     } else {
-      els.previewTabs.querySelectorAll(".upr-embed__tab").forEach((el) => {
-        el.classList.toggle("is-active", el.dataset.dashboard === dashboardId);
+      els.previewTabs.querySelectorAll('[role="tab"]').forEach((el) => {
+        const on = el.dataset.dashboard === dashboardId;
+        if (window.AdminUnderlineTabs) window.AdminUnderlineTabs.setStripButtonActive(el, on);
+        el.setAttribute("aria-selected", on ? "true" : "false");
       });
     }
     setTrustedHtml(els.previewBody, html);

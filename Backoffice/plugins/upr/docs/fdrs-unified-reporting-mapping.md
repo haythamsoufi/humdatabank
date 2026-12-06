@@ -1,6 +1,6 @@
 # FDRS + Unified Reporting: merged endpoint and indicator mapping
 
-Endpoint: `GET /api/v1/upr/overall` (same auth as `/api/v1/upr/data`; code in `plugins/upr/overall_data.py`).
+Endpoint: `GET /api/v1/upr/overall` (same auth as `/api/v1/upr/data`; code in `plugins/upr/extracts/overall_data.py`).
 
 Shaping shared with `/api/v1/upr/data` and `/api/v1/upr/master` (no FDRS merge on those): nested sex/age/direct-indirect → `Breakdown` on the Total row, `Data status`, `Indicator ID` / `indicatorId`, SectionB = EA Code when present else Section, blank Entity → HNS/PNS, and plan emergency reach with `SP/EF` = `EA1`.. (Attribute holds the matrix column).
 
@@ -35,7 +35,9 @@ Column order:
 
 So when both reported, both are visible, and `Value` equals the FDRS one.
 
-Query parameters: `iso3` (alias `country_iso3`), `year`, `section`.
+Query parameters: `iso3` (alias `country_iso3`), `year`, `section`, `area`.
+
+`area` keeps rows whose `SP/EF` is that strategic priority or enabling function. A code (`SP4`) or a name (`migration`, `Migration and displacement`, `Migration & displacement`) both work. `CC1` and `cross-cutting` match the stored label `Cross-cutting`. Rows with a blank `SP/EF` (for example a National Society funding total) are left out. `iso3` and `year` still combine with it. When `area` is set, `meta.area` is the resolved value (`SP4`, or `Cross-cutting` for CC1).
 
 ## Summary
 

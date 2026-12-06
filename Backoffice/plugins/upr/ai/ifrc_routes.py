@@ -33,9 +33,23 @@ from app.utils.constants import (
     APPEALS_TYPE_LEGACY_MAPPING,
 )
 
+def _remember_ifrc_document_type(doc, document_type) -> None:
+    """Store an IFRC document type when that catalogue exists.
+
+    The production commit does not ship ``emergency_catalogue``, so this is a
+    no-op there and the import still succeeds.
+    """
+    try:
+        from app.services.ai.documents.emergency_catalogue import (
+            remember_ifrc_document_type as _remember,
+        )
+    except ImportError:
+        return
+    _remember(doc, document_type)
+
+
 from app.routes.ai_documents import ai_docs_bp
 from app.routes.ai_documents.helpers import (
-    IFRC_APPEALS_TITLE_YEAR_RE,
     AI_DOCUMENTS_MANAGE_PERMISSIONS,
     _get_ifrc_basic_auth,
     _validate_ifrc_fetch_url,
@@ -46,6 +60,7 @@ from app.routes.ai_documents.helpers import (
 )
 from app.services.ai.ai_job_runner import job_cancel_requested, run_ai_job, signal_job_cancel
 from app.routes.ai_documents.upload import _process_document_sync, _run_import_process_in_thread
+from plugins.upr.documents.documents_gallery import catalogue_year_and_date
 
 logger = logging.getLogger(__name__)
 
@@ -234,6 +249,10 @@ def _process_ifrc_job_item_sync(app, *, job_id: str, item_id: int) -> None:
                 existing.processing_status = "pending"
                 existing.processing_error = None
                 existing.storage_path = temp_path
+                _remember_ifrc_document_type(
+                    existing,
+                    payload.get("document_type") if isinstance(payload, dict) else None,
+                )
                 if previous_source_url and previous_source_url != url:
                     logger.info(
                         "Bulk IFRC import dedupe collision: job=%s item=%s doc_id=%s existing_url=%s new_url=%s",
@@ -265,6 +284,10 @@ def _process_ifrc_job_item_sync(app, *, job_id: str, item_id: int) -> None:
                     searchable=True,
                     country_id=int(country_id) if country_id is not None else None,
                     country_name=country_name or None,
+                )
+                _remember_ifrc_document_type(
+                    doc,
+                    payload.get("document_type") if isinstance(payload, dict) else None,
                 )
                 db.session.add(doc)
                 db.session.flush()
@@ -525,13 +548,13 @@ def list_ifrc_api_documents():
             data = response.json()
         except requests.exceptions.HTTPError as e:
             if e.response.status_code == 401:
-                logger.error(f"IFRC API authentication failed: {e}", exc_info=True)
+                logger.error("IFRC API authentication failed: %s", e, exc_info=True)
                 return json_auth_required('External document API authentication failed. Please check credentials.')
             else:
-                logger.error(f"IFRC API HTTP error: {e}", exc_info=True)
+                logger.error("IFRC API HTTP error: %s", e, exc_info=True)
                 return json_error(f'External document API error: {e.response.status_code} - {e.response.text[:200]}', e.response.status_code)
         except requests.exceptions.RequestException as e:
-            logger.error(f"IFRC API request failed: {e}", exc_info=True)
+            logger.error("IFRC API request failed: %s", e, exc_info=True)
             return json_server_error(GENERIC_ERROR_MESSAGE)
 
         if not isinstance(data, list):
@@ -563,15 +586,7 @@ def list_ifrc_api_documents():
             if type_filter and doc_type != type_filter:
                 continue
 
-            year = None
-            appeal_orig_type = (item.get('AppealOrigType') or '')
-            appeals_name = (item.get('AppealsName') or '')
-
-            year_match = IFRC_APPEALS_TITLE_YEAR_RE.search(
-                appeal_orig_type + ' ' + appeals_name
-            )
-            if year_match:
-                year = int(year_match.group(1))
+            year, published_date = catalogue_year_and_date(item)
 
             if year_filter:
                 try:
@@ -601,6 +616,7 @@ def list_ifrc_api_documents():
                 'title': (item.get('AppealsName') or ''),
                 'type': doc_type,
                 'year': year,
+                'date': published_date or '',
                 'appeals_type_id': appeals_type_id,
                 'country_code': location_country_code,
                 'country_name': _ifrc_display_country_name(
@@ -611,7 +627,6 @@ def list_ifrc_api_documents():
                 'country_id': country_info['id'] if country_info else None,
                 'region_code': (item.get('LocationRegionCode') or ''),
                 'region_name': (item.get('LocationRegionName') or ''),
-                'date': (item.get('AppealsDate') or ''),
                 'base_filename': base_filename
             })
 
@@ -658,7 +673,7 @@ def list_ifrc_api_documents():
         )
 
     except Exception as e:
-        logger.error(f"IFRC API list error: {e}", exc_info=True)
+        logger.error("IFRC API list error: %s", e, exc_info=True)
         return json_server_error(GENERIC_ERROR_MESSAGE)
 
 
@@ -769,6 +784,7 @@ def import_ifrc_api_document():
                 existing.total_embeddings = 0
                 existing.processing_status = 'pending'
                 existing.processing_error = None
+                _remember_ifrc_document_type(existing, data.get("document_type") or data.get("type"))
                 db.session.commit()
                 _run_import_process_in_thread(
                     current_app._get_current_object(), existing.id, temp_path, filename
@@ -807,6 +823,7 @@ def import_ifrc_api_document():
                 country_name=detected_country_name,
                 geographic_scope=detected_scope,
             )
+            _remember_ifrc_document_type(doc, data.get("document_type") or data.get("type"))
             db.session.add(doc)
             db.session.flush()
 
@@ -835,7 +852,7 @@ def import_ifrc_api_document():
             )
 
         except requests.exceptions.RequestException as e:
-            logger.error(f"Failed to download from IFRC API: {e}", exc_info=True)
+            logger.error("Failed to download from IFRC API: %s", e, exc_info=True)
             if temp_path and os.path.exists(temp_path):
                 try:
                     os.remove(temp_path)
@@ -852,7 +869,7 @@ def import_ifrc_api_document():
             raise
 
     except Exception as e:
-        logger.error(f"IFRC API import error: {e}", exc_info=True)
+        logger.error("IFRC API import error: %s", e, exc_info=True)
         return json_server_error(GENERIC_ERROR_MESSAGE)
 
 
@@ -940,6 +957,7 @@ def import_ifrc_api_documents_bulk():
                     "is_public": is_public,
                     "country_id": country_id_val,
                     "country_name": country_name_val,
+                    "document_type": (it.get("document_type") or it.get("type") or None),
                 },
             )
             db.session.add(job_item)

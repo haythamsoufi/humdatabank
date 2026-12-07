@@ -294,6 +294,62 @@ def _fail_item_after_crash(item_id: int, exc: BaseException) -> None:
         logger.exception("Could not mark crashed AI job item failed: item=%s", item_id)
 
 
+_RESUME_ATTEMPTS_KEY = "_resume_attempts"
+DEFAULT_MAX_RESUME_ATTEMPTS = 2
+
+
+def _resume_orphaned_items(job_id: str, *, max_attempts: int) -> int:
+    """Re-queue items left in-flight by a runner that died (recycle, deploy, OOM).
+
+    Called by a runner that already owns the job (PostgreSQL advisory lock held),
+    so any ``downloading``/``processing`` item has no live worker. Without this the
+    new runner sees no queued work, exits its loop immediately, and finalizes the job
+    as "worker stopped unexpectedly" even though only the *previous* worker died.
+
+    Each item may be resumed at most ``max_attempts`` times (counter kept in the item
+    payload) so a deterministic crash (e.g. OOM) cannot loop forever. Only for
+    idempotent item processors -- see ``run_ai_job(resume_orphaned_items=...)``.
+    Returns the number of items re-queued.
+    """
+    from app.extensions import db
+    from app.models import AIJobItem
+
+    requeued = 0
+    try:
+        items = (
+            AIJobItem.query.filter(AIJobItem.job_id == str(job_id))
+            .order_by(AIJobItem.item_index)
+            .all()
+        )
+        for item in items:
+            if _status_str(item.status) not in ("downloading", "processing"):
+                continue
+            payload = dict(item.payload or {})
+            attempts = int(payload.get(_RESUME_ATTEMPTS_KEY) or 0)
+            if attempts >= max_attempts:
+                item.status = "failed"
+                item.error = (
+                    f"Processing was interrupted {attempts + 1} times (worker restarted or "
+                    "ran out of memory). Re-run the job."
+                )
+                continue
+            payload[_RESUME_ATTEMPTS_KEY] = attempts + 1
+            item.payload = payload  # new dict so JSONB change is detected
+            item.status = "queued"
+            item.error = None
+            requeued += 1
+        if requeued or db.session.dirty:
+            db.session.commit()
+        if requeued:
+            logger.warning(
+                "Re-queued %s orphaned in-flight item(s) after worker loss: job=%s", requeued, job_id
+            )
+    except Exception:
+        db.session.rollback()
+        logger.exception("Could not resume orphaned items: job=%s", job_id)
+    return requeued
+
+
 def _finalize_running_job(job_id: str, *, cancelled: bool) -> None:
     from app.extensions import db
     from app.models import AIJob, AIJobItem
@@ -324,6 +380,12 @@ def _finalize_running_job(job_id: str, *, cancelled: bool) -> None:
         # nothing about which one. Must check for "failed" explicitly, or a batch where
         # every single item failed would still get reported to the user as "completed".
         if not all_terminal:
+            # Don't leave the unfinished rows "processing" forever: nothing will ever
+            # claim them again, and the UI would keep showing them as in flight.
+            for it in items:
+                if _status_str(it.status) in _ACTIVE_ITEM_STATUSES:
+                    it.status = "failed"
+                    it.error = it.error or _STALE_ITEM_ERROR
             job.status = "failed"
             job.error = job.error or "Processing did not finish for all items (worker stopped unexpectedly)."
         elif any(_status_str(it.status) == "failed" for it in items):
@@ -345,11 +407,18 @@ def run_ai_job(
     concurrency_config_keys: Sequence[str] = ("AI_DOCS_REPROCESS_CONCURRENCY",),
     default_concurrency: int = 1,
     stagger_seconds: float = 0,
+    resume_orphaned_items: bool = False,
+    max_resume_attempts: int = DEFAULT_MAX_RESUME_ATTEMPTS,
 ) -> None:
     """
     Generic background runner for AI document batch jobs.
 
     *item_processor* signature: ``(app, *, job_id: str, item_id: int) -> None``
+
+    *resume_orphaned_items*: when this runner starts and finds items still
+    ``downloading``/``processing`` (a previous runner died mid-item), re-queue them
+    (up to *max_resume_attempts* each) instead of failing the job. Only enable for
+    idempotent processors.
     """
     job_id = str(job_id)
     with _job_runner_lock(app, job_id) as acquired:
@@ -368,6 +437,8 @@ def run_ai_job(
             job.status = "running"
             job.started_at = job.started_at or utcnow()
             db.session.commit()
+            if resume_orphaned_items and not job_cancel_requested(job_id):
+                _resume_orphaned_items(job_id, max_attempts=max(0, int(max_resume_attempts)))
             concurrency = _resolve_concurrency(
                 job,
                 config_keys=concurrency_config_keys,

@@ -581,6 +581,61 @@ class TestHardExitIfLingeringThreads:
             t.join()
 
 
+class TestDeferMaxRequestsRecycle:
+    """max_requests recycle must not kill an in-process batch job (FDRS data sync)."""
+
+    @staticmethod
+    def _worker(nr, max_requests=500):
+        return MagicMock(nr=nr, max_requests=max_requests, pid=123)
+
+    @staticmethod
+    def _job_thread():
+        stop = threading.Event()
+        t = threading.Thread(
+            target=stop.wait, name='ai-job-deadbeef', daemon=True
+        )
+        t.start()
+        return t, stop
+
+    def test_defers_when_job_thread_alive_and_limit_would_trip(self):
+        t, stop = self._job_thread()
+        logs = []
+        try:
+            worker = self._worker(nr=499)
+            assert scheduler_lock.defer_max_requests_recycle(
+                worker, defer_window=200, log_fn=logs.append
+            ) is True
+            assert worker.nr == 300
+            assert logs and 'WORKER_RECYCLE_DEFERRED' in logs[0]
+        finally:
+            stop.set()
+            t.join()
+
+    def test_noop_below_limit(self):
+        t, stop = self._job_thread()
+        try:
+            worker = self._worker(nr=100)
+            assert scheduler_lock.defer_max_requests_recycle(worker) is False
+            assert worker.nr == 100
+        finally:
+            stop.set()
+            t.join()
+
+    def test_noop_without_job_thread(self):
+        worker = self._worker(nr=499)
+        assert scheduler_lock.defer_max_requests_recycle(worker) is False
+        assert worker.nr == 499
+
+    def test_noop_when_max_requests_disabled(self):
+        t, stop = self._job_thread()
+        try:
+            worker = self._worker(nr=10_000, max_requests=0)
+            assert scheduler_lock.defer_max_requests_recycle(worker) is False
+        finally:
+            stop.set()
+            t.join()
+
+
 class TestShimReExport:
     def test_app_scheduler_lock_exposes_same_objects(self):
         import app.runtime.scheduler_lock as shim

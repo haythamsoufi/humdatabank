@@ -229,6 +229,25 @@ def pre_fork(server, worker):
         len(server.WORKERS),
     )
 
+def pre_request(worker, req):
+    """Called before each request, before gthread bumps its max_requests counter.
+
+    Postpones a max_requests recycle while a background batch job (FDRS data sync,
+    bulk imports) runs as a thread in this worker -- the recycle would hard-exit the
+    process and kill the job mid-run. Must stay cheap: it runs on every request.
+    """
+    try:
+        from scheduler_lock import defer_max_requests_recycle
+
+        defer_max_requests_recycle(
+            worker,
+            defer_window=int(os.environ.get('GUNICORN_MAX_REQUESTS_DEFER_WINDOW', '200')),
+            log_fn=lambda msg: worker.log.warning(msg),
+        )
+    except Exception:
+        pass
+
+
 def post_fork(server, worker):
     """Called just after a worker has been forked."""
     try:

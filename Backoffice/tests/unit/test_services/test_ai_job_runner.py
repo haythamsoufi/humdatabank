@@ -315,6 +315,75 @@ class TestRunAiJobEndToEnd:
         assert job.error
 
 
+class TestRunAiJobOrphanedItems:
+    """A previous runner died mid-item (worker recycle/deploy/OOM): the item is left
+    ``processing`` and a fresh runner must not report "worker stopped unexpectedly"."""
+
+    @staticmethod
+    def _complete_processor(app, *, job_id, item_id):
+        with app.app_context():
+            from app.extensions import db as _db
+            from app.models import AIJobItem as _AIJobItem
+
+            item = _AIJobItem.query.get(int(item_id))
+            if item:
+                item.status = "completed"
+                _db.session.commit()
+
+    @staticmethod
+    def _orphan(db_session, item_id, **payload_extra):
+        item = AIJobItem.query.get(item_id)
+        item.status = "processing"
+        item.payload = {**(item.payload or {}), **payload_extra}
+        db_session.commit()
+
+    def test_orphaned_item_fails_job_with_cleaned_up_rows_by_default(self, app, db_session, admin_user):
+        job_id, item_id = _create_ai_doc_job(db_session, admin_user, status="running")
+        self._orphan(db_session, item_id)
+
+        run_ai_job(app, job_id, self._complete_processor)
+
+        db_session.expire_all()
+        job = AIJob.query.get(job_id)
+        assert getattr(job.status, "value", job.status) == "failed"
+        assert "worker stopped unexpectedly" in (job.error or "")
+        item = AIJobItem.query.get(item_id)
+        # No longer left dangling as "processing".
+        assert getattr(item.status, "value", item.status) == "failed"
+
+    def test_orphaned_item_is_resumed_when_opted_in(self, app, db_session, admin_user):
+        job_id, item_id = _create_ai_doc_job(db_session, admin_user, status="running")
+        self._orphan(db_session, item_id)
+
+        run_ai_job(app, job_id, self._complete_processor, resume_orphaned_items=True)
+
+        db_session.expire_all()
+        job = AIJob.query.get(job_id)
+        assert getattr(job.status, "value", job.status) == "completed"
+        item = AIJobItem.query.get(item_id)
+        assert getattr(item.status, "value", item.status) == "completed"
+        assert item.payload["_resume_attempts"] == 1
+
+    def test_resume_is_capped_so_a_crash_loop_cannot_repeat_forever(self, app, db_session, admin_user):
+        job_id, item_id = _create_ai_doc_job(db_session, admin_user, status="running")
+        self._orphan(db_session, item_id, _resume_attempts=2)
+
+        processed: list[int] = []
+
+        def item_processor(app, *, job_id, item_id):
+            processed.append(int(item_id))
+
+        run_ai_job(app, job_id, item_processor, resume_orphaned_items=True, max_resume_attempts=2)
+
+        assert processed == []
+        db_session.expire_all()
+        job = AIJob.query.get(job_id)
+        assert getattr(job.status, "value", job.status) == "failed"
+        item = AIJobItem.query.get(item_id)
+        assert getattr(item.status, "value", item.status) == "failed"
+        assert "interrupted" in (item.error or "")
+
+
 class TestRunAiJobLockContention:
     """Verifies the cross-worker ownership-claim guarantee: a second run_ai_job call for
     the same job_id must not do any work while another connection holds that job's

@@ -352,14 +352,23 @@ def _process_fdrs_data_sync_item_sync(app, *, job_id: str, item_id: int) -> None
                     return True
             return False
 
+        resume_attempt = int(payload.get("_resume_attempts") or 0)
         update_import_job(
             job_id,
             force=True,
             status="running",
             stage="starting",
-            message="Starting...",
+            message=(
+                f"Restarting after the worker was interrupted (attempt {resume_attempt + 1})..."
+                if resume_attempt
+                else "Starting..."
+            ),
             worker_pid=os.getpid(),
         )
+        if resume_attempt:
+            app.logger.warning(
+                "Data sync %s: resuming after worker loss (resume attempt %s)", job_id, resume_attempt
+            )
         _touch_sync_item_heartbeat(item_id, force=True)
         app.logger.info(
             "Data sync %s: starting (template_id=%s, dry_run=%s, test=%s, sync_documents=%s)",
@@ -512,4 +521,8 @@ def _run_fdrs_data_sync_job(app, job_id: str) -> None:
         _process_fdrs_data_sync_item_sync,
         concurrency_config_keys=("FDRS_DATA_SYNC_CONCURRENCY",),
         default_concurrency=1,
+        # The sync is an idempotent upsert (rows are compared/updated, documents are
+        # reconciled), so after a worker recycle/deploy/OOM it is safe to restart the
+        # item instead of failing the whole job with "worker stopped unexpectedly".
+        resume_orphaned_items=True,
     )

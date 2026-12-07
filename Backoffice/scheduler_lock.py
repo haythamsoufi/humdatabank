@@ -599,6 +599,63 @@ def shutdown_worker_scheduler(
 # simple_websocket's own non-daemon reader thread per connection).
 WORKER_EXIT_THREAD_JOIN_GRACE_SECONDS = 1.0
 
+# Thread-name prefix of background batch-job runners (see
+# ``app.services.platform.background_jobs.runner.start_ai_job_thread``). Keep in sync.
+BACKGROUND_JOB_THREAD_PREFIX = "ai-job-"
+
+
+def background_job_threads_alive() -> list[str]:
+    """Names of live batch-job runner threads (FDRS sync, AI imports, ...) in this process."""
+    return [
+        t.name
+        for t in threading.enumerate()
+        if t.is_alive() and (t.name or "").startswith(BACKGROUND_JOB_THREAD_PREFIX)
+    ]
+
+
+def defer_max_requests_recycle(
+    worker,
+    *,
+    defer_window: int = 200,
+    log_fn: Optional[Callable[[str], None]] = None,
+) -> bool:
+    """Postpone a ``max_requests`` recycle while a batch-job thread runs in *worker*.
+
+    Job runners are in-process threads. A max_requests recycle ends in
+    ``worker_exit`` -> ``hard_exit_if_lingering_threads`` (``os._exit``), which kills
+    the runner mid-job: a long FDRS data sync then ends as "Processing did not finish
+    for all items (worker stopped unexpectedly)". Status polling during the job is
+    itself what pushes the request counter over the limit.
+
+    Call from the Gunicorn ``pre_request`` hook, which runs *before* gthread
+    increments ``worker.nr`` and compares it with ``worker.max_requests``. When the
+    next request would trip the limit and a job thread is alive, rewind the counter by
+    ``defer_window`` so the recycle happens shortly after the job finishes instead.
+    Does nothing for real shutdowns (deploy/SIGTERM) or OOM kills, which cannot be
+    deferred; the runner's orphan-resume logic covers those.
+
+    Returns True when the recycle was deferred.
+    """
+    try:
+        max_requests = int(getattr(worker, "max_requests", 0) or 0)
+        if max_requests <= 0:
+            return False
+        nr = int(getattr(worker, "nr", 0) or 0)
+        if nr + 1 < max_requests:
+            return False
+        jobs = background_job_threads_alive()
+        if not jobs:
+            return False
+        worker.nr = max(0, max_requests - max(1, int(defer_window)))
+        (log_fn or (lambda msg: logger.info(msg)))(
+            f"[WORKER_RECYCLE_DEFERRED] pid={getattr(worker, 'pid', '?')} "
+            f"requests={nr} max_requests={max_requests} — batch job thread(s) "
+            f"still running ({', '.join(jobs[:4])}); recycle postponed by {defer_window} requests"
+        )
+        return True
+    except Exception:
+        return False
+
 
 def lingering_nondaemon_threads(
     grace_seconds: float = WORKER_EXIT_THREAD_JOIN_GRACE_SECONDS,

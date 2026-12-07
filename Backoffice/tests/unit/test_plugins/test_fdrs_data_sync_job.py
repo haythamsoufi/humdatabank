@@ -119,6 +119,16 @@ class TestRequestFdrsDataSyncCancel:
         assert status == "completed"
 
 
+class TestRunnerResumesOrphanedSync:
+    def test_runner_opts_into_orphan_resume(self):
+        """A worker recycle mid-sync must resume the sync, not fail the job."""
+        from plugins.fdrs.services.fdrs_data_sync_job import _run_fdrs_data_sync_job
+
+        with patch("plugins.fdrs.services.fdrs_data_sync_job.run_ai_job") as mock_run:
+            _run_fdrs_data_sync_job(MagicMock(), "job-1")
+        assert mock_run.call_args.kwargs["resume_orphaned_items"] is True
+
+
 class TestImportReusesRunningApp:
     def test_flask_app_for_import_does_not_create_second_app(self, app):
         import os

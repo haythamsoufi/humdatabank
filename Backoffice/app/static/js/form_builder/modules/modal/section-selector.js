@@ -113,7 +113,7 @@ export const SectionSelectorMixin = {
         {
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select a section...';
+            placeholder.textContent = window.t('Select a section...');
             sectionSelect.appendChild(placeholder);
         }
 

@@ -899,7 +899,7 @@
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
     });
     if (response.status === 404) {
-      return { success: false, error: 'not_found', document: { id: docId }, stage: 'Not Found', progress: 100 };
+      return { success: false, error: 'not_found', document: { id: docId }, stage: window.t('Not Found'), progress: 100 };
     }
     try {
       return await response.json();

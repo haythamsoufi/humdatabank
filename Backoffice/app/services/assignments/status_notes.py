@@ -13,12 +13,13 @@ from app.extensions import db
 from app.models.assignments import AssignmentEntityStatusNote
 from app.models.enums import AssignmentEntityStatusValue
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.api.api_errors import ClientInputError
 
 STATUS_NOTE_MAX_LENGTH = 2000
 STATUS_NOTE_PREVIEW_LENGTH = 140
 
 
-class StatusNoteError(ValueError):
+class StatusNoteError(ClientInputError):
     """The note text cannot be stored."""
 
 

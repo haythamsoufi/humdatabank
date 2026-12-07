@@ -20,6 +20,7 @@ from app.models import (AssignedForm, AssignmentEntityStatus, Country, FormData,
                         FormTemplateVersion)
 from app.models.projects import Project
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.database.sql_utils import safe_ilike_pattern
 
 from plugins.nsd_projects.constants import ENTITY_TYPE, FINAL_SLOT
 from plugins.nsd_projects.importer import layout
@@ -241,10 +242,6 @@ def _profiles(ctx: Ctx, reference: Optional[str] = None, with_logframe: bool = F
     return registry
 
 
-def _like_escape(text: str) -> str:
-    return text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-
-
 def _report_rows_modern(ctx: Ctx, project_ids: Dict[str, int], with_answers: bool = True) -> Dict[str, List[dict]]:
     """Reports keyed by reference using entity_type=project AES on per-project cycles."""
     if not project_ids:
@@ -310,13 +307,17 @@ def _report_rows_legacy(ctx: Ctx, reference: Optional[str] = None, with_answers:
          .filter(AssignedForm.template_id.in_(list(tpl_ids)),
                  AssignmentEntityStatus.entity_type == 'country'))
     if reference:
-        escaped = reference.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-        q = q.filter(AssignedForm.period_name.like(escaped + ' %', escape='\\'))
+        q = q.filter(AssignedForm.period_name.like(
+            safe_ilike_pattern(reference, prefix=False, suffix=False) + ' %', escape='\\'))
     wanted_refs = set(references) if references is not None else None
     if wanted_refs is not None:
         if not wanted_refs:
             return {}
-        q = q.filter(or_(*[AssignedForm.period_name.like(_like_escape(r) + ' %', escape='\\') for r in wanted_refs]))
+        q = q.filter(or_(*[
+            AssignedForm.period_name.like(
+                safe_ilike_pattern(r, prefix=False, suffix=False) + ' %', escape='\\')
+            for r in wanted_refs
+        ]))
     reports: Dict[int, dict] = {}
     for tpl_id, period_name, active, aes_id, country_id, status, due, comp, submitted_at, status_ts in q.all():
         ref, _, period = period_name.rpartition(' ')

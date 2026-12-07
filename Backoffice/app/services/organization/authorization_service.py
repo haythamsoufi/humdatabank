@@ -1142,9 +1142,11 @@ class AuthorizationService:
         if AuthorizationService.is_system_manager(user):
             return True
 
-        # Admins can change submitted, validated, and cancelled assignments
-        # without reopening them. Focal points and approvers stay locked.
-        if AuthorizationService.is_admin(user):
+        # Assignment admins (``admin.assignments.edit``) can change submitted,
+        # validated, and cancelled assignments without reopening them. Merely
+        # holding some other ``admin.*`` permission is NOT enough (PL-2): those
+        # admins fall through to the ``assignment.enter`` gate and status locks.
+        if AuthorizationService.has_rbac_permission(user, "admin.assignments.edit"):
             return True
 
         from app.services.projects.service import assignment_is_upcoming_cycle

@@ -4,14 +4,19 @@
 from flask import request, current_app
 from flask_login import current_user
 
-from app.utils.api.api_helpers import get_json_safe
-from app.utils.api.api_pagination import validate_pagination_params
 from app.utils.mobile.mobile_auth import mobile_auth_required
+from app.utils.mobile.mobile_validation import (
+    MobileValidationError, int_list, json_object, validation_errors_as_mobile,
+)
 from app.utils.mobile.mobile_responses import (
-    mobile_ok, mobile_bad_request, mobile_server_error, mobile_paginated,
+    mobile_ok, mobile_bad_request, mobile_server_error, mobile_paginated, mobile_pagination_params,
 )
 from app.utils.security.rate_limiting import mobile_rate_limit
 from app.routes.api.mobile import mobile_bp
+
+
+# Max ids per mark-read/unread call (the app marks one screen of notifications at a time).
+NOTIFICATION_IDS_MAX = 500
 
 
 @mobile_bp.route('/notifications', methods=['GET'])
@@ -21,7 +26,7 @@ def list_notifications():
     """Paginated notifications for the current user."""
     from app.services.notification.service import NotificationService
 
-    page, per_page = validate_pagination_params(request.args, default_per_page=20)
+    page, per_page = mobile_pagination_params(request.args, default_per_page=20)
     unread_only = request.args.get('unread_only', 'false').lower() in ('1', 'true', 'yes')
     notification_type = request.args.get('type')
     priority_raw = request.args.get('priority')
@@ -60,12 +65,15 @@ def notification_count():
 @mobile_bp.route('/notifications/mark-read', methods=['POST'])
 @mobile_rate_limit(requests_per_minute=30)
 @mobile_auth_required
+@validation_errors_as_mobile
 def mark_notifications_read():
     """Mark notifications as read."""
     from app.services.notification.service import NotificationService
-    data = get_json_safe()
-    notification_ids = data.get('notification_ids')
+    data = json_object()
     mark_all = data.get('mark_all', False)
+    if not isinstance(mark_all, bool):
+        raise MobileValidationError('mark_all must be true or false.')
+    notification_ids = [] if mark_all else int_list(data, 'notification_ids', max_items=NOTIFICATION_IDS_MAX, required=False)
 
     try:
         if mark_all:
@@ -83,11 +91,12 @@ def mark_notifications_read():
 @mobile_bp.route('/notifications/mark-unread', methods=['POST'])
 @mobile_rate_limit(requests_per_minute=30)
 @mobile_auth_required
+@validation_errors_as_mobile
 def mark_notifications_unread():
     """Mark notifications as unread."""
     from app.services.notification.service import NotificationService
-    data = get_json_safe()
-    notification_ids = data.get('notification_ids', [])
+    data = json_object()
+    notification_ids = int_list(data, 'notification_ids', max_items=NOTIFICATION_IDS_MAX, required=False)
     if not notification_ids:
         return mobile_bad_request('notification_ids required')
 
@@ -113,10 +122,11 @@ def get_notification_preferences():
 @mobile_bp.route('/notifications/preferences', methods=['POST'])
 @mobile_rate_limit(requests_per_minute=20)
 @mobile_auth_required
+@validation_errors_as_mobile
 def update_notification_preferences():
     """Update notification preferences."""
     from app.services.notification.service import NotificationService
-    data = get_json_safe()
+    data = json_object(required=False)
     try:
         NotificationService.update_notification_preferences(
             user_id=current_user.id,

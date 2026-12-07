@@ -27,31 +27,31 @@
 
     <!-- Filters -->
     <div class="bg-white rounded-lg shadow-sm border border-ifrc-gray-200 p-6 mb-6">
-        <h2 class="text-lg font-semibold text-ifrc-navy mb-4">Filters</h2>
+        <h2 class="text-lg font-semibold text-ifrc-navy mb-4">{{ _('Filters') }}</h2>
         <form method="GET" class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-                <label for="status" class="block text-sm font-medium text-ifrc-gray-700 mb-1">Status</label>
+                <label for="status" class="block text-sm font-medium text-ifrc-gray-700 mb-1">{{ _('Status') }}</label>
                 <select name="status" id="status" class="w-full pl-3 pr-8 py-2 border border-ifrc-gray-300 rounded-md focus:ring-2 focus:ring-ifrc-red focus:border-ifrc-red">
-                    <option value="">All Statuses</option>
-                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending Review</option>
-                    <option value="reviewed" {% if status_filter == 'reviewed' %}selected{% endif %}>Under Review</option>
-                    <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>Approved</option>
-                    <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>Rejected</option>
+                    <option value="">{{ _('All Statuses') }}</option>
+                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>{{ _('Pending Review') }}</option>
+                    <option value="reviewed" {% if status_filter == 'reviewed' %}selected{% endif %}>{{ _('Under Review') }}</option>
+                    <option value="approved" {% if status_filter == 'approved' %}selected{% endif %}>{{ _('Approved') }}</option>
+                    <option value="rejected" {% if status_filter == 'rejected' %}selected{% endif %}>{{ _('Rejected') }}</option>
                 </select>
             </div>
             <div>
-                <label for="suggestion_type" class="block text-sm font-medium text-ifrc-gray-700 mb-1">Suggestion Type</label>
+                <label for="suggestion_type" class="block text-sm font-medium text-ifrc-gray-700 mb-1">{{ _('Suggestion Type') }}</label>
                 <select name="suggestion_type" id="suggestion_type" class="w-full pl-3 pr-8 py-2 border border-ifrc-gray-300 rounded-md focus:ring-2 focus:ring-ifrc-red focus:border-ifrc-red">
-                    <option value="">All Types</option>
-                    <option value="correction" {% if suggestion_type_filter == 'correction' %}selected{% endif %}>Correction to existing indicator</option>
-                    <option value="improvement" {% if suggestion_type_filter == 'improvement' %}selected{% endif %}>Improvement to existing indicator</option>
-                    <option value="new_indicator" {% if suggestion_type_filter == 'new_indicator' %}selected{% endif %}>Propose new indicator</option>
-                    <option value="other" {% if suggestion_type_filter == 'other' %}selected{% endif %}>Other</option>
+                    <option value="">{{ _('All Types') }}</option>
+                    <option value="correction" {% if suggestion_type_filter == 'correction' %}selected{% endif %}>{{ _('Correction to existing indicator') }}</option>
+                    <option value="improvement" {% if suggestion_type_filter == 'improvement' %}selected{% endif %}>{{ _('Improvement to existing indicator') }}</option>
+                    <option value="new_indicator" {% if suggestion_type_filter == 'new_indicator' %}selected{% endif %}>{{ _('Propose new indicator') }}</option>
+                    <option value="other" {% if suggestion_type_filter == 'other' %}selected{% endif %}>{{ _('Other') }}</option>
                 </select>
             </div>
             <div class="flex items-end">
                 <button type="submit" class="btn btn-primary">
-                    Apply Filters
+                    {{ _('Apply Filters') }}
                 </button>
             </div>
         </form>
@@ -71,22 +71,22 @@
                 <thead class="bg-ifrc-gray-50">
                     <tr>
                         <th class="px-6 py-3 text-left text-xs font-medium text-ifrc-gray-500 uppercase tracking-wider">
-                            Submitted
+                            {{ _('Submitted') }}
                         </th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-ifrc-gray-500 uppercase tracking-wider">
-                            Submitter
+                            {{ _('Submitter') }}
                         </th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-ifrc-gray-500 uppercase tracking-wider">
-                            Type
+                            {{ _('Type') }}
                         </th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-ifrc-gray-500 uppercase tracking-wider">
-                            Indicator Name
+                            {{ _('Indicator Name') }}
                         </th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-ifrc-gray-500 uppercase tracking-wider">
-                            Status
+                            {{ _('Status') }}
                         </th>
                         <th class="px-6 py-3 text-left text-xs font-medium text-ifrc-gray-500 uppercase tracking-wider">
-                            Actions
+                            {{ _('Actions') }}
                         </th>
                     </tr>
                 </thead>
@@ -114,9 +114,9 @@
                         <td class="px-6 py-4">
                             <div class="text-sm font-medium text-ifrc-gray-900">{{ suggestion.indicator_name }}</div>
                             {% if suggestion.indicator_id %}
-                            <div class="text-sm text-ifrc-gray-500">Existing indicator</div>
+                            <div class="text-sm text-ifrc-gray-500">{{ _('Existing indicator') }}</div>
                             {% else %}
-                            <div class="text-sm text-ifrc-gray-500">New indicator</div>
+                            <div class="text-sm text-ifrc-gray-500">{{ _('New indicator') }}</div>
                             {% endif %}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
@@ -135,7 +135,7 @@
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <a href="{{ url_for('utilities.view_indicator_suggestion', suggestion_id=suggestion.id) }}"
                                class="text-ifrc-red hover:text-ifrc-red-dark transition-colors duration-150">
-                                View Details
+                                {{ _('View Details') }}
                             </a>
                         </td>
                     </tr>
@@ -152,12 +152,10 @@
                 <svg class="mx-auto h-12 w-12 text-ifrc-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                <h3 class="mt-2 text-sm font-medium text-ifrc-gray-900">No suggestions found</h3>
+                <h3 class="mt-2 text-sm font-medium text-ifrc-gray-900">{{ _('No suggestions found') }}</h3>
                 <p class="mt-1 text-sm text-ifrc-gray-500">
                     {% if status_filter or suggestion_type_filter %}
-                    Try adjusting your filters to see more results.
-                    {% else %}
-                    No indicator suggestions have been submitted yet.
+                    {{ _('Try adjusting your filters to see more results. {%% else %%} No indicator suggestions have been submitted yet.') }}
                     {% endif %}
                 </p>
             </div>

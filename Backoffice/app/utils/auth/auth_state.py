@@ -36,7 +36,11 @@ NS_REFRESH_FAMILY_REVOKED = "rt_famrev"
 NS_SESSION_REVOKED = "sid_revoked"
 NS_OAUTH_CODE = "oauth_code"
 NS_LOGIN_FAILURES = "login_fail"
+NS_B2C_STATE = "b2c_state"
+NS_PLATFORM_ERROR_DEDUPE = "pe_dedupe"
 NS_RATE_LIMIT = "rl"
+NS_REMOTE_SYNC = "ib_sync"
+NS_PUSH_JOB = "push_job"
 
 _REDIS_PREFIX = "humdb:authstate:"
 _PURGE_INTERVAL_SECONDS = 300
@@ -52,6 +56,7 @@ class AuthStateBackend(Protocol):
     def add_once(self, namespace: str, key: str, ttl_seconds: int, value: Optional[str] = None) -> bool: ...
     def exists(self, namespace: str, key: str) -> bool: ...
     def put(self, namespace: str, key: str, value: str, ttl_seconds: int) -> None: ...
+    def get(self, namespace: str, key: str) -> Optional[str]: ...
     def pop(self, namespace: str, key: str) -> Optional[str]: ...
     def delete(self, namespace: str, key: str) -> None: ...
     def incr(self, namespace: str, key: str, ttl_seconds: int) -> int: ...
@@ -160,6 +165,22 @@ class DbAuthStateBackend:
 
         self._run(_do)
 
+    def get(self, namespace, key):
+        """Non-destructive read of a stored value (None when missing/expired)."""
+        from sqlalchemy import select
+        table = self._table()
+        now = _utcnow()
+
+        def _do(conn):
+            row = conn.execute(
+                select(table.c.value).where(
+                    table.c.namespace == namespace, table.c.key == key, table.c.expires_at > now,
+                )
+            ).first()
+            return None if row is None else (row[0] if row[0] is not None else "")
+
+        return self._run(_do)
+
     def pop(self, namespace, key):
         from sqlalchemy import delete
         table = self._table()
@@ -265,6 +286,12 @@ class RedisAuthStateBackend:
 
     def put(self, namespace, key, value, ttl_seconds):
         self._guard(lambda: self._r.set(self._k(namespace, key), value, ex=max(1, int(ttl_seconds))))
+
+    def get(self, namespace, key):
+        raw = self._guard(lambda: self._r.get(self._k(namespace, key)))
+        if raw is None:
+            return None
+        return raw.decode("utf-8") if isinstance(raw, bytes) else raw
 
     def pop(self, namespace, key):
         def _do():

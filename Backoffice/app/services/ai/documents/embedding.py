@@ -90,12 +90,21 @@ class AIEmbeddingService:
         self,
         texts: List[str],
         batch_size: int = 100,
-    ) -> Tuple[List[List[float]], float]:
+        *,
+        allow_blank: bool = False,
+    ) -> Tuple[List[Optional[List[float]]], float]:
         """
         Generate embeddings for multiple texts (batch processing).
 
+        The result is ALWAYS aligned 1:1 with ``texts`` (same length, same order), so callers can
+        zip it with their chunk list safely (AI-8).
+
+        Blank inputs: by default they raise :class:`EmbeddingError` naming the offending indices
+        (callers must drop blank chunks before storing them). With ``allow_blank=True`` blank
+        inputs are not sent to the provider and their slot in the result is ``None``.
+
         Returns:
-            Tuple of (list of embedding vectors, total cost in USD)
+            Tuple of (list of embedding vectors aligned with ``texts``, total cost in USD)
 
         Raises:
             EmbeddingError: If embedding generation fails
@@ -103,24 +112,33 @@ class AIEmbeddingService:
         if not texts:
             return [], 0.0
 
-        valid_indices = [i for i, t in enumerate(texts) if t and t.strip()]
+        valid_indices = [i for i, t in enumerate(texts) if isinstance(t, str) and t.strip()]
         valid_texts = [texts[i] for i in valid_indices]
+
+        if len(valid_indices) != len(texts) and not allow_blank:
+            blanks = [i for i in range(len(texts)) if i not in set(valid_indices)]
+            raise EmbeddingError(f"Cannot embed empty text at index(es) {blanks[:10]}")
 
         if not valid_texts:
             raise EmbeddingError("All texts are empty")
 
         logger.info("Generating embeddings for %s texts in batches of %s", len(valid_texts), batch_size)
 
-        all_embeddings: List[List[float]] = []
+        valid_embeddings: List[List[float]] = []
         total_cost = 0.0
 
         for i in range(0, len(valid_texts), batch_size):
             batch = valid_texts[i : i + batch_size]
             try:
                 embeddings, cost = self._provider.generate_embeddings_batch(batch)
+                if len(embeddings) != len(batch):
+                    raise EmbeddingError(
+                        f"Provider returned {len(embeddings)} embeddings for {len(batch)} texts "
+                        f"(batch {i // batch_size + 1})"
+                    )
                 for emb in embeddings:
                     self._validate_dimensions(emb)
-                all_embeddings.extend(embeddings)
+                valid_embeddings.extend(embeddings)
                 total_cost += cost
             except EmbeddingError:
                 raise
@@ -128,8 +146,12 @@ class AIEmbeddingService:
                 logger.error("Batch embedding generation failed for batch %s: %s", i // batch_size + 1, e)
                 raise EmbeddingError(f"Batch {i // batch_size + 1} failed: {e}") from e
 
-        logger.info("Generated %s embeddings, total cost: $%.4f", len(all_embeddings), total_cost)
-        return all_embeddings, total_cost
+        aligned: List[Optional[List[float]]] = [None] * len(texts)
+        for slot, emb in zip(valid_indices, valid_embeddings):
+            aligned[slot] = emb
+
+        logger.info("Generated %s embeddings, total cost: $%.4f", len(valid_embeddings), total_cost)
+        return aligned, total_cost
 
     def get_embedding_metadata(self) -> Dict[str, Any]:
         """Get metadata about the current embedding configuration."""

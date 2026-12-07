@@ -107,13 +107,16 @@ def llm_decompose_query(query: str, context: Dict[str, Any]) -> List[str]:
         if not current_app.config.get("AI_MULTISTEP_LLM_DECOMPOSE", True):
             return decompose_query(query)
 
-        from openai import OpenAI
-        api_key = current_app.config.get("OPENAI_API_KEY")
-        if not api_key:
+        # AI-5: shared client factory + central model/sampling rules (WS3A: ai_settings).
+        from app.services.ai import ai_settings
+        from app.services.ai.providers.openai_client import OpenAIClientUnavailable, get_openai_client
+
+        try:
+            client = get_openai_client(role="multistep")
+        except OpenAIClientUnavailable:
             return decompose_query(query)
 
-        model = current_app.config.get("OPENAI_MODEL", "gpt-4o-mini")
-        client = OpenAI(api_key=api_key)
+        model = ai_settings.get_model("multistep")
 
         prompt = (
             "You are a query decomposer. Given a complex user question, split it into "
@@ -124,20 +127,39 @@ def llm_decompose_query(query: str, context: Dict[str, Any]) -> List[str]:
         resp = client.chat.completions.create(
             model=model,
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=200,
-            temperature=0.0,
+            # AI-5: `max_tokens` is rejected by reasoning models and they spend completion tokens
+            # on hidden reasoning, so use max_completion_tokens (with headroom) and only send
+            # temperature when the model accepts it.
+            **ai_settings.completion_token_kwargs(model, 200),
+            **ai_settings.sampling_kwargs(model, temperature=0.0),
         )
         content = resp.choices[0].message.content or ""
         import json
-        arr = json.loads(content.strip())
+        arr = json.loads(_strip_code_fence(content))
         if isinstance(arr, list) and all(isinstance(s, str) for s in arr):
             sub_queries = [s.strip() for s in arr if s.strip()][:3]
             if sub_queries:
                 return sub_queries
     except Exception as exc:
-        logger.debug("LLM decomposition failed, using heuristic: %s", exc)
+        # AI-6: this fallback silently degrades answer quality; make it visible (WARNING + counter).
+        try:
+            from app.services.ai import ai_settings as _ai_settings
+
+            _ai_settings.log_fallback("multistep_decompose", exc, detail="using heuristic decomposition")
+        except Exception:  # pragma: no cover - logging must never break retrieval
+            logger.warning("LLM decomposition failed, using heuristic: %s", exc)
 
     return decompose_query(query)
+
+
+def _strip_code_fence(text: str) -> str:
+    """Remove a surrounding ```json ... ``` fence some models add around JSON output."""
+    t = (text or "").strip()
+    if t.startswith("```"):
+        t = t.split("\n", 1)[1] if "\n" in t else t.lstrip("`")
+        if t.rstrip().endswith("```"):
+            t = t.rstrip()[:-3]
+    return t.strip()
 
 
 # ---------------------------------------------------------------------------

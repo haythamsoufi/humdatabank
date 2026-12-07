@@ -79,10 +79,10 @@ class AITermConceptEmbedding(db.Model):
 
     __table_args__ = (
         db.Index(
-            "idx_ai_term_concept_embeddings_vector_cosine",
+            "idx_ai_term_concept_embeddings_vector_cosine_hnsw",
             "embedding",
-            postgresql_using="ivfflat",
-            postgresql_with={"lists": 50},
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
     )

@@ -25,8 +25,7 @@ PyMuPDF==1.25.5
 Pillow==13.0.0                  # was 12.3.0 — Pillow 13 security release (CVE-2026-96639 and related)
 openpyxl==3.1.2
 pandas==2.2.3
-XlsxWriter==3.2.9                # was 3.2.3 — that version was yanked (PyPI metadata wrongly claimed Py3.6 support); no breaking changes in 3.2.4-3.2.9
-reportlab==4.4.1
+# XlsxWriter and reportlab removed (OPS-16): no import/engine reference anywhere in app/, plugins/, config/, scripts/, tests/.
 user-agents==2.2.0
 weasyprint==70.0                # was 69.0 — CVE-2026-55073 (EPS rendering / URL fetcher bypass)
 requests==2.33.0                # was 2.32.3 — CVE-2024-47081, CVE-2026-25645
@@ -36,12 +35,11 @@ google-auth-oauthlib==1.2.3
 google-auth-httplib2==0.2.0
 # AI Chatbot Services
 openai==1.109.1
-google-generativeai==0.8.5
+# google-generativeai removed (OPS-16/SEC-18): deprecated upstream and never imported in app/, plugins/, config/, scripts/, tests/.
 # Security Dependencies
 bleach==6.4.0                   # was 6.2.0 — GHSA-gj48-438w-jh9v (formaction URI sanitization)
 jsonschema==4.25.1
-# WSGI Servers
-waitress==3.0.2
+# WSGI Servers (waitress removed, OPS-16: never imported; production = gunicorn, opt-in WS debugging = gevent)
 gunicorn==23.0.0
 gevent==25.9.1
 gevent-websocket==0.10.1
@@ -49,7 +47,12 @@ gevent-websocket==0.10.1
 azure-storage-blob==12.27.1
 # NOTE: opencensus-ext-azure and opencensus-ext-flask have been removed.
 # The opencensus project is deprecated and opencensus-ext-flask caps Flask < 3.0.
-# For Azure Monitor telemetry on Flask 3.x, use: azure-monitor-opentelemetry>=1.0.0
+# Azure Monitor telemetry on Flask 3.x (OPS-5): initialised only when APPLICATIONINSIGHTS_CONNECTION_STRING
+# is set (app/runtime/observability.py). Pin resolved with `pip install --dry-run` against this file's
+# environment; confirm with pip-audit before release.
+azure-monitor-opentelemetry==1.8.12
+# torch is intentionally not listed: Dockerfile/CI install the CPU wheel first from the PyTorch CPU index
+# (pinning it here would pull CUDA wheels). Pin it there once a version is chosen.
 # API Documentation
 PyYAML==6.0.3
 
@@ -68,7 +71,7 @@ tiktoken==0.11.0
 # Document processing
 # unstructured removed: unused, CVE-2026-71428; 0.24.0 needs psutil>=7.2.2 + spacy/numba.
 # That also drops transitive nltk (PYSEC-2026-3740, no patched release).
-pdf2image==1.17.0
+# pdf2image removed (OPS-16): never imported in app/, plugins/, config/, scripts/, tests/.
 pytesseract==0.3.13
 python-docx==1.2.0
 cairosvg==2.9.1

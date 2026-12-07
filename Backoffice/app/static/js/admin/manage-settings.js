@@ -65,7 +65,7 @@
         return r.json().then(function (data) {
           return { ok: r.ok, data: data || {} };
         }, function () {
-          return { ok: false, data: { error: 'Invalid response from server (expected JSON).' } };
+          return { ok: false, data: { error: window.t('Invalid response from server (expected JSON).') } };
         });
       })
       .then(function (result) {
@@ -533,7 +533,7 @@
           autoBtn.replaceChildren();
           var ok = document.createElement('i');
           ok.className = 'fas fa-check w-4 h-4 mr-2';
-          autoBtn.append(ok, document.createTextNode(failed.length ? ('Translated with ' + failed.length + ' skipped') : 'Translated!'));
+          autoBtn.append(ok, document.createTextNode(failed.length ? ('Translated with ' + failed.length + ' skipped') : window.t('Translated!')));
           setTimeout(function () {
             restoreAutoButton();
           }, 2200);
@@ -2272,7 +2272,16 @@
     }
 
     function doSeed(force, activeBtn) {
-      if (force && !window.confirm(MSG_SEED_CONFIRM_FORCE)) return;
+      if (force) {
+        window.confirmAsync(MSG_SEED_CONFIRM_FORCE).then(function (ok) {
+          if (ok) runSeed(force, activeBtn);
+        });
+        return;
+      }
+      runSeed(force, activeBtn);
+    }
+
+    function runSeed(force, activeBtn) {
       setBusy(true, activeBtn);
       var headers = {
         'Content-Type': 'application/json',
@@ -2360,7 +2369,16 @@
     }
 
     function doSeed(force, activeBtn) {
-      if (force && !window.confirm(MSG_SEED_CONFIRM_FORCE)) return;
+      if (force) {
+        window.confirmAsync(MSG_SEED_CONFIRM_FORCE).then(function (ok) {
+          if (ok) runSeed(force, activeBtn);
+        });
+        return;
+      }
+      runSeed(force, activeBtn);
+    }
+
+    function runSeed(force, activeBtn) {
       setBusy(true, activeBtn);
       ((window.getFetch && window.getFetch()) || fetch)(CAMPAIGN_EMAIL_SEED_URL, {
         method: 'POST',
@@ -3048,7 +3066,7 @@
 
       // Snapshot while email-template hiddens are still enabled so diff matches page-load snapshot.
       var currentPayloadSnapshot = window.formDataToJson ? window.formDataToJson(form) : null;
-      if (!currentPayloadSnapshot) throw new Error('JSON payload helper is not available');
+      if (!currentPayloadSnapshot) throw new Error(window.t('JSON payload helper is not available'));
 
       // Second: submit the "light" settings without email-template blobs.
       // Ensure legacy flag stays off so backend doesn't expect those fields.
@@ -3104,7 +3122,7 @@
           payloadObj = window.formDataToJson(form);
           log('full-payload-fallback');
         }
-        if (!payloadObj) throw new Error('JSON payload helper is not available');
+        if (!payloadObj) throw new Error(window.t('JSON payload helper is not available'));
         // Encode the entire payload so WAF does not pattern-match rich strings (translations JSON, URLs, etc.)
         var payloadB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
         log('main-request');
@@ -3120,7 +3138,7 @@
         });
 
         if (!resp.ok) {
-          throw new Error('Failed to save settings (' + resp.status + ')');
+          throw new Error(window.tf('Failed to save settings (%(status)s)', { status: resp.status }));
         }
 
         log('redirect', String(resp.status));
@@ -3132,7 +3150,7 @@
       }
     } catch (err) {
       delete form.dataset.settingsSaveInFlight;
-      var m = (err && err.message) ? err.message : 'Failed to save settings';
+      var m = (err && err.message) ? err.message : window.t('Failed to save settings');
       log('error', m);
       if (window.showAlert) window.showAlert(m, 'error'); else console.error(m);
       setSaveButtonSaving(false, originalSubmitHtml);

@@ -16,13 +16,34 @@ Paginated success::
 
     {"success": true, "data": [...], "meta": {"total": 42, "page": 1, ...}}
 
-Error::
+Error (the one documented mobile error envelope; ``error`` and ``message`` always carry the
+same human-readable text, ``error_code`` is always a STRING)::
 
-    {"success": false, "error": "message", "error_code": "VALIDATION_ERROR"}
+    {"success": false, "error": "message", "message": "message", "error_code": "VALIDATION_ERROR"}
+
+A 429 additionally carries ``retry_after`` (seconds) in the body **and** a real ``Retry-After``
+header. Every error raised inside the mobile blueprint (404/405/413/abort/unhandled) is
+rewritten into this envelope by the handlers registered in ``app.routes.api.mobile``.
+
+Pagination (the one mobile list envelope, built by ``mobile_paginated``)::
+
+    {"success": true, "data": [...], "meta": {"total": N, "page": P, "per_page": K, "total_pages": T}}
 """
 from __future__ import annotations
 
 from flask import jsonify
+
+from app.utils.api.api_helpers import set_retry_after, status_error_code
+
+MOBILE_DEFAULT_PER_PAGE = 20
+MOBILE_MAX_PER_PAGE = 100
+
+
+def mobile_pagination_params(args, default_per_page=MOBILE_DEFAULT_PER_PAGE, max_per_page=MOBILE_MAX_PER_PAGE):
+    """``(page, per_page)`` from ``request.args`` with a default and a hard cap (never unbounded)."""
+    from app.utils.api.api_pagination import validate_pagination_params
+
+    return validate_pagination_params(args, default_per_page=default_per_page, max_per_page=max_per_page)
 
 
 # ---------------------------------------------------------------------------
@@ -60,6 +81,17 @@ def mobile_created(data=None, message=None, **extra):
     return jsonify(body), 201
 
 
+def mobile_page_meta(total, page, per_page):
+    """The one pagination ``meta`` block (``total``/``page``/``per_page``/``total_pages``)."""
+    total = int(total or 0)
+    return {
+        'total': total,
+        'page': page,
+        'per_page': per_page,
+        'total_pages': -(-total // per_page) if per_page else 0,
+    }
+
+
 def mobile_paginated(items, total, page, per_page, *, extra_meta=None):
     """
     Paginated mobile success response.
@@ -68,13 +100,7 @@ def mobile_paginated(items, total, page, per_page, *, extra_meta=None):
     ``extra_meta`` is merged into ``meta`` for catalogs the client needs
     alongside the page (document types, measurement types).
     """
-    total_pages = -(-total // per_page) if per_page else 0
-    meta = {
-        'total': total,
-        'page': page,
-        'per_page': per_page,
-        'total_pages': total_pages,
-    }
+    meta = mobile_page_meta(total, page, per_page)
     if extra_meta:
         meta.update(extra_meta)
     return mobile_ok(data=items, meta=meta)
@@ -93,11 +119,13 @@ def mobile_error(message, status=400, error_code=None, **extra):
     :param error_code: Machine-readable error code (e.g. ``VALIDATION_ERROR``).
     :param extra: Additional keys merged into the body.
     """
-    body: dict = {'success': False, 'error': message}
-    if error_code:
-        body['error_code'] = error_code
+    body: dict = {'success': False, 'error': message, 'message': message}
+    body['error_code'] = str(error_code) if error_code else status_error_code(status)
     body.update(extra)
-    return jsonify(body), status
+    response = jsonify(body)
+    if status == 429:
+        set_retry_after(response, body.get('retry_after'))
+    return response, status
 
 
 def mobile_bad_request(message='Invalid request.', error_code=None, **extra):

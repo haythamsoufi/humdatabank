@@ -1,483 +1,108 @@
-# GitHub Actions Workflow Setup Guide
+# GitHub Actions Setup Guide
 
-This guide explains how to configure the GitHub Actions workflow to automatically deploy to Azure.
-
----
-
-## 🎯 Overview
-
-The workflow in `azure-deploy.yml` is configured to deploy the Backoffice to Azure App Service.
-
-> **Heads-up:** Automatic deployments on every `main` push are temporarily paused. For now the workflow only runs when triggered manually from the **Actions** tab. Re-enable the `push` trigger inside `azure-deploy.yml` when you're ready to resume automatic deploys.
-
-**Current Status:** ❌ Not configured yet - needs Azure credentials
+How the CI/CD workflows in this folder are wired, which secrets and variables they need, and the
+one-time repository settings that cannot be committed (branch ruleset, Azure OIDC). The previous
+version of this file described a single `azure-deploy.yml` ZIP-deploy workflow that no longer exists.
 
 ---
 
-## 📋 Prerequisites
+## Workflow map
 
-Before setting up the workflow, you need:
+| Workflow | Trigger | Purpose |
+|---|---|---|
+| `backoffice-ci.yml` | every PR to `main`/`develop`, pushes to `main`/`develop`, manual | Guards, ruff, Bandit, markdown links, mapped/smoke pytest, migration checks, CSS drift, vitest. Final job **Backoffice CI gate** always reports - this is the one required check. |
+| `nightly-tests.yml` | nightly 02:30 UTC, manual | Full pytest suite + coverage artifact, vitest coverage, browser e2e (`E2E_BROWSER=1`). |
+| `security-scan.yml` | every PR, push to `main`, weekly (Mon 03:00 UTC), manual | Gitleaks CLI, Bandit (new HIGH fails), custom secret scan, pip-audit, npm audit. Required check: **Security Summary**; **Gitleaks Secret Scan** is also required. |
+| `codeql.yml` | PRs, pushes to `main`/`develop`, weekly (Mon 04:00 UTC), manual | CodeQL (python + javascript-typescript). |
+| `plugin-contract.yml` | every PR and push to main/develop (no path filter) | Plugin contract (see `Backoffice/plugins/README.md`). |
+| `dependency-review-on-pr.yml` | PRs | GitHub dependency review. |
+| `dependency-audit-on-demand.yml` | manual | Full pip/npm audit report (artifact). |
+| `deploy-to-webapp.yml` -> `deploy-to-webapp-target.yml` | manual | verify -> build -> deploy -> smoke test (see below). |
+| `restart-webapp.yml` | manual | Recycle an App Service. |
+| `load-database-dump-to-stage.yml` | manual | Restore a dump into staging (also used for the quarterly restore drill). |
+| `k6-load-test.yml`, `azure-load-test.yml` | manual | Load tests (`k6-load-tests/`, `Backoffice/azure/loadtest/`). |
+| `deploy-mcp.yml` | manual | Build/deploy the MCP server image. |
+| `android-build.yml`, `ios-build.yml`, `ios-regenerate-podfile-lock.yml`, `mobileapp-analyze.yml` | manual / PR | Mobile app builds and analysis. |
 
-1. ✅ Azure resources created (Web App, Database, etc.)
-2. ✅ Azure CLI installed
-3. ✅ Access to your GitHub repository settings
+Every job has a `timeout-minutes`, and every workflow has a `concurrency` group (deploys queue per
+environment; PR runs cancel superseded runs).
 
----
-
-## 🚀 Setup Steps
-
-### Step 1: Create Azure Resources
-
-**You must create the Azure infrastructure first!** The workflow deploys TO an existing Azure Web App.
-
-**Option A: Automated (Fastest)**
-```powershell
-cd Backoffice/azure
-.\azure-deploy.ps1
-```
-
-**Option B: Automated (Bash)**
-```bash
-cd Backoffice/azure
-chmod +x azure-deploy.sh
-./azure-deploy.sh
-```
-
-**Option C: Manual**
-Follow `Backoffice/azure/DEPLOYMENT_GUIDE.md`
-
-After completion, note down:
-- ✅ Resource Group name (e.g., `rg-hum-databank-prod`)
-- ✅ Web App name (e.g., `hum-databank-prod-abc123`)
+Third-party actions are pinned to full commit SHAs with the tag in a trailing comment, and
+`.github/dependabot.yml` bumps them weekly.
 
 ---
 
-### Step 2: Download Publish Profile
+## Deploying the Backoffice
 
-Get your Web App's deployment credentials:
+Run **Actions -> Deploy to Webapp -> Run workflow**. Deployment is manual only (there is no `release`
+trigger any more).
 
-```powershell
-# Set your actual values
-$RESOURCE_GROUP = "rg-hum-databank-prod"
-$WEBAPP_NAME = "hum-databank-prod-abc123"
+1. **verify** - Production must run from `main`. The commit must have a green **Backoffice CI gate**
+   check run (the job waits up to ~20 min for an in-flight run). `skip_ci_check` is honoured for
+   Staging only.
+2. **build** - builds `Backoffice/Dockerfile`, pushes `:<sha>` (immutable) and the mutable
+   `:staging` / `:production` tag. `enable_ssh_server` builds the sshd variant as `:<sha>-ssh` and does
+   **not** move the mutable tag.
+3. **deploy** - points the App Service at the immutable `:<sha>` image, uploads static assets to blob
+   storage, restarts. The job summary records the *previous* image for rollback.
+4. **smoke** - polls `<base-url>/health/ready` until it returns 200 **and** reports the deployed `git_sha`.
 
-# Download publish profile
-az webapp deployment list-publishing-profiles `
-  --resource-group $RESOURCE_GROUP `
-  --name $WEBAPP_NAME `
-  --xml > publish-profile.xml
-```
+**Rollback:** run the same workflow with `rollback_to_sha` = the previously deployed full commit SHA.
+The build is skipped and the app is repointed at the existing `:<sha>` image. See
+`Backoffice/docs/runbooks/deployment/azure-app-service.md`.
 
-This creates `publish-profile.xml` in your current directory.
+### Repository secrets and variables
 
----
+| Name | Kind | Used by |
+|---|---|---|
+| `ACR_USERNAME`, `ACR_PASSWORD` | secret | image push to `ifrcimage.azurecr.io` |
+| `AZURE_CREDENTIALS` | secret (per environment) | `azure/login` service-principal JSON (default auth) |
+| `AZURE_WEBAPP_PUBLISH_PROFILE` | secret (per environment) | `azure/webapps-deploy` (default auth) |
+| `AZURE_STORAGE_CONNECTION_STRING` | secret (per environment) | static asset upload |
+| `STAGING_BASE_URL`, `PRODUCTION_BASE_URL` | variable | smoke test base URL (no trailing slash). Unset = smoke test skipped with a warning. |
+| `QUARTO_SHA256` | variable | sha256 of the Quarto `.deb` baked into the image; empty = unverified download (warning). |
+| `AZURE_USE_OIDC`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` | variables | optional passwordless Azure login (below) |
+| `ALEMBIC_UPGRADE_ENFORCE`, `ALEMBIC_DRIFT_ENFORCE`, `CSS_DRIFT_ENFORCE` | variables (`true`) | turn the migration-upgrade, model-drift and CSS-drift checks from warnings into failures |
+| `MOBILE_APP_API_KEY`, `MAPBOX_ACCESS_TOKEN`, `SENTRY_DSN` | secrets | mobile builds (below) |
 
-### Step 3: Add GitHub Secret
+> `GITLEAKS_LICENSE` is **no longer needed**: the workflow runs the MIT-licensed gitleaks CLI
+> (pinned version + sha256) instead of `gitleaks/gitleaks-action`, which requires a paid licence on
+> organisation-owned repositories (this repo is also pushed to the `IFRC-C2` org).
 
-1. **Open the publish profile:**
-   ```powershell
-   notepad publish-profile.xml
-   ```
+### Optional: passwordless Azure login (OIDC)
 
-2. **Copy ALL contents** (entire XML file)
+The deploy workflow can log in without a stored secret. This is **opt-in** and needs a one-time
+setup in Entra ID by someone with rights on each subscription:
 
-3. **Go to GitHub repository settings:**
-   - Navigate to: https://github.com/haythamsoufi/humdatabank/settings/secrets/actions
-   - Or: Repository → Settings → Secrets and variables → Actions
-
-4. **Create new secret:**
-   - Click **"New repository secret"**
-   - **Name:** `AZURE_WEBAPP_PUBLISH_PROFILE`
-   - **Value:** Paste the entire XML content (including `<?xml` header)
-   - Click **"Add secret"**
-
-5. **Delete the local file** (contains sensitive credentials):
-   ```powershell
-   Remove-Item publish-profile.xml
-   ```
-
----
-
-### Step 4: Update Workflow Configuration
-
-Edit `.github/workflows/azure-deploy.yml`:
-
-Find this section (line 21-24):
-```yaml
-env:
-  AZURE_WEBAPP_NAME: YOUR-ACTUAL-WEBAPP-NAME  # TODO: Change this
-  PYTHON_VERSION: '3.11'
-  NODE_VERSION: '18'
-```
-
-Change to:
-```yaml
-env:
-  AZURE_WEBAPP_NAME: hum-databank-prod-abc123  # Your actual Web App name
-  PYTHON_VERSION: '3.11'
-  NODE_VERSION: '18'
-```
-
-**Save and commit:**
-```bash
-git add .github/workflows/azure-deploy.yml
-git commit -m "Configure GitHub Actions workflow with Azure Web App name"
-git push origin main
-```
+1. Create (or reuse) an app registration / service principal per environment.
+2. Add a **federated credential** (Entra -> App registrations -> Certificates & secrets -> Federated credentials):
+   - Issuer `https://token.actions.githubusercontent.com`
+   - Subject `repo:<owner>/<repo>:environment:production` (and a second one for `environment:staging`)
+   - Audience `api://AzureADTokenExchange`
+3. Grant the principal `Contributor` on the App Service (or its resource group) and `AcrPull`/`AcrPush` as needed.
+4. Set repository variables `AZURE_USE_OIDC=true`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`
+   (`subscription-id` is taken from the workflow's per-environment config).
+5. Run a Staging deploy. When it works, delete `AZURE_CREDENTIALS` and `AZURE_WEBAPP_PUBLISH_PROFILE`.
 
 ---
 
-### Step 5: Verify Setup ✅
+## Branch protection (ruleset) - one-time, repo admin
 
-Check that everything is configured:
+`.github/ruleset-protect-main.json` is the source of truth but GitHub does not apply it
+automatically. It requires: PR with **1 approval**, resolved review threads, and the status checks
+**Backoffice CI gate**, **Gitleaks Secret Scan**, **Analyze (CodeQL)** and **Plugin contract**; no
+force-push, no deletion.
 
-1. **Verify secret exists:**
-   - Go to: https://github.com/haythamsoufi/humdatabank/settings/secrets/actions
-   - You should see: `AZURE_WEBAPP_PUBLISH_PROFILE` with green checkmark
+1. GitHub -> repository **Settings -> Rules -> Rulesets -> New ruleset -> Import a ruleset**.
+2. Upload `.github/ruleset-protect-main.json` (or edit the existing "Protect main" ruleset to match).
+3. Confirm enforcement is **Active** and the four checks above are listed under *Require status checks*
+   (they only become selectable after each has run once on the repository).
+4. Do this on every remote that should enforce it (`origin`, and the `IFRC-C2` organisation repository).
 
-2. **Verify workflow is updated:**
-   - Check `.github/workflows/azure-deploy.yml` has your actual Web App name
-
-3. **Test the workflow:**
-   - Go to: https://github.com/haythamsoufi/humdatabank/actions
-   - Click "Deploy Backoffice to Azure App Service"
-   - Click "Run workflow" → Select `main` branch → "Run workflow"
-   - Watch it deploy! 🚀
-
----
-
-## 🎯 How It Works
-
-Once configured, you can deploy in two ways:
-
-### 1. **Manual Deployment** (Current Mode)
-- Go to: https://github.com/haythamsoufi/humdatabank/actions
-- Click "Deploy Backoffice to Azure App Service"
-- Click "Run workflow"
-- Select branch and click "Run workflow"
-
-### 2. **Automatic Deployment** (Temporarily Disabled)
-- Uncomment the `push` trigger in `.github/workflows/azure-deploy.yml`
-- Push changes to the `main` branch affecting `Backoffice/**`
-- Workflow automatically builds and deploys
+Because `backoffice-ci.yml` has no `paths:` filter, the gate always reports - documentation-only or
+Website-only PRs are not blocked waiting for a check that never runs.
 
 ---
-
-## 📊 What the Workflow Does
-
-When triggered, the workflow:
-
-1. ✅ **Checks out code** from GitHub
-2. ✅ **Sets up Python 3.11** and Node.js 18
-3. ✅ **Installs dependencies** (pip, npm)
-4. ✅ **Builds Tailwind CSS** (runs `npm run build:css`)
-5. ✅ **Runs tests** (optional, currently skipped)
-6. ✅ **Creates deployment package** (copies necessary files)
-7. ✅ **Deploys to Azure** using publish profile
-8. ✅ **Health check** (verifies app is responding)
-9. ✅ **Creates summary** (shows deployment details)
-
-**Time:** ~3-5 minutes per deployment
-
----
-
-## 📁 Workflow Configuration
-
-### Environment Variables
-
-```yaml
-env:
-  AZURE_WEBAPP_NAME: your-webapp-name    # Your Azure Web App name
-  PYTHON_VERSION: '3.11'                  # Python runtime version
-  NODE_VERSION: '18'                      # Node.js version for build
-```
-
-### Triggers
-
-```yaml
-on:
-  workflow_dispatch:                      # (Current) Manual trigger only
-  # push:                                 # Uncomment to resume auto deploys
-  #   branches: [main]
-  #   paths: ['Backoffice/**']
-```
-
-### Secrets Required
-
-| Secret Name | Description | How to Get |
-|-------------|-------------|------------|
-| `AZURE_WEBAPP_PUBLISH_PROFILE` | Azure deployment credentials | Download from Azure CLI or Portal |
-
----
-
-## 🔍 Monitoring Deployments
-
-### View Deployment Logs
-
-1. **Go to GitHub Actions:**
-   - https://github.com/haythamsoufi/humdatabank/actions
-
-2. **Click on a workflow run** to see:
-   - ✅ Build logs
-   - ✅ Deployment progress
-   - ✅ Health check results
-   - ✅ Deployment summary
-
-3. **Check deployment on Azure:**
-   ```powershell
-   # View logs
-   az webapp log tail --resource-group <rg> --name <app>
-   
-   # Open in browser
-   az webapp browse --resource-group <rg> --name <app>
-   ```
-
-### Deployment Summary
-
-After each deployment, check the summary for:
-- ✅ Environment (production/staging)
-- ✅ App name and URL
-- ✅ Python and Node.js versions
-- ✅ Who deployed (GitHub username)
-- ✅ Commit SHA
-
----
-
-## 🛠️ Troubleshooting
-
-### ❌ Workflow Fails: "Secret not found"
-
-**Problem:** `AZURE_WEBAPP_PUBLISH_PROFILE` secret is missing
-
-**Solution:**
-1. Verify secret exists: https://github.com/haythamsoufi/humdatabank/settings/secrets/actions
-2. If missing, follow Step 3 above to add it
-3. Make sure you named it exactly: `AZURE_WEBAPP_PUBLISH_PROFILE` (no typos)
-
----
-
-### ❌ Workflow Fails: "App not found"
-
-**Problem:** Web App name in workflow doesn't match actual Azure Web App
-
-**Solution:**
-1. Get your actual Web App name from Azure:
-   ```powershell
-   az webapp list --output table
-   ```
-2. Update `.github/workflows/azure-deploy.yml` with correct name
-3. Commit and push changes
-
----
-
-### ❌ Deployment Succeeds but App Returns 500 Error
-
-**Problem:** App deployed but not configured correctly
-
-**Solution:**
-1. Check Azure App Settings are configured:
-   ```powershell
-   az webapp config appsettings list --resource-group <rg> --name <app>
-   ```
-2. Verify DATABASE_URL, SECRET_KEY are set
-3. Check logs:
-   ```powershell
-   az webapp log tail --resource-group <rg> --name <app>
-   ```
-
----
-
-### ❌ Build Fails: "Module not found"
-
-**Problem:** Missing dependency in `requirements.txt`
-
-**Solution:**
-1. Verify all dependencies are in `Backoffice/requirements.txt`
-2. Test locally:
-   ```powershell
-   cd Backoffice
-   pip install -r requirements.txt
-   python run.py
-   ```
-3. Add missing packages to `requirements.txt`
-4. Commit and push
-
----
-
-### ❌ CSS Not Loading After Deployment
-
-**Problem:** Tailwind CSS build failed
-
-**Solution:**
-1. Check workflow logs for npm errors
-2. Verify `package.json` has `build:css` script
-3. Test locally:
-   ```powershell
-   cd Backoffice
-   npm install
-   npm run build:css
-   ```
-4. Ensure `tailwind.config.js` exists in Backoffice/assets/
-
----
-
-## 🔐 Security Best Practices
-
-### Protecting Secrets
-
-✅ **DO:**
-- Store all credentials as GitHub Secrets
-- Delete local copies of publish profile
-- Rotate publish profile periodically
-- Use different secrets for staging/production
-
-❌ **DON'T:**
-- Commit publish profile to git
-- Share secrets in pull requests
-- Use same credentials for multiple environments
-- Store secrets in workflow file
-
-### Rotating Credentials
-
-To update your publish profile:
-
-```powershell
-# Download new profile
-az webapp deployment list-publishing-profiles `
-  --resource-group $RESOURCE_GROUP `
-  --name $WEBAPP_NAME `
-  --xml > new-publish-profile.xml
-
-# Update GitHub secret with new content
-# Delete local file
-Remove-Item new-publish-profile.xml
-```
-
----
-
-## 🎓 Advanced Configuration
-
-### Multiple Environments
-
-To deploy to staging and production:
-
-1. **Create staging slot:**
-   ```powershell
-   az webapp deployment slot create `
-     --resource-group $RESOURCE_GROUP `
-     --name $WEBAPP_NAME `
-     --slot staging
-   ```
-
-2. **Get staging publish profile:**
-   ```powershell
-   az webapp deployment list-publishing-profiles `
-     --resource-group $RESOURCE_GROUP `
-     --name $WEBAPP_NAME `
-     --slot staging `
-     --xml > staging-publish-profile.xml
-   ```
-
-3. **Add GitHub secret:** `AZURE_WEBAPP_PUBLISH_PROFILE_STAGING`
-
-4. **Update workflow** to use different secrets based on environment
-
----
-
-### Add Notifications
-
-Extend the workflow to notify your team:
-
-```yaml
-- name: Notify Slack
-  uses: slackapi/slack-github-action@v1
-  with:
-    payload: |
-      {
-        "text": "Deployment to Azure completed!"
-      }
-  env:
-    SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-```
-
----
-
-### Run Tests Before Deployment
-
-Uncomment the test step in `azure-deploy.yml`:
-
-```yaml
-- name: 🧪 Run tests
-  working-directory: ./Backoffice
-  run: |
-    python -m pytest tests/
-```
-
-Add tests to `Backoffice/tests/` folder.
-
----
-
-## 📚 Additional Resources
-
-- **GitHub Actions Docs:** https://docs.github.com/actions
-- **Azure Web Apps Deployment:** https://docs.microsoft.com/azure/app-service/deploy-github-actions
-- **Workflow Syntax:** https://docs.github.com/actions/reference/workflow-syntax-for-github-actions
-
----
-
-## ✅ Quick Reference
-
-### After Azure Resources Created:
-
-```powershell
-# 1. Get publish profile
-az webapp deployment list-publishing-profiles `
-  --resource-group <your-rg> `
-  --name <your-webapp> `
-  --xml > publish-profile.xml
-
-# 2. Add to GitHub Secrets (via web UI)
-# Name: AZURE_WEBAPP_PUBLISH_PROFILE
-# Value: <contents of publish-profile.xml>
-
-# 3. Update workflow
-# Edit: .github/workflows/azure-deploy.yml
-# Change: AZURE_WEBAPP_NAME to your actual name
-
-# 4. Commit and push
-git add .github/workflows/azure-deploy.yml
-git commit -m "Configure workflow"
-git push origin main
-
-# 5. Watch it deploy!
-# Go to: https://github.com/haythamsoufi/humdatabank/actions
-```
-
----
-
-## 🎯 Summary
-
-**Before the workflow works, you need to:**
-
-1. ✅ Create Azure resources (`azure-deploy.ps1`)
-2. ✅ Download publish profile from Azure
-3. ✅ Add publish profile as GitHub secret
-4. ✅ Update workflow with Web App name
-5. ✅ Commit and push changes
-
-**After setup, deployments are automatic!** Just push code to `main` branch and GitHub Actions handles the rest. 🚀
-
----
-
-**Need help?** Check:
-- Azure deployment: `Backoffice/azure/DEPLOYMENT_GUIDE.md`
-- Workflow troubleshooting: See "Troubleshooting" section above
-- GitHub Actions: https://github.com/haythamsoufi/humdatabank/actions
-
-**Last Updated:** October 2025
-
----
-
 ## 📱 Mobile App Build Secrets
 
 The iOS and Android build workflows require API keys to be configured as GitHub Secrets.

@@ -1,9 +1,12 @@
 // lib/apiService.js
 
 import { FDRS_TEMPLATE_ID } from './constants';
+import { peekBackofficeApiKey } from './serverApiKey';
 import {
   adaptFlatDataPayload,
   collectFormItems,
+  collectPaginatedData,
+  DATA_PAGE_SIZE,
   collectPublishedFdrsRows,
   publishedFdrsSearchParams,
   shouldUsePublishedFdrsFeed,
@@ -37,13 +40,19 @@ if (isServer) {
   }
 }
 
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY || 'databank2026';
+// Server-only key (BACKOFFICE_API_KEY, never NEXT_PUBLIC_*): it is not compiled into browser
+// bundles. In the browser every /api/v1 call goes through the same-origin proxy
+// (/api/backoffice/*), which adds the key on the server. No fallback value.
+const API_KEY = isServer ? peekBackofficeApiKey() : '';
 
 /** Build Authorization header value for /api/v1 (Backoffice expects "Bearer <key>"). */
 function getBearerAuthHeader() {
-  if (!API_KEY || typeof API_KEY !== 'string') return null;
-  const key = API_KEY.replace(/^Bearer\s+/i, '').trim();
-  return key ? `Bearer ${key}` : null;
+  // Browser: the proxy authenticates, no header is sent from the page.
+  if (!isServer) return null;
+  if (!API_KEY) {
+    throw new Error('BACKOFFICE_API_KEY is not set; the Website cannot call the Backoffice API.');
+  }
+  return `Bearer ${API_KEY}`;
 }
 
 /**
@@ -257,7 +266,7 @@ function validateApiConfig() {
   console.log('=== API Configuration ===');
   console.log('Environment:', process.env.NODE_ENV);
   console.log('API_BASE_URL:', API_BASE_URL);
-  console.log('API_KEY set:', !!API_KEY);
+  console.log('API key:', isServer ? (API_KEY ? 'set (server)' : 'MISSING') : 'server-side proxy');
   console.log('Current protocol:', window?.location?.protocol || 'unknown');
   console.log('Mixed content risk:', window?.location?.protocol === 'https:' && API_BASE_URL.startsWith('http:'));
 
@@ -396,7 +405,7 @@ function buildDataApiUrl({ perPage = null, periodName = null, indicatorBankId = 
   if (process.env.NODE_ENV !== 'production') {
     console.warn('⚠️ buildDataApiUrl() is deprecated. Use buildDataTablesApiUrl() instead.');
   }
-  let url = `${API_BASE_URL}/api/v1/data?template_id=${FDRS_TEMPLATE_ID}&disagg=true`;
+  let url = `${API_BASE_URL}/api/v1/data?template_id=${FDRS_TEMPLATE_ID}`;
   if (perPage != null) {
     url += `&per_page=${perPage}`;
   }
@@ -542,8 +551,9 @@ function buildDataTablesApiUrl({
   related = 'all',
   includeFullInfo = false
 } = {}) {
+  // `disagg` is accepted for old callers but no longer sent: /api/v1/data does not recognise it
+  // (disaggregation_data is always part of each row).
   const params = { template_id: String(templateId) };
-  if (disagg) params.disagg = 'true';
   if (related) params.related = related;
   if (perPage != null) params.per_page = String(perPage);
   if (periodName) params.period_name = periodName;
@@ -584,7 +594,7 @@ export async function getPeopleReachedData(filterParams = {}) {
 
   // Add per_page parameter - use a large number to get all data in one request
   // For disaggregation analysis, we need comprehensive data
-  url += `&per_page=50000`;
+  url += `&per_page=${DATA_PAGE_SIZE}`;
 
   // Add filter parameters if provided
   if (filterParams.countries && filterParams.countries.length > 0) {
@@ -627,7 +637,7 @@ export async function getPeopleReachedData(filterParams = {}) {
     allData = firstPageData.data || [];
     const totalItems = firstPageData.total_items || 0;
     const totalPages = firstPageData.total_pages || 1;
-    const perPage = firstPageData.per_page || 50000;
+    const perPage = firstPageData.per_page || DATA_PAGE_SIZE;
 
     // Console logging removed for performance - uncomment if debugging needed
     // console.log(`📊 Data pagination: ${totalItems} total items, ${totalPages} pages, ${perPage} per page`);
@@ -705,10 +715,8 @@ export async function getPeopleReachedData(filterParams = {}) {
       }
 
       if (failedPages.length > 0) {
-        console.warn(`⚠️ Failed to fetch ${failedPages.length} pages: ${failedPages.join(', ')}`);
-        console.warn(`📊 Continuing with ${allData.length} records from ${totalPages - failedPages.length} successful pages`);
-      } else {
-        // console.log(`📊 Successfully fetched ${allData.length} total records across ${totalPages} pages`);
+        // Never return a silently truncated dataset.
+        throw new Error(`Incomplete /api/v1/data result: pages ${failedPages.join(', ')} of ${totalPages} failed`);
       }
     }
 
@@ -824,7 +832,7 @@ async function getPeopleReachedDataFromTablesInternal(filterParams = {}) {
 
   // Add per_page parameter - use a large number to get all data in one request
   // For disaggregation analysis, we need comprehensive data
-  url += `&per_page=50000`;
+  url += `&per_page=${DATA_PAGE_SIZE}`;
 
   // Add filter parameters if provided
   if (filterParams.period) {
@@ -864,7 +872,7 @@ async function getPeopleReachedDataFromTablesInternal(filterParams = {}) {
     allCountries = firstPageData.countries || [];
     const totalItems = firstPageData.total_items || 0;
     const totalPages = firstPageData.total_pages || 1;
-    const perPage = firstPageData.per_page || 50000;
+    const perPage = firstPageData.per_page || DATA_PAGE_SIZE;
 
     // If there are more pages, fetch them in batches
     if (totalPages > 1) {
@@ -958,8 +966,8 @@ async function getPeopleReachedDataFromTablesInternal(filterParams = {}) {
       }
 
       if (failedPages.length > 0) {
-        console.warn(`⚠️ Failed to fetch ${failedPages.length} pages: ${failedPages.join(', ')}`);
-        console.warn(`📊 Continuing with ${allData.length} records from ${totalPages - failedPages.length} successful pages`);
+        // Never return a silently truncated dataset.
+        throw new Error(`Incomplete /api/v1/data result: pages ${failedPages.join(', ')} of ${totalPages} failed`);
       }
     }
 
@@ -1120,7 +1128,7 @@ export async function getPeopleReachedDataFromTables(filterParams = {}) {
  * @param {string} filters.submission_type - Submission type
  * @param {boolean} filters.include_full_info - Include full info (default: false)
  * @param {string} filters.related - Related data level: 'page', 'all', or undefined (default: 'all')
- * @param {number} filters.per_page - Items per page (default: 100000 for comprehensive datasets)
+ * @param {number} filters.per_page - Page size (default and cap: DATA_PAGE_SIZE); all pages are fetched
  * @param {boolean} filters.disagg - Include disaggregation data (default: true)
  * @param {boolean} filters.returnFullResponse - If true, returns full response object with form_items and countries (default: false for backward compatibility)
  * @returns {Promise<Array|Object>}
@@ -1283,44 +1291,50 @@ async function getDataWithRelatedFromAPI(filters = {}) {
     }
   }
 
-  // Build URL using the enhanced helper function
-  const backofficeUrl = buildDataTablesApiUrl({
-    templateId: filters.template_id || FDRS_TEMPLATE_ID,
-    perPage: filters.per_page || 100000,
-    periodName: filters.period_name,
-    indicatorBankId: filters.indicator_bank_id,
-    countryIso3: filters.country_iso3,
-    countryIso2: filters.country_iso2,
-    submissionType: filters.submission_type,
-    disagg: filters.disagg !== false,
-    related: filters.related || 'all',
-    includeFullInfo: filters.include_full_info || false
-  });
+  // Page through /api/v1/data by total_pages (the backend clamps per_page, so one huge page
+  // would be silently truncated). collectPaginatedData throws on truncation / unusable pages.
+  const requestedPerPage = Number(filters.per_page);
+  const perPage = requestedPerPage > 0 ? Math.min(requestedPerPage, DATA_PAGE_SIZE) : DATA_PAGE_SIZE;
 
-  // In browser, use same-origin proxy to avoid CORS (dataviz, disaggregation, etc.)
-  const isClient = typeof window !== 'undefined';
-  const queryString = new URL(backofficeUrl).searchParams.toString();
-  const url = isClient && typeof window !== 'undefined' && window.location
-    ? `${window.location.origin}/api/backoffice/data?${queryString}`
-    : backofficeUrl;
+  const pageUrl = (page) => {
+    const backofficeUrl = buildDataTablesApiUrl({
+      templateId: filters.template_id || FDRS_TEMPLATE_ID,
+      perPage,
+      periodName: filters.period_name,
+      indicatorBankId: filters.indicator_bank_id,
+      countryIso3: filters.country_iso3,
+      countryIso2: filters.country_iso2,
+      submissionType: filters.submission_type,
+      related: filters.related || 'all',
+      includeFullInfo: filters.include_full_info || false
+    });
+    const parsed = new URL(backofficeUrl);
+    parsed.searchParams.set('page', String(page));
+    // In browser, use same-origin proxy to avoid CORS (dataviz, disaggregation, etc.)
+    return typeof window !== 'undefined' && window.location
+      ? `${window.location.origin}/api/backoffice/data?${parsed.searchParams.toString()}`
+      : parsed.toString();
+  };
 
   try {
     const bearer = getBearerAuthHeader();
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        ...(bearer ? { Authorization: bearer } : {}),
-      },
-      signal: AbortSignal.timeout(90000), // 90 second timeout
-    });
+    const raw = await collectPaginatedData(async (page) => {
+      const response = await fetch(pageUrl(page), {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          ...(bearer ? { Authorization: bearer } : {}),
+        },
+        signal: AbortSignal.timeout(90000), // 90 second timeout per page
+      });
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status} ${response.statusText}`);
+      }
+      return response.json();
+    }, { perPage, label: '/api/v1/data' });
 
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status} ${response.statusText}`);
-    }
-
-    const result = adaptFlatDataPayload(await response.json());
+    const result = adaptFlatDataPayload(raw);
 
     // Return full response object if requested, otherwise just data array for backward compatibility
     if (returnFullResponse) {
@@ -4229,7 +4243,7 @@ export async function getIndicatorData(indicatorId, periodName = null, options =
 
   // Build URL with optional period filter and server-side indicator filter
   // Use /data/tables endpoint for better performance (includes related tables)
-  const { countryIso2 = null, countryIso3 = null, perPage = 20000 } = options || {};
+  const { countryIso2 = null, countryIso3 = null, perPage = DATA_PAGE_SIZE } = options || {};
 
   // Resolve ISO codes to country_id if needed (since /data/tables uses country_id, not ISO codes)
   let countryId = null;
@@ -4802,7 +4816,7 @@ export async function getSubmittedDocuments(countryId, documentType = '', langua
     if (process.env.NODE_ENV === 'development') {
       console.log('getSubmittedDocuments called with:', { countryId, documentType, language, isPublic, status, page, perPage });
       console.log('API_BASE_URL:', API_BASE_URL);
-      console.log('API_KEY set:', !!API_KEY);
+      console.log('API key:', isServer ? (API_KEY ? 'set (server)' : 'MISSING') : 'server-side proxy');
     }
 
     const params = new URLSearchParams({

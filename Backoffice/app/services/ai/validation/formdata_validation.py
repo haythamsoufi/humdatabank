@@ -1468,13 +1468,15 @@ class AIFormDataValidationService:
         if not (current_app.config.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")):
             return None, None, {}, "", "OpenAI not configured (missing OPENAI_API_KEY)."
 
-        from openai import OpenAI
         import time as _time
+        from app.services.ai import ai_settings
+        from app.services.ai.providers.openai_client import get_openai_client
 
-        model_name = current_app.config.get("OPENAI_MODEL", "gpt-5-mini")
+        model_name = ai_settings.get_model("validation")
         openai_key = current_app.config.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
         timeout_sec = int(current_app.config.get("AI_HTTP_TIMEOUT_SECONDS", 60))
-        client = OpenAI(api_key=openai_key, timeout=timeout_sec)
+        # Retry loop below handles empty/invalid output; SDK retries stay at the role default.
+        client = get_openai_client(role="validation", api_key=openai_key, timeout=timeout_sec)
 
         # Diagnostics (avoid logging prompt content; only log sizing + IDs)
         prompt_len_chars = len(prompt or "")
@@ -1510,7 +1512,7 @@ class AIFormDataValidationService:
         ]
 
         # Some reasoning-focused models reject sampling params; mirror ai_chat_engine conservative behavior.
-        supports_sampling = not (str(model_name or "").strip().lower().startswith("gpt-5"))
+        supports_sampling = ai_settings.supports_sampling_params(model_name)
 
         # Retry logic for empty/invalid responses (also handles finish_reason=length).
         max_retries = 2

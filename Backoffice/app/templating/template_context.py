@@ -1,6 +1,7 @@
 """Jinja2 filters, globals, and context processors for the Flask application."""
 
 import os
+import re
 from datetime import datetime
 from flask import current_app, has_request_context, session, url_for
 from flask_login import current_user
@@ -15,6 +16,105 @@ def is_staging_environment(app=None) -> bool:
         or ""
     ).strip().lower()
     return flask_config == "staging"
+
+
+def minified_js_enabled(app) -> bool:
+    """USE_MINIFIED_JS feature flag (config first, then environment). Off by default."""
+    raw = app.config.get('USE_MINIFIED_JS')
+    if raw is None:
+        raw = os.environ.get('USE_MINIFIED_JS', '')
+    return str(raw).strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def minified_static_name(static_folder, filename, enabled) -> str:
+    """Return ``dist/<filename>`` when a minified build of a classic script exists, else *filename*.
+
+    ``npm run build:js`` (scripts/assets/build-js.cjs) writes ``static/dist/js/<same path>``. Only
+    ``js/**/*.js`` is eligible and a missing dist file falls back to the source, so the flag can
+    never produce a 404.
+    """
+    if not enabled or not static_folder:
+        return filename
+    rel = str(filename or '').replace('\\', '/').lstrip('/')
+    if rel.startswith('static/'):
+        rel = rel[len('static/'):]
+    if not (rel.startswith('js/') and rel.endswith('.js')) or '..' in rel.split('/'):
+        return filename
+    candidate = os.path.join(static_folder, 'dist', *rel.split('/'))
+    return f'dist/{rel}' if os.path.isfile(candidate) else filename
+
+
+# Msgids longer than this are usually email bodies / notifications; they are excluded from the
+# inline JS catalog (layout.html payload). 200 covers the longest literal the browser looks up
+# with window.t (155 chars, matrix-column-migration.js) with headroom, and costs ~60 extra
+# msgids (~+30 KB raw) over the previous 150. tests/unit/test_templating enforces that every
+# window.t literal in app/static/js fits.
+JS_CATALOG_MAX_LEN = 200
+
+
+# The msgids the browser may ask for are listed in this never-rendered anchor template (one
+# ``{{ _("...") }}`` per ``window.t`` / ``window.tf`` literal). ``inject_js_translations`` inlines
+# ONLY those, instead of every server msgid (which was ~0.4-1.2 MB per page for ar/ru/fr/es).
+JS_ANCHOR_TEMPLATE = os.path.join("core", "_js_i18n_strings.html")
+_ANCHOR_LITERAL = re.compile(r"""\{\{\s*_\(\s*"((?:\\.|[^"\\])*)"\s*\)\s*\}\}""")
+_ANCHOR_CACHE: dict = {}
+
+
+def parse_anchored_msgids(source: str) -> frozenset:
+    """msgids declared in the anchor template source (``{{ _("...") }}`` lines)."""
+    return frozenset(
+        m.group(1).replace('\\"', '"').replace("\\n", "\n").replace("\\\\", "\\")
+        for m in _ANCHOR_LITERAL.finditer(source or "")
+    )
+
+
+def load_anchored_msgids(templates_dir) -> frozenset:
+    """Anchored msgids from ``<templates_dir>/core/_js_i18n_strings.html`` (cached per file mtime).
+
+    Returns an empty set when the file cannot be read; callers then fall back to the length filter.
+    """
+    path = os.path.join(str(templates_dir), JS_ANCHOR_TEMPLATE)
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return frozenset()
+    cached = _ANCHOR_CACHE.get(path)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    try:
+        with open(path, encoding="utf-8") as fh:
+            anchored = parse_anchored_msgids(fh.read())
+    except OSError:
+        return frozenset()
+    _ANCHOR_CACHE[path] = (mtime, anchored)
+    return anchored
+
+
+def filter_js_catalog(catalog, max_len: int = JS_CATALOG_MAX_LEN, anchored=None) -> dict:
+    """Subset of a gettext ``_catalog`` to inline for client-side ``window.t``.
+
+    With *anchored* (a non-empty set of msgids) only those msgids are returned, whatever their length,
+    so every string the JS can request is delivered and nothing else is. Without it, the legacy rule
+    applies: any translated msgid of at most *max_len* characters and no newline.
+    """
+    if anchored:
+        return {
+            k: v
+            for k, v in catalog.items()
+            if isinstance(k, str) and k in anchored and isinstance(v, str) and v
+        }
+    return {
+        k: v
+        for k, v in catalog.items()
+        if (
+            isinstance(k, str)
+            and k
+            and isinstance(v, str)
+            and v
+            and "\n" not in k
+            and len(k) <= max_len
+        )
+    }
 
 
 def register_template_context(app, config_class):
@@ -75,16 +175,13 @@ def register_template_context(app, config_class):
     app.jinja_env.globals['TRANSLATABLE_LANGUAGES'] = app.config.get('TRANSLATABLE_LANGUAGES', [])
     app.jinja_env.globals['SHOW_LANGUAGE_FLAGS'] = bool(app.config.get('SHOW_LANGUAGE_FLAGS', True))
 
-    # Msgids longer than this are usually email bodies / notifications — exclude
-    # from the inline JS catalog to keep layout.html payload small (~50 KB vs ~400 KB).
-    _JS_CATALOG_MAX_LEN = 150
-
     def inject_js_translations() -> dict:
         """Return a msgid→msgstr dict for the current locale for client-side use.
 
-        Uses the already-loaded Flask-Babel translation catalog (no extra I/O).
-        Only short UI strings are included; long notification/email copy stays
-        server-side.  English returns {} (the JS shim falls back to the msgid).
+        Uses the already-loaded Flask-Babel translation catalog (no extra I/O besides the cached
+        anchor template). Only msgids listed in ``core/_js_i18n_strings.html`` are included (the strings
+        JS looks up with ``window.t``); everything else stays server-side. If the anchor template cannot
+        be read, falls back to the length filter. English returns {} (the JS shim falls back to the msgid).
         """
         try:
             from flask_babel import get_translations
@@ -95,18 +192,8 @@ def register_template_context(app, config_class):
             if translations is None:
                 return {}
             catalog = getattr(translations, "_catalog", {})
-            return {
-                k: v
-                for k, v in catalog.items()
-                if (
-                    isinstance(k, str)
-                    and k
-                    and isinstance(v, str)
-                    and v
-                    and "\n" not in k
-                    and len(k) <= _JS_CATALOG_MAX_LEN
-                )
-            }
+            anchored = load_anchored_msgids(os.path.join(current_app.root_path, "templates"))
+            return filter_js_catalog(catalog, anchored=anchored or None)
         except Exception as exc:
             current_app.logger.debug("inject_js_translations failed: %s", exc)
             return {}
@@ -509,6 +596,7 @@ def register_template_context(app, config_class):
                     (or an Azure CDN / Front Door URL pointing at that container).
         """
         from app.assets.static_version import asset_query_version
+        filename = minified_static_name(app.static_folder, filename, minified_js_enabled(app))
         asset_version = asset_query_version(app, filename)
         cdn_base = (app.config.get('STATIC_CDN_URL') or '').rstrip('/')
         if cdn_base:

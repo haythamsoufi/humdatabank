@@ -6,6 +6,7 @@ import os
 import logging
 import threading
 import time
+from datetime import timedelta
 from typing import Callable, Dict, Any, Optional
 
 from flask import request, current_app
@@ -15,14 +16,20 @@ from sqlalchemy import or_, null
 
 from app.extensions import db, limiter
 from app.models import AIDocument, AIDocumentChunk, AIEmbedding, Country
-from app.services.ai.documents.processor import AIDocumentProcessor, DocumentProcessingError, is_ocr_available
-from app.services.ai.documents.chunking import AIChunkingService
+from app.services.ai.documents.processor import (
+    AIDocumentProcessor,
+    DocumentProcessingError,
+    enforce_chunk_cap,
+    is_ocr_available,
+)
+from app.services.ai.documents.chunking import AIChunkingService, drop_empty_chunks
 from app.services.ai.documents.metadata import enrich_document_metadata, classify_chunk_semantic_type, build_heading_hierarchy, truncate_section_title, sanitize_chunk_content_for_fts
 from app.services.ai.documents.embedding import AIEmbeddingService, EmbeddingError
 from app.services.ai.documents.vector_store import AIVectorStore
 from app.utils.common.datetime_helpers import utcnow
 from app.routes.admin.shared import admin_required, permission_required_any
 from app.utils.forms.advanced_validation import AdvancedValidator
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_responses import json_accepted, json_bad_request, json_forbidden, json_not_found, json_ok, json_server_error
 from app.services.platform import storage_service as _storage
@@ -31,6 +38,7 @@ from . import ai_docs_bp
 from .helpers import (
     MAX_AI_DOCUMENT_SIZE,
     AI_DOCUMENTS_MANAGE_PERMISSIONS,
+    _can_manage_ai_documents,
     _ai_doc_source_ready,
     _ai_doc_storage_delete,
     _try_claim_inflight_document,
@@ -95,6 +103,29 @@ def _clear_processing_stage(document_id: int) -> None:
             pass
 
 
+def _duplicate_payload(existing_id, *, caller_may_read: bool) -> Dict[str, Any]:
+    """Response fields for an upload whose content hash already exists (SEC-14).
+
+    The existing document's id is only revealed to callers who may read it; anyone else gets
+    the same neutral "already exists" success without learning which (private) record matched.
+    """
+    payload: Dict[str, Any] = {'message': 'Document already exists', 'duplicate': True}
+    if caller_may_read and existing_id is not None:
+        payload['document_id'] = existing_id
+    return payload
+
+
+def _duplicate_upload_payload(existing) -> Dict[str, Any]:
+    from app.services.ai.documents.access import can_read_ai_document
+
+    try:
+        may_read = bool(_can_manage_ai_documents() or can_read_ai_document(current_user, existing))
+    except Exception as exc:
+        logger.debug("duplicate upload visibility check failed (treating as not readable): %s", exc)
+        may_read = False
+    return _duplicate_payload(getattr(existing, 'id', None), caller_may_read=may_read)
+
+
 @ai_docs_bp.route('/upload', methods=['POST'])
 @admin_required
 @permission_required_any(*AI_DOCUMENTS_MANAGE_PERMISSIONS)
@@ -156,6 +187,11 @@ def upload_document():
                 logger.warning(f"MIME type mismatch for {file.filename}: expected {file_ext}, detected {detected_mime}")
                 return json_bad_request(f'File content does not match extension. Detected type: {detected_mime or "unknown"}')
 
+        # Malware scan before anything is persisted (fails closed outside DEBUG; see SEC-2).
+        scan_error = check_upload_safe(file, label=file.filename)
+        if scan_error:
+            return json_bad_request(scan_error)
+
         filename = secure_filename(file.filename)
         rel_path = f"temp_{utcnow().timestamp()}_{filename}"
         _storage.upload(_storage.AI_DOCUMENTS, rel_path, file)
@@ -167,11 +203,7 @@ def upload_document():
             existing = AIDocument.query.filter_by(content_hash=content_hash).first()
             if existing:
                 os.remove(temp_path)
-                return json_ok(
-                    document_id=existing.id,
-                    message='Document already exists',
-                    duplicate=True,
-                )
+                return json_ok(**_duplicate_upload_payload(existing))
 
             file_type = processor.get_file_type(filename)
             file_size = os.path.getsize(temp_path)
@@ -252,19 +284,14 @@ def reprocess_document(document_id: int):
     try:
         doc = AIDocument.query.get_or_404(document_id)
 
-        from app.services.organization.authorization_service import AuthorizationService
-        can_manage_docs = (
-            AuthorizationService.is_admin(current_user)
-            or AuthorizationService.has_rbac_permission(current_user, "admin.documents.manage")
-            or AuthorizationService.has_rbac_permission(current_user, "admin.ai.manage")
-        )
-        if not can_manage_docs:
+        if not _can_manage_ai_documents():
             if doc.user_id != current_user.id:
                 return json_forbidden('Access denied')
 
-        doc.processing_status = 'pending'
-        doc.processing_error = None
-        db.session.commit()
+        # BE-5: do NOT flip the row to "pending" until every precondition below (source file
+        # resolvable) has passed; the early 404 returns used to leave it "pending" forever.
+        previous_status = doc.processing_status
+        previous_error = doc.processing_error
 
         temp_path = None
         file_path = None
@@ -306,6 +333,9 @@ def reprocess_document(document_id: int):
                 file_path = _storage.get_absolute_path(_storage.AI_DOCUMENTS, doc.storage_path)
 
         try:
+            doc.processing_status = 'pending'
+            doc.processing_error = None
+            db.session.commit()
             start_single_document_processing(
                 current_app._get_current_object(),
                 document_id,
@@ -317,6 +347,17 @@ def reprocess_document(document_id: int):
                 resolve_file=resolve_file,
             )
         except Exception:
+            # The worker never started: put the row back rather than leaving it "pending".
+            try:
+                db.session.rollback()
+                doc_again = AIDocument.query.get(document_id)
+                if doc_again is not None and str(getattr(doc_again.processing_status, 'value', doc_again.processing_status)) == 'pending':
+                    doc_again.processing_status = previous_status
+                    doc_again.processing_error = previous_error
+                    db.session.commit()
+            except Exception as restore_err:
+                logger.warning("Could not restore status for document %s: %s", document_id, restore_err)
+                db.session.rollback()
             if temp_path and os.path.exists(temp_path):
                 try:
                     os.remove(temp_path)
@@ -642,6 +683,115 @@ def _apply_country_detection_to_doc(doc: AIDocument, extracted: dict | None, doc
         logger.warning("Country detection failed for AI document %s: %s", document_id, e)
 
 
+# Upper bound for how long a duplicate request blocks a worker thread waiting on another processor.
+_DUPLICATE_WAIT_MAX_SECONDS = 900
+_CLAIM_ATTEMPTS = 3
+_CLAIM_RETRY_DELAY_SECONDS = 0.5
+
+
+class DocumentClaimError(RuntimeError):
+    """The cross-worker processing claim could not be established (database error)."""
+
+
+def _processing_lease_expired(heartbeat_at, lease_seconds: float, *, now=None) -> bool:
+    """True when ``heartbeat_at`` is older than the lease (a crashed worker never renews it).
+
+    ``None`` means "no heartbeat information" and is never treated as expired (conservative).
+    """
+    if heartbeat_at is None:
+        return False
+    from app.utils.common.datetime_helpers import ensure_utc
+
+    current = ensure_utc(now) if now is not None else utcnow()
+    return (current - ensure_utc(heartbeat_at)).total_seconds() > float(lease_seconds)
+
+
+def _processing_lease_seconds() -> int:
+    try:
+        return max(60, int(current_app.config.get("AI_DOCS_AUTOFIX_STALE_PROCESSING_TIMEOUT_SECONDS", 900) or 900))
+    except Exception:
+        return 900
+
+
+def _duplicate_wait_seconds() -> int:
+    try:
+        configured = int(current_app.config.get("AI_DOCS_DUPLICATE_WAIT_SECONDS", 600) or 600)
+    except Exception as e:
+        logger.debug("AI_DOCS_DUPLICATE_WAIT_SECONDS config invalid: %s", e)
+        configured = 600
+    return max(5, min(configured, _DUPLICATE_WAIT_MAX_SECONDS))
+
+
+def _wait_for_other_processor(document_id: int, *, poll_seconds: float = 2.0) -> None:
+    """Block (bounded) until another worker finishes ``document_id``, then return.
+
+    Stops early when the document disappears, leaves ``processing``, or the other worker's
+    heartbeat lease expired (it died; the stale-recovery job will reset the row).
+    """
+    deadline = time.monotonic() + _duplicate_wait_seconds()
+    lease = _processing_lease_seconds()
+    while time.monotonic() < deadline:
+        try:
+            db.session.rollback()
+        except Exception as rb_e:
+            logger.debug("Rollback during duplicate wait: %s", rb_e)
+        d = AIDocument.query.get(document_id)
+        if not d:
+            return
+        status = getattr(d, "processing_status", None)
+        if status and status != "processing":
+            return
+        if _processing_lease_expired(getattr(d, "processing_heartbeat_at", None), lease):
+            logger.warning("Document %s: other processor's heartbeat lease expired; no longer waiting", document_id)
+            return
+        time.sleep(poll_seconds)
+    logger.warning("Document %s: gave up waiting for another processor after %ss", document_id, _duplicate_wait_seconds())
+
+
+def _claim_document_for_processing(document_id: int) -> int:
+    """Atomically claim ``document_id`` (conditional UPDATE); return rows claimed (1 or 0).
+
+    The UPDATE is the lock: a concurrent claimer re-evaluates the WHERE clause after the first
+    commit and matches zero rows. A claim also succeeds over a ``processing`` row whose heartbeat
+    lease expired (crashed worker). On database errors the claim is retried and then ABORTS with
+    :class:`DocumentClaimError` — never falls back to a non-atomic read-then-write, which could
+    run two workers on one document.
+    """
+    now = utcnow()
+    lease_cutoff = (now - timedelta(seconds=_processing_lease_seconds())).replace(tzinfo=None)
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, _CLAIM_ATTEMPTS + 1):
+        try:
+            claimed = (
+                AIDocument.query
+                .filter(AIDocument.id == document_id)
+                .filter(
+                    db.or_(
+                        AIDocument.processing_status.is_(None),
+                        AIDocument.processing_status != 'processing',
+                        AIDocument.processing_heartbeat_at < lease_cutoff,
+                    )
+                )
+                .update(
+                    {
+                        'processing_status': 'processing',
+                        'processing_error': None,
+                        'processing_heartbeat_at': now.replace(tzinfo=None),
+                    },
+                    synchronize_session=False,
+                )
+            )
+            db.session.commit()
+            return int(claimed or 0)
+        except Exception as exc:
+            last_exc = exc
+            db.session.rollback()
+            logger.warning("Claim attempt %s/%s failed for document %s: %s", attempt, _CLAIM_ATTEMPTS, document_id, exc)
+            if attempt < _CLAIM_ATTEMPTS:
+                time.sleep(_CLAIM_RETRY_DELAY_SECONDS * attempt)
+    raise DocumentClaimError(f"Could not claim document {document_id} for processing") from last_exc
+
+
 def _process_document_sync(document_id: int, file_path: str, filename: str):
     """
     Process a document synchronously.
@@ -663,76 +813,21 @@ def _process_document_sync(document_id: int, file_path: str, filename: str):
 
     if not _try_claim_inflight_document(int(document_id)):
         logger.warning("Skipping duplicate processing for document %s (already running in this process)", document_id)
-        try:
-            wait_seconds = int(current_app.config.get("AI_DOCS_DUPLICATE_WAIT_SECONDS", 600) or 600)
-        except Exception as e:
-            logger.debug("AI_DOCS_DUPLICATE_WAIT_SECONDS config invalid: %s", e)
-            wait_seconds = 600
-        deadline = time.time() + max(5, min(wait_seconds, 3600))
-        while time.time() < deadline:
-            try:
-                db.session.rollback()
-            except Exception as rb_e:
-                logger.debug("rollback after claim failed: %s", rb_e)
-            d = AIDocument.query.get(document_id)
-            if not d:
-                return
-            status = getattr(d, "processing_status", None)
-            if status and status != "processing":
-                return
-            time.sleep(1)
+        _wait_for_other_processor(document_id, poll_seconds=1.0)
         return
 
+    # This call now holds the in-process guard: it must always be released, and the in-memory
+    # stage entry dropped, however we leave. The *database* stage is only ours to clear once the
+    # cross-worker claim below succeeded (otherwise we would erase another worker's progress).
+    owns_db_claim = False
     try:
-        try:
-            claim_count = (
-                AIDocument.query
-                .filter(AIDocument.id == document_id)
-                .filter(db.or_(AIDocument.processing_status.is_(None), AIDocument.processing_status != 'processing'))
-                .update(
-                    {
-                        'processing_status': 'processing',
-                        'processing_error': None,
-                    },
-                    synchronize_session=False,
-                )
-            )
-            db.session.commit()
-        except Exception as _claim_err:
-            db.session.rollback()
-            try:
-                if getattr(doc, "processing_status", None) == 'processing':
-                    logger.warning("Skipping duplicate processing for document %s (already processing)", document_id)
-                    return
-                doc.processing_status = 'processing'
-                doc.processing_error = None
-            except Exception as _inner_err:
-                logger.debug("claim fallback update failed: %s", _inner_err)
-                raise
-            db.session.commit()
-            claim_count = 1
+        claim_count = _claim_document_for_processing(document_id)
 
         if claim_count == 0:
             logger.warning("Skipping duplicate processing for document %s (already claimed by another worker)", document_id)
-            try:
-                wait_seconds = int(current_app.config.get("AI_DOCS_DUPLICATE_WAIT_SECONDS", 600) or 600)
-            except Exception as e:
-                logger.debug("wait_seconds config parse failed: %s", e)
-                wait_seconds = 600
-            deadline = time.time() + max(5, min(wait_seconds, 3600))
-            while time.time() < deadline:
-                try:
-                    db.session.rollback()
-                except Exception as rb_e:
-                    logger.debug("Rollback during duplicate wait: %s", rb_e)
-                d = AIDocument.query.get(document_id)
-                if not d:
-                    return
-                status = getattr(d, "processing_status", None)
-                if status and status != "processing":
-                    return
-                time.sleep(2)
+            _wait_for_other_processor(document_id, poll_seconds=2.0)
             return
+        owns_db_claim = True
 
         doc = AIDocument.query.get(document_id)
 
@@ -802,6 +897,11 @@ def _process_document_sync(document_id: int, file_path: str, filename: str):
         )
 
         chunks = list(text_chunks) + list(table_chunks) + list(upr_visual_chunks)
+        # AI-8: blank chunks (including ones that become blank after FTS sanitising) must never
+        # reach storage — embedding providers skip blank inputs, which would misalign vectors.
+        chunks = drop_empty_chunks([c for c in chunks if sanitize_chunk_content_for_fts(c.content).strip()])
+        # AI-12: bound per-document chunk count (clear failure instead of unbounded embedding cost).
+        enforce_chunk_cap(len(chunks))
         for idx, ch in enumerate(chunks):
             try:
                 ch.chunk_index = idx
@@ -859,6 +959,12 @@ def _process_document_sync(document_id: int, file_path: str, filename: str):
 
             texts = [chunk.content for chunk in chunks]
             embeddings, total_cost = embedder.generate_embeddings_batch(texts, batch_size=100)
+            # AI-8: one vector per chunk, in order. A mismatch would silently attach vectors to the
+            # wrong chunk text, so fail the document instead.
+            if len(embeddings) != len(chunk_records):
+                raise EmbeddingError(
+                    f"Embedding count mismatch: {len(embeddings)} vectors for {len(chunk_records)} chunks"
+                )
 
             doc = AIDocument.query.get(document_id)
             if doc is None:
@@ -895,7 +1001,7 @@ def _process_document_sync(document_id: int, file_path: str, filename: str):
         except Exception as rb_e:
             logger.debug("Rollback after processing error: %s", rb_e)
         try:
-            doc2 = AIDocument.query.get(document_id)
+            doc2 = AIDocument.query.get(document_id) if owns_db_claim else None
             if doc2:
                 doc2.processing_status = 'failed'
                 doc2.processing_error = _summarize_processing_error(e)
@@ -912,7 +1018,7 @@ def _process_document_sync(document_id: int, file_path: str, filename: str):
         except Exception as rb_e:
             logger.debug("Rollback after embedding error: %s", rb_e)
         try:
-            doc2 = AIDocument.query.get(document_id)
+            doc2 = AIDocument.query.get(document_id) if owns_db_claim else None
             if doc2:
                 doc2.processing_status = 'failed'
                 doc2.processing_error = _summarize_processing_error(e)
@@ -929,7 +1035,7 @@ def _process_document_sync(document_id: int, file_path: str, filename: str):
         except Exception as rb_e:
             logger.debug("Rollback after unexpected error: %s", rb_e)
         try:
-            doc2 = AIDocument.query.get(document_id)
+            doc2 = AIDocument.query.get(document_id) if owns_db_claim else None
             if doc2:
                 doc2.processing_status = 'failed'
                 doc2.processing_error = _summarize_processing_error(e)
@@ -940,5 +1046,9 @@ def _process_document_sync(document_id: int, file_path: str, filename: str):
         raise
 
     finally:
-        _clear_processing_stage(document_id)
+        if owns_db_claim:
+            _clear_processing_stage(document_id)
+        else:
+            # Never touch the persisted stage of a document another worker is processing.
+            _document_processing_stage.pop(int(document_id), None)
         _release_inflight_document(int(document_id))

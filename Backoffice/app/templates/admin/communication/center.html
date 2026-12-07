@@ -453,6 +453,9 @@
                                     <p id="delivery-method-hint" class="text-xs text-gray-500 mt-3 mb-0 hidden"></p>
                                 </div>
 
+                                {# Overriding recipient opt-outs needs admin.communication.override_preferences (server enforces it too).
+                                   Others get an inert hidden checkbox so communication.js can still read the field. #}
+                                {% if has_permission('admin.communication.override_preferences') %}
                                 <div id="email-override-preferences-wrap" class="p-4 border border-gray-200 rounded-lg hover:border-yellow-300 hover:bg-yellow-50 transition-colors">
                                     <label class="flex items-start space-x-3 cursor-pointer">
                                         <input type="checkbox"
@@ -466,6 +469,9 @@
                                         </div>
                                     </label>
                                 </div>
+                                {% else %}
+                                <input type="checkbox" id="override-preferences" class="hidden" disabled tabindex="-1" aria-hidden="true">
+                                {% endif %}
                             </div>
                         </div>
 
@@ -897,10 +903,10 @@
 </div>
 
 <!-- Bulk Selection Modal -->
-<div id="bulk-selection-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
+<div id="bulk-selection-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="bulk-selection-modal-title" tabindex="-1">
     <div class="relative mx-auto p-6 border w-11/12 md:w-5/6 lg:w-4/5 xl:w-3/4 shadow-xl rounded-lg bg-white max-h-[90vh] flex flex-col">
         <div class="flex items-center justify-between mb-5 flex-shrink-0 border-b border-gray-200 pb-4">
-            <h3 class="text-xl font-bold text-gray-900">
+            <h3 id="bulk-selection-modal-title" class="text-xl font-bold text-gray-900">
                 <i class="fas fa-users mr-2 text-blue-600"></i>
                 {{ _('Bulk User Selection') }}
             </h3>
@@ -1209,10 +1215,10 @@
 </div>
 
 <!-- Device Status Details Modal -->
-<div id="device-status-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
+<div id="device-status-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="device-status-modal-title" tabindex="-1">
     <div class="relative mx-auto p-6 border w-full max-w-2xl shadow-xl rounded-lg bg-white max-h-[90vh] flex flex-col">
         <div class="flex items-center justify-between mb-5 flex-shrink-0 border-b border-gray-200 pb-4">
-            <h3 class="text-xl font-bold text-gray-900">
+            <h3 id="device-status-modal-title" class="text-xl font-bold text-gray-900">
                 <i class="fas fa-mobile-alt mr-2 text-blue-600"></i>
                 {{ _('Device Status Details') }}
             </h3>
@@ -1235,10 +1241,10 @@
 </div>
 
 <!-- Campaign Recipients Modal -->
-<div id="campaign-recipients-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
+<div id="campaign-recipients-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="campaign-recipients-modal-title" tabindex="-1">
     <div class="relative mx-auto p-6 border w-full max-w-xl shadow-xl rounded-lg bg-white max-h-[90vh] flex flex-col">
         <div class="flex items-center justify-between mb-5 flex-shrink-0 border-b border-gray-200 pb-4">
-            <h3 class="text-xl font-bold text-gray-900">
+            <h3 id="campaign-recipients-modal-title" class="text-xl font-bold text-gray-900">
                 <i class="fas fa-users mr-2 text-blue-600"></i>
                 {{ _('Campaign Recipients') }}
             </h3>
@@ -1282,10 +1288,10 @@
 </div>
 
 <!-- Load from Campaign Modal -->
-<div id="load-campaign-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
+<div id="load-campaign-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="load-campaign-modal-title" tabindex="-1">
     <div class="relative mx-auto p-6 border w-full max-w-md shadow-xl rounded-lg bg-white">
         <div class="flex items-center justify-between mb-5 flex-shrink-0 border-b border-gray-200 pb-4">
-            <h3 class="text-xl font-bold text-gray-900">
+            <h3 id="load-campaign-modal-title" class="text-xl font-bold text-gray-900">
                 <i class="fas fa-folder-open mr-2 text-blue-600"></i>
                 {{ _('Load from campaign') }}
             </h3>
@@ -1333,10 +1339,10 @@
 </div>
 
 <!-- Campaign Creation Modal -->
-<div id="campaign-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
+<div id="campaign-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="campaign-modal-title" tabindex="-1">
     <div class="relative mx-auto p-6 border w-full max-w-md shadow-xl rounded-lg bg-white">
         <div class="flex items-center justify-between mb-5 flex-shrink-0 border-b border-gray-200 pb-4">
-            <h3 class="text-xl font-bold text-gray-900">
+            <h3 id="campaign-modal-title" class="text-xl font-bold text-gray-900">
                 <i class="fas fa-calendar-alt mr-2 text-blue-600"></i>
                 {{ _('Save as Campaign') }}
             </h3>
@@ -1644,5 +1650,9 @@
     <script src="{{ static_url('js/admin/campaign-audience-common.js') }}"></script>
     <script src="{{ static_url('js/admin/communication-insights.js') }}"></script>
     <script src="{{ static_url('js/admin/communication-jobs.js') }}"></script>
+    {# FE-22: AdminNotifications method groups; these must load before communication.js (which installs them). #}
+    <script src="{{ static_url('js/admin/communication-bulk-selection.js') }}"></script>
+    <script src="{{ static_url('js/admin/communication-entity-campaigns.js') }}"></script>
+    <script src="{{ static_url('js/admin/communication-email-delivery.js') }}"></script>
     <script src="{{ static_url('js/admin/communication.js') }}"></script>
 {% endblock %}

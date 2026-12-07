@@ -79,7 +79,9 @@ def list_validation_questions():
 @api_bp.route("/validation-questions/<int:question_id>/answer", methods=["POST"])
 @login_required
 def answer_validation_question(question_id: int):
-    enforce_csrf_json()
+    csrf_error = enforce_csrf_json()
+    if csrf_error:
+        return csrf_error
     data = get_json_safe()
     answer_text = (data.get("answer_text") or "").strip()
     if not answer_text:

@@ -35,13 +35,13 @@ echo.
 if defined TEST_DATABASE_URL (
     echo Database: TEST_DATABASE_URL loaded.
 ) else if defined DATABASE_URL (
-    echo Database: DATABASE_URL loaded.
+    echo WARNING: only DATABASE_URL is set. Tests ignore it and require TEST_DATABASE_URL ^(a *_test / test_* DB on localhost^).
 ) else if exist ".env" (
-    echo WARNING: Backoffice\.env exists but TEST_DATABASE_URL / DATABASE_URL not found.
+    echo WARNING: Backoffice\.env exists but TEST_DATABASE_URL not found ^(required; DATABASE_URL is never used for tests^).
     echo          Integration and API tests may fail without PostgreSQL.
     echo.
 ) else (
-    echo WARNING: Backoffice\.env not found and no database URL in environment.
+    echo WARNING: Backoffice\.env not found and TEST_DATABASE_URL is not set.
     echo          Integration and API tests may fail without PostgreSQL.
     echo.
 )

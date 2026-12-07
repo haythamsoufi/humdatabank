@@ -36,6 +36,7 @@ on:
           - ai-chat                # Phase 1.5 (opt-in, cost-guarded)
           - write                  # Phase 1.5 (opt-in, throwaway staging only)
           - mixed                  # Phase 1.5: combined scenarios block
+          - admin-pages            # DB-14: session-authenticated admin pages + DB pool usage
       base_url:
         description: 'BASE_URL override (Backoffice origin only). If empty, uses BASE_URL secret.'
         required: false
@@ -44,6 +45,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: k6-load-test-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   k6:
@@ -54,7 +59,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Resolve BASE_URL
         id: resolve_base_url
@@ -72,7 +77,7 @@ jobs:
           fi
 
       - name: Install k6
-        uses: grafana/setup-k6-action@v1
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1
 
       - name: Run scenario - smoke
         if: ${{ inputs.scenario == 'smoke' }}
@@ -133,3 +138,16 @@ jobs:
           K6_BACKOFFICE_API_KEY: ${{ secrets.K6_BACKOFFICE_API_KEY }}
           K6_DOC_IDS: ${{ secrets.K6_DOC_IDS }}
         run: k6 run k6-load-tests/scenarios/mixed-realistic.js
+
+      # DB-14: needs STAGING secret K6_SESSION_COOKIE (session cookie of a dedicated test admin account)
+      # and HEALTH_READY_INCLUDE_POOL=true on the target app so /health/ready reports db_pool.
+      - name: Run scenario - admin-pages (session auth + DB pool usage)
+        if: ${{ inputs.scenario == 'admin-pages' }}
+        env:
+          BASE_URL: ${{ steps.resolve_base_url.outputs.base_url }}
+          K6_PROFILE: staging
+          K6_AUTH_MODE: cookie
+          K6_SESSION_COOKIE: ${{ secrets.K6_SESSION_COOKIE }}
+          K6_REQUIRE_POOL_METRICS: ${{ vars.K6_REQUIRE_POOL_METRICS || 'false' }}
+          K6_POOL_MAX_OVERFLOW: ${{ vars.K6_POOL_MAX_OVERFLOW || '20' }}
+        run: k6 run k6-load-tests/scenarios/admin-pages-session.js

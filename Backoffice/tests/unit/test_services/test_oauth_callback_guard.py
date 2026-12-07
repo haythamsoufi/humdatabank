@@ -134,8 +134,10 @@ class TestAzureCallbackDeduplication:
                 f'/auth/azure/callback?code=first-code&state={state}',
                 follow_redirects=False,
             )
+            # State is single-use now, so the repeat callback carries its own fresh state.
+            second_state = _signed_oauth_state(app)
             client.get(
-                f'/auth/azure/callback?code=second-code&state={state}',
+                f'/auth/azure/callback?code=second-code&state={second_state}',
                 follow_redirects=False,
             )
 

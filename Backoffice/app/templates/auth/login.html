@@ -783,7 +783,7 @@
         <p id="devActAsUserChosen" class="dev-act-as-chosen" hidden></p>
         <p id="devActAsUserError" class="hidden text-xs text-red-600 m-0" style="margin-top:4px;">{{ _('Please select a user first.') }}</p>
         <button type="submit" id="devActAsSelectedUser"
-                data-loading-text="{{ _('Signing in…') }}"
+                data-loading-text="{{ _('Signing in…')|forceescape }}"
                 aria-label="{{ _('Act as selected user')|forceescape }}"
                 class="btn btn-block btn-warning" style="margin-top:6px;">
           <i class="fa-solid fa-right-to-bracket"></i> {{ _('Act as selected user') }}
@@ -811,10 +811,10 @@
 
 {# ===================== Modals (register + forgot password) ===================== #}
 {% if not (azure_b2c_configured | default(false)) %}
-<div id="registerModal" class="fixed inset-0 hidden items-center justify-center bg-black/50">
+<div id="registerModal" class="fixed inset-0 hidden items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="registerModalTitle" tabindex="-1">
   <div id="registerModalCard" class="bg-white w-full max-w-md rounded-md shadow-lg p-6 relative">
     <button type="button" id="closeRegisterModal" class="absolute top-3 right-3 btn-close-icon text-gray-500 hover:text-gray-800" aria-label="{{ _('Close')|forceescape }}"><i class="fa-solid fa-xmark"></i></button>
-    <h2 class="text-xl font-semibold mb-4">{{ _('Create your account') }}</h2>
+    <h2 id="registerModalTitle" class="text-xl font-semibold mb-4">{{ _('Create your account') }}</h2>
     <form method="POST" action="{{ url_for('auth.register') }}" class="space-y-2">
       {% if register_form is defined and 'csrf_token' in register_form %}{{ register_form.csrf_token(id="register_csrf_token") }}{% endif %}
       {{ register_form.email(id="register_email", class="block w-full px-4 py-2 border rounded", placeholder=_('Email'), autocomplete="username") }}
@@ -856,10 +856,10 @@
   </div>
 </div>
 
-<div id="forgotModal" class="fixed inset-0 hidden items-center justify-center bg-black/50">
+<div id="forgotModal" class="fixed inset-0 hidden items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="forgotModalTitle" tabindex="-1">
   <div class="bg-white w-full max-w-md rounded-md shadow-lg p-6 relative">
     <button type="button" id="closeForgotModal" class="absolute top-3 right-3 btn-close-icon text-gray-500 hover:text-gray-800" aria-label="{{ _('Close')|forceescape }}"><i class="fa-solid fa-xmark"></i></button>
-    <h2 class="text-xl font-semibold mb-2">{{ _('Forgot your password?') }}</h2>
+    <h2 id="forgotModalTitle" class="text-xl font-semibold mb-2">{{ _('Forgot your password?') }}</h2>
     <p class="text-sm text-gray-600 mb-4">{{ _("Enter your email and we'll send you a link to reset your password.") }}</p>
     <form method="POST" action="{{ url_for('auth.forgot_password') }}" class="space-y-2">
       {% if forgot_form is defined and 'csrf_token' in forgot_form %}{{ forgot_form.csrf_token(id="forgot_csrf_token") }}{% endif %}

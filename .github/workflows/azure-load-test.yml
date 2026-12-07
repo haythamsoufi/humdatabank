@@ -57,6 +57,10 @@ env:
   AZ_TEST_ID: 47c51031-8a61-41ec-b48d-2018263200f1
   AZ_LOADTEST_CONFIG_FILE: Backoffice/azure/loadtest/loadtest.config.yaml
 
+concurrency:
+  group: azure-load-test-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   azure-load-test:
     name: Azure load test (${{ inputs.profile }})
@@ -66,10 +70,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Azure login
-        uses: azure/login@v3
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 

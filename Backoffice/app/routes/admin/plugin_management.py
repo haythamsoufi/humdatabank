@@ -8,11 +8,13 @@ from app.plugins.form_integration import EntryRenderRequestError, FormIntegratio
 from app.plugins.manager import PluginLifecycleError
 # Do not import csrf_exempt; these API routes are protected by auth/permissions
 from app.utils.security.rate_limiting import plugin_management_rate_limit, plugin_install_rate_limit
+from app.utils.api.api_errors import ClientInputError, client_error_message
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.http.request_utils import get_request_data
 from app.utils.common.constants import CACHE_MAX_AGE_ONE_HOUR
 from app.utils.api.api_responses import json_bad_request, json_not_found, json_ok, json_server_error, require_json_data
 from app.utils.common.error_handling import handle_json_view_exception
+import copy
 import io
 import zipfile
 from pathlib import Path
@@ -178,7 +180,14 @@ def render_plugin_field_entry(field_type_id):
         try:
             field_config, field_value = parse_entry_render_args(request.args)
         except EntryRenderRequestError as exc:
-            return f"<p class='text-red-500'>{escape(str(exc))}</p>", 413, {'Content-Type': 'text/html'}
+            mapped = exc if isinstance(exc, ClientInputError) else ClientInputError(
+                next((a for a in exc.args if isinstance(a, str) and a), "Request payload is too large.")
+            )
+            return (
+                f"<p class='text-red-500'>{escape(client_error_message(mapped, context='plugin_entry_render'))}</p>",
+                413,
+                {'Content-Type': 'text/html'},
+            )
 
         html = form_integration.render_custom_field_entry_form(
             field_type=field_type_id,
@@ -212,7 +221,21 @@ def get_plugin_info(plugin_name):
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
 
-_AUDIT_RISK = {'install': 'medium', 'activate': 'medium', 'deactivate': 'medium', 'uninstall': 'high'}
+_AUDIT_RISK = {
+    'install': 'medium',
+    'activate': 'medium',
+    'deactivate': 'medium',
+    'uninstall': 'high',
+    'reload': 'medium',
+    'reload_all': 'medium',
+    'scan': 'medium',
+}
+
+# PL-6 (NEEDS-USER: policy decision). Activating a plugin turns on code that runs with full app
+# privileges, so activate/deactivate are restricted to system managers like install/uninstall.
+# To relax this to every holder of ``admin.plugins.manage``, replace the right-hand side with
+# ``lambda f: f`` (one line); nothing else depends on it.
+plugin_activation_permission_required = system_manager_required
 
 
 def _audit_plugin_action(action: str, plugin_id: str, **details) -> None:
@@ -242,7 +265,10 @@ def _run_lifecycle(action: str, plugin_name: str, past_tense: str):
     try:
         success = getattr(plugin_manager, f'{action}_plugin')(plugin_name)
     except PluginLifecycleError as exc:
-        return json_bad_request(str(exc))
+        mapped = exc if isinstance(exc, ClientInputError) else ClientInputError(
+            next((a for a in exc.args if isinstance(a, str) and a), "Plugin action was refused.")
+        )
+        return json_bad_request(client_error_message(mapped, context="plugin_lifecycle"))
 
     if success:
         _audit_plugin_action(action, plugin_name)
@@ -276,6 +302,7 @@ def uninstall_plugin(plugin_name):
 
 @plugin_bp.route('/<plugin_name>/activate', methods=['POST'])
 @permission_required('admin.plugins.manage')
+@plugin_activation_permission_required
 @plugin_management_rate_limit()
 def activate_plugin(plugin_name):
     """Activate a specific plugin."""
@@ -287,6 +314,7 @@ def activate_plugin(plugin_name):
 
 @plugin_bp.route('/<plugin_name>/deactivate', methods=['POST'])
 @permission_required('admin.plugins.manage')
+@plugin_activation_permission_required
 @plugin_management_rate_limit()
 def deactivate_plugin(plugin_name):
     """Deactivate a specific plugin (not allowed for always-on admin features)."""
@@ -304,6 +332,7 @@ def reload_all_plugins():
     """Reload every plugin from disk, keeping activation state."""
     try:
         if current_app.plugin_manager.reload_plugins():
+            _audit_plugin_action('reload_all', 'all')
             return json_ok(success=True, message='All plugins reloaded successfully')
         return json_server_error('Failed to reload plugins')
     except Exception as e:
@@ -321,6 +350,7 @@ def reload_plugin(plugin_name):
         if plugin_manager.get_plugin(plugin_name) is None:
             return json_not_found(f'Plugin {plugin_name} not found')
         if plugin_manager.reload_plugin(plugin_name):
+            _audit_plugin_action('reload', plugin_name)
             return json_ok(success=True, message=f'Plugin {plugin_name} reloaded successfully')
         return json_bad_request(f'Failed to reload plugin {plugin_name}')
     except Exception as e:
@@ -335,6 +365,7 @@ def scan_for_new_plugins():
     """Register plugins that appeared on disk since startup (inactive until activated)."""
     try:
         new_ids = current_app.plugin_manager.scan_for_new_plugins()
+        _audit_plugin_action('scan', 'all', new_plugins=list(new_ids))
         return json_ok(success=True, new_plugins=new_ids, count=len(new_ids))
     except Exception as e:
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
@@ -407,7 +438,13 @@ def plugin_settings(plugin_name):
         if err:
             return err
 
+        before_settings = copy.deepcopy(plugin.get_settings())
         if plugin.update_settings(data):
+            from app.plugins.plugin_utils import audit_plugin_settings_change
+
+            audit_plugin_settings_change(
+                plugin_name, before_settings, plugin.get_settings(), source='/admin/api/plugins/<id>/settings'
+            )
             return json_ok(success=True, message=f'Settings for plugin {plugin_name} updated successfully')
         return json_bad_request(f'Failed to update settings for plugin {plugin_name}')
     except Exception as e:

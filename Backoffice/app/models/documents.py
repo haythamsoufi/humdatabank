@@ -24,6 +24,7 @@ submitted_document_countries = Table(
     db.Column('country_id', db.Integer,
               db.ForeignKey('country.id', ondelete='CASCADE'),
               primary_key=True),
+    db.Index('ix_submitted_document_countries_country_id', 'country_id'),  # FK index (DB-3)
 )
 
 
@@ -32,13 +33,13 @@ class SubmittedDocument(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     # Opaque identifier for unauthenticated URLs; the integer id must never appear in public links.
     public_id = db.Column(PGUUID(as_uuid=True), nullable=False, default=uuid.uuid4)
-    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id'), nullable=True)
-    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id'), nullable=True)
+    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id', ondelete='CASCADE'), nullable=True)
+    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id', ondelete='CASCADE'), nullable=True)
     country_id = db.Column(db.Integer, db.ForeignKey('country.id'), nullable=True)
     # Standalone library documents: organizational entity (country, ns_branch, division, …)
     linked_entity_type = db.Column(db.String(50), nullable=True)
     linked_entity_id = db.Column(db.Integer, nullable=True)
-    form_item_id = db.Column(db.Integer, db.ForeignKey('form_item.id'), nullable=True)
+    form_item_id = db.Column(db.Integer, db.ForeignKey('form_item.id', ondelete='CASCADE'), nullable=True)
     filename = db.Column(db.String(255), nullable=False)
     storage_path = db.Column(db.String(255), nullable=True)
     # External FDRS URL when file bytes are not yet imported (file_pending=True)
@@ -49,6 +50,7 @@ class SubmittedDocument(db.Model):
     # Last HTTP probe of source_url during FDRS sync (403/404/0/-1 when unreachable; NULL when OK/local).
     source_url_http_status = db.Column(db.Integer, nullable=True)
     uploaded_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    # FK has no ON DELETE on purpose (DB-4): NOT NULL ownership; user_lifecycle re-points rows to the placeholder user first.
     uploaded_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     document_type = db.Column(db.String(255), nullable=True)
     language = db.Column(db.String(10), nullable=True)
@@ -79,6 +81,8 @@ class SubmittedDocument(db.Model):
 
     __table_args__ = (
         db.Index('ix_submitted_doc_aes', 'assignment_entity_status_id'),
+        # pg_trgm GIN index for leading-wildcard ILIKE filename search (DB-12).
+        db.Index('ix_submitted_doc_filename_trgm', 'filename', postgresql_using='gin', postgresql_ops={'filename': 'gin_trgm_ops'}),
         db.Index('ix_submitted_doc_public', 'public_submission_id'),
         db.Index('ix_submitted_doc_country', 'country_id'),
         db.Index('ix_submitted_doc_linked_entity', 'linked_entity_type', 'linked_entity_id'),
@@ -169,8 +173,15 @@ class GuidanceDocument(db.Model):
     title = db.Column(db.String(500), nullable=True)
     filename = db.Column(db.String(255), nullable=False)
     storage_path = db.Column(db.String(1000), nullable=False)
+    # Added by migration add_guidance_folder_path; no code reads it today but the column (and its
+    # index below) exist in deployed databases, so it is declared to keep the model in sync (DB-2).
+    folder_path = db.Column(db.String(1000), nullable=True)
     file_size_bytes = db.Column(db.Integer, nullable=True)
     description = db.Column(db.Text, nullable=True)
+    # FK has no ON DELETE on purpose (DB-4): NOT NULL ownership, so deleting a user who uploaded
+    # guidance is refused by the database unless the rows are re-pointed first.
+    # user_lifecycle.REASSIGNED_USER_COLUMNS re-points this column to the "Deleted user"
+    # placeholder; do not switch to SET NULL without making this nullable.
     uploaded_by_user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     uploaded_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=utcnow, onupdate=utcnow, nullable=False)
@@ -179,6 +190,7 @@ class GuidanceDocument(db.Model):
 
     __table_args__ = (
         db.Index("ix_guidance_document_owner_uploaded", "owner_key", "uploaded_at"),
+        db.Index("ix_guidance_document_owner_folder", "owner_key", "folder_path"),  # migration add_guidance_folder_path (DB-2)
     )
 
     def __repr__(self):

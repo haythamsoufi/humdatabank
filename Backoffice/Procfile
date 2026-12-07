@@ -1,1 +1,2 @@
+# LEGACY - NOT USED IN PRODUCTION (OPS-15). Production/staging run the container image (entrypoint.sh).
 web: gunicorn --config config/gunicorn.conf.py run:app

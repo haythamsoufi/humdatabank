@@ -112,7 +112,8 @@ class TestMobileError:
             body = json.loads(resp.get_data())
             assert body['success'] is False
             assert body['error'] == 'bad input'
-            assert 'error_code' not in body
+            assert body['message'] == 'bad input'
+            assert body['error_code'] == 'BAD_REQUEST'
 
     def test_custom_status_and_code(self, app):
         with app.test_request_context():

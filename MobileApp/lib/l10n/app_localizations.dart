@@ -1002,6 +1002,8 @@ class AppLocalizations {
           'Your indicator proposal has been submitted successfully.',
       'indicator_bank_propose_failed':
           'Failed to submit proposal. Please try again.',
+      'indicator_bank_propose_retry_after':
+          'Too many requests. Please try again in %s.',
       'indicator_bank_name_required': 'Name is required',
       'indicator_bank_email_required': 'Email is required',
       'indicator_bank_indicator_name_required': 'Indicator name is required',
@@ -2303,6 +2305,8 @@ class AppLocalizations {
           'Su propuesta de indicador se ha enviado exitosamente.',
       'indicator_bank_propose_failed':
           'Error al enviar la propuesta. Por favor intente nuevamente.',
+      'indicator_bank_propose_retry_after':
+          'Demasiadas solicitudes. Inténtelo de nuevo en %s.',
       'indicator_bank_name_required': 'El nombre es requerido',
       'indicator_bank_email_required': 'El correo es requerido',
       'indicator_bank_indicator_name_required':
@@ -3361,6 +3365,8 @@ class AppLocalizations {
           'Votre proposition d\'indicateur a été soumise avec succès.',
       'indicator_bank_propose_failed':
           'Échec de la soumission de la proposition. Veuillez réessayer.',
+      'indicator_bank_propose_retry_after':
+          'Trop de requêtes. Réessayez dans %s.',
       'indicator_bank_name_required': 'Le nom est requis',
       'indicator_bank_email_required': 'L\'e-mail est requis',
       'indicator_bank_indicator_name_required':
@@ -4379,6 +4385,8 @@ class AppLocalizations {
       'indicator_bank_propose_success': 'تم إرسال اقتراح المؤشر بنجاح.',
       'indicator_bank_propose_failed':
           'فشل إرسال الاقتراح. يرجى المحاولة مرة أخرى.',
+      'indicator_bank_propose_retry_after':
+          'طلبات كثيرة جداً. يرجى المحاولة مرة أخرى خلال %s.',
       'indicator_bank_name_required': 'الاسم مطلوب',
       'indicator_bank_email_required': 'البريد الإلكتروني مطلوب',
       'indicator_bank_indicator_name_required': 'اسم المؤشر مطلوب',
@@ -5422,6 +5430,8 @@ class AppLocalizations {
           'आपका संकेतक प्रस्ताव सफलतापूर्वक सबमिट किया गया है।',
       'indicator_bank_propose_failed':
           'प्रस्ताव सबमिट करने में विफल। कृपया पुनः प्रयास करें।',
+      'indicator_bank_propose_retry_after':
+          'बहुत अधिक अनुरोध। कृपया %s में पुनः प्रयास करें।',
       'indicator_bank_name_required': 'नाम आवश्यक है',
       'indicator_bank_email_required': 'ईमेल आवश्यक है',
       'indicator_bank_indicator_name_required': 'संकेतक नाम आवश्यक है',
@@ -6471,6 +6481,8 @@ class AppLocalizations {
           'Ваше предложение индикатора успешно отправлено.',
       'indicator_bank_propose_failed':
           'Не удалось отправить предложение. Пожалуйста, попробуйте снова.',
+      'indicator_bank_propose_retry_after':
+          'Слишком много запросов. Повторите попытку через %s.',
       'indicator_bank_name_required': 'Имя обязательно',
       'indicator_bank_email_required': 'Электронная почта обязательна',
       'indicator_bank_indicator_name_required':
@@ -7465,6 +7477,7 @@ class AppLocalizations {
       'indicator_bank_propose_thank_you': '谢谢！',
       'indicator_bank_propose_success': '您的指标提议已成功提交。',
       'indicator_bank_propose_failed': '提交提议失败。请重试。',
+      'indicator_bank_propose_retry_after': '请求过多。请在 %s 后重试。',
       'indicator_bank_name_required': '姓名是必填项',
       'indicator_bank_email_required': '电子邮件是必填项',
       'indicator_bank_indicator_name_required': '指标名称是必填项',
@@ -8290,6 +8303,8 @@ class AppLocalizations {
       translate('indicator_bank_propose_success');
   String get indicatorBankProposeFailed =>
       translate('indicator_bank_propose_failed');
+  String indicatorBankProposeRetryAfter(String wait) =>
+      translate('indicator_bank_propose_retry_after').replaceFirst('%s', wait);
   String get indicatorBankNameRequired =>
       translate('indicator_bank_name_required');
   String get indicatorBankEmailRequired =>

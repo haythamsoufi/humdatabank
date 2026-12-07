@@ -265,12 +265,15 @@ class TranslationManagementProvider with ChangeNotifier {
     }
   }
 
+  /// Saves one string. Catalog strings have no numeric id: the backend keys
+  /// them by [msgid] (`POST /admin/content/translations`), and the body maps
+  /// language code -> translated text (the source language `en` is read-only).
   Future<bool> updateTranslation(
-      int translationId, Map<String, dynamic> data) async {
+      String msgid, Map<String, String> translations) async {
     try {
       final response = await _api.post(
-        '${AppConfig.mobileTranslationsEndpoint}/$translationId',
-        body: data,
+        AppConfig.mobileTranslationsEndpoint,
+        body: {'msgid': msgid, 'translations': translations},
       );
       if (response.statusCode == 200) {
         await _fetch(
@@ -282,8 +285,8 @@ class TranslationManagementProvider with ChangeNotifier {
         );
         return true;
       } else {
-        final decoded = decodeJsonObject(response.body);
-        _error = decoded['message']?.toString() ?? 'Failed to update translation';
+        _error = mobileErrorMessage(decodeJsonObject(response.body),
+            fallback: 'Failed to update translation');
         notifyListeners();
         return false;
       }

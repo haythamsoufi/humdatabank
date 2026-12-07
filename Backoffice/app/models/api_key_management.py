@@ -70,7 +70,7 @@ class APIKey(db.Model):
     key_prefix = db.Column(db.String(8), nullable=False, index=True)
 
     # Owner information
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)  # Optional: user-specific keys
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=True)  # Optional: user-specific keys
     client_name = db.Column(db.String(255), nullable=False)  # Human-readable client name
     client_description = db.Column(db.Text, nullable=True)
 
@@ -91,15 +91,15 @@ class APIKey(db.Model):
     revoked_at = db.Column(db.DateTime, nullable=True)
 
     # Metadata
-    created_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
-    revoked_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    revoked_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
     revocation_reason = db.Column(db.Text, nullable=True)
 
     # Relationships
     user = db.relationship('User', foreign_keys=[user_id], backref='api_keys')
     created_by = db.relationship('User', foreign_keys=[created_by_user_id])
     revoked_by = db.relationship('User', foreign_keys=[revoked_by_user_id])
-    usage_logs = db.relationship('APIKeyUsage', backref='api_key', lazy='dynamic', cascade='all, delete-orphan')
+    usage_logs = db.relationship('APIKeyUsage', backref='api_key', lazy='dynamic', cascade='all, delete-orphan', passive_deletes=True)
 
     __table_args__ = (
         Index('ix_api_key_user_active', 'user_id', 'is_active'),
@@ -263,7 +263,7 @@ class APIKeyUsage(db.Model):
     __tablename__ = 'api_key_usage'
 
     id = db.Column(db.Integer, primary_key=True)
-    api_key_id = db.Column(db.Integer, db.ForeignKey('api_keys.id'), nullable=False, index=True)
+    api_key_id = db.Column(db.Integer, db.ForeignKey('api_keys.id', ondelete='CASCADE'), nullable=False, index=True)
 
     # Request details
     endpoint = db.Column(db.String(255), nullable=False, index=True)

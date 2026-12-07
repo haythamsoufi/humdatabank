@@ -46,6 +46,7 @@ from app.utils.files.file_paths import (
 from app.services.platform import storage_service as storage
 from app.utils.common.error_handling import handle_json_view_exception, handle_view_exception
 from app.utils.forms.advanced_validation import AdvancedValidator
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.common.datetime_helpers import utcnow
 from app.utils.database.sql_utils import safe_ilike_pattern
 from app.utils.database.transactions import request_transaction_rollback
@@ -1795,6 +1796,11 @@ def upload_document():
                     flash("Could not validate file type. Please try again with a different file.", "danger")
                     return redirect(_upload_endpoint)
 
+                scan_error = check_upload_safe(file, label=filename)
+                if scan_error:
+                    flash(scan_error, "danger")
+                    return redirect(_upload_endpoint)
+
                 document_type = request.form.get('document_type', type=str)
                 language = request.form.get('language', type=str)
                 period = request.form.get('year', type=str)
@@ -1857,6 +1863,10 @@ def upload_document():
                                 current_app.logger.error(f"Thumbnail MIME validation error (rejecting): {e}")
                                 flash("Could not validate thumbnail file type.", "warning")
                                 thumbnail_filename = None
+
+                    if thumbnail_filename and check_upload_safe(thumbnail_file, label=thumbnail_filename):
+                        flash("Thumbnail rejected by the malware scan.", "warning")
+                        thumbnail_filename = None
 
                     if thumbnail_filename:
                         thumb_rel = f"{storage_folder_prefix}/thumbnails/{thumbnail_filename}"
@@ -2020,6 +2030,7 @@ def edit_document(doc_id):
             if new_doc_file and new_doc_file.filename:
                 from app.services.documents.entity_document_edit import replace_submitted_document_file
 
+                # Malware scan happens inside replace_submitted_document_file (shared with the mobile API).
                 _replaced, _replace_warnings = replace_submitted_document_file(document, new_doc_file)
                 for _warning in _replace_warnings:
                     flash(_warning, "warning")
@@ -2037,6 +2048,8 @@ def edit_document(doc_id):
                         error_msg = '; '.join(validation_result['errors'])
                         current_app.logger.warning(f"Invalid thumbnail upload: {error_msg}")
                         flash(f"Invalid thumbnail: {error_msg}", "warning")
+                    elif check_upload_safe(thumbnail_file, label=validation_result.get('sanitized_filename')):
+                        flash("Thumbnail rejected by the malware scan.", "warning")
                     else:
                         if document.thumbnail_relative_path:
                             storage.delete(
@@ -2392,6 +2405,11 @@ def _handle_multilingual_uploads(form, resource, upload_base_path, unique_id_fol
                     flash(f"Invalid file for {lang}: {error_msg}", "warning")
                     continue
 
+                scan_error = check_upload_safe(file_field.data, label=validation_result['sanitized_filename'])
+                if scan_error:
+                    flash(f"{scan_error} ({lang})", "warning")
+                    continue
+
                 original_filename = validation_result['sanitized_filename']
                 name, ext = os.path.splitext(original_filename)
                 filename_with_lang = f"{name}_{lang}{ext}"
@@ -2416,6 +2434,8 @@ def _handle_multilingual_uploads(form, resource, upload_base_path, unique_id_fol
                     error_msg = '; '.join(validation_result['errors'])
                     current_app.logger.warning("Thumbnail validation failed for %s: %s", lang, error_msg)
                     flash(f"Invalid thumbnail for {lang}: {error_msg}", "warning")
+                elif check_upload_safe(thumbnail_field.data, label=validation_result['sanitized_filename']):
+                    flash(f"Thumbnail for {lang} rejected by the malware scan.", "warning")
                 else:
                     thumb_filename = validation_result['sanitized_filename']
                     sub_rel = f"{unique_id_folder}/{lang}/thumbnails/{thumb_filename}"

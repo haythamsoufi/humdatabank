@@ -289,6 +289,15 @@ These roles provide access to specific admin modules. Assign multiple roles as n
 
 **When to use:** For communication administrators.
 
+#### Admin: Communication (Override preferences)
+**Role Code:** `admin_communication_override`
+
+**Capabilities:**
+- Everything in Admin: Communication Manager
+- Send notifications, email and push to users who opted out of them (permission `admin.communication.override_preferences`; every use is audited as high risk)
+
+**When to use:** Only for the few administrators who must reach users regardless of their notification settings. Not included in Admin: Full; System Managers have it automatically.
+
 #### Admin: Translations Manager
 **Role Code:** `admin_translations_manager`
 

@@ -183,8 +183,8 @@
         <div class="emb-sep"></div>
         <label>{{ _('Probe') }}</label>
         <input type="text" id="emb-probe-input" placeholder="{{ _('Test a query…')|forceescape }}" style="width:180px">
-        <button type="button" id="emb-probe-btn" class="emb-btn emb-btn-icon" title="{{ _('Embed query and place on map')|forceescape }}" style="width:auto;padding:0.25rem 0.5rem"><i class="fas fa-crosshairs"></i></button>
-        <button type="button" id="emb-probe-clear" class="emb-btn emb-btn-icon" title="{{ _('Clear probe')|forceescape }}" style="display:none;width:auto;padding:0.25rem 0.5rem"><i class="fas fa-times"></i></button>
+        <button type="button" id="emb-probe-btn" class="emb-btn emb-btn-icon" title="{{ _('Embed query and place on map')|forceescape }}" aria-label="{{ _('Embed query and place on map')|forceescape }}" style="width:auto;padding:0.25rem 0.5rem"><i class="fas fa-crosshairs"></i></button>
+        <button type="button" id="emb-probe-clear" class="emb-btn emb-btn-icon" title="{{ _('Clear probe')|forceescape }}" aria-label="{{ _('Clear probe')|forceescape }}" style="display:none;width:auto;padding:0.25rem 0.5rem"><i class="fas fa-times"></i></button>
         <div class="emb-sep"></div>
         <label>{{ _('Color') }}</label>
         <select id="emb-color-by">
@@ -199,19 +199,19 @@
         <div class="emb-sep"></div>
         <button type="button" id="emb-load" class="emb-btn emb-btn-primary">{{ _('Load') }}</button>
         {# ── icon buttons ── #}
-        <button type="button" id="emb-reset" class="emb-btn emb-btn-icon" title="{{ _('Reset camera')|forceescape }}"><i class="fas fa-sync-alt"></i></button>
-        <button type="button" id="emb-auto-rotate" class="emb-btn emb-btn-icon active" title="{{ _('Auto-rotate (3D)')|forceescape }}"><i class="fas fa-redo"></i></button>
+        <button type="button" id="emb-reset" class="emb-btn emb-btn-icon" title="{{ _('Reset camera')|forceescape }}" aria-label="{{ _('Reset camera')|forceescape }}"><i class="fas fa-sync-alt"></i></button>
+        <button type="button" id="emb-auto-rotate" aria-pressed="true" class="emb-btn emb-btn-icon active" title="{{ _('Auto-rotate (3D)')|forceescape }}" aria-label="{{ _('Auto-rotate (3D)')|forceescape }}"><i class="fas fa-redo"></i></button>
         <div class="emb-sep"></div>
         {# ── theme toggle ── #}
         <div class="emb-toggle-group" id="emb-theme-toggle">
-            <button data-theme="dark" class="active"><i class="fas fa-moon"></i></button>
-            <button data-theme="light"><i class="fas fa-sun"></i></button>
+            <button type="button" data-theme="dark" class="active" aria-pressed="true" aria-label="{{ _('Dark theme')|forceescape }}" title="{{ _('Dark theme')|forceescape }}"><i class="fas fa-moon" aria-hidden="true"></i></button>
+            <button type="button" data-theme="light" aria-pressed="false" aria-label="{{ _('Light theme')|forceescape }}" title="{{ _('Light theme')|forceescape }}"><i class="fas fa-sun" aria-hidden="true"></i></button>
         </div>
         {# ── fullscreen ── #}
-        <button type="button" id="emb-fullscreen" class="emb-btn emb-btn-icon" title="{{ _('Fullscreen')|forceescape }}"><i class="fas fa-expand"></i></button>
+        <button type="button" id="emb-fullscreen" class="emb-btn emb-btn-icon" title="{{ _('Fullscreen')|forceescape }}" aria-label="{{ _('Fullscreen')|forceescape }}"><i class="fas fa-expand"></i></button>
         <div class="emb-sep"></div>
         {# ── guide ── #}
-        <button type="button" id="emb-guide-btn" class="emb-btn" style="font-size:0.7rem;gap:0.25rem" title="{{ _('How does this work?')|forceescape }}"><i class="fas fa-question-circle"></i> {{ _('How does this work?') }}</button>
+        <button type="button" id="emb-guide-btn" class="emb-btn" style="font-size:0.7rem;gap:0.25rem" title="{{ _('How does this work?')|forceescape }}" aria-label="{{ _('How does this work?')|forceescape }}"><i class="fas fa-question-circle"></i> {{ _('How does this work?') }}</button>
     </div>
 
     <div class="emb-guide" id="emb-guide" style="display:none;margin-bottom:0.5rem;padding:1rem 1.25rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:0.82rem;color:#334155;line-height:1.65">
@@ -268,7 +268,7 @@
         <div class="emb-hud" id="emb-hud"></div>
         <div class="emb-loader" id="emb-loader">
             <div class="emb-loader-spinner"></div>
-            <div class="emb-loader-text" id="emb-loader-text">Loading…</div>
+            <div class="emb-loader-text" id="emb-loader-text">{{ _('Loading…') }}</div>
         </div>
     </div>
     <p class="emb-status" id="emb-status"></p>
@@ -326,7 +326,7 @@
         palette3D = t === 'light' ? palette3D_light : palette3D_dark;
         paletteCSS = t === 'light' ? paletteCSS_light : paletteCSS_dark;
         page.classList.toggle('theme-light', t === 'light');
-        document.querySelectorAll('#emb-theme-toggle button').forEach(function(b) { b.classList.toggle('active', b.dataset.theme === t); });
+        document.querySelectorAll('#emb-theme-toggle button').forEach(function(b) { var on = b.dataset.theme === t; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
         if (nodes.length) { buildGroupColors(); buildLegend(); }
         if (mode === '3d' && renderer) {
             var cc = t === 'light' ? 0xf1f5f9 : 0x020617;
@@ -900,7 +900,7 @@
     });
     /* auto rotate */
     var arBtn = document.getElementById('emb-auto-rotate');
-    arBtn.addEventListener('click', function() { autoRotate = !autoRotate; this.classList.toggle('active', autoRotate); });
+    arBtn.addEventListener('click', function() { autoRotate = !autoRotate; this.classList.toggle('active', autoRotate); this.setAttribute('aria-pressed', autoRotate ? 'true' : 'false'); });
 
     /* resize */
     window.addEventListener('resize', function() { if (mode === '3d') onResize3D(); else resize2D(); });

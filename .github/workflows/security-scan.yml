@@ -1,21 +1,34 @@
 # Security Scanning Workflow
-# Runs on: every PR to main/develop and on demand (not on push).
-# Weekly schedule is disabled — use workflow_dispatch to run on demand.
-# The security-summary job is the single required status check — it only fails on
-# Gitleaks or custom secret-scan findings (Bandit/pip-audit failures are surfaced as
-# warnings in backoffice-ci.yml and dependency-audit workflows respectively).
+# Runs on: every PR to main/develop, pushes to main, a weekly schedule (OPS-10) and on demand.
+#
+# The "Security Summary" job is the single required status check. On pull requests it fails on
+# Gitleaks, the custom secret scanner and NEW high-severity Bandit findings. Dependency advisories
+# (pip-audit / npm audit) are published continuously and must not block unrelated PRs, so they only
+# fail the weekly scheduled / manual / push runs - which turn red and notify instead.
 
 name: Security Scan
 
 on:
   pull_request:
     branches: [main, develop]
+  push:
+    branches: [main]
+  schedule:
+    # Mondays 03:00 UTC
+    - cron: '0 3 * * 1'
   workflow_dispatch:
+
+concurrency:
+  group: security-scan-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Opt into Node.js 24 now to avoid forced migration warnings on actions/checkout,
 # actions/setup-python, actions/setup-node, and actions/upload-artifact.
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  GITLEAKS_VERSION: '8.30.1'
+  # sha256 of gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz from the upstream checksums file.
+  GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
 
 permissions:
   contents: read
@@ -23,71 +36,87 @@ permissions:
   actions: read
 
 jobs:
-  # Secret Detection with Gitleaks
+  # Secret Detection with the Gitleaks CLI.
+  # The gitleaks-action wrapper needs a paid GITLEAKS_LICENSE secret on organisation-owned
+  # repositories (this repo is mirrored to the IFRC-C2 organisation). The CLI is MIT-licensed and needs
+  # no licence, so the pinned, checksum-verified binary is used instead (OPS-22).
   gitleaks:
     name: Gitleaks Secret Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Full history so gitleaks can diff PR commits (shallow fetch breaks multi-commit PR ranges).
           fetch-depth: 0
 
-      - name: Run Gitleaks
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}  # Optional: for enterprise features
+      - name: Install gitleaks (pinned + checksum verified)
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks version
 
-  # Python Security with Bandit
+      - name: Scan commits for secrets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # PRs: only the commits the PR adds. Everything else (push/schedule/manual): full history.
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            /tmp/gitleaks git --config .gitleaks.toml --redact --verbose \
+              --log-opts="${PR_BASE_SHA}..${PR_HEAD_SHA}" .
+          else
+            /tmp/gitleaks git --config .gitleaks.toml --redact --verbose .
+          fi
+
+  # Python Security with Bandit: fails on any new HIGH finding; known ones live in the baseline.
   bandit:
     name: Bandit Python Security
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
 
-      - name: Install Bandit
-        run: pip install bandit[toml]
+      - name: Install Bandit (same pin as Backoffice/requirements-dev.txt)
+        run: pip install "bandit[toml]==1.8.6"
 
-      - name: Run Bandit
-        run: |
-          # Use pyproject.toml config if it is present; fall back to no config so
-          # the job never fails simply because the config file is missing.
-          if [ -f pyproject.toml ]; then
-            CFG="-c pyproject.toml"
-          else
-            echo "::warning::pyproject.toml not found — running Bandit without config"
-            CFG=""
-          fi
-          # shellcheck disable=SC2086
-          bandit $CFG -r Backoffice/app -f json -o bandit-results.json || true
-          # shellcheck disable=SC2086
-          bandit $CFG -r Backoffice/app -ll --exit-zero
+      - name: Bandit report (JSON, medium and above)
+        run: bandit -c pyproject.toml -r Backoffice/app -ll -f json -o bandit-results.json --exit-zero
+
+      - name: Bandit - fail on new HIGH severity
+        run: bandit -c pyproject.toml -r Backoffice/app -lll -b Backoffice/scripts/ci/bandit-baseline.json
 
       - name: Upload Bandit Results
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: bandit-results
           path: bandit-results.json
+          if-no-files-found: ignore
 
   # Custom Secret Scanner
   custom-scan:
     name: Custom Secret Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
 
@@ -101,83 +130,105 @@ jobs:
           exit ${exit_code:-0}
 
       - name: Upload Scan Results
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: secret-scan-results
           path: scan-results.json
 
-  # Dependency Security Check
+  # Dependency Security Check (Python)
   dependency-check:
     name: Dependency Security
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
 
+      # pip-audit is not pinned in requirements-dev.txt (it resolves the whole dependency tree and is
+      # only used here); dependabot cannot bump a bare `pip install`, so bump this pin by hand.
       - name: Install pip-audit
-        run: pip install pip-audit
+        run: pip install "pip-audit==2.10.1"
 
       - name: Run pip-audit
         working-directory: Backoffice
         run: |
           pip-audit -r requirements.txt --format json --output pip-audit-results.json || true
-          pip-audit -r requirements.txt
+          pip-audit -r requirements.txt || true
+
+      # Fails on every vulnerability that already has a fix, unless allow-listed (with a reason) in
+      # Backoffice/scripts/ci/pip_audit_ignore.txt. See check_pip_audit.py.
+      - name: Fail on fixable vulnerabilities
+        working-directory: Backoffice
+        run: python scripts/ci/check_pip_audit.py pip-audit-results.json --ignore-file scripts/ci/pip_audit_ignore.txt
 
       - name: Upload pip-audit Results
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: pip-audit-results
           path: Backoffice/pip-audit-results.json
+          if-no-files-found: ignore
 
-  # Node.js dependency check for Website
+  # Node.js dependency check (lockfile based, so no install is needed and an out-of-date
+  # node_modules cannot hide anything). Fails on high and critical advisories.
   npm-audit:
     name: NPM Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
 
-      - name: Run npm audit (Website)
-        working-directory: Website
+      - name: npm audit (Website, Backoffice, repo root)
         run: |
-          npm ci --ignore-scripts
-          npm audit --json > npm-audit-results.json || true
-          npm audit || true
-
-      - name: Upload npm audit Results
-        uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: npm-audit-results
-          path: Website/npm-audit-results.json
+          status=0
+          for dir in Website Backoffice .; do
+            if [ -f "${dir}/package-lock.json" ]; then
+              echo "::group::npm audit (${dir})"
+              (cd "${dir}" && npm audit --package-lock-only --audit-level=high) || status=1
+              echo "::endgroup::"
+            fi
+          done
+          exit ${status}
 
   # Summary job that requires all scans to pass
   security-summary:
     name: Security Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: [gitleaks, bandit, custom-scan, dependency-check, npm-audit]
     if: always()
     steps:
       - name: Check scan results
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITLEAKS: ${{ needs.gitleaks.result }}
+          BANDIT: ${{ needs.bandit.result }}
+          CUSTOM: ${{ needs.custom-scan.result }}
+          PIP: ${{ needs.dependency-check.result }}
+          NPM: ${{ needs.npm-audit.result }}
         run: |
-          if [[ "${{ needs.gitleaks.result }}" == "failure" ]]; then
-            echo "❌ Gitleaks detected secrets!"
-            exit 1
+          fail=0
+          bad() { [ "$1" != "success" ]; }
+          bad "${GITLEAKS}" && { echo "❌ Gitleaks: ${GITLEAKS}"; fail=1; }
+          bad "${BANDIT}" && { echo "❌ Bandit (new HIGH findings): ${BANDIT}"; fail=1; }
+          bad "${CUSTOM}" && { echo "❌ Custom secret scanner: ${CUSTOM}"; fail=1; }
+          if [ "${EVENT_NAME}" != "pull_request" ]; then
+            bad "${PIP}" && { echo "❌ pip-audit (fixable vulnerabilities): ${PIP}"; fail=1; }
+            bad "${NPM}" && { echo "❌ npm audit (high/critical): ${NPM}"; fail=1; }
+          else
+            echo "pip-audit=${PIP} npm-audit=${NPM} (advisory on PRs; enforced by the weekly scheduled run)"
           fi
-          if [[ "${{ needs.custom-scan.result }}" == "failure" ]]; then
-            echo "❌ Custom scanner detected critical secrets!"
-            exit 1
-          fi
-          echo "✅ All security scans passed or reported warnings only"
+          if [ "${fail}" -ne 0 ]; then exit 1; fi
+          echo "✅ All required security scans passed"

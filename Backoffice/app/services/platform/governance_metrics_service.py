@@ -7,11 +7,12 @@ reporting timeliness and quality, metadata (Indicator Bank /
 form) completeness, security & audit events, and translation coverage.
 """
 
+import copy
 import logging
 from datetime import timedelta
 from typing import Any, Dict, List
 
-from sqlalchemy import distinct, func, and_, or_, text
+from sqlalchemy import distinct, exists, func, and_, or_, text
 from sqlalchemy.orm import joinedload
 
 from app import db
@@ -33,6 +34,7 @@ from app.models.rbac import (
     RbacAccessGrant,
 )
 from app.utils.common.datetime_helpers import ensure_utc, naive_utc, utcnow
+from app.utils.common.ttl_cache import KeyedTTLCache
 
 logger = logging.getLogger(__name__)
 
@@ -51,13 +53,68 @@ OVERDUE_MEDIUM_DAYS = 1
 STALE_SUGGESTION_DAYS = 30
 
 
+GOVERNANCE_METRICS_CACHE_TTL_SECONDS = 180.0
+
+# Whole-platform result (identical for every caller; the dashboard is admin-only), so one entry.
+_metrics_cache: KeyedTTLCache[Dict[str, Any]] = KeyedTTLCache(GOVERNANCE_METRICS_CACHE_TTL_SECONDS, max_entries=4)
+
+
+def _metrics_cache_ttl() -> float:
+    """``GOVERNANCE_METRICS_CACHE_TTL_SECONDS`` app config (0 disables); always off under TESTING."""
+    try:
+        from flask import current_app
+
+        if current_app.config.get("TESTING"):
+            return 0.0
+        return max(
+            0.0,
+            float(current_app.config.get("GOVERNANCE_METRICS_CACHE_TTL_SECONDS", GOVERNANCE_METRICS_CACHE_TTL_SECONDS)),
+        )
+    except Exception:  # noqa: BLE001 - no app context / bad value -> uncached
+        return 0.0
+
+
+def clear_governance_metrics_cache() -> None:
+    _metrics_cache.invalidate()
+
+
 def get_governance_metrics() -> Dict[str, Any]:
+    """
+    Compute all governance metrics for the dashboard (cached for a few minutes, DB-7).
+
+    ~30 queries per call made this too heavy to run on every dashboard load. The result is
+    cached in-process (per worker) for ``GOVERNANCE_METRICS_CACHE_TTL_SECONDS``; a result in
+    which any section fell back to its empty default is never cached, and cache errors fall
+    through to a live computation.
+    """
+    ttl = _metrics_cache_ttl()
+    if ttl > 0:
+        try:
+            cached = _metrics_cache.get("governance")
+        except Exception:  # noqa: BLE001
+            logger.warning("Governance metrics cache read failed", exc_info=True)
+            cached = None
+        if cached is not None:
+            return copy.deepcopy(cached)
+
+    failures: List[str] = []
+    result = _compute_governance_metrics(failures)
+
+    if ttl > 0 and not failures:
+        try:
+            _metrics_cache.set("governance", copy.deepcopy(result), ttl)
+        except Exception:  # noqa: BLE001
+            logger.warning("Governance metrics cache write failed", exc_info=True)
+    return result
+
+
+def _compute_governance_metrics(failures: List[str]) -> Dict[str, Any]:
     """
     Compute all governance metrics for the dashboard.
 
     Each section runs in its own try/except with a rollback so that a failure
     in one pillar does not abort the PostgreSQL transaction and cascade to the
-    remaining sections.
+    remaining sections. Names of failed sections are appended to ``failures``.
 
     Returns a dict containing health_score, ownership, access_control, quality,
     and metadata sections. FDRS document compliance is monitored in Explore Data.
@@ -71,7 +128,8 @@ def get_governance_metrics() -> Dict[str, Any]:
             db.session.rollback()  # release any implicit transaction cleanly
             return result
         except Exception as exc:
-            logger.error("Governance metric section '%s' failed: %s", name, exc)
+            failures.append(name)
+            logger.error("Governance metric section '%s' failed: %s", name, exc, exc_info=True)
             try:
                 db.session.rollback()
             except Exception as rb_err:
@@ -93,6 +151,7 @@ def get_governance_metrics() -> Dict[str, Any]:
     try:
         health_score = _calculate_health_score(sections)
     except Exception as exc:
+        failures.append("health_score")
         logger.error("Health score calculation failed: %s", exc)
         try:
             db.session.rollback()
@@ -417,18 +476,21 @@ def _get_ownership_metrics() -> Dict[str, Any]:
         countries_missing_language_list = []
 
     # Users with entity permissions but zero RBAC roles (can log in, can't do anything useful)
-    user_ids_with_entity = {
-        r[0] for r in db.session.query(distinct(UserEntityPermission.user_id)).all()
-    }
-    user_ids_with_rbac = {
-        r[0] for r in db.session.query(distinct(RbacUserRole.user_id)).all()
-    }
-    user_ids_with_entity_no_role = user_ids_with_entity - user_ids_with_rbac
-    users_with_entities_no_role = len(user_ids_with_entity_no_role)
+    # (anti-join in SQL instead of loading both id sets into Python)
+    has_role_row = exists().where(RbacUserRole.user_id == UserEntityPermission.user_id)
+    users_with_entities_no_role = int(
+        db.session.query(func.count(distinct(UserEntityPermission.user_id)))
+        .filter(~has_role_row)
+        .scalar()
+        or 0
+    )
     users_with_entities_no_role_list = [
         {"id": u.id, "email": u.email, "name": u.name}
-        for u in User.query.filter(User.id.in_(user_ids_with_entity_no_role)).limit(30).all()
-    ] if user_ids_with_entity_no_role else []
+        for u in User.query.filter(
+            exists().where(UserEntityPermission.user_id == User.id),
+            ~exists().where(RbacUserRole.user_id == User.id),
+        ).order_by(User.id).limit(30).all()
+    ] if users_with_entities_no_role else []
 
     return {
         "total_countries": total_countries,
@@ -513,17 +575,15 @@ def _get_access_control_metrics() -> Dict[str, Any]:
     ]
 
     # Users with no role at all
-    user_ids_with_role = {r[0] for r in db.session.query(RbacUserRole.user_id).distinct().all()}
     users_with_no_role_list = [
         {"id": u.id, "email": u.email}
-        for u in User.query.filter(~User.id.in_(user_ids_with_role)).limit(50).all()
+        for u in User.query.filter(~exists().where(RbacUserRole.user_id == User.id)).limit(50).all()
     ]
 
     # Roles with no users
-    role_ids_with_users = {r[0] for r in db.session.query(RbacUserRole.role_id).distinct().all()}
     roles_with_no_users = [
         {"id": r.id, "code": r.code, "name": r.name}
-        for r in RbacRole.query.filter(~RbacRole.id.in_(role_ids_with_users)).all()
+        for r in RbacRole.query.filter(~exists().where(RbacUserRole.role_id == RbacRole.id)).all()
     ]
 
     return {
@@ -621,14 +681,11 @@ def _get_quality_metrics() -> Dict[str, Any]:
         })
 
     # Assignments with no entity statuses
-    af_ids_with_entities = {
-        a[0] for a in db.session.query(distinct(AssignmentEntityStatus.assigned_form_id)).all()
-    }
-    all_af_ids = {a[0] for a in db.session.query(AssignedForm.id).all()}
-    af_ids_without_entities = all_af_ids - af_ids_with_entities
     assignments_with_no_entities = [
         {"id": a.id, "period_name": a.period_name, "template_id": a.template_id}
-        for a in AssignedForm.query.filter(AssignedForm.id.in_(af_ids_without_entities)).limit(30).all()
+        for a in AssignedForm.query.filter(
+            ~exists().where(AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
+        ).order_by(AssignedForm.id).limit(30).all()
     ]
 
     # Never-started assignments: all entities still in Pending
@@ -666,12 +723,11 @@ def _get_quality_metrics() -> Dict[str, Any]:
         never_started_list = []
 
     # Templates with no AssignedForm
-    template_ids_with_af = {a[0] for a in db.session.query(distinct(AssignedForm.template_id)).all()}
-    all_template_ids = {t[0] for t in db.session.query(FormTemplate.id).all()}
-    template_ids_without_af = all_template_ids - template_ids_with_af
     templates_with_no_assigned_form = [
         {"id": t.id, "name": t.name}
-        for t in FormTemplate.query.filter(FormTemplate.id.in_(template_ids_without_af)).limit(30).all()
+        for t in FormTemplate.query.filter(
+            ~exists().where(AssignedForm.template_id == FormTemplate.id)
+        ).order_by(FormTemplate.id).limit(30).all()
     ]
 
     return {
@@ -838,16 +894,18 @@ def _get_security_audit_metrics() -> Dict[str, Any]:
 
     # Security events
     try:
-        unresolved_security_events = SecurityEvent.query.filter(
-            SecurityEvent.is_resolved == False
-        ).count()
-
-        severity_breakdown = {}
-        for sev in ["low", "medium", "high", "critical"]:
-            severity_breakdown[sev] = SecurityEvent.query.filter(
-                SecurityEvent.severity == sev,
-                SecurityEvent.is_resolved == False,
-            ).count()
+        # One GROUP BY instead of 1 + 4 COUNT queries
+        unresolved_by_severity = {
+            sev: int(n or 0)
+            for sev, n in db.session.query(SecurityEvent.severity, func.count(SecurityEvent.id))
+            .filter(SecurityEvent.is_resolved == False)
+            .group_by(SecurityEvent.severity)
+            .all()
+        }
+        unresolved_security_events = sum(unresolved_by_severity.values())
+        severity_breakdown = {
+            sev: unresolved_by_severity.get(sev, 0) for sev in ["low", "medium", "high", "critical"]
+        }
     except Exception as e:
         logger.debug("unresolved_security_events query failed: %s", e)
         try:
@@ -859,18 +917,15 @@ def _get_security_audit_metrics() -> Dict[str, Any]:
 
     # Login audit
     try:
-        suspicious_logins_30d = UserLoginLog.query.filter(
-            UserLoginLog.timestamp >= cutoff_30d,
-            UserLoginLog.is_suspicious == True,
-        ).count()
-
-        total_logins_30d = UserLoginLog.query.filter(
-            UserLoginLog.timestamp >= cutoff_30d,
-        ).count()
-        failed_logins_30d = UserLoginLog.query.filter(
-            UserLoginLog.timestamp >= cutoff_30d,
-            UserLoginLog.event_type == "login_failed",
-        ).count()
+        # One conditional-aggregate query instead of three COUNTs over the same window
+        suspicious_logins_30d, total_logins_30d, failed_logins_30d = (
+            int(n or 0)
+            for n in db.session.query(
+                func.count(UserLoginLog.id).filter(UserLoginLog.is_suspicious == True),
+                func.count(UserLoginLog.id),
+                func.count(UserLoginLog.id).filter(UserLoginLog.event_type == "login_failed"),
+            ).filter(UserLoginLog.timestamp >= cutoff_30d).one()
+        )
         failed_login_rate_30d = round(
             (failed_logins_30d / total_logins_30d * 100.0) if total_logins_30d else 0.0, 1
         )

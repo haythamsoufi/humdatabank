@@ -1,3 +1,12 @@
+# LOCAL DEVELOPMENT STACK ONLY - not a production deployment descriptor (SEC-6).
+# Every published port binds to 127.0.0.1. Required in a repo-root .env (compose refuses to start without them):
+#   POSTGRES_PASSWORD        URL-safe, e.g. `openssl rand -hex 24`
+#   SECRET_KEY               e.g. `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+#   BACKOFFICE_FLASK_CONFIG  `development` for a local stack (never a default)
+# Optional: API_KEY (no default), POSTGRES_USER, POSTGRES_DB, POSTGRES_DB_TEST (must end in `_test`).
+# Required for the website service: BACKOFFICE_API_KEY (BuildKit secret + runtime env).
+# The Backoffice image runs as uid 10001 (not root); on Linux hosts make bind-mounted
+# Backoffice/instance, uploads and logs writable by that uid (or run with `user:` overridden).
 name: hum-databank-ecosystem
 
 services:
@@ -6,10 +15,11 @@ services:
     container_name: databank-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (use a URL-safe value, e.g. openssl rand -hex 24)}
       POSTGRES_DB: ${POSTGRES_DB:-hum_databank}
     ports:
-      - "5432:5432"
+      # Loopback only (SEC-6): never publish Postgres on all interfaces.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -24,10 +34,10 @@ services:
     container_name: databank-postgres-test
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (use a URL-safe value, e.g. openssl rand -hex 24)}
       POSTGRES_DB: ${POSTGRES_DB_TEST:-hum_databank_test}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata_test:/var/lib/postgresql/data
     healthcheck:
@@ -44,7 +54,7 @@ services:
     container_name: libretranslate
     profiles: ["translate"]
     ports:
-      - "9000:5000"
+      - "127.0.0.1:9000:5000"
     volumes:
       - libretranslate_data:/app/data
     environment:
@@ -66,6 +76,8 @@ services:
       - "127.0.0.1:9100:9100"
     environment:
       - NLLB_SIDECAR_API_KEY=${NLLB_SIDECAR_API_KEY:-}
+      # Sidecar only accepts the literal string "true" (not "1"). Default on for local loopback.
+      - NLLB_ALLOW_UNAUTHENTICATED=${NLLB_ALLOW_UNAUTHENTICATED:-true}
       # Override to trade quality/speed/memory, e.g. the smaller distilled model:
       # - NLLB_MODEL_NAME=facebook/nllb-200-distilled-600M
       - NLLB_MODEL_NAME=${NLLB_MODEL_NAME:-facebook/nllb-200-1.3B}
@@ -78,14 +90,18 @@ services:
     build: ./Backoffice
     container_name: databank-backoffice
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     environment:
-      - FLASK_CONFIG=${BACKOFFICE_FLASK_CONFIG:-development}
-      - SECRET_KEY=${SECRET_KEY:-vxE-FbviIoGmGoivz1-cmqDhLqGsLv_e9BJ0RP0YNcE}
-      - DATABASE_URL=postgresql+psycopg2://app:app@db:5432/hum_databank
-      - DEV_DATABASE_URL=postgresql+psycopg2://app:app@db:5432/hum_databank
-      - TEST_DATABASE_URL=postgresql+psycopg2://app:app@db-test:5432/hum_databank_test
-      - API_KEY=${API_KEY:-databank2026}
+      # No default config: choose explicitly in .env (development for a local stack). A public
+      # deployment must use production/staging and real secrets (SEC-6).
+      - FLASK_CONFIG=${BACKOFFICE_FLASK_CONFIG:?Set BACKOFFICE_FLASK_CONFIG in .env (development for local use only)}
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env (python -c "import secrets; print(secrets.token_urlsafe(48))")}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-hum_databank}
+      - DEV_DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-hum_databank}
+      # Test DB name must stay *_test (tests/db_safety.py refuses anything else).
+      - TEST_DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD}@db-test:5432/${POSTGRES_DB_TEST:-hum_databank_test}
+      # Optional; no default key (set in .env if you use API-key routes locally).
+      - API_KEY=${API_KEY:-}
       - APP_VERSION=1.0.4
       - LOG_LEVEL=INFO
       # Push notifications (optional): mount your Firebase JSON under Backoffice/ and set these in .env
@@ -105,7 +121,7 @@ services:
       # - IFRC_TRANSLATE_API_KEY=${IFRC_TRANSLATE_API_KEY:-}  # optional hosted translation (env name retained)
       # - LIBRE_TRANSLATE_URL=http://libretranslate:5000  # Uncomment when using: docker compose --profile translate up -d
       # - NLLB_SIDECAR_URL=http://nllb:9100  # Uncomment when using: docker compose --profile nllb up -d
-      # - NLLB_SIDECAR_API_KEY=${NLLB_SIDECAR_API_KEY:-}  # only needed if the sidecar enforces one
+      - NLLB_SIDECAR_API_KEY=${NLLB_SIDECAR_API_KEY:-}
     volumes:
       - ./Backoffice/app:/app/app
       - ./Backoffice/scripts:/app/scripts
@@ -129,13 +145,17 @@ services:
       context: ./Website
       args:
         NEXT_PUBLIC_API_URL: http://localhost:5000
+      secrets:
+        - id: backoffice_api_key
+          env: BACKOFFICE_API_KEY
     container_name: databank-website
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - PORT=3000
       - NEXT_PUBLIC_API_URL=http://localhost:5000
       - NEXT_INTERNAL_API_URL=http://backoffice:5000
+      - BACKOFFICE_API_KEY=${BACKOFFICE_API_KEY:?Set BACKOFFICE_API_KEY in .env}
     depends_on:
       backoffice:
         condition: service_started

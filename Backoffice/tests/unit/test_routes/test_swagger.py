@@ -316,7 +316,10 @@ class TestGetOpenApiSpec:
         error_schema = spec["components"]["schemas"]["Error"]
         assert "required" in error_schema
         assert "error" in error_schema["required"]
-        assert "error_id" in error_schema["required"]
+        # error_id is only sent by api_error(); 429s and global handlers omit it, so it is documented
+        # as a property but is not required.
+        assert "error_id" in error_schema["properties"]
+        assert "error_id" not in error_schema["required"]
 
     def test_pagination_schema_properties(self, app):
         with app.app_context():

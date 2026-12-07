@@ -288,7 +288,7 @@
         <h4 class="text-sm font-semibold text-gray-600 mt-6 mb-2">{{ _('Quality Debug') }}</h4>
         <dl class="space-y-2 text-sm">
             <div><dt class="text-xs text-gray-500">{{ _('Analysis Mode') }}</dt><dd class="font-medium text-gray-900">{{ _quality_debug.analysis_mode or '-' }}</dd></div>
-            <div><dt class="text-xs text-gray-500">{{ _('LLM Synthesis Used') }}</dt><dd class="font-medium text-gray-900">{% if _quality_debug.llm_synthesis_used is sameas true %}Yes{% elif _quality_debug.llm_synthesis_used is sameas false %}No{% else %}-{% endif %}</dd></div>
+            <div><dt class="text-xs text-gray-500">{{ _('LLM Synthesis Used') }}</dt><dd class="font-medium text-gray-900">{% if _quality_debug.llm_synthesis_used is sameas true %}{{ _('Yes{%% elif _quality_debug.llm_synthesis_used is sameas false %%}No{%% else %%}-') }}{% endif %}</dd></div>
             <div><dt class="text-xs text-gray-500">{{ _('Analyzer Runtime') }}</dt><dd class="font-medium text-gray-900">{% if _quality_debug.run_elapsed_ms %}{{ _quality_debug.run_elapsed_ms }}ms{% else %}-{% endif %}</dd></div>
             <div><dt class="text-xs text-gray-500">{{ _('Excluded No-Mention Plans') }}</dt><dd class="font-medium text-gray-900">{{ _quality_debug.excluded_no_target_areas if _quality_debug.excluded_no_target_areas is not none else '-' }}</dd></div>
             {% if _quality_debug.semantic_config %}

@@ -361,6 +361,17 @@ class TestApiManagementHelpers:
         assert ep["auth"] == "api_key_or_session"
         assert ep.get("plugin_id") == "fdrs"
 
+    def test_go_documents_registry_is_paginated(self):
+        from app.routes.admin.api_management import get_endpoint_registry
+
+        by_path = {ep["path"]: ep for ep in get_endpoint_registry()}
+        bulk = by_path["/api/mobile/v1/data/go-documents"]
+        per_country = by_path["/api/mobile/v1/data/country-profile/<iso3>/go-documents"]
+        assert bulk["paginated"] is True
+        assert per_country["paginated"] is True
+        assert {p["name"] for p in bulk["query_params"]} >= {"page", "per_page"}
+        assert {p["name"] for p in per_country["query_params"]} >= {"page", "per_page"}
+
     def test_get_endpoint_registry_includes_indicator_bank_app(self):
         from app.routes.admin.api_management import get_endpoint_registry
 

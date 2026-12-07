@@ -492,9 +492,14 @@ def mask_conversation_history(
     history: Optional[Iterable[Any]],
     *,
     form_builder_assistant: bool = False,
+    mask_assistant: bool = False,
 ) -> List[Any]:
     """
     Mask the user turns of a client-supplied conversation history.
+
+    ``mask_assistant=True`` also masks assistant turns - used when the transcript is
+    entirely client-supplied (anonymous callers), where "assistant" text is not provider
+    output we can vouch for (AI-4).
 
     The client's copy of the transcript holds what the user typed before DLP ran (and
     messages they cancelled at the DLP dialog). It is persisted on edit/retry
@@ -509,7 +514,7 @@ def mask_conversation_history(
     skip = _FORM_BUILDER_EXEMPT_KINDS if form_builder_assistant else frozenset()
     masked: List[Any] = []
     for entry in entries:
-        if is_user_history_entry(entry):
+        if isinstance(entry, dict) and (mask_assistant or is_user_history_entry(entry)):
             entry = {
                 k: mask_sensitive_text(v, skip_kinds=skip) if k in ("message", "content") and isinstance(v, str) else v
                 for k, v in entry.items()

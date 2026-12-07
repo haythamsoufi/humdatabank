@@ -11,8 +11,18 @@ from app.utils.mobile.mobile_responses import (
     mobile_bad_request,
     mobile_not_found,
     mobile_ok,
+    mobile_page_meta,
+    mobile_pagination_params,
     mobile_server_error,
 )
+
+# GO document lists (API-14). The defaults are large enough that a client that sends no paging
+# parameters still gets a complete list for a normal country / the whole country set; the maxima are hard caps.
+GO_COUNTRY_DEFAULT_PER_PAGE = 500  # equals the max: the app reads one page and must not truncate a country
+GO_COUNTRY_MAX_PER_PAGE = 500
+GO_ALL_DEFAULT_COUNTRIES_PER_PAGE = 300
+GO_ALL_MAX_COUNTRIES_PER_PAGE = 500
+GO_MAX_DOCUMENTS_PER_COUNTRY = 500
 
 
 def _country_totals(indicator_bank_id, template_id, period_name) -> dict[int, float]:
@@ -672,15 +682,29 @@ def go_documents_all():
             if len(code2) == 2 and code2.isalpha():
                 iso2_to_iso3.setdefault(code2, code3)
 
+        # Bounded response (API-14): countries are paged in ISO3 order and each country's list is
+        # capped. ``by_country`` / ``documents`` / ``available`` keep their shape; ``meta`` carries
+        # the page info and ``document_total`` the uncapped count of a country that was cut.
+        iso3s.sort()
+        page, per_page = mobile_pagination_params(
+            request.args,
+            default_per_page=GO_ALL_DEFAULT_COUNTRIES_PER_PAGE,
+            max_per_page=GO_ALL_MAX_COUNTRIES_PER_PAGE,
+        )
+        page_iso3s = iso3s[(page - 1) * per_page: page * per_page]
+
         grouped, available = fetch_go_documents_by_iso3(iso2_to_iso3)
-        by_country = {
-            iso3: {
-                'documents': grouped.get(iso3, []) if available else [],
-                'available': available,
-            }
-            for iso3 in iso3s
-        }
-        return mobile_ok(data={'by_country': by_country})
+        by_country = {}
+        for iso3 in page_iso3s:
+            documents = grouped.get(iso3, []) if available else []
+            entry = {'documents': documents[:GO_MAX_DOCUMENTS_PER_COUNTRY], 'available': available}
+            if len(documents) > GO_MAX_DOCUMENTS_PER_COUNTRY:
+                entry['document_total'] = len(documents)
+            by_country[iso3] = entry
+        return mobile_ok(
+            data={'by_country': by_country},
+            meta=mobile_page_meta(len(iso3s), page, per_page),
+        )
     except Exception as e:
         current_app.logger.error('mobile_go_documents_all: %s', e, exc_info=True)
         return mobile_server_error('Failed to load operation documents.')
@@ -710,7 +734,16 @@ def country_go_documents(iso3):
             return mobile_ok(data={'documents': [], 'available': True})
 
         documents, available = fetch_go_operation_documents(iso2=iso2, iso3=code)
-        return mobile_ok(data={'documents': documents, 'available': available})
+        page, per_page = mobile_pagination_params(
+            request.args,
+            default_per_page=GO_COUNTRY_DEFAULT_PER_PAGE,
+            max_per_page=GO_COUNTRY_MAX_PER_PAGE,
+        )
+        total = len(documents)
+        return mobile_ok(
+            data={'documents': documents[(page - 1) * per_page: page * per_page], 'available': available},
+            meta=mobile_page_meta(total, page, per_page),
+        )
     except Exception as e:
         current_app.logger.error('mobile_country_go_documents: %s', e, exc_info=True)
         return mobile_server_error('Failed to load operation documents.')

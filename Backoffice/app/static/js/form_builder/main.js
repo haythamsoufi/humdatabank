@@ -306,12 +306,12 @@ function initializePageManagement() {
                     <i class="fas fa-grip-vertical"></i>
                 </div>
                 <input type="hidden" name="page_ids" value="">
-                <input type="text" name="page_names" placeholder="Page name" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 w-full text-sm border-gray-300 rounded-md">
+                <input type="text" name="page_names" placeholder=window.t("Page name") class="shadow-sm focus:ring-blue-500 focus:border-blue-500 w-full text-sm border-gray-300 rounded-md">
                 <input type="hidden" name="page_orders" value="${nextOrder}">
                 <input type="hidden" name="page_name_translations" value="{}">
-                <button type="button" class="move-up-btn text-gray-600 hover:text-gray-800 p-1" title="Move Up"><i class="fas fa-chevron-up w-4 h-4"></i></button>
-                <button type="button" class="move-down-btn text-gray-600 hover:text-gray-800 p-1" title="Move Down"><i class="fas fa-chevron-down w-4 h-4"></i></button>
-                <button type="button" class="remove-page-btn text-red-600 hover:text-red-800 p-1" title="Remove Page"><i class="fas fa-trash w-4 h-4"></i></button>
+                <button type="button" class="move-up-btn text-gray-600 hover:text-gray-800 p-1" title=window.t("Move Up")><i class="fas fa-chevron-up w-4 h-4"></i></button>
+                <button type="button" class="move-down-btn text-gray-600 hover:text-gray-800 p-1" title=window.t("Move Down")><i class="fas fa-chevron-down w-4 h-4"></i></button>
+                <button type="button" class="remove-page-btn text-red-600 hover:text-red-800 p-1" title=window.t("Remove Page")><i class="fas fa-trash w-4 h-4"></i></button>
             `);
             newPageRow.appendChild(pageRowFrag);
 
@@ -1900,7 +1900,7 @@ function showSectionModal(mode, sectionData = null) {
             pageInput.value = effectivePageId;
         }
         pageInput.disabled = true;
-        pageInput.setAttribute('title', 'Page is inherited from the parent section.');
+        pageInput.setAttribute('title', window.t('Page is inherited from the parent section.'));
         const hiddenInput = document.createElement('input');
         hiddenInput.type = 'hidden';
         hiddenInput.name = 'section-page_id';
@@ -1908,7 +1908,7 @@ function showSectionModal(mode, sectionData = null) {
         hiddenInput.value = pageInput.value;
         form.appendChild(hiddenInput);
         if (pageFieldWrapper) {
-            pageFieldWrapper.setAttribute('title', 'Page is inherited from the parent section.');
+            pageFieldWrapper.setAttribute('title', window.t('Page is inherited from the parent section.'));
         }
         if (pageInheritedHint) {
             Utils.showElement(pageInheritedHint);

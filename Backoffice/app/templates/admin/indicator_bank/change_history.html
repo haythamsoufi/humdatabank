@@ -3,7 +3,7 @@
 {% from "components/_page_header.html" import page_header %}
 {% block head %}
     {{ super() }}
-    <style>
+    <style nonce="{{ csp_nonce() }}">
         /* Page-specific custom styling */
 
         /* Change Type Badges */
@@ -103,7 +103,7 @@
         {% if changes %}
             {{ ag_grid_container('changeHistoryGrid', loading_text=_('Loading...'), include_card=false) }}
         {% else %}
-            <p class="text-gray-700 text-center py-4">No change history records found.</p>
+            <p class="text-gray-700 text-center py-4">{{ _('No change history records found.') }}</p>
         {% endif %}
     </div>
 </div>

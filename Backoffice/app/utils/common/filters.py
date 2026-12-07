@@ -112,7 +112,7 @@ def rich_text(value):
     """
     if value is None:
         return Markup("")
-    from app.routes.admin.form_builder.helpers.item_updaters import sanitize_blank_body_html
+    from app.utils.forms.rich_text_sanitizer import sanitize_blank_body_html
 
     return Markup(sanitize_blank_body_html(str(value)))
 

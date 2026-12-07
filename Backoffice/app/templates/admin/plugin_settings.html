@@ -25,7 +25,7 @@
 
     {% if error %}
         <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
-            <strong class="font-bold">Error:</strong>
+            <strong class="font-bold">{{ _('Error:') }}</strong>
             <span class="block sm:inline">{{ error }}</span>
         </div>
     {% endif %}
@@ -36,21 +36,21 @@
             <div class="px-6 py-4 border-b border-gray-200">
                 <h3 class="text-lg font-semibold text-gray-700">
                     <i class="fas fa-info-circle w-5 h-5 mr-2 inline"></i>
-                    Plugin Information
+                    {{ _('Plugin Information') }}
                 </h3>
             </div>
             <div class="p-6">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Plugin Name</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ _('Plugin Name') }}</label>
                         <p class="text-gray-900 font-medium">{{ plugin.display_name or plugin.name }}</p>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Version</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ _('Version') }}</label>
                         <p class="text-gray-900">{{ plugin.version }}</p>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Author</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ _('Author') }}</label>
                         <p class="text-gray-900">
                             {% if plugin.homepage and plugin.author %}
                                 <a href="{{ plugin.homepage }}"
@@ -63,12 +63,12 @@
                         </p>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">License</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ _('License') }}</label>
                         <p class="text-gray-900">{{ plugin.license }}</p>
                     </div>
                     {% if plugin.homepage %}
                     <div class="md:col-span-2">
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Homepage</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ _('Homepage') }}</label>
                         <p class="text-gray-900">
                             <a href="{{ plugin.homepage }}"
                                target="_blank"
@@ -78,7 +78,7 @@
                     </div>
                     {% endif %}
                     <div class="md:col-span-2">
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Description</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">{{ _('Description') }}</label>
                         <p class="text-gray-900">{{ plugin.description }}</p>
                     </div>
                 </div>
@@ -90,7 +90,7 @@
             <div class="px-6 py-4 border-b border-gray-200">
                 <h3 class="text-lg font-semibold text-gray-700">
                     <i class="fas fa-cogs w-5 h-5 mr-2 inline"></i>
-                    Configuration
+                    {{ _('Configuration') }}
                 </h3>
             </div>
             <div class="p-6">
@@ -103,13 +103,13 @@
                                     <p class="text-sm text-gray-500">{{ value }}</p>
                                 </div>
                                 <button class="text-blue-600 hover:text-blue-800 text-sm font-medium">
-                                    Edit
+                                    {{ _('Edit') }}
                                 </button>
                             </div>
                         {% endfor %}
                     </div>
                 {% else %}
-                    <p class="text-gray-500 text-center py-4">No configuration options available for this plugin.</p>
+                    <p class="text-gray-500 text-center py-4">{{ _('No configuration options available for this plugin.') }}</p>
                 {% endif %}
             </div>
         </div>
@@ -122,7 +122,7 @@
                 <div class="px-6 py-4 border-b border-gray-200">
                     <h3 class="text-lg font-semibold text-gray-700">
                         <i class="fas fa-list w-5 h-5 mr-2 inline"></i>
-                        Field Types
+                        {{ _('Field Types') }}
                     </h3>
                 </div>
                 <div class="p-6">
@@ -135,10 +135,10 @@
                                 </div>
                                 <div class="flex flex-wrap gap-2">
                                     <button class="text-blue-600 hover:text-blue-800 text-sm font-medium">
-                                        Configure
+                                        {{ _('Configure') }}
                                     </button>
                                     <button class="text-green-600 hover:text-green-800 text-sm font-medium">
-                                        Test
+                                        {{ _('Test') }}
                                     </button>
                                 </div>
                             </div>
@@ -153,14 +153,14 @@
             <div class="px-6 py-4 border-b border-gray-200">
                 <h3 class="text-lg font-semibold text-gray-700">
                     <i class="fas fa-tools w-5 h-5 mr-2 inline"></i>
-                    Actions
+                    {{ _('Actions') }}
                 </h3>
             </div>
             <div class="p-6">
                 <div class="flex flex-wrap gap-4">
                     <!-- Activation Status and Controls -->
                     <div class="flex items-center space-x-2">
-                        <span class="text-sm font-medium text-gray-700">Status:</span>
+                        <span class="text-sm font-medium text-gray-700">{{ _('Status:') }}</span>
                         {% if plugin.is_active %}
                             {{ status_label_for_active(true) }}
                         {% else %}
@@ -173,30 +173,30 @@
                         <button data-action="deactivate" data-plugin-name="{{ plugin.plugin_id or plugin.name }}"
                                 class="btn btn-warning">
                             <i class="fas fa-pause w-4 h-4 mr-2 inline"></i>
-                            Deactivate
+                            {{ _('Deactivate') }}
                         </button>
                     {% else %}
                         <button data-action="activate" data-plugin-name="{{ plugin.plugin_id or plugin.name }}"
                                 class="btn btn-success">
                             <i class="fas fa-play w-4 h-4 mr-2 inline"></i>
-                            Activate
+                            {{ _('Activate') }}
                         </button>
                     {% endif %}
 
                     <button data-action="reload" data-plugin-name="{{ plugin.plugin_id or plugin.name }}"
                             class="btn btn-warning">
                         <i class="fas fa-sync-alt w-4 h-4 mr-2 inline"></i>
-                        Reload Plugin
+                        {{ _('Reload Plugin') }}
                     </button>
                     <button data-action="export" data-plugin-name="{{ plugin.plugin_id or plugin.name }}"
                             class="btn btn-primary">
                         <i class="fas fa-download w-4 h-4 mr-2 inline"></i>
-                        Export Config
+                        {{ _('Export Config') }}
                     </button>
                     <button data-action="uninstall" data-plugin-name="{{ plugin.plugin_id or plugin.name }}"
                             class="btn btn-danger">
                         <i class="fas fa-trash w-4 h-4 mr-2 inline"></i>
-                        Uninstall Plugin
+                        {{ _('Uninstall Plugin') }}
                     </button>
                 </div>
             </div>
@@ -208,7 +208,7 @@
 <div id="loading-spinner" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50">
     <div class="relative top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2">
         <div class="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
-        <p class="text-white text-center mt-4">Loading...</p>
+        <p class="text-white text-center mt-4">{{ _('Loading...') }}</p>
     </div>
 </div>
 {% endblock %}

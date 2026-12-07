@@ -20,7 +20,7 @@ def compile_locale_catalog(locale: str) -> bool:
         logger.warning('polib not available; cannot compile translations for %s', locale)
         return False
 
-    from app.routes.admin.utilities.helpers import _translations_po_path
+    from app.utils.i18n.translation_paths import _translations_po_path
 
     po_path = _translations_po_path(locale)
     if not os.path.exists(po_path):

@@ -223,6 +223,12 @@ def replace_submitted_document_file(document, file_storage) -> tuple[bool, list[
     if file_size > _MAX_FILE_SIZE_MB * 1024 * 1024:
         return False, [f"File too large. Maximum size is {_MAX_FILE_SIZE_MB}MB."]
 
+    from app.utils.files.file_scanning import check_upload_safe
+
+    scan_error = check_upload_safe(file_storage, label=new_filename)
+    if scan_error:
+        return False, [scan_error]
+
     old_storage_path = document.storage_path or ""
     old_thumb_path = document.thumbnail_relative_path
     old_main_cat = storage.submitted_document_rel_storage_category(old_storage_path)

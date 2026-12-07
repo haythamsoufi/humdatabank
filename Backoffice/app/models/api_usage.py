@@ -23,7 +23,7 @@ class APIUsage(db.Model):
     timestamp = db.Column(db.DateTime, default=utcnow)
     user_agent = db.Column(db.String(255))
     request_data = db.Column(db.JSON)
-    api_key_id = db.Column(db.Integer, db.ForeignKey('api_keys.id'), nullable=True, index=True)
+    api_key_id = db.Column(db.Integer, db.ForeignKey('api_keys.id', ondelete='SET NULL'), nullable=True, index=True)
 
     api_key = db.relationship('APIKey', foreign_keys=[api_key_id])
 

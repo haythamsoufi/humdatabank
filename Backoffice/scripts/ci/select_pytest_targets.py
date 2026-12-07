@@ -3,10 +3,17 @@
 
 Modes
 -----
-skip      No matching tests (CSS, templates, docs, or unmapped Python).
+skip      The diff has nothing that can change behaviour (CSS, templates, docs, assets).
 selected  Run only the test files that match the changed paths.
+smoke     Run the curated smoke/critical suite (``SMOKE_TARGETS``: app boot, critical routes,
+          plugin contract) plus any mapped tests. Chosen when (OPS-3):
+          * dependency / image / migration / config / conftest / shared-fixture files change
+            (``is_smoke_trigger``) - these can break everything while mapping to no test, or
+          * changed ``app/`` / ``config/`` / ``plugins/`` Python maps to no test at all
+            (never silently skipped).
 
-There is no full-suite / ``not slow`` fallback — that still takes too long.
+There is no full-suite fallback here — that takes too long for a PR. The full suite (plus coverage)
+runs nightly in ``.github/workflows/nightly-tests.yml``.
 
 Usage (from repo root or Backoffice/):
     python Backoffice/scripts/ci/select_pytest_targets.py --base-ref "$BASE"
@@ -74,6 +81,62 @@ RENDER_PREFIXES = (
     "plugins/fdrs/",
 )
 
+# Smoke / critical suite: boots the app factory, hits the critical admin/focal/public routes and
+# runs the plugin contract. Missing files are dropped, so renames never make the selector fail.
+SMOKE_TARGETS = (
+    "tests/unit/test_app/test_app_init.py",
+    "tests/unit/test_app/test_bootstrap.py",
+    "tests/integration/test_critical_routes_admin.py",
+    "tests/integration/test_critical_routes_focal.py",
+    "tests/integration/test_public_routes.py",
+    "tests/unit/test_plugins/test_plugin_contract.py",
+)
+
+# Infrastructure files that can break every test but map to no test by name.
+SMOKE_TRIGGER_NAMES = frozenset(
+    {
+        "Dockerfile",
+        ".dockerignore",
+        "entrypoint.sh",
+        "sshd_config",
+        "pytest.ini",
+        "conftest.py",
+        "shared_fixtures.py",
+        "db_safety.py",
+        "run.py",
+    }
+)
+SMOKE_TRIGGER_PREFIXES = ("migrations/", "config/", "docker/")
+# Python that must never map to "nothing": changed files here without a matching test run smoke.
+MUST_BE_TESTED_PREFIXES = ("app/", "config/", "plugins/")
+
+# DB-free AI / upload guards (CI job ``ai-guards``; ``--noconftest``). Keep in
+# sync with files on disk; ``TestDbFreeGuards`` asserts every path exists.
+DB_FREE_GUARD_TESTS = (
+    "tests/unit/test_plugins/test_plugin_upload_scanning.py",
+    "tests/unit/test_routes/test_app_upload_scanning.py",
+    "tests/unit/test_services/test_ai_permission_epoch_wiring.py",
+    "tests/unit/test_services/test_ai_runtime_hardening.py",
+    "tests/unit/test_utils/test_file_scanning.py",
+    "tests/unit/test_services/test_ai_history_safety.py",
+    "tests/unit/test_utils/test_ai_pricing.py",
+    "tests/unit/test_utils/test_ai_source_trust.py",
+    "tests/unit/test_services/test_ai_dev_map_paths.py",
+    "tests/unit/test_services/test_ai_regression_runner.py",
+    "tests/unit/test_services/test_ai_ws_docs_qa.py",
+)
+
+# Dedicated tests for infrastructure files (added on top of the smoke suite).
+INFRA_EXTRA_TESTS = {
+    "Dockerfile": ("tests/unit/test_app/test_container_hardening.py",),
+    "entrypoint.sh": ("tests/unit/test_app/test_container_hardening.py",),
+    "sshd_config": ("tests/unit/test_app/test_container_hardening.py",),
+    "docker/": ("tests/unit/test_app/test_container_hardening.py",),
+    "migrations/": ("tests/unit/test_scripts/test_check_alembic_single_head.py",),
+    "tests/shared_fixtures.py": ("tests/unit/test_utils/test_db_safety_guard.py",),
+    "tests/db_safety.py": ("tests/unit/test_utils/test_db_safety_guard.py",),
+}
+
 
 @dataclass(frozen=True)
 class PytestPlan:
@@ -116,6 +179,37 @@ def is_pytest_file(rel: str) -> bool:
         return False
     parts = Path(rel).parts
     return "tests" in parts
+
+
+def is_smoke_trigger(rel: str) -> bool:
+    """True for files that can break the whole app/test run without mapping to a test (OPS-3)."""
+    name = Path(rel).name
+    if name.startswith("requirements") and name.endswith(".txt"):
+        return True
+    if name in SMOKE_TRIGGER_NAMES:
+        return True
+    return rel.startswith(SMOKE_TRIGGER_PREFIXES)
+
+
+def _infra_extra_tests(rel: str) -> tuple[str, ...]:
+    extras: list[str] = []
+    for key, tests in INFRA_EXTRA_TESTS.items():
+        if rel == key or (key.endswith("/") and rel.startswith(key)):
+            extras.extend(tests)
+    return tuple(extras)
+
+
+def _loose_name_matches(rel: str, test_files: list[Path], root: Path) -> set[str]:
+    """Fallback for unmapped Python: any test module whose name contains the changed module's stem."""
+    stem = Path(rel).stem
+    if len(stem) < 4 or stem == "__init__":
+        return set()
+    needle = f"test_{stem}"
+    return {
+        _posix(path.relative_to(root))
+        for path in test_files
+        if needle in path.name or f"{stem}_test" in path.name
+    }
 
 
 def is_ignorable(rel: str) -> bool:
@@ -346,20 +440,53 @@ def plan_pytest_run(
     if not rels:
         return PytestPlan("skip", (), "No Backoffice files in the diff", False)
 
+    # OPS-3: infrastructure files (requirements, Dockerfile, migrations, config, conftest, shared
+    # fixtures...) always run the smoke suite, even though most are "ignorable" by suffix.
+    smoke_triggers = [rel for rel in rels if is_smoke_trigger(rel)]
+
     actionable = [rel for rel in rels if not is_ignorable(rel)]
     if substantive_rels is not None:
         actionable = [rel for rel in actionable if rel in substantive_rels]
-    if not actionable:
+    if not actionable and not smoke_triggers:
         return PytestPlan("skip", (), "Diff is non-Python (templates/static/docs)", False)
 
     test_files = _iter_existing_tests(root)
     targets: set[str] = set()
+    unmapped: list[str] = []
     for rel in actionable:
-        targets.update(map_changed_file(rel, root, test_files))
+        hits = map_changed_file(rel, root, test_files)
+        if not any((root / hit).exists() for hit in hits):
+            hits = hits | _loose_name_matches(rel, test_files, root)
+            if (
+                not any((root / hit).exists() for hit in hits)
+                and rel.endswith(".py")
+                and rel.startswith(MUST_BE_TESTED_PREFIXES)
+            ):
+                unmapped.append(rel)
+        targets.update(hits)
+
+    run_smoke = bool(smoke_triggers or unmapped)
+    reasons: list[str] = []
+    if smoke_triggers:
+        for rel in smoke_triggers:
+            targets.update(_infra_extra_tests(rel))
+        reasons.append("infrastructure change (" + ", ".join(sorted(smoke_triggers)[:5]) + ")")
+    if unmapped:
+        reasons.append("no matching tests for " + ", ".join(sorted(unmapped)[:5]))
+    if run_smoke:
+        targets.update(SMOKE_TARGETS)
 
     existing = tuple(
         sorted(t for t in targets if (root / t).exists())
     )
+    needs_render = any(t.startswith(RENDER_PREFIXES) for t in existing)
+    if run_smoke:
+        if not existing:
+            # Never exit green on "nothing to run" when something risky changed.
+            raise SystemExit(
+                "OPS-3: risky change but no smoke targets exist on disk: " + "; ".join(reasons)
+            )
+        return PytestPlan("smoke", existing, "Smoke suite: " + "; ".join(reasons), needs_render)
     if not existing:
         return PytestPlan(
             "skip",
@@ -368,7 +495,6 @@ def plan_pytest_run(
             False,
         )
 
-    needs_render = any(t.startswith(RENDER_PREFIXES) for t in existing)
     return PytestPlan("selected", existing, "Mapped changed files to tests", needs_render)
 
 
@@ -431,17 +557,29 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Append skip/mode/targets to $GITHUB_OUTPUT.",
     )
+    parser.add_argument(
+        "--print-db-free-guards",
+        action="store_true",
+        help="Print DB-free AI/upload guard test paths (space-separated) and exit.",
+    )
     args = parser.parse_args(argv)
+
+    if args.print_db_free_guards:
+        print(" ".join(DB_FREE_GUARD_TESTS))
+        return 0
 
     empty_base = (
         not args.base_ref
         or args.base_ref == "0000000000000000000000000000000000000000"
     )
     if args.base_ref and empty_base:
+        # First push to a branch / unknown base: cannot map a diff, so run the smoke suite
+        # rather than silently skipping (OPS-3) or running the full suite.
+        smoke = tuple(sorted(t for t in SMOKE_TARGETS if (BACKOFFICE_ROOT / t).exists()))
         plan = PytestPlan(
-            "skip",
-            (),
-            "No base SHA available — skipping pytest rather than the full suite",
+            "smoke",
+            smoke,
+            "No base SHA available - running the smoke suite instead of a mapped selection",
             False,
         )
     else:

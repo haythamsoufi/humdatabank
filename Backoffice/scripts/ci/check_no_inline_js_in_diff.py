@@ -50,22 +50,26 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+def git_text(args: list[str]) -> str:
+    """Run git and decode as UTF-8. Windows consoles are often cp1252, which crashes on a non-ASCII diff."""
+    raw = subprocess.check_output(args)
+    return raw.decode("utf-8", errors="replace")
+
+
 def run_git_diff(base_ref: str | None = None) -> str:
     if base_ref:
         # CI mode: diff PR branch against its merge base so we only inspect
         # lines actually introduced by the PR (not the full branch history).
-        return subprocess.check_output(
-            ["git", "diff", f"{base_ref}...HEAD", "--unified=0"], text=True
-        )
+        return git_text(["git", "diff", f"{base_ref}...HEAD", "--unified=0"])
     # Local mode: staged diff first (pre-commit hook), then working-tree diff.
     try:
-        staged = subprocess.check_output(["git", "diff", "--cached", "--unified=0"], text=True)
+        staged = git_text(["git", "diff", "--cached", "--unified=0"])
     except Exception as e:
         logger.debug("git diff --cached failed: %s", e)
         staged = ""
     if staged.strip():
         return staged
-    return subprocess.check_output(["git", "diff", "--unified=0"], text=True)
+    return git_text(["git", "diff", "--unified=0"])
 
 
 def scan_diff(diff: str) -> list[str]:

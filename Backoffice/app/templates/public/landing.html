@@ -169,13 +169,13 @@
     </section>
 
     <!-- Footer -->
-    <footer class="bg-gray-900 text-gray-400 py-10 relative">
+    <footer class="bg-gray-900 text-gray-300 py-10 relative">
         <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row gap-8 items-center justify-between text-base">
             <span>&copy; {{ current_year }} {{ ORG_NAME }}. {{ _('All rights reserved.') }}</span>
             {% set org_domain = get_organization_domain() %}
             {% if org_domain %}
             <div class="flex gap-8 text-lg">
-                <a href="https://www.{{ org_domain }}/" target="_blank" class="hover:text-white transition"><i class="fa-solid fa-globe"></i></a>
+                <a href="https://www.{{ org_domain }}/" target="_blank" rel="noopener noreferrer" class="hover:text-white transition"><i class="fa-solid fa-globe"></i></a>
             </div>
             {% endif %}
             </div>

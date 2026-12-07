@@ -46,7 +46,7 @@
         if (!row || typeof row !== 'object') return row;
         return Object.assign({}, row, {
             question_text: pickTextField(row, 'question_text', 'Question', 'question'),
-            answer_text: pickTextField(row, 'answer_text', 'Answer Text', 'answer'),
+            answer_text: pickTextField(row, 'answer_text', window.t('Answer Text'), 'answer'),
             definition_text: pickTextField(row, 'definition_text', 'Definition', 'definition'),
         });
     }
@@ -442,8 +442,8 @@
             selectEl: periodEl,
             periodsUrl: config.periodsUrl,
             templateId: templateId,
-            emptyLabel: 'Select template first',
-            chooseLabel: 'Choose period',
+            emptyLabel: window.t('Select template first'),
+            chooseLabel: window.t('Choose period'),
         });
     }
 
@@ -735,8 +735,11 @@
         setSendEnabled(!!document.getElementById('vqs-country')?.value);
     });
     document.getElementById('vqs-send')?.addEventListener('click', function () {
-        if (!getSelectedSummaryCountry() || !window.confirm(t.sendConfirm || 'Send to focal points?')) return;
-        sendOpenQuestions().catch(function (e) { showFeedback(e.message, 'error'); });
+        if (!getSelectedSummaryCountry()) return;
+        window.confirmAsync(t.sendConfirm || window.t('Send to focal points?')).then(function (ok) {
+            if (!ok) return;
+            sendOpenQuestions().catch(function (e) { showFeedback(e.message, 'error'); });
+        });
     });
     document.getElementById('vq-refresh')?.addEventListener('click', loadRows);
 

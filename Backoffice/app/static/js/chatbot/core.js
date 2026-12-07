@@ -919,9 +919,9 @@ export class HumDatabankChatbot {
         // high / medium / low are grounding scores for answers checked against sources.
         // "unverified" is a refusal or greeting: there is nothing to ground, so no badge.
         const colorMap = {
-            high:   { bg: '#dcfce7', color: '#166534', icon: '●', label: 'High confidence' },
-            medium: { bg: '#fef9c3', color: '#854d0e', icon: '●', label: 'Medium confidence' },
-            low:    { bg: '#fee2e2', color: '#991b1b', icon: '●', label: 'Low confidence' },
+            high:   { bg: '#dcfce7', color: '#166534', icon: '●', label: window.t('High confidence') },
+            medium: { bg: '#fef9c3', color: '#854d0e', icon: '●', label: window.t('Medium confidence') },
+            low:    { bg: '#fee2e2', color: '#991b1b', icon: '●', label: window.t('Low confidence') },
         };
         let level = (confidence && colorMap[confidence]) ? confidence : null;
         if (!level && (confidence == null || confidence === '') && groundingScore != null) {

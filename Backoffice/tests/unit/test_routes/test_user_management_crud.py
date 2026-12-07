@@ -1234,6 +1234,31 @@ class TestArchiveUser:
         )
         assert resp.status_code == 302
 
+    def test_deactivation_revokes_sessions_keys_and_devices(self, logged_in_client, db_session):
+        """PL-10: deactivating cuts off every credential, not just future logins."""
+        user = create_test_user(db_session, email="deactivate_revoke@example.com")
+        with patch(
+            "app.utils.auth.account_deactivation.revoke_user_access_on_deactivation"
+        ) as revoke:
+            resp = logged_in_client.post(
+                f"/admin/users/archive/{user.id}", follow_redirects=False
+            )
+        assert resp.status_code == 302
+        revoke.assert_called_once()
+        assert revoke.call_args.args[0] == user.id
+
+    def test_reactivation_does_not_revoke_anything(self, logged_in_client, db_session):
+        user = create_test_user(
+            db_session, email="reactivate_no_revoke@example.com", active=False
+        )
+        with patch(
+            "app.utils.auth.account_deactivation.revoke_user_access_on_deactivation"
+        ) as revoke:
+            logged_in_client.post(
+                f"/admin/users/archive/{user.id}", follow_redirects=False
+            )
+        revoke.assert_not_called()
+
     def test_reactivates_inactive_user(self, logged_in_client, db_session, app):
         user = create_test_user(
             db_session, email="reactivate_me@example.com", active=False

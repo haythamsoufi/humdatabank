@@ -18,7 +18,7 @@ cd Backoffice/azure
 ```
 
 ### Option 2: Manual (60 minutes) 📖
-Follow the [Deployment Guide](./DEPLOYMENT_GUIDE.md)
+Follow the [Azure App Service runbook](../docs/runbooks/deployment/azure-app-service.md)
 
 ---
 
@@ -26,8 +26,8 @@ Follow the [Deployment Guide](./DEPLOYMENT_GUIDE.md)
 
 | File | Purpose |
 |------|---------|
-| **[DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md)** | Complete deployment instructions, requirements & troubleshooting |
-| **[CHECKLIST.md](./CHECKLIST.md)** | Verification checklist for deployment |
+| **[azure-app-service.md](../docs/runbooks/deployment/azure-app-service.md)** | Complete deployment instructions, requirements & troubleshooting (runbook) |
+| **[release-process.md](../docs/runbooks/development/release-process.md)** | Release / verification checklist |
 | **azure-deploy.ps1** | Automated deployment script (Windows) |
 | **azure-deploy.sh** | Automated deployment script (Linux/macOS) |
 | **azure.env.template** | Environment variables template |
@@ -146,7 +146,7 @@ After deployment:
 **Ready to deploy?**
 
 - 🚀 **Fastest**: Run `.\azure-deploy.ps1`
-- 📖 **Learning**: Follow [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md)
-- ✅ **Verifying**: Use [CHECKLIST.md](./CHECKLIST.md)
+- 📖 **Learning**: Follow [azure-app-service.md](../docs/runbooks/deployment/azure-app-service.md)
+- ✅ **Verifying**: Use [release-process.md](../docs/runbooks/development/release-process.md)
 
 **Last Updated:** October 2025

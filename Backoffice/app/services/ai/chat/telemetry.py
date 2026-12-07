@@ -345,9 +345,9 @@ class ChatbotTelemetryService:
         if provider != "openai":
             return 0.0
         try:
-            from flask import current_app
+            from app.services.ai import ai_settings
             from app.utils.ai.ai_pricing import estimate_chat_cost
-            model_name = model or current_app.config.get("OPENAI_MODEL", "gpt-5-mini")
+            model_name = model or ai_settings.get_model("chat")
             return estimate_chat_cost(model_name, input_tokens, output_tokens)
         except Exception:
             return 0.0

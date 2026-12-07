@@ -9,8 +9,8 @@ const DEFAULT_LABELS = {
     loadingIndicators: 'Loading indicators…',
     noIndicators: 'No indicators match your filters.',
     selectAtLeastOne: 'Select at least one indicator to continue.',
-    templateNameRequired: 'Template name is required.',
-    createFailed: 'Could not create the template. Please try again.',
+    templateNameRequired: window.t('Template name is required.'),
+    createFailed: window.t('Could not create the template. Please try again.'),
     creating: 'Creating template…',
     selectedCount: '{count} selected',
     matchCount: '{count} indicators',
@@ -25,7 +25,7 @@ const DEFAULT_LABELS = {
     noFilterOptions: 'No options available',
     filterCount: '{count} selected',
     disaggEligibleSummary: 'Applies to {eligible} of {selected} selected indicators with units that support sex/age disaggregation.',
-    disaggAgeGroupsHint: 'Leave empty to use platform defaults when age breakdown is allowed.',
+    disaggAgeGroupsHint: window.t('Leave empty to use platform defaults when age breakdown is allowed.'),
 };
 
 const DISAGGREGATION_PRESETS = {
@@ -424,7 +424,7 @@ export function initIndicatorBankWizard(config) {
             credentials: 'same-origin',
         });
         if (!response.ok) {
-            throw new Error('Failed to load filter options');
+            throw new Error(window.t('Failed to load filter options'));
         }
         const payload = await response.json();
         state.filterOptions = payload;
@@ -774,7 +774,7 @@ export function initIndicatorBankWizard(config) {
             });
 
             if (!response.ok) {
-                throw new Error('Failed to load indicators');
+                throw new Error(window.t('Failed to load indicators'));
             }
 
             const payload = await response.json();
@@ -924,7 +924,7 @@ export function initIndicatorBankWizard(config) {
             bucket.className = 'nt-section-bucket';
             bucket.innerHTML = `
                 <div class="nt-section-bucket__header">
-                    <input type="text" class="nt-section-bucket__name-input" value="" maxlength="100" aria-label="Section name">
+                    <input type="text" class="nt-section-bucket__name-input" value="" maxlength="100" aria-label=window.t("Section name")>
                     <span class="nt-section-bucket__count"></span>
                 </div>
                 <div class="nt-section-bucket__items"></div>
@@ -1172,7 +1172,7 @@ export function initIndicatorBankWizard(config) {
         updateAccessSummary();
         els.templateAccessBtn.addEventListener('click', () => {
             window.showTemplateAccessModal({
-                title: 'Template Access Management',
+                title: window.t('Template Access Management'),
                 ownerFieldName: 'owned_by',
                 sharedFieldName: 'shared_with_admins',
                 ownerChoices: config.ownerChoices || [],

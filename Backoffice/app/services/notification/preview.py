@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from flask_babel import gettext as _
 
+from app.utils.api.api_errors import ClientInputError
 from app.models.enums import NotificationType
 from app.services.notification.core import (
     IN_APP_ONLY_NOTIFICATION_TYPES,
@@ -110,7 +111,7 @@ def render_notification_preview(
     if not variant and variants:
         variant = variants[0]
     if not variant:
-        raise ValueError(f"No preview variants for notification type '{type_key}'.")
+        raise ClientInputError(f"No preview variants for notification type '{type_key}'.")
 
     locale_to_use = (locale or "en").strip().lower() or "en"
     params = _sample_params_for_locale(locale_to_use)

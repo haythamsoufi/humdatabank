@@ -5,6 +5,8 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence
 
+from app.utils.api.api_errors import ClientInputError
+
 try:
     from flask import current_app, has_app_context
     from app.models import SystemSettings
@@ -1137,14 +1139,14 @@ def set_mobile_min_app_version(version: str, *, user_id: Optional[int] = None) -
     if version is None:
         version = ""
     if not isinstance(version, str):
-        raise ValueError("mobile_min_app_version must be a string")
+        raise ClientInputError("mobile_min_app_version must be a string")
 
     normalized = version.strip()
     if normalized:
         if len(normalized) > 32:
-            raise ValueError("Version is too long (max 32 characters)")
+            raise ClientInputError("Version is too long (max 32 characters)")
         if not _MOBILE_MIN_SEMVER_PATTERN.match(normalized):
-            raise ValueError("Use numeric semver segments only (e.g. 1.2.0)")
+            raise ClientInputError("Use numeric semver segments only (e.g. 1.2.0)")
 
     if SystemSettings is None or db is None or not has_app_context():
         data = read_settings()

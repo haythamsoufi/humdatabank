@@ -245,7 +245,7 @@
           <span class="cursor-move text-gray-400">≡</span>
           <span class="chip-label text-gray-700" contenteditable="true" spellcheck="false">{{ val }}</span>
           <input type="hidden" name="{{ field_name }}" value="{{ val }}" />
-          <button type="button" class="chip-remove ml-0.5 text-gray-400 hover:text-red-600 transition-colors">
+          <button type="button" class="chip-remove ml-0.5 text-gray-400 hover:text-red-600 transition-colors" aria-label="{{ _('Remove')|forceescape }}" title="{{ _('Remove')|forceescape }}">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
             </svg>
@@ -658,7 +658,7 @@
                value="{{ current_chatbot_name or '' }}"
                maxlength="80"
                class="w-full md:w-1/3 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
-               placeholder="ChatFDS" />
+               placeholder="{{ _('ChatFDS')|forceescape }}" />
         <p class="text-xs text-gray-400 mt-1">{{ _('Leave empty to use the generic assistant label.') }}</p>
       </div>
     </div>
@@ -1298,7 +1298,7 @@
                  class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm" />
           <button type="button"
                   class="ai-toggle-pw text-gray-400 hover:text-gray-600 transition"
-                  title="{{ _('Show/hide')|forceescape }}">
+                  title="{{ _('Show/hide')|forceescape }}" aria-label="{{ _('Show/hide')|forceescape }}">
             <i class="fas fa-eye text-xs"></i>
           </button>
           {% if f.is_set %}

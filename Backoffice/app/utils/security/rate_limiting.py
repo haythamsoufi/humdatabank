@@ -19,10 +19,24 @@ _rl_logger = logging.getLogger(__name__)
 # (login, password reset, mobile token endpoints) opt in with ``shared=True`` and then
 # count in the shared auth-state store (Redis, or the auth_state_entry table) so the
 # limit holds across Gunicorn workers.
-_rate_limit_storage = defaultdict(lambda: deque(maxlen=100))
+# Buckets are plain deques (NOT ``maxlen``-bounded): a bounded deque silently capped every
+# limit at its maxlen, so limits above it could never fire. Size is naturally bounded by the
+# limit itself (a full bucket refuses new entries) and idle buckets are pruned below.
+_rate_limit_storage = defaultdict(deque)
 _rate_limit_lock = threading.Lock()
+_MEMORY_PRUNE_THRESHOLD = 5000
 
 _WINDOW_SECONDS = 60
+_MAX_KEY_LENGTH = 100  # shared-store key column is 128 chars incl. the ``:<window>`` suffix
+
+
+def _bounded_key(key: str) -> str:
+    """Keep ``key`` within the shared store's key length (long keys are hashed, still unique)."""
+    if len(key) <= _MAX_KEY_LENGTH:
+        return key
+    import hashlib
+
+    return f"h_{hashlib.sha256(key.encode('utf-8')).hexdigest()[:48]}"
 
 
 def _use_shared_store() -> bool:
@@ -31,6 +45,28 @@ def _use_shared_store() -> bool:
     if redis_configured(current_app):
         return True
     return str(current_app.config.get("RATE_LIMIT_SHARED_FALLBACK") or "memory").lower() == "db"
+
+
+def _redis_shared_store() -> bool:
+    from app.utils.security.security_startup import redis_configured
+
+    return bool(redis_configured(current_app))
+
+
+def resolve_shared(shared) -> bool:
+    """``True``/``False`` as given; ``None`` (auto) means shared only when Redis is configured.
+
+    High-volume limiters use auto so they never turn into a database write per request when
+    only the ``db`` fallback store exists; security-critical ones pass ``shared=True``.
+    """
+    if shared is None:
+        return _redis_shared_store()
+    return bool(shared)
+
+
+def _next_window_retry_after(now: float) -> int:
+    """Seconds until the current fixed shared-store window rolls over (>= 1)."""
+    return max(1, int(_WINDOW_SECONDS - (now % _WINDOW_SECONDS)) + 1)
 
 
 def _shared_limit_exceeded(key: str, limit: int, now: float) -> bool | None:
@@ -46,28 +82,47 @@ def _shared_limit_exceeded(key: str, limit: int, now: float) -> bool | None:
     return count > limit
 
 
-def _memory_limit_exceeded(key: str, limit: int, now: float) -> bool:
+def _prune_memory_buckets(now: float) -> None:
+    """Drop idle buckets so per-user/per-endpoint keys cannot grow the dict without bound."""
+    for stale in [k for k, b in _rate_limit_storage.items() if not b or b[-1] < now - _WINDOW_SECONDS]:
+        _rate_limit_storage.pop(stale, None)
+
+
+def _memory_check(key: str, limit: int, now: float) -> tuple:
+    """``(exceeded, retry_after_seconds)`` for the in-process sliding window."""
     with _rate_limit_lock:
+        if len(_rate_limit_storage) > _MEMORY_PRUNE_THRESHOLD:
+            _prune_memory_buckets(now)
         bucket = _rate_limit_storage[key]
         while bucket and bucket[0] < now - _WINDOW_SECONDS:
             bucket.popleft()
         if len(bucket) >= limit:
-            return True
+            retry_after = max(1, int(bucket[0] + _WINDOW_SECONDS - now) + 1) if bucket else _WINDOW_SECONDS
+            return True, retry_after
         bucket.append(now)
-        return False
+        return False, 0
 
 
-def hit_rate_limit(key: str, limit: int, *, shared: bool = False) -> bool:
-    """Record one hit for ``key``; True when the per-minute ``limit`` is exceeded."""
+def _memory_limit_exceeded(key: str, limit: int, now: float) -> bool:
+    return _memory_check(key, limit, now)[0]
+
+
+def check_rate_limit(key: str, limit: int, *, shared: bool = False) -> tuple:
+    """Record one hit for ``key``; ``(exceeded, retry_after_seconds)`` (retry_after is 0 when allowed)."""
     now = time.time()
     if shared and _use_shared_store():
         exceeded = _shared_limit_exceeded(key, limit, now)
         if exceeded is not None:
-            return exceeded
-    return _memory_limit_exceeded(key, limit, now)
+            return exceeded, (_next_window_retry_after(now) if exceeded else 0)
+    return _memory_check(key, limit, now)
 
 
-def rate_limit(requests_per_minute=10, key_func=None, flash_message=None, redirect_to=None, methods=None, on_limit=None, shared=False):
+def hit_rate_limit(key: str, limit: int, *, shared: bool = False) -> bool:
+    """Record one hit for ``key``; True when the per-minute ``limit`` is exceeded."""
+    return check_rate_limit(key, limit, shared=shared)[0]
+
+
+def rate_limit(requests_per_minute=10, key_func=None, flash_message=None, redirect_to=None, methods=None, on_limit=None, shared=False, limit_func=None):
     """
     Rate limiting decorator for Flask routes.
 
@@ -83,7 +138,13 @@ def rate_limit(requests_per_minute=10, key_func=None, flash_message=None, redire
             behaviour applies.  Use this for graceful degradation (e.g. serving a
             stale cache entry rather than an error).
         shared: Count in the shared auth-state store (cross-worker) instead of process
-            memory. Use for login/reset/token endpoints.
+            memory. Use for login/reset/token endpoints. ``None`` = auto (shared only
+            when Redis is configured).
+        limit_func: Optional callable() returning the per-minute limit for this request
+            (e.g. an API key's configured limit); falls back to ``requests_per_minute``.
+
+    A 429 always carries a real ``Retry-After`` header. Any ``/api/`` path gets a JSON 429
+    (never a redirect, which would bounce a machine client back to the same URL).
 
     Returns:
         Decorator function
@@ -117,7 +178,16 @@ def rate_limit(requests_per_minute=10, key_func=None, flash_message=None, redire
                 # Use get_client_ip() to properly handle proxies
                 key = get_client_ip()
 
-            if hit_rate_limit(key, requests_per_minute, shared=shared):
+            limit = requests_per_minute
+            if limit_func is not None:
+                try:
+                    limit = int(limit_func() or requests_per_minute)
+                except Exception:
+                    limit = requests_per_minute
+
+            exceeded, retry_after = check_rate_limit(_bounded_key(key), limit, shared=resolve_shared(shared))
+            if exceeded:
+                retry_after = retry_after or _WINDOW_SECONDS
                 current_app.logger.warning(f"Rate limit exceeded for {key} on {request.endpoint}")
 
                 # Give the caller a chance to return a graceful fallback response
@@ -127,16 +197,17 @@ def rate_limit(requests_per_minute=10, key_func=None, flash_message=None, redire
                     if fallback_response is not None:
                         return fallback_response
 
-                if is_json_request():
+                if is_json_request() or (request.path or '').startswith('/api/'):
                     return json_error(
                         'Rate limit exceeded. Please try again later.',
                         429,
                         success=False,
                         error='Rate limit exceeded. Please try again later.',
-                        retry_after=60,
+                        error_code='RATE_LIMIT_EXCEEDED',
+                        retry_after=retry_after,
                     )
 
-                message = flash_message or f'Rate limit exceeded. Please wait {60} seconds before trying again.'
+                message = flash_message or f'Rate limit exceeded. Please wait {retry_after} seconds before trying again.'
                 flash(message, 'warning')
 
                 if redirect_to:
@@ -213,13 +284,105 @@ def _api_rate_limit_identity_key() -> str:
     integrators, while a trusted key gets no benefit from being a distinct, known
     caller.
     """
+    token = _peek_api_credential()
+    if token:
+        import hashlib
+        return f"key_{hashlib.sha256(token.encode('utf-8')).hexdigest()[:16]}"
+    return f"api_{get_client_ip()}"
+
+
+def _peek_api_credential() -> str:
+    """The presented API credential (Bearer, ``X-API-Key`` or ``?api_key=``), header peek only."""
     auth_header = request.headers.get('Authorization', '')
     if auth_header.startswith('Bearer '):
         token = auth_header[len('Bearer '):].strip()
         if token:
-            import hashlib
-            return f"key_{hashlib.sha256(token.encode('utf-8')).hexdigest()[:16]}"
-    return f"api_{get_client_ip()}"
+            return token
+    header_key = (request.headers.get('X-API-Key') or request.headers.get('X-API-KEY') or '').strip()
+    if header_key:
+        return header_key
+    for name in ("api_key", "apiKey", "apikey"):
+        value = (request.args.get(name) or '').strip()
+        if value:
+            return value
+    return ''
+
+
+# Per-process cache of "API key hash -> configured rate_limit_per_minute" so the decorator can
+# honour a key's own limit without a DB lookup on every request.
+_KEY_LIMIT_CACHE: dict = {}
+_KEY_LIMIT_TTL_SECONDS = 60
+_KEY_LIMIT_CACHE_MAX = 2048
+_UNKNOWN_KEY = object()
+
+
+def _configured_api_key_limit(token: str):
+    """The key's configured per-minute limit, or ``_UNKNOWN_KEY`` when no such key exists.
+
+    The env ``MOBILE_APP_API_KEY`` fallback uses ``MOBILE_APP_API_KEY_RATE_LIMIT_PER_MINUTE``.
+    Lookup failures (DB down) return ``None`` so the caller keeps the decorator's default.
+    """
+    import hashlib
+
+    digest = hashlib.sha256(token.encode('utf-8')).hexdigest()
+    now = time.monotonic()
+    cached = _KEY_LIMIT_CACHE.get(digest)
+    if cached is not None and cached[1] > now:
+        return cached[0]
+    try:
+        from app.models.api_key_management import APIKey
+
+        limit = APIKey.query.with_entities(APIKey.rate_limit_per_minute).filter(
+            APIKey.key_hash == APIKey.hash_key(token)
+        ).scalar()
+        if limit is None:
+            from app.services.security.api_authentication import _plaintext_matches_env_mobile_api_key
+
+            if _plaintext_matches_env_mobile_api_key(token):
+                limit = int(current_app.config.get('MOBILE_APP_API_KEY_RATE_LIMIT_PER_MINUTE') or 300)
+            else:
+                limit = _UNKNOWN_KEY
+    except Exception as exc:
+        _rl_logger.debug("API key rate-limit lookup failed: %s", exc)
+        try:
+            from app import db
+
+            db.session.rollback()
+        except Exception:
+            pass
+        return None
+    if len(_KEY_LIMIT_CACHE) >= _KEY_LIMIT_CACHE_MAX:
+        _KEY_LIMIT_CACHE.clear()
+    _KEY_LIMIT_CACHE[digest] = (limit, now + _KEY_LIMIT_TTL_SECONDS)
+    return limit
+
+
+def _api_rate_limit_policy(default_limit: int) -> tuple:
+    """``(bucket, limit)`` for this request, computed once per request.
+
+    * no credential           -> per-IP bucket at ``default_limit``;
+    * credential of a real key -> per-key bucket at **that key's configured limit** (so a key
+      raised above the default is not throttled to it, and the in-view per-key check in
+      ``api_authentication`` counts the same budget rather than a second, tighter one);
+    * credential that matches no key -> per-IP bucket at ``default_limit``, so guessing keys
+      cannot mint a fresh bucket per guess.
+    """
+    from flask import g
+
+    cached = getattr(g, '_api_rl_policy', None)
+    if cached is not None and cached[0] == default_limit:
+        return cached[1], cached[2]
+    bucket = _api_rate_limit_identity_key()
+    limit = default_limit
+    token = _peek_api_credential()
+    if token:
+        configured = _configured_api_key_limit(token)
+        if configured is _UNKNOWN_KEY:
+            bucket = f"api_badkey_{get_client_ip()}"
+        elif isinstance(configured, int) and configured > 0:
+            limit = configured
+    g._api_rl_policy = (default_limit, bucket, limit)
+    return bucket, limit
 
 
 def per_user_rate_limit_key(prefix: str):
@@ -251,16 +414,68 @@ def per_user_rate_limit_key(prefix: str):
 
 
 def api_rate_limit(requests_per_minute=60):
-    """Rate limiting for API endpoints. Keys by API key when authenticated, else client IP."""
-    return rate_limit(requests_per_minute=requests_per_minute, key_func=_api_rate_limit_identity_key)
+    """Rate limiting for API endpoints.
+
+    Buckets by API key when one is presented (limit = the key's configured
+    ``rate_limit_per_minute``; ``requests_per_minute`` is the default for anonymous/session
+    callers and unknown keys), else by client IP. Counts in the shared store when one is
+    configured so the ceiling holds across workers.
+    """
+    return rate_limit(
+        requests_per_minute=requests_per_minute,
+        key_func=lambda: _api_rate_limit_policy(requests_per_minute)[0],
+        limit_func=lambda: _api_rate_limit_policy(requests_per_minute)[1],
+        shared=True,
+    )
 
 
-def mobile_rate_limit(requests_per_minute=30, shared=False):
+def mobile_rate_limit_identity() -> str:
+    """Who a mobile request is, for rate-limit bucketing: ``u<user_id>`` from a valid access
+    token (signature/expiry checked, no DB lookup), else ``ip<client ip>``."""
+    auth_header = request.headers.get('Authorization', '')
+    if auth_header.startswith('Bearer '):
+        token = auth_header[len('Bearer '):].strip()
+        if token:
+            try:
+                from app.utils.mobile.mobile_jwt import decode_mobile_token
+
+                claims = decode_mobile_token(token, expected_type='access')
+                if getattr(claims, 'user_id', None) is not None:
+                    return f"u{claims.user_id}"
+            except Exception as exc:
+                _rl_logger.debug("mobile rate-limit identity: token not usable: %s", exc)
+    try:
+        from flask import session
+
+        session_user = session.get('_user_id')
+        if session_user:
+            return f"u{session_user}"
+    except Exception as exc:  # no session available (e.g. outside a request)
+        _rl_logger.debug("mobile rate-limit identity: no session user: %s", exc)
+    return f"ip{get_client_ip()}"
+
+
+def mobile_rate_limit_key() -> str:
+    """Bucket key for the current mobile request: endpoint + user (IP fallback).
+
+    Keying by endpoint stops unrelated calls from draining a low-limit endpoint's budget
+    (``offline-countries`` allows 4/min); keying by user keeps one NAT address from sharing it.
+    """
+    return _bounded_key(f"mobile:{request.endpoint or request.path}:{mobile_rate_limit_identity()}")
+
+
+def mobile_rate_limit(requests_per_minute=30, shared=None):
     """Rate limiting for mobile API endpoints (JSON-only, no flash/redirect).
 
     Applies to **all** HTTP methods (GET, POST, PUT, PATCH, DELETE).
     Returns a ``mobile_error`` envelope on 429 — not the generic ``json_error``
-    — so Flutter clients always receive ``{success: false, error_code: ...}``.
+    — so Flutter clients always receive ``{success: false, error_code: ...}``, plus a real
+    ``Retry-After`` header.
+
+    The bucket is per endpoint and per user (access-token user id, IP fallback). ``shared``:
+    ``True`` counts in the shared store (Redis, or the DB fallback when configured);
+    ``None`` (default) shares across workers whenever Redis is available; ``False`` keeps the
+    count in process memory.
     """
     def decorator(f):
         @wraps(f)
@@ -275,8 +490,9 @@ def mobile_rate_limit(requests_per_minute=30, shared=False):
             if client_ip in exempt_ips_cfg:
                 return f(*args, **kwargs)
 
-            key = f"mobile_{client_ip}:{request.endpoint}" if shared else f"mobile_{client_ip}"
-            if hit_rate_limit(key, requests_per_minute, shared=shared):
+            key = mobile_rate_limit_key()
+            exceeded, retry_after = check_rate_limit(key, requests_per_minute, shared=resolve_shared(shared))
+            if exceeded:
                 _rl_logger.warning(
                     "Mobile rate limit exceeded for %s on %s",
                     key, request.endpoint,
@@ -286,7 +502,7 @@ def mobile_rate_limit(requests_per_minute=30, shared=False):
                     'Rate limit exceeded. Please try again later.',
                     429,
                     error_code='RATE_LIMIT_EXCEEDED',
-                    retry_after=60,
+                    retry_after=retry_after or _WINDOW_SECONDS,
                 )
 
             return f(*args, **kwargs)

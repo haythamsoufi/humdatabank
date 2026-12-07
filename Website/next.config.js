@@ -109,4 +109,30 @@ const nextConfig = {
   }),
 }
 
-module.exports = nextConfig
+// SEC-5 / API-17: fail the build and the boot (dev server and `next start`) when the server-only
+// Backoffice API key is missing, instead of silently shipping or running with a default.
+// The static pages (getStaticProps) call Backoffice during `next build`, so the build needs it too.
+const {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_BUILD,
+  PHASE_PRODUCTION_SERVER,
+} = require('next/constants');
+const { ENV_NAME, peekBackofficeApiKey } = require('./lib/serverApiKey');
+
+module.exports = (phase) => {
+  const keyRequired = [
+    PHASE_DEVELOPMENT_SERVER,
+    PHASE_PRODUCTION_BUILD,
+    PHASE_PRODUCTION_SERVER,
+  ].includes(phase);
+
+  if (keyRequired && !peekBackofficeApiKey()) {
+    throw new Error(
+      `${ENV_NAME} is not set. The Website needs the Backoffice API key as a SERVER-ONLY environment ` +
+      `variable (never NEXT_PUBLIC_*, never baked into the client bundle). Set it in .env.local / the ` +
+      `runtime environment (see config.env.example). For Docker builds pass it as a BuildKit secret.`
+    );
+  }
+
+  return nextConfig;
+};

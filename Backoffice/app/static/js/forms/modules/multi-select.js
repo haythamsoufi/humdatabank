@@ -126,7 +126,7 @@ function updateMultiSelectButtonTextForPair(button, dropdown) {
 
         if (textSpan) {
             if (checkedBoxes.length === 0) {
-                textSpan.textContent = 'Select options...';
+                textSpan.textContent = window.t('Select options...');
             } else {
                 // Get all selected option labels and join them with commas
                 const selectedLabels = Array.from(checkedBoxes).map(checkbox =>

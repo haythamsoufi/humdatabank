@@ -228,6 +228,22 @@
 
     <div class="max-w-7xl mx-auto pb-24">
         <input type="hidden" id="field-mapping-csrf" value="{{ csrf_token() }}">
+        {# Strings for field-mapping.js (placeholders: %(name)s etc. are filled client-side). #}
+        <div id="field-mapping-i18n" hidden
+             data-link-failed="{{ _('Link failed.')|forceescape }}"
+             data-unlink-failed="{{ _('Could not mark as new field.')|forceescape }}"
+             data-fields-differ="{{ _('These fields differ.')|forceescape }}"
+             data-mismatch-body="{{ _('Link them anyway? Check the field mapping guide before confirming.')|forceescape }}"
+             data-link-anyway="{{ _('Link anyway')|forceescape }}"
+             data-fields-differ-title="{{ _('Fields differ')|forceescape }}"
+             data-this-field="{{ _('this field')|forceescape }}"
+             data-reassign-message="{{ _('Published field “%%(published)s” is already linked to draft field “%%(existing)s”.\n\nLink it to “%%(draft)s” instead?\n“%%(existing)s” will become a new field (submission data will not carry forward to it).')|forceescape }}"
+             data-reassign-confirm="{{ _('Confirm reassign')|forceescape }}"
+             data-reassign-title="{{ _('Reassign field link?')|forceescape }}"
+             data-select-first="{{ _('Select a published field or section first.')|forceescape }}"
+             data-mark-new-message="{{ _('Mark this as a new field? Submission data will not carry forward to it on deploy.')|forceescape }}"
+             data-mark-new-confirm="{{ _('Mark as new')|forceescape }}"
+             data-cancel="{{ _('Cancel')|forceescape }}"></div>
 
         {# Version context #}
         <div class="mb-6 rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-sm">
@@ -292,7 +308,7 @@
             </ul>
             <p class="mt-3 mb-0 text-blue-800">
                 {{ _('Only fields of the same kind can be linked. If the data type or indicator differs you will be asked to confirm, because existing answers are carried over as they are.') }}
-                <a href="{{ url_for('admin_docs.view_doc', doc_path='user-guides/admin/template-versions') }}" target="_blank" rel="noopener" class="underline">{{ _('Read the guide') }}</a>
+                <a href="{{ url_for('admin_docs.view_doc', doc_path='user-guides/admin/template-versions') }}" target="_blank" rel="noopener noreferrer" class="underline">{{ _('Read the guide') }}</a>
             </p>
         </div>
 

@@ -236,12 +236,35 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (notificationsDropdown && notificationsDropdown !== except && !notificationsDropdown.classList.contains('hidden')) {
             notificationsDropdown.classList.add('hidden');
+            const bell = document.getElementById('notifications-bell-button');
+            if (bell) bell.setAttribute('aria-expanded', 'false');
         }
         if (languageDropdown && languageDropdown !== except && !languageDropdown.classList.contains('hidden')) {
             languageDropdown.classList.add('hidden');
             if (languageSelectorButton) languageSelectorButton.setAttribute('aria-expanded', 'false');
             if (dropdownArrow) dropdownArrow.style.transform = 'rotate(0deg)';
         }
+    }
+
+    // Keyboard dismissal shared by navbar popups: Escape closes (and returns focus to the
+    // trigger); tabbing out of both trigger and popup closes without stealing focus.
+    function bindPopupDismiss(trigger, popup, closeFn) {
+        if (!trigger || !popup) return;
+        const isOpen = () => !popup.classList.contains('hidden');
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || !isOpen()) return;
+            closeFn();
+            trigger.focus();
+        });
+        const onFocusOut = (e) => {
+            if (!isOpen()) return;
+            const next = e.relatedTarget;
+            // No relatedTarget = pointer interaction / window blur: the outside-click handler covers it.
+            if (!next || popup.contains(next) || trigger.contains(next)) return;
+            closeFn();
+        };
+        popup.addEventListener('focusout', onFocusOut);
+        trigger.addEventListener('focusout', onFocusOut);
     }
 
     // --- Profile Popup Logic ---
@@ -260,6 +283,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 profilePopup.classList.add('hidden');
                 profileIconButton.setAttribute('aria-expanded', 'false');
             }
+        });
+        bindPopupDismiss(profileIconButton, profilePopup, () => {
+            profilePopup.classList.add('hidden');
+            profileIconButton.setAttribute('aria-expanded', 'false');
         });
     }
 
@@ -304,7 +331,34 @@ document.addEventListener('DOMContentLoaded', function() {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
                 languageSelectorButton.click();
+            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (languageDropdown.classList.contains('hidden')) languageSelectorButton.click();
+                const opts = languageDropdown.querySelectorAll('.language-option');
+                const target = e.key === 'ArrowDown' ? opts[0] : opts[opts.length - 1];
+                if (target) target.focus();
             }
+        });
+
+        // Arrow-key navigation inside the language list
+        languageDropdown.addEventListener('keydown', (e) => {
+            const opts = Array.from(languageDropdown.querySelectorAll('.language-option'));
+            const idx = opts.indexOf(document.activeElement);
+            let next = null;
+            if (e.key === 'ArrowDown') next = opts[(idx + 1) % opts.length];
+            else if (e.key === 'ArrowUp') next = opts[(idx - 1 + opts.length) % opts.length];
+            else if (e.key === 'Home') next = opts[0];
+            else if (e.key === 'End') next = opts[opts.length - 1];
+            if (next) {
+                e.preventDefault();
+                next.focus();
+            }
+        });
+
+        bindPopupDismiss(languageSelectorButton, languageDropdown, () => {
+            languageDropdown.classList.add('hidden');
+            languageSelectorButton.setAttribute('aria-expanded', 'false');
+            if (dropdownArrow) dropdownArrow.style.transform = 'rotate(0deg)';
         });
 
         // Add hover effect for better UX
@@ -344,6 +398,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else {
                 notificationsDropdown.classList.add('hidden');
             }
+            notificationsBellButton.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
         });
 
         // Close dropdown when clicking outside
@@ -352,7 +407,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 !notificationsDropdown.contains(e.target) &&
                 !notificationsBellButton.contains(e.target)) {
                 notificationsDropdown.classList.add('hidden');
+                notificationsBellButton.setAttribute('aria-expanded', 'false');
             }
+        });
+
+        bindPopupDismiss(notificationsBellButton, notificationsDropdown, () => {
+            notificationsDropdown.classList.add('hidden');
+            notificationsBellButton.setAttribute('aria-expanded', 'false');
         });
 
         // Mark all notifications as read
@@ -717,6 +778,17 @@ document.addEventListener('DOMContentLoaded', function() {
             notificationsBadge.classList.remove('hidden');
         } else {
             notificationsBadge.classList.add('hidden');
+        }
+        // Expose the unread count to assistive tech via the bell's accessible name.
+        if (notificationsBellButton) {
+            const base = notificationsBellButton.getAttribute('data-label-base');
+            const withCount = notificationsBellButton.getAttribute('data-label-unread');
+            if (base) {
+                const label = (count > 0 && withCount)
+                    ? withCount.replace('%(count)s', String(count))
+                    : base;
+                notificationsBellButton.setAttribute('aria-label', label);
+            }
         }
     }
 

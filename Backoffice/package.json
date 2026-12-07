@@ -5,18 +5,13 @@
   "scripts": {
     "build:css": "npx tailwindcss -i ./app/static/css/input.css -o ./app/static/css/output.css --minify -c ./assets/tailwind.config.js",
     "watch:css": "npx tailwindcss -i ./app/static/css/input.css -o ./app/static/css/output.css --watch -c ./assets/tailwind.config.js",
+    "build:js": "node ./scripts/assets/build-js.cjs",
     "vendor:tinymce": "node ./scripts/assets/vendor-tinymce.cjs",
     "test:js": "vitest run",
     "test:js:watch": "vitest",
     "test:js:coverage": "vitest run --coverage"
   },
-  "dependencies": {
-    "ag-grid-community": "^34.3.1",
-    "exceljs": "^4.4.0",
-    "html2pdf.js": "^0.14.0",
-    "jspdf": "^4.2.1",
-    "postcss-cli": "^11.0.0"
-  },
+  "dependencies": {},
   "overrides": {
     "uuid": "^11.1.1",
     "brace-expansion": "^2.1.2",
@@ -37,6 +32,7 @@
     "@tailwindcss/forms": "^0.5.10",
     "@vitest/coverage-v8": "^4.1.12",
     "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.9",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^29.1.1",
     "playwright": "^1.62.1",

@@ -257,7 +257,7 @@
                                         aria-expanded="false"
                                         aria-haspopup="menu"
                                         aria-controls="upr-scope-menu"
-                                        aria-label="{{ _('Choose country or bundle') }}">
+                                        aria-label="{{ _('Choose country or bundle')|forceescape }}">
                                     <i class="fas fa-chevron-down" aria-hidden="true"></i>
                                 </button>
                                 <div id="upr-scope-menu" class="upr-scope__menu" hidden role="menu"></div>
@@ -290,7 +290,7 @@
                                 {% if assignment_status.status == 'submitted' and can_approve_assignment(assignment_status) %}
                                 <form action="{{ url_for('main.approve_assignment', aes_id=assignment_status.id) }}" method="POST" class="inline-block approve-assignment-form">
                                     {{ csrf_form.csrf_token }}
-                                    <button type="submit" class="professional-action-btn professional-action-btn-green" data-loading-text="{{ _('Validating…') }}"
+                                    <button type="submit" class="professional-action-btn professional-action-btn-green" data-loading-text="{{ _('Validating…')|forceescape }}"
                                             data-confirm-title="{{ _('Validate Assignment?')|forceescape }}"
                                             data-confirm-label="{{ _('Validate')|forceescape }}"
                                             data-confirm-message="{{ _('Are you sure you want to validate this assignment?')|forceescape }}">
@@ -302,7 +302,7 @@
                                 {% if can_reopen_assignment(assignment_status) %}
                                 <form action="{{ url_for('main.reopen_assignment', aes_id=assignment_status.id) }}" method="POST" class="inline-block reopen-assignment-form">
                                     {{ csrf_form.csrf_token }}
-                                    <button type="submit" class="professional-action-btn professional-action-btn-orange" data-loading-text="{{ _('Reopening…') }}"
+                                    <button type="submit" class="professional-action-btn professional-action-btn-orange" data-loading-text="{{ _('Reopening…')|forceescape }}"
                                             data-confirm-title="{{ _('Reopen Assignment?')|forceescape }}"
                                             data-confirm-label="{{ _('Reopen')|forceescape }}"
                                             data-confirm-message="{{ _('Are you sure you want to reopen this assignment?')|forceescape }}">
@@ -436,7 +436,7 @@
                         {{ _('Review key definitions and step-by-step instructions for this form.') }}
                         {% if not is_public_submission %}
                             <a href="{{ url_for('help_docs.view_doc', doc_path='data-reporting/data-guidance-upr') }}"
-                               target="_blank"
+                               target="_blank" rel="noopener noreferrer"
                                class="inline-flex items-center gap-1 font-medium text-green-700 underline hover:text-green-900">{{ _('Open data guidance') }}<i class="fas fa-external-link-alt text-xs"></i></a>
                         {% endif %}
                     </p>
@@ -638,7 +638,7 @@
                             {# Collapse button for large screens (≥1100px) #}
                             <button type="button" id="sidebar-collapse-toggle"
                                     class="btn btn-icon btn-sm btn-secondary hidden xl:block z-50"
-                                    title="{{ _('Collapse navigation panel')|forceescape }}">
+                                    title="{{ _('Collapse navigation panel')|forceescape }}" aria-label="{{ _('Collapse navigation panel')|forceescape }}">
                                 <i class="fas fa-chevron-left text-lg"></i>
                             </button>
                         </div>
@@ -698,7 +698,7 @@
                                     data-confirm-title="{{ _('Send for Review?')|forceescape }}"
                                     data-confirm-label="{{ _('Send for Review')|forceescape }}"
                                     data-confirm-message="{{ _('Send this assignment to delegation for review? You will not be able to edit it until they return it for changes.')|forceescape }}"
-                                    data-loading-text="{{ _('Sending…') }}">
+                                    data-loading-text="{{ _('Sending…')|forceescape }}">
                                 <i class="fas fa-user-check w-4 h-4 mr-2"></i>
                                 {{ _('Send for Review') }}
                             </button>
@@ -709,7 +709,7 @@
                                     data-confirm-title="{{ _('Submit Form?')|forceescape }}"
                                     data-confirm-label="{{ _('Submit')|forceescape }}"
                                     data-confirm-message="{{ _('Are you sure you want to submit this form? You will not be able to edit it after submission.')|forceescape }}"
-                                    data-loading-text="{{ _('Submitting…') }}">
+                                    data-loading-text="{{ _('Submitting…')|forceescape }}">
                                 <i class="fas fa-paper-plane w-4 h-4 mr-2"></i>
                                 {{ _('Submit') }}
                             </button>
@@ -722,7 +722,7 @@
                                     data-confirm-title="{{ _('Request changes?')|forceescape }}"
                                     data-confirm-label="{{ _('Request changes')|forceescape }}"
                                     data-confirm-message="{{ _('Return this assignment to the National Society for changes?')|forceescape }}"
-                                    data-loading-text="{{ _('Returning…') }}">
+                                    data-loading-text="{{ _('Returning…')|forceescape }}">
                                 <i class="fas fa-reply w-4 h-4 mr-2"></i>
                                 {{ _('Request changes') }}
                             </button>
@@ -1022,7 +1022,7 @@
                                         {% set section_display_name = section._display_name_resolved if hasattr(section, '_display_name_resolved') and section._display_name_resolved else section.display_name %}
                                         {{ section_display_name }}
                                         {{ section_kind_badge(section) }}
-                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-{{ section.id }}" title="{{ _('Collapse/Expand')|forceescape }}">
+                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-{{ section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
                                             <i class="fas fa-chevron-up"></i>
                                         </button>
                                     </h3>
@@ -1345,7 +1345,7 @@
                                                                             {% set details_url = details_tpl|replace('{id}', field.source_indicator_from_bank.id|string) %}
                                                                             <div class="indicator-link mt-2 pt-2 border-t border-gray-200">
                                                                                 <a href="{{ details_url }}"
-                                                                                   target="_blank"
+                                                                                   target="_blank" rel="noopener noreferrer"
                                                                                    class="inline-flex items-center text-blue-600 hover:text-blue-800 text-sm font-medium">
                                                                                     <i class="fas fa-external-link-alt mr-1"></i>
                                                                                     {{ _('View Full Details') }}
@@ -1403,7 +1403,7 @@
                                                                                 class="w-5 h-5 flex items-center justify-center text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition-colors propose-changes-btn"
                                                                                 data-indicator-id="{{ field.source_indicator_from_bank.id if field.source_indicator_from_bank else '' }}"
                                                                                 data-indicator-name="{{ field_display_label or field_label or _('Unknown Indicator')|forceescape }}"
-                                                                                title="{{ _('Propose changes to this indicator')|forceescape }}">
+                                                                                title="{{ _('Propose changes to this indicator')|forceescape }}" aria-label="{{ _('Propose changes to this indicator')|forceescape }}">
                                                                             <i class="fas fa-lightbulb text-xs"></i>
                                                                         </button>
                                                                         {% endif %}
@@ -1411,7 +1411,7 @@
                                                                                 class="w-5 h-5 flex items-center justify-center text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition-colors delete-dynamic-indicator-btn"
                                                                                 data-assignment-id="{{ field.dynamic_assignment_id }}"
                                                                                 data-indicator-name="{{ field_display_label or field_label or _('Unknown Indicator')|forceescape }}"
-                                                                                title="{{ _('Remove this indicator')|forceescape }}">
+                                                                                title="{{ _('Remove this indicator')|forceescape }}" aria-label="{{ _('Remove this indicator')|forceescape }}">
                                                                             <i class="fas fa-trash"></i>
                                                                         </button>
                                                                     </div>
@@ -2081,7 +2081,7 @@
                                                         {% set sub_section_display_name = sub_section._display_name_resolved if hasattr(sub_section, '_display_name_resolved') and sub_section._display_name_resolved else sub_section.display_name %}
                                                         <span class="text-gray-600 font-medium">↳ {{ sub_section_display_name }}</span>
                                                         {{ section_kind_badge(sub_section) }}
-                                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-sub-{{ sub_section.id }}" title="{{ _('Collapse/Expand')|forceescape }}">
+                                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-sub-{{ sub_section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
                                                             <i class="fas fa-chevron-up"></i>
                                                         </button>
                                                     </h4>
@@ -2322,7 +2322,7 @@
                                                                                     {% set details_url = details_tpl|replace('{id}', field.source_indicator_from_bank.id|string) %}
                                                                                     <div class="indicator-link mt-2 pt-2 border-t border-gray-200">
                                                                                         <a href="{{ details_url }}"
-                                                                                           target="_blank"
+                                                                                           target="_blank" rel="noopener noreferrer"
                                                                                            class="inline-flex items-center text-blue-600 hover:text-blue-800 text-sm font-medium">
                                                                                             <i class="fas fa-external-link-alt mr-1"></i>
                                                                                             {{ _('View Full Details') }}
@@ -2374,7 +2374,7 @@
                                                                                         class="w-5 h-5 flex items-center justify-center text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition-colors propose-changes-btn"
                                                                                         data-indicator-id="{{ field.source_indicator_from_bank.id if field.source_indicator_from_bank else '' }}"
                                                                                         data-indicator-name="{{ field.display_label or field.label or _('Unknown Indicator')|forceescape }}"
-                                                                                        title="{{ _('Propose changes to this indicator')|forceescape }}">
+                                                                                        title="{{ _('Propose changes to this indicator')|forceescape }}" aria-label="{{ _('Propose changes to this indicator')|forceescape }}">
                                                                                     <i class="fas fa-lightbulb text-xs"></i>
                                                                                 </button>
                                                                                 {% endif %}
@@ -2382,7 +2382,7 @@
                                                                                         class="w-5 h-5 flex items-center justify-center text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition-colors delete-dynamic-indicator-btn"
                                                                                         data-assignment-id="{{ field.dynamic_assignment_id }}"
                                                                                         data-indicator-name="{{ field.display_label or field.label or _('Unknown Indicator')|forceescape }}"
-                                                                                        title="{{ _('Remove this indicator')|forceescape }}">
+                                                                                        title="{{ _('Remove this indicator')|forceescape }}" aria-label="{{ _('Remove this indicator')|forceescape }}">
                                                                                     <i class="fas fa-trash"></i>
                                                                                 </button>
                                                                             </div>
@@ -2560,7 +2560,7 @@
                                                                 {% endif %}
                                                             {% elif field.field_type_for_js == 'textarea' %}
                                                                 <textarea name="field_value[{{ field.id }}]" id="field-{{ field.id }}" rows="3" class="mt-1 block w-full shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm border-gray-300 rounded-md" {% if not can_edit %}disabled{% endif %}>{{ raw_value_indicator if raw_value_indicator is not none else '' }}</textarea>
-                                                            {% elif field.field_type_for_js|lower == 'yesno' %} {% set current_yesno_val = (existing_entry_data.get('values').get('value') | lower) if (existing_entry_data is mapping and existing_entry_data.get('values') and existing_entry_data.get('values').get('value')) else (raw_value_indicator | lower if raw_value_indicator is not none else '') %} <div class="flex items-center gap-4"> <div class="flex items-center gap-3"> <label class="inline-flex items-center cursor-pointer"> <input type="checkbox" name="indicator_{{ field.id }}_standard_value" value="yes" class="form-checkbox h-4 w-4 text-green-600 border-gray-300 rounded focus:ring-green-500" {% if current_yesno_val == 'yes' %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> <span class="ml-2 text-sm font-medium text-green-700">Yes</span> </label> <label class="inline-flex items-center cursor-pointer"> <input type="checkbox" name="indicator_{{ field.id }}_standard_value" value="no" class="form-checkbox h-4 w-4 text-red-600 border-gray-300 rounded focus:ring-red-500" {% if current_yesno_val == 'no' %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> <span class="ml-2 text-sm font-medium text-red-700">No</span> </label> </div> </div>
+                                                            {% elif field.field_type_for_js|lower == 'yesno' %} {% set current_yesno_val = (existing_entry_data.get('values').get('value') | lower) if (existing_entry_data is mapping and existing_entry_data.get('values') and existing_entry_data.get('values').get('value')) else (raw_value_indicator | lower if raw_value_indicator is not none else '') %} <div class="flex items-center gap-4"> <div class="flex items-center gap-3"> <label class="inline-flex items-center cursor-pointer"> <input type="checkbox" name="indicator_{{ field.id }}_standard_value" value="yes" class="form-checkbox h-4 w-4 text-green-600 border-gray-300 rounded focus:ring-green-500" {% if current_yesno_val == 'yes' %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> <span class="ml-2 text-sm font-medium text-green-700">{{ _('Yes') }}</span> </label> <label class="inline-flex items-center cursor-pointer"> <input type="checkbox" name="indicator_{{ field.id }}_standard_value" value="no" class="form-checkbox h-4 w-4 text-red-600 border-gray-300 rounded focus:ring-red-500" {% if current_yesno_val == 'no' %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> <span class="ml-2 text-sm font-medium text-red-700">No</span> </label> </div> </div>
                                                                             {% elif field.field_type_for_js == 'date' %} <input type="date" name="field_value[{{ field.id }}]" id="field-{{ field.id }}" value="{{ '' if (raw_value_indicator is none or raw_value_indicator|string|lower == 'none') else raw_value_indicator }}" class="mt-1 block w-full shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm border-gray-300 rounded-md" {% if not can_edit %}disabled{% endif %}>
                                                                             {% elif field.field_type_for_js == 'datetime' %} <input type="datetime-local" name="field_value[{{ field.id }}]" id="field-{{ field.id }}" value="{{ '' if (raw_value_indicator is none or raw_value_indicator|string|lower == 'none') else raw_value_indicator }}" class="mt-1 block w-full shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm border-gray-300 rounded-md" {% if not can_edit %}disabled{% endif %}>
                                                                             {% elif field.field_type_for_js|lower == 'percentage' %} <div class="inline-flex items-center gap-1"> <input type="number" name="indicator_{{ field.id }}_total_value" id="field-{{ field.id }}" value="{{ (current_values.get('total', raw_value_indicator) if (current_values.get('total', raw_value_indicator) is not none) else '') | strip_commas }}" min="0"{% if not (field.config and field.config.allow_over_100) %} max="100"{% endif %} class="mt-1 w-20 shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm border-gray-300 rounded-md text-right{% if indicator_is_prefilled %} bg-yellow-100 border-yellow-300{% elif indicator_is_imputed %} bg-blue-50 border-blue-300{% else %} bg-white{% endif %}" {% if indicator_is_prefilled %}title="{{ _('This is a prefilled value')|forceescape }}"{% elif indicator_is_imputed %}title="{{ _('This is an imputed value')|forceescape }}"{% endif %} step="any" inputmode="decimal" {% if not can_edit %}disabled{% endif %} data-field-type="percentage"{% if field.config %} data-field-config='{{ field.config | tojson | e }}'{% endif %}> <span class="mt-1 text-gray-700 font-medium text-sm">%</span> </div>
@@ -2710,7 +2710,7 @@
                                                                             {% elif field.field_type_for_js|lower == 'number' %} <input type="number" name="field_value[{{ field.id }}]" id="field-{{ field.id }}" value="{{ existing_q_value | default('', true) |strip_commas }}" class="w-32 px-3 py-2 border border-gray-200 rounded-md shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 sm:text-sm bg-white text-right" {% if not can_edit or is_readonly %}disabled{% endif %} {% if is_readonly %}readonly{% endif %}>
 
                                                                             {% elif field.field_type_for_js|lower == 'percentage' %} <div class="inline-flex items-center gap-1"> <input type="number" name="field_value[{{ field.id }}]" id="field-{{ field.id }}" value="{{ existing_q_value | default('', true) |strip_commas }}" min="0"{% if not (field.config and field.config.allow_over_100) %} max="100"{% endif %} class="w-20 px-3 py-2 border border-gray-200 rounded-md shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 sm:text-sm bg-white text-right" step="any" inputmode="decimal" {% if not can_edit %}disabled{% endif %} data-field-type="percentage"{% if field.config %} data-field-config='{{ field.config | tojson | e }}'{% endif %}> <span class="text-gray-700 font-medium text-sm">%</span> </div>
-                                                                            {% elif field.field_type_for_js|lower == 'yesno' %} {% set current_q_yesno = existing_q_value | lower if existing_q_value is not none else '' %} <div class="flex items-center gap-4"> <div class="flex items-center gap-3"> <label class="inline-flex items-center cursor-pointer"> <input type="checkbox" name="field_value[{{ field.id }}]" value="yes" class="form-checkbox h-4 w-4 text-green-600 border-gray-300 rounded focus:ring-green-500" {% if current_q_yesno == 'yes' %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> <span class="ml-2 text-sm font-medium text-green-700">Yes</span> </label> <label class="inline-flex items-center cursor-pointer"> <input type="checkbox" name="field_value[{{ field.id }}]" value="no" class="form-checkbox h-4 w-4 text-red-600 border-gray-300 rounded focus:ring-red-500" {% if current_q_yesno == 'no' %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> <span class="ml-2 text-sm font-medium text-red-700">No</span> </label> </div> </div>
+                                                                            {% elif field.field_type_for_js|lower == 'yesno' %} {% set current_q_yesno = existing_q_value | lower if existing_q_value is not none else '' %} <div class="flex items-center gap-4"> <div class="flex items-center gap-3"> <label class="inline-flex items-center cursor-pointer"> <input type="checkbox" name="field_value[{{ field.id }}]" value="yes" class="form-checkbox h-4 w-4 text-green-600 border-gray-300 rounded focus:ring-green-500" {% if current_q_yesno == 'yes' %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> <span class="ml-2 text-sm font-medium text-green-700">{{ _('Yes') }}</span> </label> <label class="inline-flex items-center cursor-pointer"> <input type="checkbox" name="field_value[{{ field.id }}]" value="no" class="form-checkbox h-4 w-4 text-red-600 border-gray-300 rounded focus:ring-red-500" {% if current_q_yesno == 'no' %}checked{% endif %} {% if not can_edit %}disabled{% endif %}> <span class="ml-2 text-sm font-medium text-red-700">No</span> </label> </div> </div>
                                                                             {% elif field.field_type_for_js == 'date' %} <input type="date" name="field_value[{{ field.id }}]" id="field-{{ field.id }}" value="{{ '' if (existing_q_value|string|lower == 'none') else (existing_q_value | default('', true)) }}" class="mt-1 block w-full shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-sm border-gray-300 rounded-md" {% if not can_edit %}disabled{% endif %}>
                                                                             {% elif field.field_type_for_js == 'datetime' %} <input type="datetime-local" name="field_value[{{ field.id }}]" id="field-{{ field.id }}" value="{{ '' if (existing_q_value|string|lower == 'none') else (existing_q_value | default('', true)) }}" class="mt-1 block w-full shadow-sm focus:ring-green-500 focus:border-green-500 sm:text-sm border-gray-300 rounded-md" {% if not can_edit %}disabled{% endif %}>
                                                                             {% elif field.field_type_for_js == 'single_choice' %}
@@ -2850,7 +2850,7 @@
             {% endif %}
 
             {# Floating button for mobile navigation - shows on screens < 1100px #}
-            <button type="button" id="mobile-nav-toggle-button" title="{{ _('Open Sections Menu')|forceescape }}"
+            <button type="button" id="mobile-nav-toggle-button" title="{{ _('Open Sections Menu')|forceescape }}" aria-label="{{ _('Open Sections Menu')|forceescape }}"
                     class="btn btn-primary xl:hidden fixed bottom-6 left-6 z-50 text-white w-14 h-14 rounded-full items-center justify-center transition-all duration-300 border-2 border-white/30"
                     style="box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2), 0 2px 5px rgba(0,0,0,0.1);">
                 <i class="fas fa-list text-xl"></i>
@@ -2924,7 +2924,7 @@
             {% endif %}
 
             {# Expand button for collapsed sidebar on large screens (≥1100px) #}
-            <button type="button" id="sidebar-expand-button" title="{{ _('Expand Sections Menu')|forceescape }}"
+            <button type="button" id="sidebar-expand-button" title="{{ _('Expand Sections Menu')|forceescape }}" aria-label="{{ _('Expand Sections Menu')|forceescape }}"
                     class="btn btn-primary hidden cubic-bezier(0.4, 0, 0.2, 1) border-2 border-white/30">
                 <i class="fas fa-chevron-right text-lg"></i>
             </button>
@@ -3373,8 +3373,8 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{{ static_url('js/core/dashboard-style-preview.js') }}"></script>
-<script src="{{ static_url('js/forms/validation-questions-panel.js') }}"></script>
+<script src="{{ static_url('js/core/dashboard-style-preview.js') }}" defer></script>
+<script src="{{ static_url('js/forms/validation-questions-panel.js') }}" defer></script>
 {% if show_upr_assets %}
 <script src="{{ upr_static_url('js/upr-shared.js') }}"></script>
 <script src="{{ upr_static_url('js/upr-download.js') }}"></script>
@@ -4021,154 +4021,7 @@
         </script>
 
         <!-- Module Retry Logic -->
-        <script nonce="{{ csp_nonce() }}">
-        (function() {
-            'use strict';
-
-            // Enable verbose module load logging by:
-            // - URL: ?debugModules=1
-            // - Console (persisted): window.debug.setModule('forms-loader', true); then reload
-            const DEBUG_MODULES = (function() {
-                try {
-                    const url = new URL(window.location.href);
-                    // Back-compat: humdb:debugModules=1 (and legacy ifrc: keys)
-                    const legacy = localStorage.getItem('humdb:debugModules') === '1' || localStorage.getItem('ifrc:debugModules') === '1';
-                    const persisted = localStorage.getItem('humdb:debug:module:forms-loader') === '1' || localStorage.getItem('ifrc:debug:module:forms-loader') === '1';
-                    return url.searchParams.get('debugModules') === '1' || legacy || persisted;
-                } catch (e) { return false; }
-            })();
-
-            // Retry configuration
-            const MAX_RETRIES = 2;
-            const RETRY_DELAY = 1000; // 1 second
-
-            // Critical modules that must load
-            const criticalModules = [
-                '{{ static_url("js/forms/entry-form.js") }}'
-            ];
-
-            // Compute an app-origin fallback URL for a CDN module URL.
-            // When the storage-account CORS list is missing the current hostname
-            // (e.g. a new staging domain), ES-module fetches from CDN are blocked
-            // by the browser even though the server returns 200 — CORS headers are
-            // absent so the browser rejects the response.  Retrying the same CDN
-            // URL will never succeed in that case; loading from /static/ (same
-            // origin) bypasses CORS entirely and keeps the form usable.
-            // The import map already includes app-origin scopes (see static_import_map.py)
-            // so relative imports inside the fallback module still get versioned URLs.
-            function getAppOriginFallback(src) {
-                const cdnBase = (typeof window !== 'undefined' && window.__staticCdnBase) || null;
-                if (!cdnBase) return null;
-                const srcNoQuery = src.replace(/\?.*$/, '');
-                const normalizedCdn = cdnBase.replace(/\/$/, '');
-                if (!srcNoQuery.startsWith(normalizedCdn + '/')) return null;
-                const path = srcNoQuery.slice(normalizedCdn.length + 1);
-                const version = (typeof window !== 'undefined' && window.ASSET_VERSION) || '';
-                const fallback = '/static/' + path + (version ? '?v=' + version : '');
-                if (fallback === src) return null; // already on app origin
-                return fallback;
-            }
-
-            // Function to load a module with retry
-            function loadModuleWithRetry(src, isCritical = false, retryCount = 0) {
-                return new Promise((resolve, reject) => {
-                    const start = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-                    if (DEBUG_MODULES) {
-                        // eslint-disable-next-line no-console
-                        window.__clientDebug && window.__clientDebug(`[forms-loader] loading module${isCritical ? ' (critical)' : ''}:`, src, `attempt ${retryCount + 1}/${MAX_RETRIES + 1}`);
-                    }
-
-                    const script = document.createElement('script');
-                    script.type = 'module';
-                    script.src = src;
-
-                    script.onload = () => {
-                        const end = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-                        let cacheHint = 'unknown';
-                        try {
-                            if (typeof performance !== 'undefined' && performance.getEntriesByName) {
-                                const entries = performance.getEntriesByName(src) || [];
-                                const e = entries.length ? entries[entries.length - 1] : null;
-                                // transferSize === 0 is commonly memory/disk cache (or opaque), but it's the best hint we have.
-                                if (e && typeof e.transferSize === 'number') {
-                                    cacheHint = e.transferSize === 0 ? 'cache' : 'network';
-                                }
-                            }
-                        } catch (_) { /* no-op */ }
-
-                        // Log only when forms-loader debug is on (debug.js modules['forms-loader'] / DEBUG_MODULES)
-                        if (DEBUG_MODULES) {
-                            // eslint-disable-next-line no-console
-                            window.__clientLog && window.__clientLog('✓ Module loaded:', src);
-                            // eslint-disable-next-line no-console
-                            window.__clientDebug && window.__clientDebug(`[forms-loader] loaded:`, src, `in ${Math.round(end - start)}ms`, `source=${cacheHint}`);
-                        }
-                        resolve();
-                    };
-
-                    script.onerror = (error) => {
-                        // eslint-disable-next-line no-console
-                        console.error('✗ Module load failed:', src, error);
-
-                        if (retryCount < MAX_RETRIES) {
-                            // eslint-disable-next-line no-console
-                            window.__clientLog && window.__clientLog(`Retrying ${src} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
-                            setTimeout(() => {
-                                loadModuleWithRetry(src, isCritical, retryCount + 1)
-                                    .then(resolve)
-                                    .catch(reject);
-                            }, RETRY_DELAY * (retryCount + 1)); // Exponential backoff
-                        } else {
-                            // All CDN retries exhausted.  Before giving up, attempt one load from
-                            // the app origin — this sidesteps CORS issues that arise when the
-                            // blob-storage CORS list doesn't include the current hostname (common
-                            // on staging or when a new custom domain is added).
-                            const fallbackSrc = getAppOriginFallback(src);
-                            if (fallbackSrc) {
-                                if (DEBUG_MODULES) {
-                                    // eslint-disable-next-line no-console
-                                    window.__clientDebug && window.__clientDebug('[forms-loader] CDN CORS failure suspected — trying app-origin fallback:', fallbackSrc);
-                                }
-                                loadModuleWithRetry(fallbackSrc, isCritical, 0)
-                                    .then(resolve)
-                                    .catch(reject);
-                                return;
-                            }
-                            // eslint-disable-next-line no-console
-                            console.error('Module load failed after retries:', src);
-                            if (isCritical) {
-                                // Critical module failed - trigger error detection
-                                window.dispatchEvent(new CustomEvent('critical-module-failed', {
-                                    detail: { module: src }
-                                }));
-                                // Confirmed failure: show reload prompt in the loading box (generic message).
-                                try {
-                                    if (window.__entryFormLoader && typeof window.__entryFormLoader.setError === 'function') {
-                                        window.__entryFormLoader.setError();
-                                    }
-                                } catch (e) { /* no-op */ }
-                            }
-                            reject(new Error(`Failed to load module after ${MAX_RETRIES} retries: ${src}`));
-                        }
-                    };
-
-                    document.head.appendChild(script);
-                });
-            }
-
-            // Load critical modules with retry
-            Promise.all(criticalModules.map(src =>
-                loadModuleWithRetry(src, true).catch(err => {
-                    console.error('Critical module failed:', err);
-                })
-            )).then(() => {
-                if (DEBUG_MODULES) {
-                    // eslint-disable-next-line no-console
-                    window.__clientLog && window.__clientLog('All critical modules loaded');
-                }
-            });
-        })();
-        </script>
+        <script src="{{ static_url('js/forms/entry-form-loader.js') }}" data-entry-module="{{ static_url('js/forms/entry-form.js') }}" defer></script>
 
     <!-- Entry Form Tour Script (deferred — non-critical for initial render) -->
     {% if current_user.is_authenticated %}

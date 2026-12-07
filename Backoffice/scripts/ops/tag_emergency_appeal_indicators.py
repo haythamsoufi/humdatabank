@@ -607,7 +607,9 @@ def apply_tags(tag: str, bank_ids: list[int], user_email: str | None) -> list[di
 
     user = None
     if user_email:
-        user = User.query.filter(User.email.ilike(user_email.strip())).first()
+        from app.utils.database.sql_utils import ilike_equals
+
+        user = User.query.filter(ilike_equals(User.email, user_email.strip())).first()
         if user is None:
             raise SystemExit(f"No user with email {user_email!r}. History was not written and nothing was tagged.")
 

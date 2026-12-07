@@ -16,6 +16,7 @@ import 'offline_queue_service.dart';
 import 'offline_cache_service.dart';
 import 'backend_reachability_service.dart';
 import '../utils/debug_logger.dart';
+import '../utils/mobile_api_json.dart';
 import '../utils/network_availability.dart';
 import 'user_scope_service.dart';
 
@@ -515,7 +516,14 @@ class ApiService {
 
           // Check if response indicates a retryable error
           if (_isRetryableError(response.statusCode) && attempt < retryConfig.maxRetries) {
-            final delay = _calculateRetryDelay(attempt, retryConfig);
+            // Honour the server's Retry-After (503 during a restart / overload); a hint longer
+            // than an in-request retry should sit out is handed back to the caller instead.
+            final serverHint = _serverRetryDelay(response);
+            if (serverHint != null && serverHint > _maxServerRetryWait) {
+              break;
+            }
+            final delay =
+                serverHint ?? _calculateRetryDelay(attempt, retryConfig);
             DebugLogger.logApi(
                 'Retryable error ${response.statusCode}, retrying in ${delay.inSeconds}s... (attempt ${attempt + 1}/${retryConfig.maxRetries + 1})');
             await Future.delayed(delay);
@@ -693,6 +701,7 @@ class ApiService {
           queryParams: queryParams,
           includeAuth: includeAuth,
           ownerKey: requestScope,
+          additionalHeaders: additionalHeaders,
         );
       }
 
@@ -730,6 +739,7 @@ class ApiService {
           queryParams: queryParams,
           includeAuth: includeAuth,
           ownerKey: requestScope,
+          additionalHeaders: additionalHeaders,
         );
       }
 
@@ -754,6 +764,7 @@ class ApiService {
     Map<String, String>? queryParams,
     bool includeAuth = true,
     required String ownerKey,
+    Map<String, String>? additionalHeaders,
   }) async {
     try {
       final request = QueuedRequest(
@@ -762,6 +773,7 @@ class ApiService {
         queryParams: queryParams,
         includeAuth: includeAuth,
         ownerKey: ownerKey,
+        headers: additionalHeaders,
       );
       await _queueService.queueRequest(request);
       DebugLogger.logApi('Queued GET request for later: $endpoint');
@@ -880,7 +892,14 @@ class ApiService {
 
           // Check if response indicates a retryable error
           if (_isRetryableError(response.statusCode) && attempt < retryConfig.maxRetries) {
-            final delay = _calculateRetryDelay(attempt, retryConfig);
+            // Honour the server's Retry-After (503 during a restart / overload); a hint longer
+            // than an in-request retry should sit out is handed back to the caller instead.
+            final serverHint = _serverRetryDelay(response);
+            if (serverHint != null && serverHint > _maxServerRetryWait) {
+              break;
+            }
+            final delay =
+                serverHint ?? _calculateRetryDelay(attempt, retryConfig);
             DebugLogger.logApi(
                 'Retryable error ${response.statusCode}, retrying in ${delay.inSeconds}s... (attempt ${attempt + 1}/${retryConfig.maxRetries + 1})');
             await Future.delayed(delay);
@@ -1013,6 +1032,7 @@ class ApiService {
           includeAuth: includeAuth,
           contentType: contentType,
           ownerKey: requestScope,
+          additionalHeaders: additionalHeaders,
         );
       }
       rethrow;
@@ -1026,6 +1046,7 @@ class ApiService {
           includeAuth: includeAuth,
           contentType: contentType,
           ownerKey: requestScope,
+          additionalHeaders: additionalHeaders,
         );
       }
       rethrow;
@@ -1041,6 +1062,7 @@ class ApiService {
     bool includeAuth = true,
     String? contentType,
     required String ownerKey,
+    Map<String, String>? additionalHeaders,
   }) async {
     try {
       final request = QueuedRequest(
@@ -1050,6 +1072,7 @@ class ApiService {
         includeAuth: includeAuth,
         contentType: contentType,
         ownerKey: ownerKey,
+        headers: additionalHeaders,
       );
       await _queueService.queueRequest(request);
       DebugLogger.logApi('Queued POST request for later: $endpoint');
@@ -1138,6 +1161,7 @@ class ApiService {
     Map<String, dynamic>? body,
     bool includeAuth = true,
     bool queueOnOffline = true,
+    Map<String, String>? additionalHeaders,
   }) async {
     if (includeAuth) await _guardSessionExpiry();
 
@@ -1153,6 +1177,7 @@ class ApiService {
       var headers = await _getHeaders(
         includeAuth: includeAuth,
         contentType: contentTypeJson,
+        additionalHeaders: additionalHeaders,
         httpMethod: 'PUT',
         endpoint: endpoint,
       );
@@ -1188,6 +1213,7 @@ class ApiService {
             final retryHeaders = await _getHeaders(
               includeAuth: includeAuth,
               contentType: contentTypeJson,
+              additionalHeaders: additionalHeaders,
               httpMethod: 'PUT',
               endpoint: endpoint,
             );
@@ -1235,6 +1261,7 @@ class ApiService {
           body: body,
           includeAuth: includeAuth,
           ownerKey: requestScope,
+          additionalHeaders: additionalHeaders,
         );
       }
       rethrow;
@@ -1245,6 +1272,7 @@ class ApiService {
           body: body,
           includeAuth: includeAuth,
           ownerKey: requestScope,
+          additionalHeaders: additionalHeaders,
         );
       }
       rethrow;
@@ -1259,6 +1287,7 @@ class ApiService {
     Map<String, dynamic>? body,
     bool includeAuth = true,
     required String ownerKey,
+    Map<String, String>? additionalHeaders,
   }) async {
     try {
       final request = QueuedRequest(
@@ -1267,6 +1296,7 @@ class ApiService {
         body: body,
         includeAuth: includeAuth,
         ownerKey: ownerKey,
+        headers: additionalHeaders,
       );
       await _queueService.queueRequest(request);
       DebugLogger.logApi('Queued PUT request for later: $endpoint');
@@ -1366,6 +1396,7 @@ class ApiService {
           endpoint,
           includeAuth: includeAuth,
           ownerKey: requestScope,
+          additionalHeaders: additionalHeaders,
         );
       }
       rethrow;
@@ -1375,6 +1406,7 @@ class ApiService {
           endpoint,
           includeAuth: includeAuth,
           ownerKey: requestScope,
+          additionalHeaders: additionalHeaders,
         );
       }
       rethrow;
@@ -1388,6 +1420,7 @@ class ApiService {
     String endpoint, {
     bool includeAuth = true,
     required String ownerKey,
+    Map<String, String>? additionalHeaders,
   }) async {
     try {
       final request = QueuedRequest(
@@ -1395,6 +1428,7 @@ class ApiService {
         endpoint: endpoint,
         includeAuth: includeAuth,
         ownerKey: ownerKey,
+        headers: additionalHeaders,
       );
       await _queueService.queueRequest(request);
       DebugLogger.logApi('Queued DELETE request for later: $endpoint');
@@ -1480,6 +1514,15 @@ class ApiService {
     // Retry on server errors (5xx) and some client errors
     // 502 Bad Gateway, 503 Service Unavailable, 504 Gateway Timeout are retryable
     return statusCode == 502 || statusCode == 503 || statusCode == 504;
+  }
+
+  /// Longest `Retry-After` an in-request retry will wait for.
+  static const Duration _maxServerRetryWait = Duration(seconds: 30);
+
+  /// The server's `Retry-After` (whole seconds) as a delay, or `null` when absent.
+  Duration? _serverRetryDelay(http.Response response) {
+    final seconds = mobileRetryAfterHeaderSeconds(response.headers['retry-after']);
+    return seconds == null ? null : Duration(seconds: seconds);
   }
 
   /// Calculate retry delay with exponential backoff.

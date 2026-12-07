@@ -128,7 +128,7 @@ async _autoLoadEntitiesImpl(fieldId) {
     }
 
     if (!templateVariables || Object.keys(templateVariables).length === 0) {
-        debugWarn('matrix-handler', 'Template variables not available for auto-load after waiting');
+        debugWarn('matrix-handler', window.t('Template variables not available for auto-load after waiting'));
         return;
     }
 
@@ -489,7 +489,7 @@ async _autoLoadEntitiesImpl(fieldId) {
         const highlightManualRows = __configFlag(matrix.config.highlight_manual_rows, autoLoadEnabled);
 
         if (!lookupListId) {
-            debugWarn('matrix-handler', 'No lookup_list_id found in matrix config for auto-load');
+            debugWarn('matrix-handler', window.t('No lookup_list_id found in matrix config for auto-load'));
             return;
         }
 

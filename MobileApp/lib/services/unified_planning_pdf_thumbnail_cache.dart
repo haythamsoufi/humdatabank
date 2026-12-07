@@ -16,9 +16,9 @@ import '../utils/debug_logger.dart';
 /// JPEG thumbnails for unified-planning PDF URLs (IFRC GO).
 ///
 /// Loads a small server-rendered image from the Backoffice mobile API instead of
-/// downloading full PDFs and rendering them on-device. The Backoffice must have
-/// ``IFRC_API_USER`` / ``IFRC_API_PASSWORD`` (same IFRC basic auth as document import);
-/// the app’s IFRC credentials used for the appeals list are not sent to this endpoint.
+/// downloading full PDFs and rendering them on-device. IFRC credentials stay on the
+/// server (`IFRC_API_USER` / `IFRC_API_PASSWORD` for the unified-planning proxy).
+/// The app holds none and does not pass them as build-time defines.
 ///
 /// Caches bytes in memory for the session and on disk under the application cache
 /// directory (survives app restarts; pruned by LRU when file count grows large).

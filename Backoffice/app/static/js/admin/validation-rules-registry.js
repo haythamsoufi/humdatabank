@@ -457,7 +457,12 @@
     }
 
     function deleteRow(kind, rowId) {
-        if (!window.confirm(t.confirmDelete || 'Delete this row?')) return;
+        window.confirmAsync(t.confirmDelete || window.t('Delete this row?')).then(function (ok) {
+            if (ok) performDeleteRow(kind, rowId);
+        });
+    }
+
+    function performDeleteRow(kind, rowId) {
         var base = kind === 'threshold' ? config.thresholdsDeleteBase : config.checkTypesDeleteBase;
         var url = (base || '') + rowId;
         fetchJson(url, {

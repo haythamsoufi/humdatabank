@@ -30,7 +30,7 @@
             <!-- Suggestion Information -->
             <div class="bg-white rounded-lg shadow-sm border border-ifrc-gray-200 p-6">
                 <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between mb-4">
-                    <h2 class="text-xl font-semibold text-ifrc-navy min-w-0">Suggestion Information</h2>
+                    <h2 class="text-xl font-semibold text-ifrc-navy min-w-0">{{ _('Suggestion Information') }}</h2>
                     <div class="flex flex-wrap gap-2">
                         {% if suggestion.suggestion_type == 'new_indicator' %}
                             {{ status_label(suggestion.suggestion_type_display, 'info') }}
@@ -57,12 +57,12 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Submitted By</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Submitted By') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.submitter_name }}</p>
                         <p class="text-sm text-ifrc-gray-500">{{ suggestion.submitter_email }}</p>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Submitted At</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Submitted At') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.submitted_at|datetime_local('datetime') }}</p>
                     </div>
                 </div>
@@ -70,11 +70,11 @@
                 {% if suggestion.reviewed_at %}
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Reviewed By</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Reviewed By') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.reviewed_by.name if suggestion.reviewed_by else 'Unknown' }}</p>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Reviewed At</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Reviewed At') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.reviewed_at|datetime_local('datetime') }}</p>
                     </div>
                 </div>
@@ -82,11 +82,11 @@
 
                 {% if suggestion.indicator_id %}
                 <div class="mb-4">
-                    <label class="block text-sm font-medium text-ifrc-gray-700">Related Indicator</label>
+                    <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Related Indicator') }}</label>
                     <p class="mt-1 text-sm text-ifrc-gray-900">
                         <a href="{{ url_for('system_admin.view_indicator_bank', id=suggestion.indicator_id) }}"
                            class="text-ifrc-red hover:text-ifrc-red-dark transition-colors duration-150">
-                            View existing indicator
+                            {{ _('View existing indicator') }}
                         </a>
                     </p>
                 </div>
@@ -95,17 +95,17 @@
 
             <!-- Suggested Indicator Data -->
             <div class="bg-white rounded-lg shadow-sm border border-ifrc-gray-200 p-6">
-                <h2 class="text-xl font-semibold text-ifrc-navy mb-4">Suggested Indicator Data</h2>
+                <h2 class="text-xl font-semibold text-ifrc-navy mb-4">{{ _('Suggested Indicator Data') }}</h2>
 
                 <div class="space-y-4">
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Indicator Name</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Indicator Name') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.indicator_name }}</p>
                     </div>
 
                     {% if suggestion.definition %}
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Definition</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Definition') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.definition }}</p>
                     </div>
                     {% endif %}
@@ -113,14 +113,14 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {% if suggestion.type %}
                         <div>
-                            <label class="block text-sm font-medium text-ifrc-gray-700">Type</label>
+                            <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Type') }}</label>
                             <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.type }}</p>
                         </div>
                         {% endif %}
 
                         {% if suggestion.unit %}
                         <div>
-                            <label class="block text-sm font-medium text-ifrc-gray-700">Unit of Measurement</label>
+                            <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Unit of Measurement') }}</label>
                             <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.unit }}</p>
                         </div>
                         {% endif %}
@@ -129,17 +129,17 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {% if suggestion.sector %}
                         <div>
-                            <label class="block text-sm font-medium text-ifrc-gray-700">Sector Classification</label>
+                            <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Sector Classification') }}</label>
                             <div class="mt-1 text-sm text-ifrc-gray-900">
                                 {% if suggestion.sector is mapping %}
                                     {% if suggestion.sector.primary %}
-                                        <div><strong>Primary:</strong> {{ suggestion.sector.primary }}</div>
+                                        <div><strong>{{ _('Primary:') }}</strong> {{ suggestion.sector.primary }}</div>
                                     {% endif %}
                                     {% if suggestion.sector.secondary %}
-                                        <div><strong>Secondary:</strong> {{ suggestion.sector.secondary }}</div>
+                                        <div><strong>{{ _('Secondary:') }}</strong> {{ suggestion.sector.secondary }}</div>
                                     {% endif %}
                                     {% if suggestion.sector.tertiary %}
-                                        <div><strong>Tertiary:</strong> {{ suggestion.sector.tertiary }}</div>
+                                        <div><strong>{{ _('Tertiary:') }}</strong> {{ suggestion.sector.tertiary }}</div>
                                     {% endif %}
                                 {% else %}
                                     {{ suggestion.sector }}
@@ -150,17 +150,17 @@
 
                         {% if suggestion.sub_sector %}
                         <div>
-                            <label class="block text-sm font-medium text-ifrc-gray-700">Sub-Sector Classification</label>
+                            <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Sub-Sector Classification') }}</label>
                             <div class="mt-1 text-sm text-ifrc-gray-900">
                                 {% if suggestion.sub_sector is mapping %}
                                     {% if suggestion.sub_sector.primary %}
-                                        <div><strong>Primary:</strong> {{ suggestion.sub_sector.primary }}</div>
+                                        <div><strong>{{ _('Primary:') }}</strong> {{ suggestion.sub_sector.primary }}</div>
                                     {% endif %}
                                     {% if suggestion.sub_sector.secondary %}
-                                        <div><strong>Secondary:</strong> {{ suggestion.sub_sector.secondary }}</div>
+                                        <div><strong>{{ _('Secondary:') }}</strong> {{ suggestion.sub_sector.secondary }}</div>
                                     {% endif %}
                                     {% if suggestion.sub_sector.tertiary %}
-                                        <div><strong>Tertiary:</strong> {{ suggestion.sub_sector.tertiary }}</div>
+                                        <div><strong>{{ _('Tertiary:') }}</strong> {{ suggestion.sub_sector.tertiary }}</div>
                                     {% endif %}
                                 {% else %}
                                     {{ suggestion.sub_sector }}
@@ -172,14 +172,14 @@
 
                     {% if suggestion.emergency %}
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Emergency Context</label>
-                        <p class="mt-1 text-sm text-ifrc-gray-900">Yes</p>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Emergency Context') }}</label>
+                        <p class="mt-1 text-sm text-ifrc-gray-900">{{ _('Yes') }}</p>
                     </div>
                     {% endif %}
 
                     {% if suggestion.related_programs %}
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Related Programs</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Related Programs') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.related_programs }}</p>
                     </div>
                     {% endif %}
@@ -188,17 +188,17 @@
 
             <!-- Reason and Notes -->
             <div class="bg-white rounded-lg shadow-sm border border-ifrc-gray-200 p-6">
-                <h2 class="text-xl font-semibold text-ifrc-navy mb-4">Reason and Notes</h2>
+                <h2 class="text-xl font-semibold text-ifrc-navy mb-4">{{ _('Reason and Notes') }}</h2>
 
                 <div class="space-y-4">
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Reason for Change</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Reason for Change') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.reason }}</p>
                     </div>
 
                     {% if suggestion.additional_notes %}
                     <div>
-                        <label class="block text-sm font-medium text-ifrc-gray-700">Additional Notes</label>
+                        <label class="block text-sm font-medium text-ifrc-gray-700">{{ _('Additional Notes') }}</label>
                         <p class="mt-1 text-sm text-ifrc-gray-900">{{ suggestion.additional_notes }}</p>
                     </div>
                     {% endif %}
@@ -210,29 +210,29 @@
         <div class="space-y-6">
             <!-- Status Update -->
             <div class="bg-white rounded-lg shadow-sm border border-ifrc-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-ifrc-navy mb-4">Update Status</h3>
+                <h3 class="text-lg font-semibold text-ifrc-navy mb-4">{{ _('Update Status') }}</h3>
 
                 <form method="POST" action="{{ url_for('utilities.update_indicator_suggestion_status', suggestion_id=suggestion.id) }}">
                     <div class="space-y-4">
                         <div>
-                            <label for="status" class="block text-sm font-medium text-ifrc-gray-700 mb-1">New Status</label>
+                            <label for="status" class="block text-sm font-medium text-ifrc-gray-700 mb-1">{{ _('New Status') }}</label>
                             <select name="status" id="status" required class="w-full pl-3 pr-8 py-2 border border-ifrc-gray-300 rounded-md focus:ring-2 focus:ring-ifrc-red focus:border-ifrc-red">
-                                <option value="pending" {% if suggestion.status == 'pending' or suggestion.status.value == 'pending' %}selected{% endif %}>Pending Review</option>
-                                <option value="reviewed" {% if suggestion.status == 'reviewed' %}selected{% endif %}>Under Review</option>
-                                <option value="approved" {% if suggestion.status == 'approved' %}selected{% endif %}>Approved</option>
-                                <option value="rejected" {% if suggestion.status == 'rejected' %}selected{% endif %}>Rejected</option>
+                                <option value="pending" {% if suggestion.status == 'pending' or suggestion.status.value == 'pending' %}selected{% endif %}>{{ _('Pending Review') }}</option>
+                                <option value="reviewed" {% if suggestion.status == 'reviewed' %}selected{% endif %}>{{ _('Under Review') }}</option>
+                                <option value="approved" {% if suggestion.status == 'approved' %}selected{% endif %}>{{ _('Approved') }}</option>
+                                <option value="rejected" {% if suggestion.status == 'rejected' %}selected{% endif %}>{{ _('Rejected') }}</option>
                             </select>
                         </div>
 
                         <div>
-                            <label for="admin_notes" class="block text-sm font-medium text-ifrc-gray-700 mb-1">Admin Notes</label>
+                            <label for="admin_notes" class="block text-sm font-medium text-ifrc-gray-700 mb-1">{{ _('Admin Notes') }}</label>
                             <textarea name="admin_notes" id="admin_notes" rows="4"
                                       class="w-full px-3 py-2 border border-ifrc-gray-300 rounded-md focus:ring-2 focus:ring-ifrc-red focus:border-ifrc-red"
-                                      placeholder="Add any notes about this suggestion...">{{ suggestion.admin_notes or '' }}</textarea>
+                                      placeholder="{{ _('Add any notes about this suggestion...')|forceescape }}">{{ suggestion.admin_notes or '' }}</textarea>
                         </div>
 
                         <button type="submit" class="btn btn-danger w-full">
-                            Update Status
+                            {{ _('Update Status') }}
                         </button>
                     </div>
                 </form>
@@ -240,27 +240,27 @@
 
             <!-- Actions -->
             <div class="bg-white rounded-lg shadow-sm border border-ifrc-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-ifrc-navy mb-4">Actions</h3>
+                <h3 class="text-lg font-semibold text-ifrc-navy mb-4">{{ _('Actions') }}</h3>
 
                 <div class="space-y-3">
                     {% if suggestion.status == 'approved' and suggestion.suggestion_type == 'new_indicator' %}
                     <a href="{{ url_for('system_admin.add_indicator_bank') }}?from_suggestion={{ suggestion.id }}"
                        class="btn btn-success w-full text-center block">
-                        Create New Indicator
+                        {{ _('Create New Indicator') }}
                     </a>
                     {% endif %}
 
                     {% if suggestion.status == 'approved' and suggestion.indicator_id %}
                     <a href="{{ url_for('system_admin.edit_indicator_bank', id=suggestion.indicator_id) }}?from_suggestion={{ suggestion.id }}"
                        class="btn btn-primary w-full text-center block">
-                        Update Existing Indicator
+                        {{ _('Update Existing Indicator') }}
                     </a>
                     {% endif %}
 
                     <form method="POST" action="{{ url_for('utilities.delete_indicator_suggestion', suggestion_id=suggestion.id) }}"
                           data-confirm="Are you sure you want to delete this suggestion? This action cannot be undone." data-confirm-danger="true">
                         <button type="submit" class="btn btn-danger w-full" data-loading-text="Deleting…">
-                            Delete Suggestion
+                            {{ _('Delete Suggestion') }}
                         </button>
                     </form>
                 </div>
@@ -269,7 +269,7 @@
             <!-- Admin Notes -->
             {% if suggestion.admin_notes %}
             <div class="bg-white rounded-lg shadow-sm border border-ifrc-gray-200 p-6">
-                <h3 class="text-lg font-semibold text-ifrc-navy mb-4">Admin Notes</h3>
+                <h3 class="text-lg font-semibold text-ifrc-navy mb-4">{{ _('Admin Notes') }}</h3>
                 <p class="text-sm text-ifrc-gray-900">{{ suggestion.admin_notes }}</p>
             </div>
             {% endif %}

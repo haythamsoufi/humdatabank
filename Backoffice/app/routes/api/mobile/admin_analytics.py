@@ -1,6 +1,7 @@
 # Backoffice/app/routes/api/mobile/admin_analytics.py
 """Admin analytics routes: dashboard stats, activity, login/session logs, audit trail."""
 
+import json
 from datetime import datetime, timedelta
 
 from flask import request, current_app, session
@@ -9,9 +10,12 @@ from sqlalchemy import desc, inspect
 from sqlalchemy.orm import joinedload, contains_eager
 
 from app import db
-from app.utils.api.api_helpers import get_json_safe
 from app.utils.api.api_pagination import validate_pagination_params
+from app.utils.mobile.idempotency import claim_idempotency
 from app.utils.mobile.mobile_auth import mobile_auth_required
+from app.utils.mobile.mobile_validation import (
+    MobileValidationError, int_list, json_object, require_str, validation_errors_as_mobile,
+)
 from app.utils.mobile.mobile_responses import (
     mobile_ok, mobile_bad_request, mobile_not_found,
     mobile_server_error, mobile_paginated,
@@ -38,6 +42,12 @@ from app.services.platform.user_analytics_query_service import (
 from app.services.platform.user_analytics_service import log_admin_action
 
 
+NOTIFICATION_TITLE_MAX = 200
+NOTIFICATION_BODY_MAX = 2000
+NOTIFICATION_MAX_RECIPIENTS = 1000
+NOTIFICATION_DATA_MAX_BYTES = 4096
+
+
 @mobile_bp.route('/admin/analytics/dashboard-stats', methods=['GET'])
 @mobile_auth_required(permission='admin.analytics.view')
 def dashboard_stats():
@@ -61,7 +71,7 @@ def dashboard_activity():
     try:
         recent_activity = []
         if has_table(UserActivityLog.__tablename__):
-            for log in UserActivityLog.query.order_by(UserActivityLog.timestamp.desc()).limit(50).all():
+            for log in UserActivityLog.query.options(joinedload(UserActivityLog.user)).order_by(UserActivityLog.timestamp.desc()).limit(50).all():
                 recent_activity.append({
                     'id': log.id,
                     'user_id': log.user_id,
@@ -74,7 +84,7 @@ def dashboard_activity():
 
         recent_logins = []
         if has_table(UserLoginLog.__tablename__):
-            for log in UserLoginLog.query.order_by(UserLoginLog.timestamp.desc()).limit(20).all():
+            for log in UserLoginLog.query.options(joinedload(UserLoginLog.user)).order_by(UserLoginLog.timestamp.desc()).limit(20).all():
                 recent_logins.append({
                     'id': log.id,
                     'user_id': log.user_id,
@@ -306,8 +316,9 @@ def audit_trail():
 
 
 @mobile_bp.route('/admin/notifications/send', methods=['POST'])
-@mobile_rate_limit(requests_per_minute=5)
+@mobile_rate_limit(requests_per_minute=5, shared=True)
 @mobile_auth_required(permission='admin.communication.manage')
+@validation_errors_as_mobile
 def admin_send_notification():
     """Send push/email notification to selected users (admin)."""
     from app.utils.notifications.notification_push import (
@@ -321,22 +332,33 @@ def admin_send_notification():
             error_code=PUSH_NOT_ENABLED_CODE,
         )
 
-    data = get_json_safe()
-
-    title = data.get('title', '').strip()
-    body = data.get('body', '').strip()
-    user_ids = data.get('user_ids', [])
-
-    if not title or not body:
-        return mobile_bad_request('title and body are required')
+    # Strict body validation: null/non-string title -> 400 (never a 500), bounded recipient list,
+    # integer-only ids, capped payload (see app.utils.mobile.mobile_validation).
+    data = json_object()
+    title = require_str(data, 'title', max_len=NOTIFICATION_TITLE_MAX)
+    body = require_str(data, 'body', max_len=NOTIFICATION_BODY_MAX)
+    user_ids = int_list(data, 'user_ids', max_items=NOTIFICATION_MAX_RECIPIENTS)
     if not user_ids:
-        return mobile_bad_request('user_ids is required')
+        raise MobileValidationError('user_ids must contain at least one user id.')
+    extra_data = data.get('data')
+    if extra_data is not None and (
+        not isinstance(extra_data, dict) or len(json.dumps(extra_data, default=str)) > NOTIFICATION_DATA_MAX_BYTES
+    ):
+        raise MobileValidationError(
+            f'data must be a JSON object of at most {NOTIFICATION_DATA_MAX_BYTES} bytes.'
+        )
+
+    # A retried request (flaky network) must not notify everyone twice.
+    claim = claim_idempotency('admin-notify')
+    if claim.replay is not None:
+        return claim.replay
 
     try:
         result = PushNotificationService.send_bulk_push_notifications(
-            user_ids=user_ids, title=title, body=body, data=data.get('data'),
+            user_ids=user_ids, title=title, body=body, data=extra_data,
         )
-        return mobile_ok(data=result)
+        return claim.finish(mobile_ok(data=result))
     except Exception as e:
+        claim.release()
         current_app.logger.error("admin_send_notification: %s", e, exc_info=True)
         return mobile_server_error()

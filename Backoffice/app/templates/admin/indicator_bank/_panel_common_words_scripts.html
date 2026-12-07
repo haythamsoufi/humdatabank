@@ -390,26 +390,30 @@
             filter: false,
             cellRenderer: function(params) {
                 const data = params.data;
-                const termEscaped = (data.term || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                const meaningEscaped = (data.meaning || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                const translationsJson = JSON.stringify(data.meaning_translations || {}).replace(/'/g, "\\'");
-                const deleteUrl = data.delete_url || '';
-                const deleteConfirm = 'Are you sure you want to delete this common word?';
+                // SafeDom.escapeHtml escapes quotes; getAttribute()/dataset decode it back to the raw value.
+                const esc = SafeDom.escapeHtml;
+                const termEscaped = esc(data.term || '');
+                const meaningEscaped = esc(data.meaning || '');
+                const translationsJson = esc(JSON.stringify(data.meaning_translations || {}));
+                const deleteUrl = esc(data.delete_url || '');
+                const deleteConfirm = esc({{ _('Are you sure you want to delete this common word?')|tojson }});
+                const editLabel = esc({{ _('Edit')|tojson }});
+                const deleteLabel = esc({{ _('Delete')|tojson }});
 
                 let html = '<div class="flex items-center justify-center gap-2">';
-                html += '<button class="edit-common-word-btn text-blue-600 hover:text-blue-800 transition-colors" ';
-                html += 'data-word-id="' + data.id + '" ';
+                html += '<button type="button" class="edit-common-word-btn text-blue-600 hover:text-blue-800 transition-colors" ';
+                html += 'data-word-id="' + esc(data.id) + '" ';
                 html += 'data-term="' + termEscaped + '" ';
                 html += 'data-meaning="' + meaningEscaped + '" ';
-                html += 'data-is-active="' + data.is_active + '" ';
-                html += 'data-translations="' + translationsJson.replace(/"/g, '&quot;') + '" ';
-                html += 'title="Edit">';
-                html += '<i class="fas fa-pen"></i></button>';
+                html += 'data-is-active="' + esc(data.is_active) + '" ';
+                html += 'data-translations="' + translationsJson + '" ';
+                html += 'title="' + editLabel + '" aria-label="' + editLabel + '">';
+                html += '<i class="fas fa-pen" aria-hidden="true"></i></button>';
                 html += '<form method="POST" action="' + deleteUrl + '" ';
-                html += 'class="inline delete-common-word-form" data-confirm="' + deleteConfirm.replace(/'/g, "\\'") + '">';
+                html += 'class="inline delete-common-word-form" data-confirm="' + deleteConfirm + '">';
                 html += '<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">';
-                html += '<button type="submit" title="Delete" class="text-red-600 hover:text-red-800 transition-colors" data-loading-text="">';
-                html += '<i class="fas fa-trash"></i></button>';
+                html += '<button type="submit" title="' + deleteLabel + '" aria-label="' + deleteLabel + '" class="text-red-600 hover:text-red-800 transition-colors" data-loading-text="">';
+                html += '<i class="fas fa-trash" aria-hidden="true"></i></button>';
                 html += '</form>';
                 html += '</div>';
                 return html;

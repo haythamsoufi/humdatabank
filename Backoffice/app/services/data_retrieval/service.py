@@ -365,35 +365,48 @@ def get_platform_stats(user_scoped: bool = True) -> Dict[str, int]:
                 logger.debug("admin scope check failed: %s", e)
                 user_scoped = True
 
+        # One round trip for the four independent table counts (scalar subqueries) ...
+        def _count_sq(model, *conds):
+            stmt = select(func.count()).select_from(model)
+            for cond in conds:
+                stmt = stmt.where(cond)
+            return stmt.scalar_subquery()
+
+        users_n, countries_n, templates_n, indicators_n = db.session.execute(
+            select(
+                _count_sq(User),
+                _count_sq(Country),
+                _count_sq(FormTemplate),
+                _count_sq(IndicatorBank, IndicatorBank.archived.is_(False)),
+            )
+        ).one()
         stats = {
-            'total_users': User.query.count(),
-            'total_countries': Country.query.count(),
-            'total_templates': FormTemplate.query.count(),
-            'total_indicators': IndicatorBank.query.filter_by(archived=False).count(),
+            'total_users': int(users_n or 0),
+            'total_countries': int(countries_n or 0),
+            'total_templates': int(templates_n or 0),
+            'total_indicators': int(indicators_n or 0),
             'total_assignments': 0,
             'total_submissions': 0,
         }
 
+        # ... and one conditional-aggregate query for the two assignment counts.
         allowed_ids = _user_allowed_country_ids() if user_scoped else None
+        aes_conds = [AssignmentEntityStatus.entity_type == 'country']
+        run_aes = True
         if user_scoped and allowed_ids is not None:
-            if allowed_ids:
-                stats['total_assignments'] = AssignmentEntityStatus.query.filter(
-                    AssignmentEntityStatus.entity_id.in_(allowed_ids),
-                    AssignmentEntityStatus.entity_type == 'country'
-                ).count()
-                stats['total_submissions'] = AssignmentEntityStatus.query.filter(
-                    AssignmentEntityStatus.entity_id.in_(allowed_ids),
-                    AssignmentEntityStatus.entity_type == 'country',
-                    AssignmentEntityStatus.status.in_(['submitted', 'approved'])
-                ).count()
-        else:
-            stats['total_assignments'] = AssignmentEntityStatus.query.filter(
-                AssignmentEntityStatus.entity_type == 'country'
-            ).count()
-            stats['total_submissions'] = AssignmentEntityStatus.query.filter(
-                AssignmentEntityStatus.entity_type == 'country',
-                AssignmentEntityStatus.status.in_(['submitted', 'approved'])
-            ).count()
+            run_aes = bool(allowed_ids)
+            aes_conds.insert(0, AssignmentEntityStatus.entity_id.in_(allowed_ids))
+        if run_aes:
+            total_n, submitted_n = db.session.execute(
+                select(
+                    func.count(AssignmentEntityStatus.id),
+                    func.count(AssignmentEntityStatus.id).filter(
+                        AssignmentEntityStatus.status.in_(['submitted', 'approved'])
+                    ),
+                ).where(*aes_conds)
+            ).one()
+            stats['total_assignments'] = int(total_n or 0)
+            stats['total_submissions'] = int(submitted_n or 0)
 
         return stats
     except Exception as e:

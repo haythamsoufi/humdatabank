@@ -244,7 +244,7 @@ export const MatrixItem = {
             displayColumnSelect.replaceChildren();
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select Column...';
+            placeholder.textContent = window.t('Select Column...');
             displayColumnSelect.appendChild(placeholder);
         }
         if (groupByWrapper) Utils.hideElement(groupByWrapper);
@@ -252,7 +252,7 @@ export const MatrixItem = {
             groupBySelect.replaceChildren();
             const noGroup = document.createElement('option');
             noGroup.value = '';
-            noGroup.textContent = 'No grouping';
+            noGroup.textContent = window.t('No grouping');
             groupBySelect.appendChild(noGroup);
         }
         if (groupControlsWrapper) groupControlsWrapper.classList.add('hidden');
@@ -262,7 +262,7 @@ export const MatrixItem = {
             pluginConfigContainer.replaceChildren();
             pluginConfigContainer.style.display = 'none';
         }
-        if (searchPlaceholderInput) searchPlaceholderInput.value = 'Search and select a row to add...';
+        if (searchPlaceholderInput) searchPlaceholderInput.value = window.t('Search and select a row to add...');
         if (searchPlaceholderTranslationsInput) searchPlaceholderTranslationsInput.value = '{}';
         if (rowTotalsCheckbox) rowTotalsCheckbox.checked = true;
         if (columnTotalsCheckbox) columnTotalsCheckbox.checked = true;
@@ -281,16 +281,16 @@ export const MatrixItem = {
         this._ownRowsLoadToken = (this._ownRowsLoadToken || 0) + 1;
         this.updateOwnRowsVisibility(modalElement);
         if (highlightManualRowsCheckbox) highlightManualRowsCheckbox.checked = false;
-        if (legendTextInput) legendTextInput.value = 'Manually added row';
+        if (legendTextInput) legendTextInput.value = window.t('Manually added row');
         if (legendTextTranslationsInput) legendTextTranslationsInput.value = '{}';
         if (legendShownCheckbox) legendShownCheckbox.checked = true;
         const lookupTooltipLabelInput = modalElement.querySelector('#matrix-variable-lookup-tooltip-label');
         const lookupTooltipLabelTranslationsInput = modalElement.querySelector('#matrix-variable-lookup-tooltip-label-translations');
         const submittedTooltipLabelInput = modalElement.querySelector('#matrix-variable-submitted-tooltip-label');
         const submittedTooltipLabelTranslationsInput = modalElement.querySelector('#matrix-variable-submitted-tooltip-label-translations');
-        if (lookupTooltipLabelInput) lookupTooltipLabelInput.value = 'Lookup value';
+        if (lookupTooltipLabelInput) lookupTooltipLabelInput.value = window.t('Lookup value');
         if (lookupTooltipLabelTranslationsInput) lookupTooltipLabelTranslationsInput.value = '{}';
-        if (submittedTooltipLabelInput) submittedTooltipLabelInput.value = 'Submitted value';
+        if (submittedTooltipLabelInput) submittedTooltipLabelInput.value = window.t('Submitted value');
         if (submittedTooltipLabelTranslationsInput) submittedTooltipLabelTranslationsInput.value = '{}';
     },
 
@@ -973,13 +973,13 @@ export const MatrixItem = {
         let text;
         let placeholder = false;
         if (!boxes.length) {
-            text = this._pickerText(picker, 'pickerNone', 'No other columns');
+            text = this._pickerText(picker, 'pickerNone', window.t('No other columns'));
             placeholder = true;
         } else if (!selected.length) {
-            text = this._pickerText(picker, 'pickerSelect', 'Select columns');
+            text = this._pickerText(picker, 'pickerSelect', window.t('Select columns'));
             placeholder = true;
         } else if (selected.length === boxes.length) {
-            text = this._pickerText(picker, 'pickerAll', 'All columns');
+            text = this._pickerText(picker, 'pickerAll', window.t('All columns'));
         } else {
             text = this._pickerText(picker, 'pickerNSelected', '%(count)s selected')
                 .replace('%(count)s', String(selected.length));
@@ -1016,11 +1016,11 @@ export const MatrixItem = {
         const selectAll = document.createElement('button');
         selectAll.type = 'button';
         selectAll.className = 'calc-column-picker-select-all';
-        selectAll.textContent = this._pickerText(list, 'pickerSelectAll', 'Select all');
+        selectAll.textContent = this._pickerText(list, 'pickerSelectAll', window.t('Select all'));
         const clear = document.createElement('button');
         clear.type = 'button';
         clear.className = 'calc-column-picker-clear';
-        clear.textContent = this._pickerText(list, 'pickerDeselectAll', 'Deselect all');
+        clear.textContent = this._pickerText(list, 'pickerDeselectAll', window.t('Deselect all'));
         actions.append(selectAll, clear);
 
         const options = document.createElement('div');
@@ -2172,7 +2172,7 @@ export const MatrixItem = {
         displayColSelect.replaceChildren();
         const placeholder = document.createElement('option');
         placeholder.value = '';
-        placeholder.textContent = 'Select Column...';
+        placeholder.textContent = window.t('Select Column...');
         displayColSelect.appendChild(placeholder);
 
         columns.forEach(col => {
@@ -2473,7 +2473,7 @@ export const MatrixItem = {
         {
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select Variable...';
+            placeholder.textContent = window.t('Select Variable...');
             variableSelect.appendChild(placeholder);
         }
 
@@ -2497,7 +2497,7 @@ export const MatrixItem = {
         const variableNames = Object.keys(templateVariables);
         if (variableNames.length > 0) {
             const og = document.createElement('optgroup');
-            og.label = 'Template Variables';
+            og.label = window.t('Template Variables');
             variableNames.forEach((varName) => {
                 const option = document.createElement('option');
                 option.value = varName;
@@ -3173,7 +3173,7 @@ export const MatrixItem = {
         {
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select Column...';
+            placeholder.textContent = window.t('Select Column...');
             displayColumnSelect.appendChild(placeholder);
         }
         columnsConfig.forEach(column => {
@@ -3212,7 +3212,7 @@ export const MatrixItem = {
             groupBySelect.replaceChildren();
             const noGroup = document.createElement('option');
             noGroup.value = '';
-            noGroup.textContent = 'No grouping';
+            noGroup.textContent = window.t('No grouping');
             groupBySelect.appendChild(noGroup);
             columnsConfig.forEach(column => {
                 if (column.name === 'name_translations') return;

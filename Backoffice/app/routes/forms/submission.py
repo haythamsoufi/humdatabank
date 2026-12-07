@@ -23,7 +23,15 @@ from app.services.forms.data_service import FormDataService
 from app.services.forms.processing_service import get_form_items_for_section, slugify_age_group
 from app.services.public.form_themes import public_form_theme_for_assignment
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
-from app.utils.api.api_responses import json_bad_request, json_forbidden, json_not_found, json_ok, json_server_error
+from app.utils.api.api_responses import json_bad_request, json_error, json_forbidden, json_not_found, json_ok, json_server_error
+from app.services.public.submission_review import (
+    InvalidSubmissionTransition,
+    apply_review_decision,
+    delete_public_submission_cascade,
+)
+from app.services.public import public_form_guard
+from app.utils.audit.audit_context import set_audit_details
+from app.utils.security.client_ip import get_client_ip
 from app.utils.common.constants import SELF_REPORT_PERIOD_NAME
 from app.utils.forms.form_authorization import (
     AUTH_FORBIDDEN,
@@ -91,6 +99,16 @@ def _authorize_public_submission(submission, action, *, as_json=False):
     abort(404)
 
 
+def _lock_submission_or_404(submission_id):
+    """Row-lock the public submission (serializes approve/reject/delete) or answer 404."""
+    from app.utils.forms.form_authorization import lock_public_submission
+
+    submission = lock_public_submission(submission_id)
+    if submission is None:
+        abort(404)
+    return submission
+
+
 def register_submission_routes(bp):
     """Register all submission-related routes onto the forms blueprint."""
 
@@ -110,15 +128,17 @@ def register_submission_routes(bp):
     @admin_required
     def approve_public_submission(submission_id):
         """Approve a public submission."""
-        submission = PublicSubmission.query.get_or_404(submission_id)
+        submission = _lock_submission_or_404(submission_id)
         _authorize_public_submission(submission, PUBLIC_SUBMISSION_ACTION_MANAGE)
         csrf_form = FlaskForm()
 
         if csrf_form.validate_on_submit():
             try:
-                submission.status = PublicSubmissionStatus.approved
+                apply_review_decision(submission, PublicSubmissionStatus.approved, current_user.id)
                 db.session.flush()
                 flash(f"Public Submission{_submission_country_suffix(submission)} approved.", "success")
+            except InvalidSubmissionTransition as e:
+                flash(str(e), "warning")
             except Exception as e:
                 request_transaction_rollback()
                 flash("An error occurred. Please try again.", "danger")
@@ -132,15 +152,17 @@ def register_submission_routes(bp):
     @admin_required
     def reject_public_submission(submission_id):
         """Reject a public submission."""
-        submission = PublicSubmission.query.get_or_404(submission_id)
+        submission = _lock_submission_or_404(submission_id)
         _authorize_public_submission(submission, PUBLIC_SUBMISSION_ACTION_MANAGE)
         csrf_form = FlaskForm()
 
         if csrf_form.validate_on_submit():
             try:
-                submission.status = PublicSubmissionStatus.rejected
+                apply_review_decision(submission, PublicSubmissionStatus.rejected, current_user.id)
                 db.session.flush()
                 flash(f"Public Submission{_submission_country_suffix(submission)} rejected.", "success")
+            except InvalidSubmissionTransition as e:
+                flash(str(e), "warning")
             except Exception as e:
                 request_transaction_rollback()
                 flash("An error occurred. Please try again.", "danger")
@@ -154,7 +176,7 @@ def register_submission_routes(bp):
     @admin_required
     def delete_public_submission(submission_id):
         """Delete a public submission."""
-        submission = PublicSubmission.query.get_or_404(submission_id)
+        submission = _lock_submission_or_404(submission_id)
         _authorize_public_submission(submission, PUBLIC_SUBMISSION_ACTION_MANAGE)
         csrf_form = FlaskForm()
 
@@ -162,32 +184,11 @@ def register_submission_routes(bp):
             try:
                 country_suffix = _submission_country_suffix(submission)
 
-                from app.services.platform import storage_service as _ss
-                for doc in submission.submitted_documents:
-                    try:
-                        _ss.delete(
-                            _ss.submitted_document_rel_storage_category(doc.storage_path),
-                            doc.storage_path,
-                        )
-                    except Exception as e:
-                        current_app.logger.error(f"Error deleting document file {doc.storage_path}: {e}", exc_info=True)
-
-                # Explicitly remove children that are not ORM-cascaded from PublicSubmission
-                # (only FormData and SubmittedDocument are cascade-covered; repeat/dynamic are not).
-                instance_ids = [
-                    row[0] for row in
-                    db.session.query(RepeatGroupInstance.id)
-                    .filter_by(public_submission_id=submission.id).all()
-                ]
-                if instance_ids:
-                    RepeatGroupData.query.filter(
-                        RepeatGroupData.repeat_instance_id.in_(instance_ids)
-                    ).delete(synchronize_session=False)
-                RepeatGroupInstance.query.filter_by(public_submission_id=submission.id).delete(synchronize_session=False)
-                DynamicIndicatorData.query.filter_by(public_submission_id=submission.id).delete(synchronize_session=False)
-                DynamicSectionContext.query.filter_by(public_submission_id=submission.id).delete(synchronize_session=False)
-
-                db.session.delete(submission)
+                # Children that are not ORM-cascaded are removed explicitly; storage files
+                # are deleted only after the DB commit succeeds (PL-12).
+                counts = delete_public_submission_cascade(submission)
+                with suppress(Exception):
+                    set_audit_details(deleted_rows=counts)
                 db.session.flush()
                 flash(f"Public Submission{country_suffix} deleted successfully.", "success")
 
@@ -206,11 +207,7 @@ def register_submission_routes(bp):
     @admin_required
     def update_public_submission_status(submission_id):
         """Update public submission status via AJAX."""
-        from app.utils.forms.form_authorization import lock_public_submission
-
-        submission = lock_public_submission(submission_id)
-        if submission is None:
-            abort(404)
+        submission = _lock_submission_or_404(submission_id)
         denied = _authorize_public_submission(submission, PUBLIC_SUBMISSION_ACTION_MANAGE, as_json=True)
         if denied is not None:
             return denied
@@ -220,7 +217,10 @@ def register_submission_routes(bp):
             try:
                 new_status = request.form.get('status')
                 if new_status in ['pending', 'approved', 'rejected']:
-                    submission.status = getattr(PublicSubmissionStatus, new_status)
+                    try:
+                        apply_review_decision(submission, new_status, current_user.id)
+                    except InvalidSubmissionTransition as exc:
+                        return json_error(str(exc), 409, success=False)
                     db.session.flush()
                     flash(f"Public Submission{_submission_country_suffix(submission)} status updated to {new_status}.", "success")
                     return {"success": True, "message": "Status updated successfully"}
@@ -264,6 +264,7 @@ def register_submission_routes(bp):
         return json_ok(status="debug_route_working")
 
     @bp.route("/public/<uuid:public_token>", methods=["GET", "POST"])
+    @public_form_guard.public_form_rate_limits
     def fill_public_form(public_token):
         """Main public form filling route - allows external users to submit data."""
         return _fill_public_form_impl(public_token)
@@ -748,12 +749,31 @@ def _fill_public_form_impl(public_token):
                     selected_country and selected_country in assigned_form.public_countries
                 )
 
+            guard_error = None
+            client_ip_hash = None
+            upload_bytes = 0
+            if country_selection_ok:
+                if not public_form_guard.challenge_passed(request.form):
+                    guard_error = _("Please complete the verification challenge and try again.")
+                else:
+                    client_ip_hash = public_form_guard.hash_client_ip(get_client_ip())
+                    upload_bytes = public_form_guard.request_upload_bytes(
+                        f for _name, f in request.files.items(multi=True)
+                    )
+                    guard_error = public_form_guard.check_upload_budget(upload_bytes, client_ip_hash)
+                    if guard_error:
+                        guard_error = _(guard_error)
+
             if not country_selection_ok:
                 flash("Invalid country selection during submission.", "danger")
+            elif guard_error:
+                flash(guard_error, "danger")
             else:
                 try:
                     submission = PublicSubmission(
                         assigned_form_id=assigned_form.id,
+                        client_ip_hash=client_ip_hash,
+                        upload_bytes=upload_bytes,
                         country_id=selected_country.id if selected_country else None,
                         submitter_name=(
                             submission_details_form.submitter_name.data if collect_submitter_info else None
@@ -771,6 +791,9 @@ def _fill_public_form_impl(public_token):
                     )
 
                     if not submission_result['success']:
+                        # The PublicSubmission row was flushed above and a 302 would let the
+                        # transaction middleware commit it (plus any partial FormData): undo it.
+                        request_transaction_rollback(reason="public_submission_validation_failed")
                         for error in submission_result['validation_errors']:
                             flash(error, "danger")
                         return redirect(url_for("forms.fill_public_form", public_token=public_token))

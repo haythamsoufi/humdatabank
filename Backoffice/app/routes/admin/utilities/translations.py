@@ -1,5 +1,4 @@
 from contextlib import suppress
-from datetime import datetime
 import os
 import json
 import io
@@ -11,6 +10,7 @@ from flask import request, flash, redirect, url_for, current_app, render_templat
 from flask_login import current_user
 from flask_babel import _, ngettext
 from openpyxl import Workbook
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.files.safe_workbook import load_workbook_safe, safe_iter_rows
 from openpyxl.styles import Alignment, Font, PatternFill, Border, Side, Protection
 from openpyxl.utils import get_column_letter
@@ -23,6 +23,7 @@ from app.services.translation.auto_translator import translate_text as auto_tran
 from app.services.translation.placeholder_validator import validate_placeholders_if_present, localized_validation_message
 from app.extensions import limiter
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
+from app.utils.common.datetime_helpers import utcnow
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.api.api_responses import json_bad_request, json_error, json_forbidden, json_ok, json_server_error, require_json_data, require_json_keys
 
@@ -373,14 +374,31 @@ def api_decide_glossary_candidate(candidate_id):
             return json_bad_request(_("Source term is required"))
         if target_term is not None and not str(target_term).strip():
             return json_bad_request(_("Target term is required"))
-    from app.services.translation.glossary_mining import decide_candidate
+    from app.services.translation.glossary_mining import (
+        ALLOWED_GLOSSARY_TIERS,
+        candidate_target_lang,
+        decide_candidate,
+    )
+    from app.services.translation_review.assignment_service import (
+        user_can_edit_locale,
+        user_has_manage_translations,
+    )
 
+    # Defence in depth behind @permission_required: the same per-candidate language check and
+    # manager-only edits as the inline review endpoint (SEC-7 / PL-9).
+    target_lang = candidate_target_lang(candidate_id)
+    if target_lang is None:
+        return json_bad_request(_("Candidate not found or already reviewed"))
+    if not user_can_edit_locale(current_user, target_lang):
+        return json_forbidden(_("You do not have permission to edit translations for this language"))
+    is_manager = user_has_manage_translations(current_user)
+    tier = data.get("tier") if is_manager and data.get("tier") in ALLOWED_GLOSSARY_TIERS else None
     ok = decide_candidate(
         candidate_id,
         accept=accept,
-        tier=data.get("tier"),
-        source_term=str(source_term).strip() if source_term is not None else None,
-        target_term=str(target_term).strip() if target_term is not None else None,
+        tier=tier,
+        source_term=str(source_term).strip() if is_manager and source_term is not None else None,
+        target_term=str(target_term).strip() if is_manager and target_term is not None else None,
     )
     if not ok:
         return json_bad_request(_("Candidate not found or already reviewed"))
@@ -441,11 +459,26 @@ def api_bulk_decide_glossary_candidates():
     items = data.get("items")
     if not items:
         items = [{"id": item_id} for item_id in (data.get("ids") or [])]
-    if not items:
+    if not items or not isinstance(items, list):
         return json_bad_request(_("Select at least one row and a bulk action."))
-    from app.services.translation.glossary_mining import decide_candidates_bulk
+    from app.services.translation.glossary_mining import MAX_BULK_CANDIDATES, decide_candidates_bulk
+    from app.services.translation_review.assignment_service import (
+        user_can_edit_locale,
+        user_has_manage_translations,
+    )
 
-    return json_ok(**decide_candidates_bulk(items, accept=accept))
+    if len(items) > MAX_BULK_CANDIDATES:
+        return json_bad_request(_("Too many rows selected."))
+    # Terms/tier from the client are honoured only for translation managers, and every candidate's
+    # own language is authorised individually (SEC-7 / PL-9).
+    return json_ok(
+        **decide_candidates_bulk(
+            items,
+            accept=accept,
+            allow_edits=user_has_manage_translations(current_user),
+            can_edit_locale=lambda lang: user_can_edit_locale(current_user, lang),
+        )
+    )
 
 
 @bp.route("/translations/api/glossary-terms/<int:term_id>", methods=["POST"])
@@ -495,7 +528,7 @@ def export_translations():
         flash(_("polib is not installed; export is unavailable."), "danger")
         return redirect(url_for("utilities.manage_translations"))
 
-    timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    timestamp = utcnow().strftime("%Y%m%d_%H%M%S")
 
     if fmt == "po":
         lang = (request.args.get("lang") or "").strip().lower()
@@ -742,6 +775,12 @@ def import_translations():
         flash(_("No file selected."), "warning")
         return redirect(url_for("utilities.manage_translations"))
 
+    # SEC-2: malware scan before the file is read or parsed.
+    scan_error = check_upload_safe(file, label=file.filename)
+    if scan_error:
+        flash(scan_error, "danger")
+        return redirect(url_for("utilities.manage_translations"))
+
     try:
         import polib  # type: ignore
     except ImportError:
@@ -750,7 +789,7 @@ def import_translations():
 
     def _backup(po_path: str) -> None:
         try:
-            ts = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+            ts = utcnow().strftime("%Y%m%d_%H%M%S")
             backup_path = f"{po_path}.bak.{ts}"
             shutil.copy2(po_path, backup_path)
         except Exception as e:

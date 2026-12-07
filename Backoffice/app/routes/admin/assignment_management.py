@@ -13,6 +13,7 @@ from flask import Blueprint, abort, render_template, request, flash, redirect, u
 from app.utils.http.redirect_utils import get_safe_redirect_url
 from flask_babel import _
 from flask_login import current_user
+from werkzeug.exceptions import HTTPException
 from app import db
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -28,11 +29,13 @@ from app.forms.assignments import (
     AssignedFormForm, AssignmentEntityStatusForm
 )
 from app.forms.shared import DeleteForm
+from app.utils.api.api_errors import ClientInputError, client_error_message
 from app.utils.api.api_responses import json_error, json_bad_request, json_not_found, json_ok, json_server_error, json_forbidden
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.common.error_handling import handle_json_view_exception
 from app.routes.admin.shared import admin_required, permission_required, permission_required_any
 from app.utils.http.request_utils import is_json_request
+from app.utils.http.pagination_params import clamp_int
 from app.services.imports.assignment_excel_access import (
     assignment_uses_unified_country_plan_excel,
     assignment_uses_upr_country_reporting_excel,
@@ -50,7 +53,24 @@ from app.services.public.form_themes import (
     normalize_theme_key,
     public_form_theme_choices,
 )
-from app.services.assignments.workflow_service import apply_entity_status_change
+from app.services.assignments.workflow_service import (
+    MAX_BULK_ENTITY_IDS,
+    StatusTransitionError,
+    apply_entity_status_change,
+    parse_status_strict,
+)
+from app.services.assignments.deadlines import InvalidDueDateError, parse_due_date
+from app.services.public.submission_review import (
+    InvalidSubmissionTransition,
+    apply_review_decision,
+    delete_public_submission_cascade,
+)
+from app.services.assignments.entity_removal import (
+    can_force_entity_removal,
+    delete_assignment_entity_status_with_children,
+    is_protected_for_removal,
+    merge_counts,
+)
 from app.services.assignments.status_notes import (
     StatusNoteError,
     add_status_note,
@@ -478,30 +498,36 @@ def _delete_assignment_entity_status_with_children(aes):
       - RepeatGroupInstances linked via assignment_entity_status_id
       - SubmittedDocument linked via assignment_entity_status_id
       - AssignmentEntityStatusNote linked via assignment_entity_status_id
-    Then deletes the AES itself.
+    Then deletes the AES itself. Returns the deleted row counts (for audit details);
+    uploaded files are deleted from storage after the transaction commits (PL-13).
+    Implementation: ``app.services.assignments.entity_removal``.
     """
-    # Delete simple children that directly FK the AES
-    FormData.query.filter_by(assignment_entity_status_id=aes.id).delete(synchronize_session=False)
-    AssignmentEntityStatusNote.query.filter_by(
-        assignment_entity_status_id=aes.id
-    ).delete(synchronize_session=False)
-    DynamicIndicatorData.query.filter_by(assignment_entity_status_id=aes.id).delete(synchronize_session=False)
-    DynamicSectionContext.query.filter_by(assignment_entity_status_id=aes.id).delete(synchronize_session=False)
+    return delete_assignment_entity_status_with_children(aes)
 
-    # Delete repeat structures in correct order (data -> instances)
-    instances = RepeatGroupInstance.query.filter_by(assignment_entity_status_id=aes.id).all()
-    if instances:
-        instance_ids = [inst.id for inst in instances]
-        if instance_ids:
-            RepeatGroupData.query.filter(RepeatGroupData.repeat_instance_id.in_(instance_ids)).delete(synchronize_session=False)
-        for inst in instances:
-            db.session.delete(inst)
 
-    # Delete submitted documents tied to this AES
-    SubmittedDocument.query.filter_by(assignment_entity_status_id=aes.id).delete(synchronize_session=False)
+def _removal_protected_message(count: int) -> str:
+    return str(_(
+        "%(count)s entity(ies) hold submitted, approved or in-review data and were not removed. "
+        "Reopen them first, or confirm the forced removal.",
+        count=count,
+    ))
 
-    # Finally, delete the AES itself
-    db.session.delete(aes)
+
+def _force_removal_requested(data) -> bool:
+    """True when the request explicitly asks to force removal AND the actor may do so."""
+    if not isinstance(data, dict) or data.get("force") is not True:
+        return False
+    return can_force_entity_removal(current_user)
+
+
+def _audit_entity_removal(counts: dict, *, removed: int, refused: int = 0, forced: bool = False) -> None:
+    with suppress(Exception):
+        set_audit_details(
+            removed_entities=removed,
+            refused_entities=refused,
+            forced=forced,
+            deleted_rows=counts,
+        )
 
 
 def _submission_review_recipient_mode_choices():
@@ -709,17 +735,53 @@ def _edit_template_period_is_free(form, assignment) -> bool:
     return False
 
 
+# Server-side pagination for the list pages whose grids are rendered client-side (DB-5):
+# large default page so the grid still shows (almost) everything, but memory stays bounded.
+_LIST_PER_PAGE_DEFAULT = 500
+_LIST_PER_PAGE_MAX = 2000
+
+
+def _list_page_args():
+    """(page, per_page) from ``?page=`` / ``?per_page=`` with safe clamping."""
+    return (
+        clamp_int(request.args.get("page"), 1, minimum=1, maximum=100000),
+        clamp_int(request.args.get("per_page"), _LIST_PER_PAGE_DEFAULT, minimum=1, maximum=_LIST_PER_PAGE_MAX),
+    )
+
+
+def _public_submission_status_counts(base_query):
+    """{'total','pending','approved','rejected'} via one GROUP BY (not by loading rows)."""
+    counts = {"total": 0, "pending": 0, "approved": 0, "rejected": 0}
+    rows = (
+        base_query.order_by(None)
+        .with_entities(PublicSubmission.status, func.count(PublicSubmission.id))
+        .group_by(PublicSubmission.status)
+        .all()
+    )
+    for status, n in rows:
+        key = getattr(status, "value", status)
+        n = int(n or 0)
+        counts["total"] += n
+        if key in counts:
+            counts[key] += n
+    return counts
+
+
 # === Assignment Management Routes ===
 @bp.route("/assignments", methods=["GET"])
 @permission_required_any('admin.assignments.view', 'nsd_funds.pm_overview')
 def manage_assignments():
-    assignments = campaign_only(
+    page, per_page = _list_page_args()
+    assignments_pagination = campaign_only(
         apply_assignment_access(
             AssignedForm.query, current_user, AssignedForm.id
         )
     ).options(
         db.joinedload(AssignedForm.template),
-    ).order_by(AssignedForm.assigned_at.desc(), AssignedForm.id.desc()).all()
+    ).order_by(AssignedForm.assigned_at.desc(), AssignedForm.id.desc()).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
+    assignments = assignments_pagination.items
 
     # Return JSON for API requests (mobile app)
     if is_json_request():
@@ -766,13 +828,21 @@ def manage_assignments():
                 'email_attach_pdf': bool(getattr(assignment, 'email_attach_pdf', False)),
                 'email_attach_excel': bool(getattr(assignment, 'email_attach_excel', False)),
             })
-        return json_ok(assignments=assignments_data, count=len(assignments_data))
+        return json_ok(
+            assignments=assignments_data,
+            count=len(assignments_data),
+            total=assignments_pagination.total,
+            page=assignments_pagination.page,
+            per_page=assignments_pagination.per_page,
+            pages=assignments_pagination.pages,
+        )
 
     from app.routes.admin.project_assignments import project_grid_rows
     from app.services.projects.access import can_manage_projects
 
     return render_template("admin/assignments/assignments.html",
                          assignments=assignments,
+                         assignments_pagination=assignments_pagination,
                          project_rows=project_grid_rows(current_user),
                          can_manage_projects=can_manage_projects(current_user),
                          title="Assignments")
@@ -1790,11 +1860,19 @@ def remove_country_from_assignment(assignment_id, country_id):
         entity_type=EntityType.country.value,
         entity_id=country_id
     ).first_or_404()
+    if not _assignment_entity_in_actor_scope(aes):
+        abort(404)
+    if is_protected_for_removal(aes) and not _force_removal_requested(
+        {"force": request.form.get("force") == "1"}
+    ):
+        flash(_removal_protected_message(1), "warning")
+        return redirect(url_for("assignment_management.edit_assignment", assignment_id=assignment_id))
 
     try:
         country = Country.query.get(country_id)
         country_name = country.name if country else 'Country'
-        _delete_assignment_entity_status_with_children(aes)
+        counts = _delete_assignment_entity_status_with_children(aes)
+        _audit_entity_removal(counts, removed=1)
         db.session.flush()
         flash(f"Removed {country_name} from assignment.", "success")
     except Exception as e:
@@ -1906,9 +1984,9 @@ def add_entity_to_assignment(assignment_id):
 
     # Create new assignment entity status
     try:
-        due_date_obj = datetime.strptime(due_date, '%Y-%m-%d') if due_date else None
-    except (ValueError, TypeError):
-        due_date_obj = None
+        due_date_obj = parse_due_date(due_date) if due_date else None
+    except InvalidDueDateError:
+        return json_bad_request('Invalid due date; expected YYYY-MM-DD.')
 
     new_aes = AssignmentEntityStatus(
         assigned_form_id=assignment_id,
@@ -1946,10 +2024,20 @@ def remove_entity_from_assignment(assignment_id, status_id):
             str(_("This project is already on the campaign and is kept for its existing data. New project reporting is set up on the project assignment."))
         )
 
-    _delete_assignment_entity_status_with_children(aes)
+    if not _assignment_entity_in_actor_scope(aes):
+        return json_not_found("Assignment entity not found")
+    data = get_json_safe()
+    forced = False
+    if is_protected_for_removal(aes):
+        if not _force_removal_requested(data):
+            return json_error(_removal_protected_message(1), 409, requires_force=True)
+        forced = True
+
+    counts = _delete_assignment_entity_status_with_children(aes)
+    _audit_entity_removal(counts, removed=1, forced=forced)
     db.session.flush()
 
-    return json_ok()
+    return json_ok(deleted_rows=counts)
 
 @bp.route("/assignments/<int:assignment_id>/entities/<int:status_id>", methods=["PUT"])
 @permission_required_any(ASSIGNMENT_ENTITY_STATUS_PERMISSION, ASSIGNMENT_ENTITIES_MANAGE_PERMISSION)
@@ -1964,14 +2052,31 @@ def update_entity_status(assignment_id, status_id):
     due_date = data.get('due_date')
     is_public_available = data.get('is_public_available')
 
+    try:
+        due_date_obj = parse_due_date(due_date) if due_date else None
+    except InvalidDueDateError:
+        return json_bad_request('Invalid due date; expected YYYY-MM-DD.')
+    new_status = None
     if status:
+        new_status = parse_status_strict(status)
+        if new_status is None:
+            return json_bad_request('Unknown status.')
+
+    if new_status is not None:
         if not begin_aes_transition(aes, current_user).ok:
             return json_not_found('Assignment entity no longer exists')
-        apply_entity_status_change(aes, status, current_user.id)
+        try:
+            apply_entity_status_change(
+                aes, new_status, current_user.id, actor=current_user, enforce=True
+            )
+        except StatusTransitionError as exc:
+            mapped = exc if isinstance(exc, ClientInputError) else ClientInputError(
+                next((a for a in exc.args if isinstance(a, str) and a), "This status change is not allowed.")
+            )
+            return json_error(client_error_message(mapped, context="entity_status_transition"), 409)
 
-    if due_date:
-        with suppress(Exception):
-            aes.due_date = datetime.strptime(due_date, '%Y-%m-%d')
+    if due_date_obj is not None:
+        aes.due_date = due_date_obj
 
     if is_public_available is not None and _can_manage_assignment_entities():
         aes.is_public_available = is_public_available
@@ -1989,6 +2094,8 @@ def bulk_remove_entities_from_assignment(assignment_id):
     status_ids = data.get('status_ids') or []
     if not status_ids or not isinstance(status_ids, list):
         return json_bad_request('status_ids array required')
+    if len(status_ids) > MAX_BULK_ENTITY_IDS:
+        return json_bad_request(f'Too many status_ids (maximum {MAX_BULK_ENTITY_IDS}).')
     AssignedForm.query.get_or_404(assignment_id)
     safe_ids = []
     for sid in status_ids:
@@ -1997,15 +2104,23 @@ def bulk_remove_entities_from_assignment(assignment_id):
         except (ValueError, TypeError):
             continue
     removed = 0
+    refused = 0
+    out_of_scope = 0
+    force = _force_removal_requested(data)
+    totals: dict = {}
     if safe_ids:
-        for aes in AssignmentEntityStatus.query.filter(
-            AssignmentEntityStatus.id.in_(safe_ids),
-            AssignmentEntityStatus.assigned_form_id == assignment_id,
-        ).all():
-            _delete_assignment_entity_status_with_children(aes)
+        for aes in lock_aes_rows_for_update(safe_ids, assigned_form_id=assignment_id):
+            if not _assignment_entity_in_actor_scope(aes):
+                out_of_scope += 1
+                continue
+            if is_protected_for_removal(aes) and not force:
+                refused += 1
+                continue
+            merge_counts(totals, _delete_assignment_entity_status_with_children(aes))
             removed += 1
+    _audit_entity_removal(totals, removed=removed, refused=refused + out_of_scope, forced=force)
     db.session.flush()
-    return json_ok(removed=removed)
+    return json_ok(removed=removed, refused=refused, skipped_out_of_scope=out_of_scope)
 
 
 @bp.route(
@@ -2034,7 +2149,7 @@ def assignment_entity_status_notes(assignment_id, aes_id):
     try:
         note = add_status_note(aes, data.get("body"), current_user.id)
     except StatusNoteError as exc:
-        return json_bad_request(str(exc))
+        return json_bad_request(client_error_message(exc, context="assignment_status_note"))
     if note is None:
         return json_bad_request("Note is required.")
     db.session.flush()
@@ -2058,14 +2173,16 @@ def bulk_update_entity_status(assignment_id):
     try:
         status_note = normalize_status_note(data.get('note'))
     except StatusNoteError as exc:
-        return json_bad_request(str(exc))
-    normalized_status = AssignmentEntityStatusValue.normalize(new_status)
-    due_date_obj = None
-    if due_date_str:
-        try:
-            due_date_obj = datetime.strptime(due_date_str, '%Y-%m-%d').date()
-        except (ValueError, TypeError):
-            pass
+        return json_bad_request(client_error_message(exc, context="bulk_status_note"))
+    if len(status_ids) > MAX_BULK_ENTITY_IDS:
+        return json_bad_request(f'Too many status_ids (maximum {MAX_BULK_ENTITY_IDS}).')
+    normalized_status = parse_status_strict(new_status)
+    if normalized_status is None:
+        return json_bad_request('Unknown status.')
+    try:
+        due_date_obj = parse_due_date(due_date_str) if due_date_str else None
+    except InvalidDueDateError:
+        return json_bad_request('Invalid due date; expected YYYY-MM-DD.')
     assignment = AssignedForm.query.get_or_404(assignment_id)
     safe_ids = []
     for sid in status_ids:
@@ -2074,6 +2191,7 @@ def bulk_update_entity_status(assignment_id):
         except (ValueError, TypeError):
             continue
     updated = 0
+    rejected = []
     audit_changes = []
     if safe_ids:
         _now = utcnow()
@@ -2096,7 +2214,14 @@ def bulk_update_entity_status(assignment_id):
                 'due_before': aes.due_date,
                 'due_after': due_date_obj if due_date_obj is not None else aes.due_date,
             }
-            apply_entity_status_change(aes, normalized_status, current_user.id, now=_now)
+            try:
+                apply_entity_status_change(
+                    aes, normalized_status, current_user.id, now=_now,
+                    actor=current_user, enforce=True,
+                )
+            except StatusTransitionError:
+                rejected.append(aes.id)
+                continue
             if due_date_obj is not None:
                 aes.due_date = due_date_obj
             if status_note:
@@ -2113,7 +2238,16 @@ def bulk_update_entity_status(assignment_id):
         )
         set_audit_details(**audit_details)
         set_audit_description(audit_description)
-    return json_ok(updated=updated)
+    if rejected:
+        with suppress(Exception):
+            set_audit_details(rejected_status_ids=rejected[:100], rejected_count=len(rejected))
+    if rejected and not updated:
+        return json_error(
+            'The status change is not allowed for the selected entities.',
+            409,
+            rejected=len(rejected),
+        )
+    return json_ok(updated=updated, rejected=len(rejected))
 
 
 @bp.route("/assignment_entity_status/edit/<int:aes_id>", methods=["POST"])
@@ -2129,20 +2263,28 @@ def edit_assignment_entity_status(aes_id):
             if not begin_aes_transition(aes, current_user).ok:
                 flash("This assignment entity no longer exists.", "warning")
                 return redirect(url_for("assignment_management.manage_assignments"))
-            apply_entity_status_change(aes, form.status.data, current_user.id)
-            aes.due_date = form.due_date.data
+            apply_entity_status_change(
+                aes, form.status.data, current_user.id, actor=current_user, enforce=True
+            )
+            aes.due_date = parse_due_date(form.due_date.data)
             add_status_note(aes, form.status_note.data, current_user.id)
             db.session.flush()
             flash(f"Status updated for {EntityService.get_entity_name(aes.entity_type, aes.entity_id)}.", "success")
+        except StatusTransitionError as exc:
+            request_transaction_rollback()
+            mapped = exc if isinstance(exc, ClientInputError) else ClientInputError(
+                next((a for a in exc.args if isinstance(a, str) and a), "This status change is not allowed.")
+            )
+            flash(client_error_message(mapped, context="edit_entity_status"), "danger")
         except StatusNoteError as exc:
             request_transaction_rollback()
-            flash(str(exc), "danger")
+            flash(client_error_message(exc, context="edit_entity_status_note"), "danger")
         except Exception as e:
             request_transaction_rollback()
             flash("Error updating status.", "danger")
             current_app.logger.error(f"Error updating assignment entity status {aes_id}: {e}", exc_info=True)
     else:
-        for error in form.status_note.errors:
+        for error in (*form.status.errors, *form.due_date.errors, *form.status_note.errors):
             flash(error, "danger")
 
     return redirect(url_for("assignment_management.edit_assignment", assignment_id=aes.assigned_form_id))
@@ -2158,8 +2300,20 @@ def delete_assignment(assignment_id):
     try:
         # Delete related entity statuses and their children first
         aes_list = AssignmentEntityStatus.query.filter_by(assigned_form_id=assignment_id).all()
+        # Deleting the whole assignment is the explicit destructive action behind
+        # ``admin.assignments.delete`` (the same permission that authorizes ``force`` on
+        # entity removal), so protected statuses do not block it. Entities outside the
+        # actor's scope do: they must not be destroyed by a scoped admin.
+        if any(not _assignment_entity_in_actor_scope(aes) for aes in aes_list):
+            flash("You cannot delete an assignment that includes entities outside your scope.", "danger")
+            return redirect(url_for("assignment_management.manage_assignments"))
+        totals: dict = {}
+        protected = 0
         for aes in aes_list:
-            _delete_assignment_entity_status_with_children(aes)
+            if is_protected_for_removal(aes):
+                protected += 1
+            merge_counts(totals, _delete_assignment_entity_status_with_children(aes))
+        _audit_entity_removal(totals, removed=len(aes_list), forced=bool(protected))
         db.session.delete(assignment)
         db.session.flush()
         flash(f"Assignment '{assignment.period_name}' deleted successfully.", "success")
@@ -2295,13 +2449,19 @@ def toggle_public_access(assignment_id):
 @permission_required('admin.assignments.public_submissions.manage')
 def list_public_submissions():
     """View all public submissions across all assignments."""
-    # Get all public submissions with related data
-    submissions = apply_assignment_access(
+    # Public submissions with related data, paginated server-side (DB-5)
+    page, per_page = _list_page_args()
+    scoped_query = apply_assignment_access(
         PublicSubmission.query, current_user, PublicSubmission.assigned_form_id
-    ).options(
+    )
+    submission_status_counts = _public_submission_status_counts(scoped_query)
+    submissions_pagination = scoped_query.options(
         db.joinedload(PublicSubmission.assigned_form).joinedload(AssignedForm.template),
         db.joinedload(PublicSubmission.country)
-    ).order_by(PublicSubmission.submitted_at.desc()).all()
+    ).order_by(PublicSubmission.submitted_at.desc(), PublicSubmission.id.desc()).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
+    submissions = submissions_pagination.items
 
     # CSRF form for inline POST actions in the template (status updates, deletes)
     delete_form = DeleteForm()
@@ -2309,6 +2469,8 @@ def list_public_submissions():
     return render_template("admin/assignments/public_submissions.html",
                          assignment=None,  # No assignment for "all" view
                          submissions=submissions,
+                         submissions_pagination=submissions_pagination,
+                         submission_status_counts=submission_status_counts,
                          delete_form=delete_form,
                          title="All Public Submissions")
 
@@ -2322,16 +2484,24 @@ def view_public_submissions(assignment_id):
         flash(f"Assignment '{assignment.period_name}' does not have a public URL.", "warning")
         return redirect(url_for("assignment_management.manage_assignments"))
 
-    # Get public submissions for this assignment
-    submissions = PublicSubmission.query.options(
+    # Public submissions for this assignment, paginated server-side (DB-5)
+    page, per_page = _list_page_args()
+    assignment_query = PublicSubmission.query.filter_by(assigned_form_id=assignment_id)
+    submission_status_counts = _public_submission_status_counts(assignment_query)
+    submissions_pagination = assignment_query.options(
         db.joinedload(PublicSubmission.country)
-    ).filter_by(assigned_form_id=assignment_id).order_by(PublicSubmission.submitted_at.desc()).all()
+    ).order_by(PublicSubmission.submitted_at.desc(), PublicSubmission.id.desc()).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
+    submissions = submissions_pagination.items
     # CSRF form for inline POST actions in the template (status updates, deletes)
     delete_form = DeleteForm()
 
     return render_template("admin/assignments/public_submissions.html",
                          assignment=assignment,
                          submissions=submissions,
+                         submissions_pagination=submissions_pagination,
+                         submission_status_counts=submission_status_counts,
                          delete_form=delete_form,
                          title=f"Public Submissions: {assignment.period_name}")
 
@@ -2481,16 +2651,26 @@ def bulk_update_due_date_selected(assignment_id):
         if not due_date_str:
             return json_bad_request('due_date required')
 
+        if len(status_ids) > MAX_BULK_ENTITY_IDS:
+            return json_bad_request(f'Too many status_ids (maximum {MAX_BULK_ENTITY_IDS}).')
         try:
-            due_date_obj = datetime.strptime(due_date_str, '%Y-%m-%d').date()
-        except (ValueError, TypeError):
+            due_date_obj = parse_due_date(due_date_str)
+        except InvalidDueDateError:
             return json_bad_request('Invalid date format')
 
-        safe_ids = [int(sid) for sid in status_ids]
-        updated = AssignmentEntityStatus.query.filter(
-            AssignmentEntityStatus.id.in_(safe_ids),
-            AssignmentEntityStatus.assigned_form_id == assignment_id,
-        ).update({"due_date": due_date_obj}, synchronize_session="fetch")
+        safe_ids = []
+        for sid in status_ids:
+            try:
+                safe_ids.append(int(sid))
+            except (ValueError, TypeError):
+                continue
+        updated = 0
+        if safe_ids:
+            for aes in lock_aes_rows_for_update(safe_ids, assigned_form_id=assignment_id):
+                if not _assignment_entity_in_actor_scope(aes):
+                    continue
+                aes.due_date = due_date_obj
+                updated += 1
 
         db.session.flush()
         return json_ok(updated=updated)
@@ -2521,12 +2701,21 @@ def update_public_submission_status(submission_id):
             flash("Invalid status. Must be pending, approved, or rejected.", "danger")
             return redirect(url_for("assignment_management.list_public_submissions"))
 
-        submission.status = PublicSubmissionStatus(new_status)
+        try:
+            apply_review_decision(submission, new_status, current_user.id)
+        except InvalidSubmissionTransition as exc:
+            mapped = exc if isinstance(exc, ClientInputError) else ClientInputError(
+                next((a for a in exc.args if isinstance(a, str) and a), "This status change is not allowed.")
+            )
+            flash(client_error_message(mapped, context="public_submission_review"), "warning")
+            return redirect(url_for("assignment_management.list_public_submissions"))
         db.session.flush()
 
         flash(f"Submission status updated to {new_status}.", "success")
         return redirect(url_for("assignment_management.list_public_submissions"))
 
+    except HTTPException:
+        raise
     except Exception as e:
         request_transaction_rollback()
         current_app.logger.error(f"Error updating public submission status: {e}", exc_info=True)
@@ -2537,20 +2726,31 @@ def update_public_submission_status(submission_id):
 @permission_required('admin.assignments.public_submissions.manage')
 def delete_public_submission(submission_id):
     """Delete a public submission."""
+    from app.utils.forms.form_authorization import (
+        AUTH_OK,
+        PUBLIC_SUBMISSION_ACTION_MANAGE,
+        lock_public_submission,
+        public_submission_access,
+    )
+
     try:
-        submission = PublicSubmission.query.get_or_404(submission_id)
+        submission = lock_public_submission(submission_id)
+        if submission is None or public_submission_access(
+            submission, current_user, PUBLIC_SUBMISSION_ACTION_MANAGE
+        ) != AUTH_OK:
+            abort(404)
 
-        # Delete associated documents first
-        for doc in submission.documents:
-            db.session.delete(doc)
-
-        # Delete the submission
-        db.session.delete(submission)
+        # Children are removed explicitly; files are deleted only after the DB commit.
+        counts = delete_public_submission_cascade(submission)
+        with suppress(Exception):
+            set_audit_details(deleted_rows=counts)
         db.session.flush()
 
         flash("Public submission deleted successfully.", "success")
         return redirect(url_for("assignment_management.list_public_submissions"))
 
+    except HTTPException:
+        raise
     except Exception as e:
         request_transaction_rollback()
         current_app.logger.error(f"Error deleting public submission: {e}", exc_info=True)

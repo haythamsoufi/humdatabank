@@ -125,7 +125,7 @@ window.HierarchicalEntitySelector = class HierarchicalEntitySelector {
             icon.className = 'fas fa-exclamation-circle text-red-500';
             const p = document.createElement('p');
             p.className = 'text-sm text-red-600 mt-2';
-            p.textContent = 'Error loading hierarchy';
+            p.textContent = window.t('Error loading hierarchy');
             wrap.append(icon, p);
             this.container.appendChild(wrap);
         }
@@ -140,7 +140,7 @@ window.HierarchicalEntitySelector = class HierarchicalEntitySelector {
             icon.className = 'fas fa-inbox text-gray-400 text-2xl';
             const p = document.createElement('p');
             p.className = 'text-sm text-gray-500 mt-2';
-            p.textContent = 'No structure defined yet';
+            p.textContent = window.t('No structure defined yet');
             wrap.append(icon, p);
             this.container.appendChild(wrap);
             return;

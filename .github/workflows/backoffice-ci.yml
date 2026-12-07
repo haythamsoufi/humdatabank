@@ -1,24 +1,33 @@
 # Backoffice CI
-# Runs on pull requests touching Backoffice/**, and on direct pushes to main/develop
-# (a direct push skips PR review, so this is the only safety net catching regressions
-# for that path — see the 2026-08-07 incident where a same-day push straight to main
-# shipped an UnboundLocalError that an existing test would have caught).
-# Jobs: fast code guards (including dead code and duplication), Bandit, a cheap pytest-target selector, then pytest
-# only for files in the diff (full suite was timing out at GitHub's 6h cap).
+# Runs on every pull request to main/develop and on direct pushes to main/develop. There are
+# deliberately NO `paths:` filters (OPS-2): a path-filtered required check never reports on
+# unrelated PRs and either blocks merging or has to be left out of branch protection. Instead the
+# `changes` job decides which heavy jobs are relevant and the final "Backoffice CI gate" job
+# always reports. Require *that* job (not the individual ones) in the branch ruleset
+# (.github/ruleset-protect-main.json).
+#
+# A direct push skips PR review, so this is the only safety net for that path — see the
+# 2026-08-07 incident where a same-day push straight to main shipped an UnboundLocalError
+# that an existing test would have caught.
+#
+# Jobs: change detection, fast code guards, ruff, Bandit, markdown links, pytest-target selector,
+# pytest (only the files in the diff, or the smoke suite for risky/unmapped changes), migration
+# checks, CSS drift, vitest, and the always-reporting gate. The full suite + coverage + e2e run
+# nightly (nightly-tests.yml) because the full suite does not fit in a PR (6h cap).
 
 name: Backoffice CI
 
 on:
   pull_request:
     branches: [main, develop]
-    paths:
-      - 'Backoffice/**'
-      - '.github/workflows/backoffice-ci.yml'
   push:
     branches: [main, develop]
-    paths:
-      - 'Backoffice/**'
-      - '.github/workflows/backoffice-ci.yml'
+  workflow_dispatch:
+
+# Newer pushes to the same PR cancel the older run; pushes to main/develop never cancel each other.
+concurrency:
+  group: backoffice-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -27,20 +36,72 @@ permissions:
   contents: read
 
 jobs:
+  # ── Which areas did this change touch? ──────────────────────────────────────
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      backoffice: ${{ steps.detect.outputs.backoffice }}
+      migrations: ${{ steps.detect.outputs.migrations }}
+      css: ${{ steps.detect.outputs.css }}
+      js: ${{ steps.detect.outputs.js }}
+      docs: ${{ steps.detect.outputs.docs }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed areas
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="$PR_BASE_SHA"
+          elif [ "$EVENT_NAME" = "push" ]; then
+            BASE="$PUSH_BEFORE_SHA"
+          else
+            BASE=""
+          fi
+
+          emit() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "$1=$2"; }
+
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            echo "::notice::No usable base SHA (manual run / first push) - treating every area as changed"
+            for k in backoffice migrations css js docs; do emit "$k" true; done
+            exit 0
+          fi
+
+          git diff --name-only "$BASE" HEAD > /tmp/changed.txt
+          echo "Changed files:"; cat /tmp/changed.txt
+
+          match() { grep -E -q "$1" /tmp/changed.txt && echo true || echo false; }
+
+          emit backoffice "$(match '^(Backoffice/|\.github/workflows/backoffice-ci\.yml|\.github/actions/|package(-lock)?\.json$)')"
+          emit migrations "$(match '^(Backoffice/migrations/|Backoffice/app/models/|Backoffice/config/|Backoffice/requirements.*\.txt|\.github/workflows/backoffice-ci\.yml)')"
+          emit css        "$(match '^(Backoffice/app/templates/|Backoffice/app/static/(css|js)/|Backoffice/assets/|Backoffice/package(-lock)?\.json|\.github/workflows/backoffice-ci\.yml)')"
+          emit js         "$(match '^(Backoffice/app/static/js/|Backoffice/tests/js/|Backoffice/package(-lock)?\.json|Backoffice/vitest\.config\.js|\.github/workflows/backoffice-ci\.yml)')"
+          emit docs       "$(match '\.md$|^(Backoffice/scripts/ci/check_markdown_links\.py|\.github/workflows/backoffice-ci\.yml)')"
 
   # ── Fast code guards ────────────────────────────────────────────────────────
   # Runs in seconds; catches template and JS safety regressions before anything
-  # heavier spins up.
+  # heavier spins up. Always runs (cheap) so the gate never depends on path filters.
   guards:
     name: Code guards
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Full history required so git diff can compare against base commit.
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
 
@@ -54,6 +115,9 @@ jobs:
 
       - name: Block __consoleSaved.* in Jinja templates
         run: python Backoffice/scripts/ci/check_no_console_saved_bypass.py
+
+      - name: Alembic migration graph has exactly one head (static, no database)
+        run: python Backoffice/scripts/ci/check_alembic_single_head.py
 
       - name: No inline JS / CSP-risk patterns in diff
         run: |
@@ -113,36 +177,79 @@ jobs:
             python Backoffice/scripts/ci/check_duplicate_code.py --base-ref "$BASE"
           fi
 
-  # ── Bandit static security analysis ────────────────────────────────────────
-  bandit:
-    name: Bandit (Python security)
+  # ── Ruff (correctness rules only; baseline lives in Backoffice/ruff.toml) ────
+  ruff:
+    name: Ruff (lint)
+    needs: changes
+    if: needs.changes.outputs.backoffice == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
 
-      - name: Install Bandit
-        run: pip install bandit[toml]
+      - name: Install ruff (same pin as requirements-dev.txt)
+        run: pip install ruff==0.17.6
 
-      - name: Run Bandit
-        run: |
-          # pyproject.toml at repo root holds [tool.bandit] config (exclude_dirs etc.)
-          if [ -f pyproject.toml ]; then
-            CFG="-c pyproject.toml"
-          else
-            echo "::warning::pyproject.toml not found — running Bandit without config"
-            CFG=""
-          fi
-          # shellcheck disable=SC2086
-          bandit $CFG -r Backoffice/app -ll --exit-zero
+      # Ratchet: ruff.toml selects E9/F63/F7/F82 (syntax errors + undefined names) and baselines the
+      # files that already violate them (they are real latent NameErrors — fix and delete the entry).
+      - name: Ruff check
+        working-directory: Backoffice
+        run: ruff check .
+
+  # ── Bandit static security analysis ────────────────────────────────────────
+  bandit:
+    name: Bandit (Python security)
+    needs: changes
+    if: needs.changes.outputs.backoffice == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Bandit (same pin as requirements-dev.txt)
+        run: pip install "bandit[toml]==1.8.6"
+
+      # Fails on any NEW high-severity finding. Pre-existing ones (3x B324 md5) are recorded in
+      # the baseline; remove them from the baseline when fixed (use usedforsecurity=False or sha256).
+      - name: Bandit - fail on new HIGH severity
+        run: bandit -c pyproject.toml -r Backoffice/app -lll -b Backoffice/scripts/ci/bandit-baseline.json
+
+      - name: Bandit - medium and above (report only)
+        continue-on-error: true
+        run: bandit -c pyproject.toml -r Backoffice/app -ll -f txt --exit-zero
+
+  # ── Markdown links ─────────────────────────────────────────────────────────
+  docs-links:
+    name: Markdown links
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Check relative links in tracked markdown
+        run: python Backoffice/scripts/ci/check_markdown_links.py
 
   # ── Map the diff to pytest paths (no Postgres, no pip) ──────────────────────
   select_tests:
     name: Select pytest targets
+    needs: changes
+    if: needs.changes.outputs.backoffice == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       skip: ${{ steps.select.outputs.skip }}
       mode: ${{ steps.select.outputs.mode }}
@@ -150,11 +257,11 @@ jobs:
       needs_render_libs: ${{ steps.select.outputs.needs_render_libs }}
       reason: ${{ steps.select.outputs.reason }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
 
@@ -167,9 +274,10 @@ jobs:
           else
             BASE="${{ github.event.before }}"
           fi
+
           python scripts/ci/select_pytest_targets.py --base-ref "$BASE" --github-output
 
-  # ── pytest (changed files only — no full-suite fallback) ───────────────────
+  # ── pytest (changed files, or the smoke suite for risky/unmapped changes) ───
   tests:
     name: pytest
     needs: select_tests
@@ -194,7 +302,7 @@ jobs:
           - 5432:5432
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
@@ -214,37 +322,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: pip
-          cache-dependency-path: Backoffice/requirements.txt
-
-      - name: Install dependencies
-        working-directory: Backoffice
-        run: |
-          python -m pip install --upgrade pip
-          # A previous run can restore multi-GB CUDA wheels via the pip cache
-          # (hashed filenames, so match on size). Drop that cache before resolving.
-          if [ -d "${HOME}/.cache/pip" ]; then
-            cache_kb="$(du -s "${HOME}/.cache/pip" | awk '{print $1}')"
-            if [ "${cache_kb}" -gt 2500000 ]; then
-              echo "Removing pip cache (${cache_kb} KB) so CUDA wheels are not reused."
-              rm -rf "${HOME}/.cache/pip"
-            fi
-          fi
-          # Same as Backoffice/Dockerfile: CPU wheel first. The PyPI Linux wheel
-          # depends on the CUDA 13 stack (torch + nvidia-* + cuda-toolkit), which
-          # fills ubuntu-latest during extract. Tests do not need a GPU.
-          # The constraint stops the requirements resolve from replacing it.
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -c "import importlib.metadata as m; open('/tmp/ci-torch-constraint.txt','w').write('torch=='+m.version('torch')+'\n')"
-          cat /tmp/ci-torch-constraint.txt
-          pip install -r requirements.txt -r requirements-dev.txt \
-            --extra-index-url https://download.pytorch.org/whl/cpu \
-            -c /tmp/ci-torch-constraint.txt
-          python -c "import torch; assert torch.version.cuda is None, torch.__version__; print('torch', torch.__version__)"
-          df -h /
+      - uses: ./.github/actions/setup-backoffice-python
 
       - name: Install P&B render system libraries
         if: needs.select_tests.outputs.needs_render_libs == 'true'
@@ -260,26 +338,235 @@ jobs:
       - name: Run tests
         working-directory: Backoffice
         env:
+          # TestingConfig requires TEST_DATABASE_URL (OPS-1); the fixture guard only accepts a
+          # *_test / test_* database on a local host. DATABASE_URL is only read by the base Config.
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_db
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_db
           FLASK_CONFIG: testing
           SECRET_KEY: test-secret-key-for-ci
           WTF_CSRF_ENABLED: 'false'
+          SELECT_MODE: ${{ needs.select_tests.outputs.mode }}
+          SELECT_REASON: ${{ needs.select_tests.outputs.reason }}
+          SELECT_TARGETS: ${{ needs.select_tests.outputs.targets }}
         run: |
-          echo "mode=${{ needs.select_tests.outputs.mode }}"
-          echo "reason=${{ needs.select_tests.outputs.reason }}"
-          echo "targets=${{ needs.select_tests.outputs.targets }}"
-          if [ -z "${{ needs.select_tests.outputs.targets }}" ]; then
-            echo "No pytest targets — refusing to run the full suite"
-            exit 0
+          echo "mode=${SELECT_MODE}"
+          echo "reason=${SELECT_REASON}"
+          echo "targets=${SELECT_TARGETS}"
+          if [ -z "${SELECT_TARGETS}" ]; then
+            # OPS-3: never go green by running nothing when the selector did not say "skip".
+            echo "::error::Selector returned mode=${SELECT_MODE} with no pytest targets - refusing to pass without running tests"
+            exit 1
           fi
-          pytest --no-cov -n auto ${{ needs.select_tests.outputs.targets }}
+          # shellcheck disable=SC2086
+          pytest --no-cov -n auto ${SELECT_TARGETS}
 
       - name: Upload test results
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: test-results
           path: Backoffice/test_results.xml
           retention-days: 14
           if-no-files-found: ignore
+
+  # ── Migrations: single head, fresh upgrade, model/migration drift (OPS-4) ──
+  migrations:
+    name: Migrations (heads, upgrade, drift)
+    needs: changes
+    if: needs.changes.outputs.migrations == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: migration_check_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    env:
+      # A fresh, empty database: this is what a brand-new environment (or the staging restore
+      # drill) starts from. RUNNING_MIGRATION skips app start-up work that needs migrated tables.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migration_check_test
+      FLASK_CONFIG: development
+      FLASK_APP: run:app
+      SECRET_KEY: test-secret-key-for-ci
+      RUNNING_MIGRATION: '1'
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Static single-head check (no database)
+        run: python Backoffice/scripts/ci/check_alembic_single_head.py
+
+      - uses: ./.github/actions/setup-backoffice-python
+        with:
+          requirement-files: requirements.txt
+
+      - name: flask db heads (exactly one head)
+        working-directory: Backoffice
+        run: |
+          python -m flask db heads | tee /tmp/heads.txt
+          count="$(grep -c '(head)' /tmp/heads.txt || true)"
+          if [ "${count}" != "1" ]; then
+            echo "::error::Expected exactly 1 Alembic head, found ${count}"
+            exit 1
+          fi
+
+      # Ratchet (OPS-4): set the repository variable ALEMBIC_UPGRADE_ENFORCE=true once this passes on
+      # main. Until then a failure is reported as a warning, not a blocked merge.
+      - name: flask db upgrade on a fresh pgvector database
+        id: upgrade
+        continue-on-error: ${{ vars.ALEMBIC_UPGRADE_ENFORCE != 'true' }}
+        working-directory: Backoffice
+        run: |
+          python -m flask db upgrade
+          python -m flask db current
+
+      - name: Upgrade ratchet notice
+        if: steps.upgrade.outcome == 'failure'
+        run: echo "::warning::flask db upgrade failed on a fresh database but ALEMBIC_UPGRADE_ENFORCE is not 'true' - fix the migration chain, then set the variable to enforce."
+
+      # Models must match migrations: a model change without a migration fails here.
+      # Same ratchet via ALEMBIC_DRIFT_ENFORCE (set after the model/migration drift is cleaned up).
+      - name: Model / migration drift check (flask db check)
+        id: drift
+        if: steps.upgrade.outcome == 'success'
+        continue-on-error: ${{ vars.ALEMBIC_DRIFT_ENFORCE != 'true' }}
+        working-directory: Backoffice
+        run: python -m flask db check
+
+      - name: Drift ratchet notice
+        if: steps.drift.outcome == 'failure'
+        run: echo "::warning::Model/migration drift detected but ALEMBIC_DRIFT_ENFORCE is not 'true' - generate the missing migration, then set the variable to enforce."
+
+  # ── Compiled CSS is committed: it must match the templates (OPS-11) ─────────
+  css-drift:
+    name: CSS build drift
+    needs: changes
+    if: needs.changes.outputs.css == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Backoffice/package-lock.json
+
+      - name: Install JS dependencies
+        working-directory: Backoffice
+        run: npm ci --no-audit --no-fund
+
+      - name: Rebuild Tailwind CSS
+        working-directory: Backoffice
+        run: npm run build:css
+
+      # Ratchet: variable CSS_DRIFT_ENFORCE=true makes drift fail the job (default: warn).
+      - name: output.css is up to date
+        continue-on-error: ${{ vars.CSS_DRIFT_ENFORCE != 'true' }}
+        run: |
+          if ! git diff --exit-code -- Backoffice/app/static/css/output.css; then
+            echo "::error::Backoffice/app/static/css/output.css is stale. Run 'npm run build:css' in Backoffice/ and commit the result."
+            exit 1
+          fi
+
+  # ── Frontend unit tests ────────────────────────────────────────────────────
+  vitest:
+    name: Vitest (frontend)
+    needs: changes
+    if: needs.changes.outputs.js == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Backoffice/package-lock.json
+
+      - name: Install JS dependencies
+        working-directory: Backoffice
+        run: npm ci --no-audit --no-fund
+
+      - name: Run vitest
+        working-directory: Backoffice
+        run: npm run test:js
+
+  # ── DB-free AI / upload guards (F20): fixtures schema + --noconftest pytest ──
+  ai-guards:
+    name: AI / upload guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: ./.github/actions/setup-backoffice-python
+
+      - name: Validate AI regression fixtures
+        working-directory: Backoffice
+        env:
+          FLASK_APP: run.py
+          FLASK_CONFIG: testing
+          SECRET_KEY: test-secret-key-not-for-prod
+          DATABASE_URL: postgresql://nobody:nobody@127.0.0.1:1/unreachable_test
+        run: python -m flask ai-regression validate-fixtures
+
+      - name: Run DB-free AI/upload guard tests
+        working-directory: Backoffice
+        env:
+          FLASK_CONFIG: testing
+          SECRET_KEY: test-secret-key-not-for-prod
+          DATABASE_URL: postgresql://nobody:nobody@127.0.0.1:1/unreachable_test
+        run: |
+          TARGETS="$(python scripts/ci/select_pytest_targets.py --print-db-free-guards)"
+          # shellcheck disable=SC2086
+          python -m pytest $TARGETS --noconftest -q --no-cov -p no:cacheprovider
+
+  # ── Always-reporting gate: require THIS job in branch protection ───────────
+  # Skipped jobs (path not touched) count as success; failed/cancelled ones fail the gate.
+  gate:
+    name: Backoffice CI gate
+    if: always()
+    needs:
+      - changes
+      - guards
+      - ruff
+      - bandit
+      - docs-links
+      - select_tests
+      - tests
+      - migrations
+      - css-drift
+      - vitest
+      - ai-guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate required job results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "${RESULTS}" | python3 -c "
+          import json, sys
+          needs = json.load(sys.stdin)
+          bad = {k: v['result'] for k, v in needs.items() if v['result'] not in ('success', 'skipped')}
+          for k, v in needs.items():
+              print(f'{k}: {v[\"result\"]}')
+          if bad:
+              print('FAILED: ' + ', '.join(f'{k}={v}' for k, v in bad.items()))
+              sys.exit(1)
+          print('All required jobs passed or were not applicable.')
+          "

@@ -1,4 +1,5 @@
 # Backoffice/app/plugins/manager.py
+from app.utils.api.api_errors import ClientInputError
 from app.utils.common.datetime_helpers import utcnow
 
 import re
@@ -91,7 +92,7 @@ def lint_csp_policy(policy: str) -> List[str]:
     return problems
 
 
-class PluginLifecycleError(Exception):
+class PluginLifecycleError(ClientInputError):
     """A plugin lifecycle action was refused; the message is safe to show to admins."""
 
 
@@ -114,6 +115,9 @@ class PluginManager:
         self.static_dirs: Dict[str, Path] = {}
         # Blueprint name -> owning plugin_id, used to gate routes of inactive plugins.
         self.blueprint_plugin_ids: Dict[str, str] = {}
+        # plugin_id -> {hook name: error text} for hooks that raised. A failing plugin is
+        # skipped for that hook (never aborts app creation / activation sync).
+        self.failed_plugins: Dict[str, Dict[str, str]] = {}
 
         # Plugin directories to scan. ``app/plugins`` is the framework package
         # itself and normally holds no plugins; Backoffice/plugins is where
@@ -695,20 +699,16 @@ class PluginManager:
 
             plugin_module = importlib.util.module_from_spec(spec)
 
-            # Add plugin directory to module's sys.path temporarily for local imports
-            original_path = sys.path[:]
-            try:
-                sys.path.insert(0, str(plugin_dir))
-                spec.loader.exec_module(plugin_module)
+            # No sys.path tweak: putting the plugin directory on sys.path made bare local
+            # imports (``import routes``) share one process-wide ``sys.modules`` slot across
+            # plugins (PL-20). Plugins import their own code as ``plugins.<id>.<module>``;
+            # tests/unit/test_plugins/test_plugin_loader_isolation.py guards that rule.
+            spec.loader.exec_module(plugin_module)
 
-                # Cache the loaded module
-                self._loaded_plugin_modules[module_key] = plugin_module
+            # Cache the loaded module
+            self._loaded_plugin_modules[module_key] = plugin_module
 
-                return self._extract_plugin_class(plugin_module)
-
-            finally:
-                # Restore original sys.path to prevent pollution
-                sys.path[:] = original_path
+            return self._extract_plugin_class(plugin_module)
 
         except Exception as e:
             self.logger.error(f"Error loading Python plugin {plugin_file}: {e}", exc_info=True)
@@ -854,6 +854,22 @@ class PluginManager:
         except Exception as e:
             self.logger.warning(f"Could not track plugin installation for {getattr(plugin, 'plugin_id', 'unknown')}: {e}")
 
+    def _call_plugin_hook(self, plugin_id: str, hook_name: str, default: Any = None) -> Any:
+        """Call a plugin hook; log, record the plugin as failed and return ``default`` when it raises."""
+        plugin = self.plugins.get(plugin_id)
+        hook = getattr(plugin, hook_name, None)
+        if not callable(hook):
+            return default
+        try:
+            return hook()
+        except Exception as exc:
+            self.logger.error(
+                "Plugin %s failed in %s(); skipping it for this hook: %s",
+                plugin_id, hook_name, exc, exc_info=True,
+            )
+            self.failed_plugins.setdefault(plugin_id, {})[hook_name] = f"{type(exc).__name__}: {exc}"
+            return default
+
     def _extract_field_types(self):
         """Extract field types from all active plugins (deterministic order, first plugin wins).
 
@@ -869,7 +885,7 @@ class PluginManager:
             plugin = self.plugins.get(plugin_id)
             if plugin is None:
                 continue
-            for field_type in plugin.get_field_types():
+            for field_type in self._call_plugin_hook(plugin_id, 'get_field_types', []) or []:
                 existing = field_type_to_plugin_id.get(field_type.type_name)
                 if existing is not None:
                     self.logger.error(
@@ -903,10 +919,15 @@ class PluginManager:
         registered_blueprints = []
         skipped_blueprints = []
 
-        for plugin_id, plugin in self.plugins.items():
-            if plugin.is_admin_feature():
+        for plugin_id, plugin in list(self.plugins.items()):
+            try:
+                if plugin.is_admin_feature():
+                    continue
+            except Exception as exc:
+                self.logger.error("Plugin %s failed in is_admin_feature(); skipping: %s", plugin_id, exc)
+                self.failed_plugins.setdefault(plugin_id, {})['is_admin_feature'] = f"{type(exc).__name__}: {exc}"
                 continue
-            blueprint = plugin.get_blueprint()
+            blueprint = self._call_plugin_hook(plugin_id, 'get_blueprint')
             if not blueprint:
                 continue
 
@@ -1008,7 +1029,7 @@ class PluginManager:
 
         # Add field type information
         field_types = []
-        for field_type in plugin.get_field_types():
+        for field_type in self._call_plugin_hook(plugin_name, 'get_field_types', []) or []:
             field_types.append({
                 'type': field_type.type_name,
                 'display_name': field_type.display_name,
@@ -1018,6 +1039,7 @@ class PluginManager:
                 'version': field_type.version
             })
         info['field_types'] = field_types
+        info['failed_hooks'] = dict(self.failed_plugins.get(plugin_name, {}))
 
         # Add resource usage information
         if hasattr(plugin, 'get_resource_usage'):
@@ -1189,7 +1211,13 @@ class PluginManager:
                     self.logger.error(f"Plugin {plugin_name} cleanup failed")
                     return False
 
-            self._remove_plugin_files(plugin_name)
+            # Keep the registry entry (and activation state) when the files cannot be removed,
+            # so the admin can see the plugin is still there and retry.
+            if not self._remove_plugin_files(plugin_name):
+                raise PluginLifecycleError(
+                    f"Could not remove the files of plugin {plugin_name}; it was not uninstalled. "
+                    "Check file permissions and retry."
+                )
 
             self.active_plugins.discard(plugin_name)
             del self.plugins[plugin_name]
@@ -1204,26 +1232,44 @@ class PluginManager:
             self.logger.info(f"Plugin {plugin_name} uninstalled successfully")
             return True
 
+        except PluginLifecycleError:
+            raise
         except Exception as e:
             self.logger.error(f"Error uninstalling plugin {plugin_name}: {e}", exc_info=True)
             return False
 
-    def _remove_plugin_files(self, plugin_name: str):
-        """Remove a plugin's directory from disk (only directories the manager registered)."""
+    def _remove_plugin_files(self, plugin_name: str) -> bool:
+        """Remove a plugin's directory from disk (only directories the manager registered).
+
+        Returns False when the directory exists but could not be fully removed (or lies outside
+        the plugin directories); True when it is gone or never existed.
+        """
         try:
             plugin_dir = self.plugin_dirs.get(plugin_name)
             if plugin_dir is None:
                 plugin_path = self._find_plugin_path(plugin_name)
                 plugin_dir = Path(plugin_path) if plugin_path else None
 
-            if plugin_dir and plugin_dir.exists():
-                shutil.rmtree(plugin_dir)
-                self.logger.info(f"Removed plugin directory: {plugin_dir}")
-            else:
+            if not plugin_dir or not plugin_dir.exists():
                 self.logger.warning(f"Could not find plugin directory for {plugin_name}")
+                return True
+
+            resolved = plugin_dir.resolve()
+            roots = [Path(d).resolve() for d in self.plugin_directories]
+            if not any(root in resolved.parents for root in roots):
+                self.logger.error("Refusing to remove %s: not inside a plugin directory", resolved)
+                return False
+
+            shutil.rmtree(plugin_dir)
+            if plugin_dir.exists():
+                self.logger.error("Plugin directory still exists after removal: %s", plugin_dir)
+                return False
+            self.logger.info(f"Removed plugin directory: {plugin_dir}")
+            return True
 
         except Exception as e:
             self.logger.error(f"Error removing plugin files for {plugin_name}: {e}", exc_info=True)
+            return False
 
     def reload_plugin(self, plugin_name: str) -> bool:
         """Reload a plugin's code from disk.
@@ -1420,15 +1466,20 @@ class PluginManager:
         activation takes effect without a restart; the activation guard returns 404.
         """
         registered: list[str] = []
-        for plugin_id, plugin in self.plugins.items():
-            if not plugin.is_admin_feature():
+        for plugin_id, plugin in list(self.plugins.items()):
+            try:
+                if not plugin.is_admin_feature():
+                    continue
+            except Exception as exc:
+                self.logger.error("Plugin %s failed in is_admin_feature(); skipping: %s", plugin_id, exc)
+                self.failed_plugins.setdefault(plugin_id, {})['is_admin_feature'] = f"{type(exc).__name__}: {exc}"
                 continue
 
             blueprints = []
-            primary = plugin.get_blueprint()
+            primary = self._call_plugin_hook(plugin_id, 'get_blueprint')
             if primary is not None:
                 blueprints.append(primary)
-            blueprints.extend(plugin.get_additional_blueprints())
+            blueprints.extend(self._call_plugin_hook(plugin_id, 'get_additional_blueprints', []) or [])
             if not blueprints:
                 continue
 

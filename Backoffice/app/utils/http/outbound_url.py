@@ -266,3 +266,43 @@ def request_with_validated_redirects(
             request_kwargs.pop("json", None)
 
     raise ValueError("Too many redirects")
+
+
+def build_pinned_session(pinned_ip: str):
+    """``requests.Session`` whose connections dial ``pinned_ip`` instead of re-resolving the host.
+
+    Pair with :func:`validate_outbound_url` (use ``result.resolved_ips[0]``) to close the DNS-rebinding
+    window between validation and connect. The URL keeps its host name, so the ``Host`` header, SNI
+    and certificate verification still use the original host. The caller owns the session and must
+    close it (for streamed responses: after the body has been consumed or the response closed).
+    """
+    import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.connection import HTTPConnection, HTTPSConnection
+    from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+
+    def _pinned(base):
+        class _Pinned(base):  # type: ignore[misc, valid-type]
+            def _new_conn(self):
+                original = self._dns_host
+                self._dns_host = pinned_ip
+                try:
+                    return super()._new_conn()
+                finally:
+                    self._dns_host = original
+
+        return _Pinned
+
+    http_pool = type("PinnedHTTPConnectionPool", (HTTPConnectionPool,), {"ConnectionCls": _pinned(HTTPConnection)})
+    https_pool = type("PinnedHTTPSConnectionPool", (HTTPSConnectionPool,), {"ConnectionCls": _pinned(HTTPSConnection)})
+
+    class _PinnedAdapter(HTTPAdapter):
+        def init_poolmanager(self, *args, **kwargs):
+            super().init_poolmanager(*args, **kwargs)
+            self.poolmanager.pool_classes_by_scheme = {"http": http_pool, "https": https_pool}
+
+    session = requests.Session()
+    adapter = _PinnedAdapter()
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    return session

@@ -45,8 +45,10 @@ class LocalEmbeddingProvider(EmbeddingProvider):
     def generate_embeddings_batch(self, texts: List[str]) -> Tuple[List[List[float]], float]:
         if not texts:
             return [], 0.0
-        valid = [t for t in texts if t and t.strip()]
-        if not valid:
-            raise ValueError("All texts are empty")
-        embeddings = [self._vector_from_text(t) for t in valid]
+        # One vector per input, in order. Blank inputs are rejected rather than skipped: skipping
+        # would shift every later vector onto the wrong text (AI-8).
+        blanks = [i for i, t in enumerate(texts) if not isinstance(t, str) or not t.strip()]
+        if blanks:
+            raise ValueError(f"Cannot embed empty text at index(es) {blanks[:10]}")
+        embeddings = [self._vector_from_text(t) for t in texts]
         return embeddings, 0.0

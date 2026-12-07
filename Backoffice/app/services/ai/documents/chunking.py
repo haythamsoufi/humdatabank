@@ -7,7 +7,7 @@ Splits documents into meaningful chunks with appropriate overlap for context pre
 
 import logging
 import re
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass
 
 from flask import current_app
@@ -36,15 +36,48 @@ class Chunk:
     metadata: Optional[Dict[str, Any]] = None
 
 
+def window_bounds(total: int, size: int, overlap: int) -> List[Tuple[int, int]]:
+    """Return ``(start, end)`` sliding-window bounds over ``total`` items.
+
+    Consecutive windows share ``overlap`` items. The step is ``size - overlap`` and is clamped to
+    at least 1, so the walk always makes progress and terminates (an overlap >= size, or a final
+    window that already reaches ``total``, can never loop). The last window ends exactly at
+    ``total`` and no window is wholly contained in the previous one.
+    """
+    total = int(total)
+    size = max(1, int(size))
+    overlap = max(0, min(int(overlap), size - 1))
+    step = size - overlap
+    bounds: List[Tuple[int, int]] = []
+    start = 0
+    while start < total:
+        end = min(start + size, total)
+        bounds.append((start, end))
+        if end >= total:
+            break
+        start += step
+    return bounds
+
+
+def drop_empty_chunks(chunks: List[Chunk]) -> List[Chunk]:
+    """Drop chunks whose content is empty/whitespace and renumber ``chunk_index`` densely.
+
+    Embedding providers skip blank inputs, so storing blank chunks would misalign
+    chunks and embeddings (AI-8); callers drop them *before* creating chunk rows.
+    """
+    kept = [c for c in chunks if (getattr(c, "content", None) or "").strip()]
+    for idx, chunk in enumerate(kept):
+        chunk.chunk_index = idx
+    return kept
+
+
 class AIChunkingService:
     """
     Service for intelligently chunking documents.
 
     Strategies:
     - Semantic chunking: Split on natural boundaries (sentences, paragraphs)
-    - Fixed-size chunking: Split at fixed character/token counts
-    - Recursive chunking: Hierarchical splitting for large sections
-    - Paragraph chunking: Split on paragraph boundaries
+    - Fixed-size chunking: Split at fixed character/token counts (sliding window)
 
     Features:
     - Configurable chunk size and overlap
@@ -81,6 +114,10 @@ class AIChunkingService:
             # Approximate: ~4 characters per token on average
             return len(text) // 4
 
+    def _effective_overlap(self) -> int:
+        """Configured token overlap, clamped so a window always advances (overlap < chunk size)."""
+        return max(0, min(int(self.chunk_overlap), int(self.chunk_size) - 1))
+
     def chunk_document(
         self,
         text: str,
@@ -95,7 +132,7 @@ class AIChunkingService:
             text: Full document text
             pages: Optional page information
             sections: Optional section information
-            strategy: Chunking strategy ('semantic', 'fixed', 'paragraph', 'recursive')
+            strategy: Chunking strategy ('semantic' or 'fixed'; anything else falls back to semantic)
 
         Returns:
             List of Chunk objects
@@ -109,10 +146,6 @@ class AIChunkingService:
             return self._semantic_chunking(text, pages, sections)
         elif strategy == 'fixed':
             return self._fixed_chunking(text, pages, sections)
-        elif strategy == 'paragraph':
-            return self._paragraph_chunking(text, pages, sections)
-        elif strategy == 'recursive':
-            return self._recursive_chunking(text, pages, sections)
         else:
             logger.warning(f"Unknown chunking strategy '{strategy}', falling back to semantic")
             return self._semantic_chunking(text, pages, sections)
@@ -230,20 +263,15 @@ class AIChunkingService:
                 tokens = self.tokenizer.encode(block)
                 out = []
                 start = 0
-                while start < len(tokens):
-                    end = min(start + self.chunk_size, len(tokens))
+                for start, end in window_bounds(len(tokens), self.chunk_size, self.chunk_overlap):
                     out.append(self.tokenizer.decode(tokens[start:end]).strip())
-                    start = max(end - self.chunk_overlap, end) if self.chunk_overlap else end
                 return [o for o in out if o]
             # Character-based fallback
             char_size = self.chunk_size * 4
             char_overlap = self.chunk_overlap * 4
             out = []
-            start = 0
-            while start < len(block):
-                end = min(start + char_size, len(block))
+            for start, end in window_bounds(len(block), char_size, char_overlap):
                 out.append(block[start:end].strip())
-                start = max(end - char_overlap, end) if char_overlap else end
             return [o for o in out if o]
 
         for para in paragraphs:
@@ -386,177 +414,36 @@ class AIChunkingService:
         tokens = self.tokenizer.encode(text) if self.has_tokenizer else None
 
         if tokens:
-            # Token-based splitting
-            start = 0
-            while start < len(tokens):
-                end = min(start + self.chunk_size, len(tokens))
-                chunk_tokens = tokens[start:end]
-                chunk_text = self.tokenizer.decode(chunk_tokens)
-
-                chunks.append(self._create_chunk(
-                    content=chunk_text,
+            # Token-based splitting (sliding window; window_bounds guarantees progress/termination)
+            for start, end in window_bounds(len(tokens), self.chunk_size, self.chunk_overlap):
+                chunk = self._create_chunk(
+                    content=self.tokenizer.decode(tokens[start:end]),
                     chunk_index=len(chunks),
                     chunk_type='fixed',
-                    overlap_chars=self.chunk_overlap if start > 0 else 0
-                ))
-
-                start = end - self.chunk_overlap
+                    overlap_chars=0,
+                )
+                if start > 0:
+                    chunk.overlap_chars = len(
+                        self.tokenizer.decode(tokens[start:min(end, start + self._effective_overlap())])
+                    )
+                chunks.append(chunk)
         else:
             # Character-based splitting (fallback)
             char_size = self.chunk_size * 4  # Approximate
             char_overlap = self.chunk_overlap * 4
 
-            start = 0
-            while start < len(text):
-                end = min(start + char_size, len(text))
-                chunk_text = text[start:end]
-
+            for start, end in window_bounds(len(text), char_size, char_overlap):
                 chunks.append(self._create_chunk(
-                    content=chunk_text,
+                    content=text[start:end],
                     chunk_index=len(chunks),
                     chunk_type='fixed',
-                    overlap_chars=char_overlap if start > 0 else 0
+                    overlap_chars=min(end - start, max(0, min(char_overlap, char_size - 1))) if start > 0 else 0,
                 ))
 
-                start = end - char_overlap
+        # A window that decodes to whitespace only carries no content.
+        chunks = drop_empty_chunks(chunks)
 
         logger.info(f"Created {len(chunks)} fixed-size chunks")
-        return chunks
-
-    def _paragraph_chunking(
-        self,
-        text: str,
-        pages: Optional[List[Dict[str, Any]]],
-        sections: Optional[List[Dict[str, Any]]]
-    ) -> List[Chunk]:
-        """
-        Paragraph chunking: Each paragraph becomes a chunk (or groups of small paragraphs).
-        """
-        chunks = []
-        paragraphs = self._split_paragraphs(text)
-
-        current_group = []
-        current_tokens = 0
-
-        for para in paragraphs:
-            para_tokens = self.count_tokens(para)
-
-            # If paragraph alone exceeds chunk size, it becomes its own chunk
-            if para_tokens > self.chunk_size:
-                # Save current group
-                if current_group:
-                    chunks.append(self._create_chunk(
-                        content='\n\n'.join(current_group),
-                        chunk_index=len(chunks),
-                        chunk_type='paragraph'
-                    ))
-                    current_group = []
-                    current_tokens = 0
-
-                # Large paragraph as single chunk
-                chunks.append(self._create_chunk(
-                    content=para,
-                    chunk_index=len(chunks),
-                    chunk_type='paragraph'
-                ))
-
-            # Add to group if it fits
-            elif current_tokens + para_tokens <= self.chunk_size:
-                current_group.append(para)
-                current_tokens += para_tokens
-
-            # Start new group
-            else:
-                if current_group:
-                    chunks.append(self._create_chunk(
-                        content='\n\n'.join(current_group),
-                        chunk_index=len(chunks),
-                        chunk_type='paragraph'
-                    ))
-                current_group = [para]
-                current_tokens = para_tokens
-
-        # Add remaining group
-        if current_group:
-            chunks.append(self._create_chunk(
-                content='\n\n'.join(current_group),
-                chunk_index=len(chunks),
-                chunk_type='paragraph'
-            ))
-
-        logger.info(f"Created {len(chunks)} paragraph chunks")
-        return chunks
-
-    def _recursive_chunking(
-        self,
-        text: str,
-        pages: Optional[List[Dict[str, Any]]],
-        sections: Optional[List[Dict[str, Any]]]
-    ) -> List[Chunk]:
-        """
-        Recursive chunking: Hierarchical splitting.
-
-        Tries to split on large separators first, then smaller ones.
-        Preserves document structure better than other methods.
-        """
-        separators = [
-            '\n\n\n',  # Multiple line breaks (section boundaries)
-            '\n\n',    # Paragraph breaks
-            '\n',      # Line breaks
-            '. ',      # Sentence boundaries
-            '! ',
-            '? ',
-            ', ',      # Clause boundaries
-            ' ',       # Word boundaries
-        ]
-
-        chunks = self._recursive_split(text, separators, 0)
-
-        # Convert to Chunk objects
-        result = []
-        for i, chunk_text in enumerate(chunks):
-            if chunk_text.strip() and self.count_tokens(chunk_text) >= self.min_chunk_size:
-                result.append(self._create_chunk(
-                    content=chunk_text,
-                    chunk_index=i,
-                    chunk_type='recursive'
-                ))
-
-        logger.info(f"Created {len(result)} recursive chunks")
-        return result
-
-    def _recursive_split(self, text: str, separators: List[str], level: int) -> List[str]:
-        """Recursively split text on separators."""
-        if not separators or self.count_tokens(text) <= self.chunk_size:
-            return [text]
-
-        separator = separators[0]
-        remaining_separators = separators[1:]
-
-        chunks = []
-        parts = text.split(separator)
-
-        current_chunk = ""
-        for part in parts:
-            test_chunk = current_chunk + separator + part if current_chunk else part
-
-            if self.count_tokens(test_chunk) <= self.chunk_size:
-                current_chunk = test_chunk
-            else:
-                if current_chunk:
-                    chunks.append(current_chunk)
-
-                # If single part is too large, split it recursively
-                if self.count_tokens(part) > self.chunk_size:
-                    sub_chunks = self._recursive_split(part, remaining_separators, level + 1)
-                    chunks.extend(sub_chunks)
-                    current_chunk = ""
-                else:
-                    current_chunk = part
-
-        if current_chunk:
-            chunks.append(current_chunk)
-
         return chunks
 
     def _split_paragraphs(self, text: str) -> List[str]:

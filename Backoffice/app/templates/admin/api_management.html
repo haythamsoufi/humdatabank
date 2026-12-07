@@ -610,12 +610,12 @@
         </div>
 
         <!-- Documentation Modal -->
-        <div id="docsModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+        <div id="docsModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50" role="dialog" aria-modal="true" aria-labelledby="docsModalTitle" tabindex="-1">
             <div class="relative top-20 mx-auto p-5 border w-11/12 md:w-3/4 lg:w-2/3 shadow-lg rounded-md bg-white max-h-[80vh] overflow-y-auto">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-2xl font-bold text-gray-800">{{ _('API Documentation') }}</h3>
-                    <button id="closeDocsBtn" class="text-gray-400 hover:text-gray-600">
-                        <i class="fas fa-times text-2xl"></i>
+                    <h3 id="docsModalTitle" class="text-2xl font-bold text-gray-800">{{ _('API Documentation') }}</h3>
+                    <button id="closeDocsBtn" type="button" class="text-gray-400 hover:text-gray-600" aria-label="{{ _('Close')|forceescape }}">
+                        <i class="fas fa-times text-2xl" aria-hidden="true"></i>
                     </button>
                 </div>
 
@@ -714,7 +714,7 @@
         </div>
 
         <!-- API key input (client-side only; sessionStorage, cleared when the tab closes). -->
-        <form class="mt-4 mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4" onsubmit="return false;" autocomplete="off" aria-label="{{ _('API key for URL builder')|forceescape }}">
+        <form class="mt-4 mb-6 bg-blue-50 border border-blue-200 rounded-lg p-4" id="apiKeyForm" autocomplete="off" aria-label="{{ _('API key for URL builder')|forceescape }}">
             <div class="flex flex-wrap items-end justify-between gap-3 mb-2">
                 <label for="apiKeyInput" class="block text-sm font-medium text-blue-900">
                     <i class="fas fa-key mr-1"></i>{{ _('API Key') }}
@@ -1489,6 +1489,9 @@ try {
         // Load API key from session storage (client-side only; tab-scoped)
         const apiKeyInput = document.getElementById('apiKeyInput');
         const clearApiKeyBtn = document.getElementById('clearApiKeyBtn');
+        // Pressing Enter in the key field must not submit/reload the page (CSP forbids inline onsubmit).
+        const apiKeyForm = document.getElementById('apiKeyForm');
+        if (apiKeyForm) apiKeyForm.addEventListener('submit', function(e) { e.preventDefault(); });
         const API_KEY_STORAGE = 'hum_databank_api_management_api_key';
         const LEGACY_API_KEY_STORAGE = 'ifrc_api_management_api_key';
         const apiKeyStore = window.sessionStorage;
@@ -1853,7 +1856,7 @@ try {
 
             if (url && url.trim() !== '') {
                 // Open URL in a new tab
-                window.open(url, '_blank');
+                window.open(url, '_blank', 'noopener,noreferrer');
 
                 // Show feedback
                 const originalText = this.textContent;

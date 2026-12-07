@@ -67,6 +67,7 @@ from app.models.assignments import AssignmentEntityStatus
 from app.routes.admin.shared import admin_required, permission_required, system_manager_required
 from app.services.organization.authorization_service import AuthorizationService
 from app.utils.api.api_responses import GENERIC_ERROR_MESSAGE, json_accepted, json_bad_request, json_ok
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.security.client_ip import get_client_ip
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.security.rate_limiting import rate_limit
@@ -324,6 +325,9 @@ def secondary_upload(source_id: str):
     upload = request.files.get("file")
     if upload is None or not upload.filename:
         return json_bad_request("Choose a CSV or Excel file.")
+    scan_error = check_upload_safe(upload, label=upload.filename)  # fails closed outside DEBUG (SEC-2)
+    if scan_error:
+        return json_bad_request(scan_error)
     raw = upload.read()
     round_code = (request.form.get("round") or "").strip().upper()
     year_raw = (request.form.get("year") or "").strip()
@@ -944,6 +948,9 @@ def assignment_narrative(aes_id: int):
         upload = request.files.get("file")
         if upload is None or not (upload.filename or "").strip():
             return json_bad_request("Upload a Word document (.docx) or PDF.")
+        scan_error = check_upload_safe(upload, label=upload.filename)  # fails closed outside DEBUG (SEC-2)
+        if scan_error:
+            return json_bad_request(scan_error)
         word_bytes = read_narrative_upload(upload, filename=upload.filename or "")
         lang = _requested_language(strict=True)
         audience = resolve_narrative_audience(
@@ -1505,8 +1512,15 @@ def generate():
             "yes",
             "on",
         }
+        narrative_uploads = request.files.getlist("narratives")
+        for narrative_upload in narrative_uploads:
+            if not (narrative_upload.filename or "").strip():
+                continue
+            scan_error = check_upload_safe(narrative_upload, label=narrative_upload.filename)  # SEC-2
+            if scan_error:
+                return json_bad_request(scan_error)
         try:
-            narrative_files = collect_narrative_uploads(request.files.getlist("narratives"))
+            narrative_files = collect_narrative_uploads(narrative_uploads)
         except UprError as exc:
             return json_bad_request(str(exc))
     if isinstance(dashboard_ids, str):

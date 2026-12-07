@@ -184,7 +184,7 @@
   {% endcall %}
 
   <div class="p-6">
-<div id="panel-project" class="settings-panel" role="tabpanel"{% if can_edit %} data-inline-save="{{ url_for('project_management.project_inline_save', project_id=project.id) }}" data-apply-label="{{ _('Apply changes') }}"{% endif %}>
+<div id="panel-project" class="settings-panel" role="tabpanel"{% if can_edit %} data-inline-save="{{ url_for('project_management.project_inline_save', project_id=project.id) }}" data-apply-label="{{ _('Apply changes')|forceescape }}"{% endif %}>
       <div class="project-inline-heading">
         <h2 class="text-lg font-semibold text-gray-900">{{ _('Project information') }}</h2>
         {% if can_edit %}
@@ -384,7 +384,7 @@
             </td>
             <td class="px-3 py-3 whitespace-nowrap text-gray-700">{{ date(report.submitted) }}</td>
             <td class="px-3 py-3 whitespace-nowrap">
-              <a href="/assignment/{{ report.aes_id }}" target="_blank" rel="noopener" class="inline-flex">
+              <a href="/assignment/{{ report.aes_id }}" target="_blank" rel="noopener noreferrer" class="inline-flex">
                 {% if report.kind == 'final' %}
                   <span class="inline-flex px-2 py-0.5 rounded text-xs font-semibold text-white bg-blue-800">{{ _('Final') }}</span>
                 {% elif is_final %}

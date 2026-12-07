@@ -396,7 +396,7 @@
           action="{{ url_for('user_management.send_access_requests_digest_now') }}"
           data-confirm="{{ _('Send digest emails now to all FDS members with pending requests? Manual sends ignore the daily schedule and once-per-day limit.')|forceescape }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-secondary w-full" data-loading-text="{{ _('Sending…') }}">
+      <button type="submit" class="btn btn-secondary w-full" data-loading-text="{{ _('Sending…')|forceescape }}">
         <i class="fas fa-paper-plane mr-1.5"></i>{{ _('Send digest now') }}
       </button>
       <p class="text-xs text-gray-500 mt-2 leading-relaxed">

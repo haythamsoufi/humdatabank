@@ -28,6 +28,7 @@ from app.utils.common.error_handling import handle_view_exception, handle_json_v
 from app.utils.database.transactions import request_transaction_rollback
 from app.utils.common.datetime_helpers import utcnow
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS, XLSX_EXTENSIONS
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.api.api_responses import json_forbidden, json_bad_request, json_not_found, json_ok, json_server_error, require_json_data
@@ -370,6 +371,16 @@ def validate_excel_import():
             preview={'name': None, 'pages': 0, 'sections': 0, 'items': 0},
         )
 
+    # SEC-2: malware scan before the workbook is parsed.
+    scan_error = check_upload_safe(excel_file, label=excel_file.filename)
+    if scan_error:
+        return json_bad_request(
+            message=scan_error,
+            valid=False,
+            errors=[scan_error],
+            preview={'name': None, 'pages': 0, 'sections': 0, 'items': 0},
+        )
+
     TemplateExcelService.matrix_import_entry_log(
         f"validate_excel_import route file={excel_file.filename!r}"
     )
@@ -395,6 +406,16 @@ def validate_kobo_import():
             valid=False,
             message=error_msg or _('Invalid file type. Please upload an Excel file (.xlsx or .xls) in Kobo XLSForm format.'),
             errors=[error_msg or _('Invalid file type.')],
+            preview={'name': None, 'sections': 0, 'items': 0, 'warnings': []},
+        )
+
+    # SEC-2: malware scan before the workbook is parsed.
+    scan_error = check_upload_safe(kobo_file, label=kobo_file.filename)
+    if scan_error:
+        return json_ok(
+            valid=False,
+            message=scan_error,
+            errors=[scan_error],
             preview={'name': None, 'sections': 0, 'items': 0, 'warnings': []},
         )
 
@@ -424,6 +445,12 @@ def import_kobo_xls():
     valid, error_msg, ext = validate_upload_extension_and_mime(kobo_file, EXCEL_EXTENSIONS)
     if not valid:
         flash(_(error_msg or "Invalid file type. Please upload an Excel file (.xlsx or .xls) in Kobo XLSForm format."), "danger")
+        return redirect(url_for("form_builder.new_template"))
+
+    # SEC-2: malware scan before the workbook is parsed.
+    scan_error = check_upload_safe(kobo_file, label=kobo_file.filename)
+    if scan_error:
+        flash(scan_error, "danger")
         return redirect(url_for("form_builder.new_template"))
 
     template_name = request.form.get('name', '').strip() or None
@@ -685,6 +712,12 @@ def new_template():
                 flash(_(error_msg or "Invalid file type. Please upload an Excel file (.xlsx)."), "danger")
                 if ext:
                     current_app.logger.warning(f"Rejected Excel import - MIME type mismatch (ext: {ext})")
+                return redirect(url_for("form_builder.edit_template", template_id=template_id))
+
+            # SEC-2: malware scan before the workbook is parsed.
+            scan_error = check_upload_safe(excel_file, label=excel_file.filename)
+            if scan_error:
+                flash(scan_error, "danger")
                 return redirect(url_for("form_builder.edit_template", template_id=template_id))
 
             # IMPORTANT:
@@ -2165,6 +2198,12 @@ def import_template_excel(template_id):
     # Validate file extension
     if not excel_file.filename.lower().endswith(('.xlsx', '.xls')):
         flash("Invalid file type. Please upload an Excel file (.xlsx or .xls).", "danger")
+        return redirect(url_for("form_builder.edit_template", template_id=template_id, version_id=version_id))
+
+    # SEC-2: malware scan before the workbook is parsed.
+    scan_error = check_upload_safe(excel_file, label=excel_file.filename)
+    if scan_error:
+        flash(scan_error, "danger")
         return redirect(url_for("form_builder.edit_template", template_id=template_id, version_id=version_id))
 
     TemplateExcelService.matrix_import_entry_log(

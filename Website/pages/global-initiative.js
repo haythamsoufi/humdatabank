@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { motion } from 'framer-motion';
+import { backofficeAuthHeaders } from '../lib/serverApiKey';
 import EmbedSection from '../components/global-initiative/EmbedSection';
 import EchoProgrammaticPartnershipSection from '../components/global-initiative/EchoProgrammaticPartnershipSection';
 import GlobalRouteBasedMigrationSection from '../components/global-initiative/GlobalRouteBasedMigrationSection';
@@ -111,17 +112,11 @@ export async function getServerSideProps() {
       process.env.NEXT_PUBLIC_API_URL ||
       'http://localhost:5000'
     ).replace(/\/$/, '');
-    const apiKey = (process.env.NEXT_PUBLIC_API_KEY || 'databank2026')
-      .replace(/^Bearer\s+/i, '')
-      .trim();
-
+    // getServerSideProps/getStaticProps only: server-only key, no fallback (throws if unset).
     const res = await fetch(
       `${backofficeUrl}/api/v1/embed-content?category=global_initiative`,
       {
-        headers: {
-          Accept: 'application/json',
-          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-        },
+        headers: backofficeAuthHeaders(),
         signal: AbortSignal.timeout(10000),
       }
     );

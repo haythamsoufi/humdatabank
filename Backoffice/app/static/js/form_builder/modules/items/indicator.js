@@ -105,7 +105,7 @@ export const IndicatorItem = {
         const placeholder = bankSelect.querySelector('option[value=""]') || document.createElement('option');
         if (!placeholder.value) {
             placeholder.value = '';
-            placeholder.textContent = 'Select Indicator...';
+            placeholder.textContent = window.t('Select Indicator...');
         }
         bankSelect.replaceChildren();
         bankSelect.appendChild(placeholder);
@@ -148,7 +148,7 @@ export const IndicatorItem = {
                 {
                     const opt0 = document.createElement('option');
                     opt0.value = '';
-                    opt0.textContent = 'All Types';
+                    opt0.textContent = window.t('All Types');
                     typeSelect.appendChild(opt0);
                 }
                 Array.from(uniqueTypes).sort().forEach(t => {
@@ -165,7 +165,7 @@ export const IndicatorItem = {
                 {
                     const opt0 = document.createElement('option');
                     opt0.value = '';
-                    opt0.textContent = 'All Units';
+                    opt0.textContent = window.t('All Units');
                     unitSelect.appendChild(opt0);
                 }
                 Array.from(uniqueUnits).sort().forEach(u => {
@@ -227,7 +227,7 @@ export const IndicatorItem = {
         const currentVal = bankSelect.value;
         const placeholder = bankSelect.querySelector('option[value=""]') || document.createElement('option');
         placeholder.value = '';
-        placeholder.textContent = 'Select Indicator...';
+        placeholder.textContent = window.t('Select Indicator...');
         bankSelect.replaceChildren();
         bankSelect.appendChild(placeholder);
         filtered.forEach(ind => {
@@ -273,7 +273,7 @@ export const IndicatorItem = {
             {
                 const opt0 = document.createElement('option');
                 opt0.value = '';
-                opt0.textContent = 'All Types';
+                opt0.textContent = window.t('All Types');
                 typeSelect.appendChild(opt0);
             }
             Array.from(availableTypesSet).sort().forEach(t => {
@@ -290,7 +290,7 @@ export const IndicatorItem = {
             {
                 const opt0 = document.createElement('option');
                 opt0.value = '';
-                opt0.textContent = 'All Units';
+                opt0.textContent = window.t('All Units');
                 unitSelect.appendChild(opt0);
             }
             Array.from(availableUnitsSet).sort().forEach(u => {

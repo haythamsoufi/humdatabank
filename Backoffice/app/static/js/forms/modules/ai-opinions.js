@@ -394,7 +394,7 @@ export function initAiOpinions() {
                 const pct = total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0;
                 if (progressBanner && progressBanner.exists()) {
                     progressBanner.update({
-                        title: 'Running AI opinions...',
+                        title: window.t('Running AI opinions...'),
                         detail: detailText || `Processed ${completed}/${total || 0} items`,
                         progress: pct,
                         showPercent: true,
@@ -408,7 +408,7 @@ export function initAiOpinions() {
                 progressBanner.show();
                 progressBanner.setCancelVisible(true);
                 progressBanner.update({
-                    title: 'Running AI opinions...',
+                    title: window.t('Running AI opinions...'),
                     detail: 'Preparing request...',
                     progress: 0,
                     showPercent: true,
@@ -459,7 +459,7 @@ export function initAiOpinions() {
                     total = Number(data.total_items || total);
                     if (progressBanner && progressBanner.exists()) {
                         progressBanner.update({
-                            title: 'AI opinions ready',
+                            title: window.t('AI opinions ready'),
                             detail: `Processed ${completed}/${total || 0} items`,
                             progress: 100,
                             showPercent: true,
@@ -484,8 +484,8 @@ export function initAiOpinions() {
                 closeCurrentStream();
                 if (progressBanner && progressBanner.exists()) {
                     progressBanner.update({
-                        title: 'AI opinions failed',
-                        detail: 'Connection lost while running opinions.',
+                        title: window.t('AI opinions failed'),
+                        detail: window.t('Connection lost while running opinions.'),
                         progress: 100,
                         showPercent: false,
                         showSpinner: false,
@@ -493,15 +493,15 @@ export function initAiOpinions() {
                     setTimeout(() => progressBanner.hide(), 2200);
                 }
                 if (window.showAlert) {
-                    window.showAlert('Failed to run AI opinions. Please try again.', 'error');
+                    window.showAlert(window.t('Failed to run AI opinions. Please try again.'), 'error');
                 }
                 inFlight = false;
                 setButtonBusy(false);
             });
         } catch (error) {
-            debugWarn(MODULE_NAME, 'Failed running AI opinions', error);
+            debugWarn(MODULE_NAME, window.t('Failed running AI opinions'), error);
             if (window.showAlert) {
-                window.showAlert('Failed to run AI opinions. Please try again.', 'error');
+                window.showAlert(window.t('Failed to run AI opinions. Please try again.'), 'error');
             }
             button.innerHTML = originalHtml;
             inFlight = false;
@@ -524,7 +524,7 @@ export function initAiOpinions() {
         try {
             suggestion = JSON.parse(decodeURIComponent(String(applyBtn.getAttribute('data-suggestion') || '')));
         } catch (error) {
-            debugWarn(MODULE_NAME, 'Invalid suggestion payload', error);
+            debugWarn(MODULE_NAME, window.t('Invalid suggestion payload'), error);
             return;
         }
 
@@ -532,9 +532,9 @@ export function initAiOpinions() {
         const didDisagg = applyDisaggToBlock(block, suggestion?.disagg_data);
         if (didScalar || didDisagg) {
             markSuggestionApplied(applyBtn);
-            if (window.showAlert) window.showAlert('Suggestion applied in the form. Save if you want to keep it.', 'success');
+            if (window.showAlert) window.showAlert(window.t('Suggestion applied in the form. Save if you want to keep it.'), 'success');
         } else if (window.showAlert) {
-            window.showAlert('Could not map this suggestion to an editable field automatically.', 'warning');
+            window.showAlert(window.t('Could not map this suggestion to an editable field automatically.'), 'warning');
         }
     });
 

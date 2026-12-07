@@ -32,7 +32,7 @@ Demandez :
 - capture d'écran de l'erreur (si présente)
 
 Puis dirigez-les vers :
-- [Bases du dépannage (tout le monde)](../user-guides/focal-point/troubleshooting.md)
+- [Bases du dépannage (tout le monde)](../focal-point/troubleshooting.md)
 - [Dépannage des problèmes de soumission (Point focal)](../focal-point/troubleshooting.md)
 - [Dépannage des modèles et missions (administrateur)](troubleshooting-templates-and-assignments.md)
 

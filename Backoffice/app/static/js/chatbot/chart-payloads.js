@@ -34,7 +34,7 @@ export function ensureApexCharts() {
                 return;
             }
             apexLoadPromise = null;
-            reject(new Error('ApexCharts failed to load'));
+            reject(new Error(window.t('ApexCharts failed to load')));
         };
         const existing = document.querySelector('script[data-humdb-chat-apex]');
         if (existing) {

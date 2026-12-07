@@ -24,17 +24,33 @@ def _b2c_config(app):
 
 
 def _signed_oauth_state(app, **overrides):
-    payload = {
-        '_state': 'inner-csrf',
+    """Create a server-side B2C state record and return the opaque ``state`` value.
+
+    The name is historical (the state used to be a signed JWT). The record is stored in the
+    shared auth-state store like ``/login/azure`` does, with ``bind_required=False`` so the
+    test client does not have to carry the ``b2c_bind`` cookie (cookie binding has its own
+    tests in ``tests/unit/test_utils/test_b2c_state.py``).
+    """
+    import secrets
+
+    from app.utils.auth.auth_state import NS_B2C_STATE, encode_value, get_auth_state
+    from app.utils.auth.b2c_state import _store_key
+
+    record = {
         'verifier': 'pkce-verifier-value',
         'nonce': 'nonce-value',
         'next': None,
         'mobile': False,
-        'iat': int(time.time()),
-        'exp': int(time.time()) + 600,
+        'app_cc': None,
+        'bind': '',
+        'bind_required': False,
     }
-    payload.update(overrides)
-    return jwt.encode(payload, app.config['SECRET_KEY'], algorithm='HS256')
+    for key, value in overrides.items():
+        record['app_cc' if key == 'app_code_challenge' else key] = value
+    state = secrets.token_urlsafe(32)
+    with app.app_context():
+        get_auth_state().put(NS_B2C_STATE, _store_key(state), encode_value(record), 600)
+    return state
 
 
 @pytest.mark.unit
@@ -59,15 +75,44 @@ class TestB2cConfigHelpers:
 
     def test_b2c_metadata_fetches_openid_configuration(self, app):
         from app.routes.auth import _b2c_metadata
+        from app.utils.auth.oidc_cache import reset_oidc_caches
+
+        full_meta = {
+            'issuer': 'https://login.example.com',
+            'authorization_endpoint': 'https://login.example.com/authorize',
+            'token_endpoint': 'https://login.example.com/token',
+            'jwks_uri': 'https://login.example.com/keys',
+        }
+        mock_resp = MagicMock()
+        mock_resp.raise_for_status = MagicMock()
+        mock_resp.json.return_value = full_meta
+        reset_oidc_caches()  # metadata is cached per URL; start clean
+        try:
+            with app.app_context():
+                with patch('app.utils.auth.oidc_cache.requests.get', return_value=mock_resp) as mock_get:
+                    meta = _b2c_metadata('metadata-test-tenant.onmicrosoft.com', 'B2C_1_signin')
+                    _b2c_metadata('metadata-test-tenant.onmicrosoft.com', 'B2C_1_signin')
+        finally:
+            reset_oidc_caches()
+        assert meta['issuer'] == 'https://login.example.com'
+        assert urlparse(mock_get.call_args[0][0]).hostname == 'metadata-test-tenant.b2clogin.com'
+        assert mock_get.call_count == 1  # second call served from the TTL cache
+
+    def test_b2c_metadata_rejects_document_missing_required_keys(self, app):
+        from app.routes.auth import _b2c_metadata
+        from app.utils.auth.oidc_cache import OidcMetadataError, reset_oidc_caches
 
         mock_resp = MagicMock()
         mock_resp.raise_for_status = MagicMock()
         mock_resp.json.return_value = {'issuer': 'https://login.example.com'}
-        with app.app_context():
-            with patch('app.routes.auth.requests.get', return_value=mock_resp) as mock_get:
-                meta = _b2c_metadata('tenant.onmicrosoft.com', 'B2C_1_signin')
-        assert meta['issuer'] == 'https://login.example.com'
-        assert urlparse(mock_get.call_args[0][0]).hostname == 'tenant.b2clogin.com'
+        reset_oidc_caches()
+        try:
+            with app.app_context():
+                with patch('app.utils.auth.oidc_cache.requests.get', return_value=mock_resp):
+                    with pytest.raises(OidcMetadataError):
+                        _b2c_metadata('incomplete-tenant.onmicrosoft.com', 'B2C_1_signin')
+        finally:
+            reset_oidc_caches()
 
     def test_verify_and_decode_id_token_no_jwks(self, app):
         with app.app_context():
@@ -143,19 +188,65 @@ class TestAzureCallbackRoute:
         assert resp.status_code in (301, 302, 303, 307, 308)
         assert 'login' in (resp.headers.get('Location') or '').lower()
 
-    def test_callback_expired_state_jwt(self, client, app):
+    def test_callback_unknown_or_expired_state_rejected(self, client, app):
+        """An expired/never-issued state (no server-side record) never reaches the token endpoint."""
         cfg = _b2c_config(app)
-        expired = jwt.encode(
-            {'verifier': 'v', 'nonce': 'n', 'iat': 1, 'exp': 2},
-            app.config['SECRET_KEY'],
-            algorithm='HS256',
-        )
-        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg):
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth.requests.post') as mock_post:
             resp = client.get(
-                f'/auth/azure/callback?code=abc&state={expired}',
+                f'/auth/azure/callback?code=abc&state={"u" * 43}',
                 follow_redirects=False,
             )
         assert resp.status_code in (301, 302, 303, 307, 308)
+        assert '/login' in (resp.headers.get('Location') or '')
+        mock_post.assert_not_called()
+
+    def test_callback_state_is_single_use(self, client, app):
+        cfg = _b2c_config(app)
+        state = _signed_oauth_state(app)
+        meta = {'token_endpoint': 'https://login.example.com/token'}
+        mock_post = MagicMock()
+        mock_post.json.return_value = {'access_token': 'only-access-token'}  # no id_token: rejected
+        mock_post.raise_for_status = MagicMock()
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth._b2c_metadata', return_value=meta), \
+             patch('app.routes.auth.requests.post', return_value=mock_post) as post:
+            client.get(f'/auth/azure/callback?code=c1&state={state}', follow_redirects=False)
+            client.get(f'/auth/azure/callback?code=c2&state={state}', follow_redirects=False)
+        assert post.call_count == 1
+
+    def test_callback_bound_state_requires_browser_cookie(self, client, app):
+        """A state created for a web login is useless without the initiating browser's cookie."""
+        from app.utils.auth.b2c_state import create_b2c_state
+
+        cfg = _b2c_config(app)
+        with app.app_context():
+            state, _bind = create_b2c_state(
+                verifier='v', nonce='n', next_url=None, mobile=False, app_code_challenge=None,
+            )
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth.requests.post') as post:
+            resp = client.get(f'/auth/azure/callback?code=abc&state={state}', follow_redirects=False)
+        assert resp.status_code in (301, 302, 303, 307, 308)
+        post.assert_not_called()
+
+    def test_callback_missing_id_token_rejected(self, client, app):
+        cfg = _b2c_config(app)
+        state = _signed_oauth_state(app)
+        meta = {'token_endpoint': 'https://login.example.com/token'}
+        mock_post = MagicMock()
+        mock_post.json.return_value = {'access_token': 'access-only'}
+        mock_post.raise_for_status = MagicMock()
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth._b2c_metadata', return_value=meta), \
+             patch('app.routes.auth.requests.post', return_value=mock_post), \
+             patch('app.routes.auth.log_user_activity') as log_activity:
+            resp = client.get(
+                f'/auth/azure/callback?code=auth-code&state={state}', follow_redirects=False,
+            )
+        assert resp.status_code in (301, 302, 303, 307, 308)
+        assert '/login' in (resp.headers.get('Location') or '')
+        log_activity.assert_not_called()
 
     def test_callback_success_creates_user_and_logs_in(self, client, app, db_session):
         cfg = _b2c_config(app)
@@ -272,16 +363,20 @@ class TestAzureCallbackRoute:
             )
         assert resp.status_code in (301, 302, 303, 307, 308)
 
-    def test_callback_session_state_fallback_mismatch(self, client, app):
+    def test_callback_malformed_state_rejected_and_session_fallback_gone(self, client, app):
+        """The old session-stored ``b2c_state`` fallback no longer authorises a callback."""
         cfg = _b2c_config(app)
         with client.session_transaction() as sess:
             sess['b2c_state'] = 'stored-state'
-        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg):
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth.requests.post') as post:
             resp = client.get(
-                '/auth/azure/callback?code=auth-code&state=wrong-state',
+                '/auth/azure/callback?code=auth-code&state=stored-state',
                 follow_redirects=False,
             )
         assert resp.status_code in (301, 302, 303, 307, 308)
+        assert '/login' in (resp.headers.get('Location') or '')
+        post.assert_not_called()
 
     def test_callback_mobile_oauth_deep_link(self, client, app, db_session):
         cfg = _b2c_config(app)

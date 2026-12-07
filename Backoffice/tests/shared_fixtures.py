@@ -31,6 +31,17 @@ from app import create_app, db
 from app.extensions import login
 from app.models import User
 from config.config import TestingConfig, _normalize_database_uri
+from tests.db_safety import assert_safe_test_database
+
+
+def _assert_engine_is_test_database():
+    """Refuse destructive DDL unless the bound engine is a safe, local test database (OPS-1).
+
+    Runs at fixture time (never at import) so DB-free tests keep working without
+    TEST_DATABASE_URL. Checks the engine actually in use, not just the env var.
+    """
+    assert_safe_test_database(db.engine.url.render_as_string(hide_password=False))
+
 
 _PG_NUCLEAR_DROP_SQL = text("""
 DO $$
@@ -147,6 +158,7 @@ def _terminate_stale_backends():
 
 def _drop_legacy_test_artifacts():
     """Drop objects that sometimes survive generic schema cleanup."""
+    _assert_engine_is_test_database()
     for _ in range(3):
         try:
             with db.engine.begin() as conn:
@@ -164,6 +176,7 @@ def _nuclear_drop_postgres_schema():
     """Drop all objects in the current PostgreSQL schema."""
     if db.engine.dialect.name != "postgresql":
         return
+    _assert_engine_is_test_database()
     last_error = None
     for _ in range(2):
         _disengage_db_connections()
@@ -296,6 +309,7 @@ def _run_test_schema_reset():
     # is holding for as long as that leaked connection stays open (this is
     # what actually stalled a real CI pytest job for 6h+ until GitHub's job
     # timeout force-cancelled it — see 2026-08-31 CI incident notes).
+    _assert_engine_is_test_database()
     _terminate_stale_backends()
     with suppress(Exception):
         db.metadata.drop_all(bind=db.engine, checkfirst=True)
@@ -373,13 +387,23 @@ def _register_error_trigger_routes(app):
 def _check_test_database_reachable():
     """Verify the test database is reachable before running the test suite.
 
-    Parses TEST_DATABASE_URL (or DATABASE_URL) from the environment / .env
-    and attempts a TCP connection to the host:port. Raises pytest.UsageError
-    with actionable instructions when the database is not running.
+    Parses TEST_DATABASE_URL from the environment / .env (DATABASE_URL is never
+    used for tests - OPS-1) and attempts a TCP connection to the host:port. Raises
+    pytest.UsageError when it is missing/unsafe or the database is not running.
     """
     from urllib.parse import urlparse
-    test_db_url = os.environ.get('TEST_DATABASE_URL') or os.environ.get('DATABASE_URL', '')
-    if not test_db_url or test_db_url.startswith('sqlite'):
+    test_db_url = os.environ.get('TEST_DATABASE_URL', '')
+    if not test_db_url:
+        raise pytest.UsageError(
+            "TEST_DATABASE_URL is required to run DB-backed tests (DATABASE_URL is "
+            "intentionally ignored: the fixtures DROP SCHEMA). Point it at a throw-away "
+            "local database named '*_test', 'test_*' or 'test_db'."
+        )
+    try:
+        assert_safe_test_database(test_db_url)
+    except RuntimeError as exc:
+        raise pytest.UsageError(str(exc)) from exc
+    if test_db_url.startswith('sqlite'):
         return
 
     parsed = urlparse(test_db_url)
@@ -431,7 +455,7 @@ def app():
     # fixed unique values (e.g. test_admin@example.com) and fight over the schema
     # reset lock. Flask-SQLAlchemy builds engines during init_app, so this has to
     # happen before create_app().
-    _worker_db_url = os.environ.get('TEST_DATABASE_URL') or os.environ.get('DATABASE_URL')
+    _worker_db_url = os.environ.get('TEST_DATABASE_URL')
     if _worker_db_url:
         TestingConfig.SQLALCHEMY_DATABASE_URI = _normalize_database_uri(_worker_db_url)
 
@@ -975,8 +999,10 @@ def pytest_configure(config):
         from urllib.parse import urlparse, urlunparse
         import re
 
-        base_url = os.environ.get('TEST_DATABASE_URL') or os.environ.get('DATABASE_URL', '')
+        base_url = os.environ.get('TEST_DATABASE_URL', '')
         if base_url and not base_url.startswith('sqlite'):
+            # OPS-1: never create/derive worker databases from an unsafe base URL.
+            assert_safe_test_database(base_url)
             parsed = urlparse(base_url)
             # Append worker suffix to the DB name path: /ngo_databank_test -> /ngo_databank_test_gw0
             original_db = parsed.path.lstrip('/')

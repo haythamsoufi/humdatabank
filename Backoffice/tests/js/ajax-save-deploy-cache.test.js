@@ -152,17 +152,23 @@ function loadServiceWorker({ origin = APP_ORIGIN, fetchImpl, caches } = {}) {
 
 async function dispatchFetch(listeners, request) {
   let pending;
+  const lifetime = [];
   const event = {
     request,
     respondWith(value) {
       pending = Promise.resolve(value);
+    },
+    waitUntil(value) {
+      lifetime.push(Promise.resolve(value));
     },
   };
   for (const handler of listeners.fetch || []) {
     handler(event);
   }
   if (!pending) return { intercepted: false, response: null };
-  return { intercepted: true, response: await pending };
+  const response = await pending;
+  await Promise.all(lifetime);
+  return { intercepted: true, response };
 }
 
 describe('assignment /1593 returning visitor after ajax-save.js deploy', () => {

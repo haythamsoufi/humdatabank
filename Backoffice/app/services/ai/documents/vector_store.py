@@ -11,7 +11,7 @@ import logging
 import re
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional, Tuple
-from sqlalchemy import and_, or_, text, func, inspect as sa_inspect
+from sqlalchemy import and_, or_, text, func, literal_column, inspect as sa_inspect
 from sqlalchemy.orm import joinedload
 from sqlalchemy.exc import IntegrityError
 from flask import current_app
@@ -20,9 +20,50 @@ from app.extensions import db
 from app.models import AIDocument, AIDocumentChunk, AIEmbedding, Country
 from app.models.embeddings import ai_document_countries
 from app.services.ai.documents.embedding import AIEmbeddingService, EmbeddingCache
-from app.utils.database.sql_utils import safe_ilike_pattern
+from app.utils.database.sql_utils import ilike_contains, safe_ilike_pattern
 
 logger = logging.getLogger(__name__)
+
+# Keyword search bounds. The ILIKE fallback is a sequential scan of ai_document_chunks (no trigram
+# index exists), so the number and size of the patterns it may OR together is capped.
+KEYWORD_FALLBACK_MAX_TERMS = 8
+KEYWORD_FALLBACK_MIN_LEN = 3
+KEYWORD_FALLBACK_MAX_LEN = 64
+
+
+def chunk_fts_vector():
+    """``to_tsvector('simple', ai_document_chunks.content)``.
+
+    Must stay textually identical to the GIN index ``idx_ai_document_chunk_content_fts``
+    (migration ``add_ai_chunks_fts_gin`` / ``AIDocumentChunk.__table_args__``), otherwise PostgreSQL
+    cannot use the index and every ``@@`` match scans the whole table. Every full-text predicate on
+    chunk content must go through this function (asserted by a DB-free test).
+
+    The text-search config is rendered as a ``'simple'::regconfig`` literal rather than a bound
+    parameter, so the planner sees the same constant as in the index definition regardless of the
+    driver (psycopg2 inlines parameters client-side; server-side binding, e.g. psycopg3 or a
+    generic cached plan, would otherwise hide the constant and skip the index).
+    """
+    return func.to_tsvector(literal_column("'simple'::regconfig"), AIDocumentChunk.content)
+
+
+def keyword_fallback_terms(query_text: Optional[str]) -> List[str]:
+    """Distinct lower-cased terms (letters/digits/``_``/``-`` runs) for the ILIKE fallback.
+
+    Bounded: terms shorter than ``KEYWORD_FALLBACK_MIN_LEN`` are dropped, longer ones truncated to
+    ``KEYWORD_FALLBACK_MAX_LEN``, and at most ``KEYWORD_FALLBACK_MAX_TERMS`` are kept (first seen
+    wins). Wildcards and quotes never survive tokenisation, and the patterns built from the terms
+    are escaped again with the shared LIKE helper.
+    """
+    seen: List[str] = []
+    for raw in re.findall(r"[\w-]+", (query_text or "")[:2000].lower()):
+        term = raw.strip("-_")[:KEYWORD_FALLBACK_MAX_LEN]
+        if len(term) < KEYWORD_FALLBACK_MIN_LEN or term in seen:
+            continue
+        seen.append(term)
+        if len(seen) >= KEYWORD_FALLBACK_MAX_TERMS:
+            break
+    return seen
 
 
 def _parse_filter_date(value):
@@ -103,6 +144,27 @@ class VectorStoreError(Exception):
     pass
 
 
+# pgvector HNSW: an index scan yields at most ``hnsw.ef_search`` candidates (default 40, hard max
+# 1000) *before* WHERE filters and LIMIT are applied, so a filtered ``LIMIT k`` query can silently
+# return fewer than k rows (or none) unless ef_search is raised for the transaction.
+_HNSW_EF_SEARCH_DEFAULT = 40
+_HNSW_EF_SEARCH_MAX = 1000
+
+
+def compute_ef_search(top_k: int, *, filtered: bool, overfetch: int = 8, base: int = _HNSW_EF_SEARCH_DEFAULT) -> int:
+    """``hnsw.ef_search`` for a query wanting ``top_k`` rows (pure; unit-tested).
+
+    Never below ``top_k`` (LIMIT larger than ef_search is truncated by the index) and multiplied
+    by ``overfetch`` when WHERE filters will discard candidates after the index scan.
+    """
+    try:
+        k = max(1, int(top_k))
+    except (TypeError, ValueError):
+        k = 1
+    want = k * max(1, int(overfetch)) if filtered else k
+    return max(1, min(_HNSW_EF_SEARCH_MAX, max(int(base), want)))
+
+
 class AIVectorStore:
     """
     Service for managing document embeddings in pgvector.
@@ -136,6 +198,68 @@ class AIVectorStore:
         """Clear the per-instance embedding cache (e.g. after model change or admin action)."""
         self._query_cache.clear()
         logger.info("AIVectorStore: embedding cache cleared")
+
+    def _current_embedding_clauses(self):
+        """Predicates restricting a query to embeddings made by the *current* model/dimension.
+
+        Vectors from another model live in a different space; ranking them against the current
+        query embedding is meaningless, so stale rows are excluded until re-embedded (AI-7).
+        """
+        return (
+            AIEmbedding.model == self.embedding_service.model,
+            AIEmbedding.dimensions == int(self.embedding_service.configured_dimensions),
+        )
+
+    def _tune_ann_search(self, top_k: int, *, filtered: bool) -> None:
+        """Best-effort ``hnsw.ef_search`` for this transaction (see :func:`compute_ef_search`).
+
+        Runs in a savepoint so a pgvector build without the parameter (older versions, ivfflat)
+        cannot poison the surrounding transaction.
+        """
+        try:
+            overfetch = int(current_app.config.get("AI_VECTOR_FILTER_OVERFETCH", 8))
+            base = int(current_app.config.get("AI_VECTOR_EF_SEARCH", _HNSW_EF_SEARCH_DEFAULT))
+        except Exception:
+            overfetch, base = 8, _HNSW_EF_SEARCH_DEFAULT
+        ef = compute_ef_search(top_k, filtered=filtered, overfetch=overfetch, base=base)
+        try:
+            with db.session.begin_nested():
+                db.session.execute(
+                    text("SELECT set_config('hnsw.ef_search', :v, true)"), {"v": str(ef)}
+                )
+        except Exception as e:
+            logger.debug("hnsw.ef_search not applied (%s): %s", ef, e)
+
+    def _base_similarity_query(self, query_embedding: List[float], *, system_only: bool = False):
+        """Chunk/embedding/document join for vector search.
+
+        Selects ``AIEmbedding.model`` (not the entity, so the vector is not loaded) and the cosine
+        similarity. Callers order by :meth:`_distance_order` — ``ORDER BY <=> ASC`` is the only
+        ordering a pgvector ANN index can serve; ``ORDER BY similarity DESC`` (``1 - distance``)
+        forces a sequential scan + sort.
+        """
+        query = (
+            db.session.query(
+                AIEmbedding.model,
+                AIDocumentChunk,
+                AIDocument,
+                (1 - AIEmbedding.embedding.cosine_distance(query_embedding)).label('similarity'),
+            )
+            .join(AIDocumentChunk, AIEmbedding.chunk_id == AIDocumentChunk.id)
+            .join(AIDocument, AIEmbedding.document_id == AIDocument.id)
+            .filter(
+                AIDocument.searchable == True,
+                AIDocument.processing_status == 'completed',
+                *self._current_embedding_clauses(),
+            )
+        )
+        if system_only:
+            query = query.filter(AIDocument.submitted_document_id.isnot(None))
+        return query
+
+    @staticmethod
+    def _distance_order(query_embedding: List[float]):
+        return AIEmbedding.embedding.cosine_distance(query_embedding).asc()
 
     # Temporal signals that indicate the user wants the most recent information
     _TEMPORAL_SIGNALS_RE = re.compile(
@@ -221,7 +345,7 @@ class AIVectorStore:
         if not raw:
             return query
         phrase_ts = func.phraseto_tsquery("simple", raw)
-        ts_vector = func.to_tsvector("simple", AIDocumentChunk.content)
+        ts_vector = chunk_fts_vector()
         return query.filter(ts_vector.op("@@")(phrase_ts))
 
     @staticmethod
@@ -284,9 +408,14 @@ class AIVectorStore:
         *,
         similarity_score: Optional[float] = None,
         keyword_score: Optional[float] = None,
-        embedding: Optional[AIEmbedding] = None,
+        embedding_model: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Build a single result dict from chunk + document. Reduces duplication across search methods."""
+        """Build a single result dict from chunk + document. Reduces duplication across search methods.
+
+        ``embedding_model`` is just the model name: search queries select ``AIEmbedding.model``
+        instead of the whole ``AIEmbedding`` row so the 1536-float vector is never loaded or carried
+        into result objects (AI-14b).
+        """
         try:
             doc_country_name = (
                 (document.country.name if getattr(document, "country", None) else None)
@@ -361,10 +490,10 @@ class AIVectorStore:
             out["similarity_score"] = float(similarity_score)
         if keyword_score is not None:
             out["keyword_score"] = float(keyword_score)
-        if embedding is not None:
+        if embedding_model is not None:
             out["metadata"] = {
                 **(chunk.extra_metadata or {}),
-                "embedding_model": embedding.model,
+                "embedding_model": embedding_model,
             }
         return out
 
@@ -387,7 +516,9 @@ class AIVectorStore:
     def store_document_embeddings(
         self,
         document_id: int,
-        chunks_with_embeddings: List[Tuple[AIDocumentChunk, List[float], float]]
+        chunks_with_embeddings: List[Tuple[AIDocumentChunk, List[float], float]],
+        *,
+        replace: bool = False,
     ) -> int:
         """
         Store embeddings for document chunks.
@@ -395,6 +526,9 @@ class AIVectorStore:
         Args:
             document_id: ID of the parent document
             chunks_with_embeddings: List of (chunk, embedding_vector, cost) tuples
+            replace: delete the document's existing embeddings in the *same transaction* as the
+                inserts (single commit at the end), so a failure rolls back to the old vectors
+                instead of leaving the document without any (used by :meth:`reindex_document`).
 
         Returns:
             Number of embeddings stored
@@ -405,6 +539,9 @@ class AIVectorStore:
         try:
             stored_count = 0
             total_cost = 0.0
+
+            if replace:
+                AIEmbedding.query.filter_by(document_id=document_id).delete(synchronize_session=False)
 
             # IMPORTANT: chunks may be committed/expired or even concurrently deleted/recreated
             # (e.g. duplicate import workers). Never rely on attribute refresh of ORM instances
@@ -603,19 +740,7 @@ class AIVectorStore:
             )
 
             # Build base query with similarity search (using provided embedding)
-            similarity_query = db.session.query(
-                AIEmbedding,
-                AIDocumentChunk,
-                AIDocument,
-                (1 - AIEmbedding.embedding.cosine_distance(query_embedding)).label('similarity')
-            ).join(
-                AIDocumentChunk, AIEmbedding.chunk_id == AIDocumentChunk.id
-            ).join(
-                AIDocument, AIEmbedding.document_id == AIDocument.id
-            ).filter(
-                AIDocument.searchable == True,
-                AIDocument.processing_status == 'completed'
-            )
+            similarity_query = self._base_similarity_query(query_embedding)
             try:
                 similarity_query = similarity_query.options(joinedload(AIDocument.country))
             except Exception as e:
@@ -670,13 +795,15 @@ class AIVectorStore:
                         similarity_query, filters["require_phrase"]
                     )
 
-            # Order by similarity and limit (text() for label consistency with search_similar)
-            results = similarity_query.order_by(text("similarity DESC")).limit(top_k).all()
+            # Order by distance ASC (index-usable) and limit. The ACL predicate is always a post-index
+            # filter, so treat every query as filtered when sizing ef_search.
+            self._tune_ann_search(top_k, filtered=True)
+            results = similarity_query.order_by(self._distance_order(query_embedding)).limit(top_k).all()
 
             # Format results
             formatted_results = [
-                self._format_chunk_result(chunk, document, similarity_score=float(similarity), embedding=embedding)
-                for embedding, chunk, document, similarity in results
+                self._format_chunk_result(chunk, document, similarity_score=float(similarity), embedding_model=emb_model)
+                for emb_model, chunk, document, similarity in results
             ]
 
             logger.info("Vector search results: count=%s", len(formatted_results))
@@ -724,20 +851,7 @@ class AIVectorStore:
                     return []
 
             # Build query specifically for system documents
-            similarity_query = db.session.query(
-                AIEmbedding,
-                AIDocumentChunk,
-                AIDocument,
-                (1 - AIEmbedding.embedding.cosine_distance(query_embedding)).label('similarity')
-            ).join(
-                AIDocumentChunk, AIEmbedding.chunk_id == AIDocumentChunk.id
-            ).join(
-                AIDocument, AIEmbedding.document_id == AIDocument.id
-            ).filter(
-                AIDocument.searchable == True,
-                AIDocument.processing_status == 'completed',
-                AIDocument.submitted_document_id.isnot(None),  # ONLY system documents
-            )
+            similarity_query = self._base_similarity_query(query_embedding, system_only=True)  # ONLY system documents
 
             similarity_query = self._apply_document_permission_filters(
                 similarity_query, user_id, user_role
@@ -751,16 +865,16 @@ class AIVectorStore:
             if filters and filters.get("date_range"):
                 similarity_query = apply_date_range_filter(similarity_query, filters.get("date_range"))
 
-            # Order by similarity and limit (text() for label consistency)
-            results = similarity_query.order_by(text("similarity DESC")).limit(top_k).all()
+            self._tune_ann_search(top_k, filtered=True)
+            results = similarity_query.order_by(self._distance_order(query_embedding)).limit(top_k).all()
 
             if not results:
                 return []
 
             # Format results
             formatted_results = [
-                self._format_chunk_result(chunk, document, similarity_score=float(similarity), embedding=embedding)
-                for embedding, chunk, document, similarity in results
+                self._format_chunk_result(chunk, document, similarity_score=float(similarity), embedding_model=emb_model)
+                for emb_model, chunk, document, similarity in results
             ]
             for r in formatted_results:
                 r["is_system_document"] = True
@@ -969,6 +1083,7 @@ class AIVectorStore:
                 AIDocument.id.in_(document_ids),
                 AIDocument.searchable == True,
                 AIDocument.processing_status == 'completed',
+                *self._current_embedding_clauses(),
             )
         )
         ranked = self._apply_document_permission_filters(ranked, user_id, user_role)
@@ -976,7 +1091,7 @@ class AIVectorStore:
         ranked_subq = ranked.subquery()
 
         rows = (
-            db.session.query(AIEmbedding, AIDocumentChunk, AIDocument, ranked_subq.c.similarity)
+            db.session.query(AIEmbedding.model, AIDocumentChunk, AIDocument, ranked_subq.c.similarity)
             .join(ranked_subq, AIEmbedding.id == ranked_subq.c.embedding_id)
             .join(AIDocumentChunk, AIDocumentChunk.id == ranked_subq.c.chunk_id)
             .join(AIDocument, AIDocument.id == ranked_subq.c.doc_id)
@@ -986,8 +1101,8 @@ class AIVectorStore:
         )
 
         return [
-            self._format_chunk_result(chunk, document, similarity_score=float(similarity), embedding=embedding)
-            for embedding, chunk, document, similarity in rows
+            self._format_chunk_result(chunk, document, similarity_score=float(similarity), embedding_model=emb_model)
+            for emb_model, chunk, document, similarity in rows
         ]
 
     def _keyword_search_per_document(
@@ -1008,7 +1123,7 @@ class AIVectorStore:
         ``_keyword_search`` normalization applied per call.
         """
         ts_query = func.websearch_to_tsquery('simple', query_text)
-        ts_vector = func.to_tsvector('simple', AIDocumentChunk.content)
+        ts_vector = chunk_fts_vector()
         rank_expr = func.ts_rank_cd(ts_vector, ts_query)
         rn = func.row_number().over(
             partition_by=AIDocument.id,
@@ -1292,9 +1407,9 @@ class AIVectorStore:
             keywords = query_text.lower().split()
 
             # Prefer Postgres full-text search (no schema changes required).
-            # Note: performance improves further with a GIN index on to_tsvector(content).
+            # Uses the GIN index idx_ai_document_chunk_content_fts (see chunk_fts_vector()).
             ts_query = func.websearch_to_tsquery('simple', query_text)
-            ts_vector = func.to_tsvector('simple', AIDocumentChunk.content)
+            ts_vector = chunk_fts_vector()
             rank = func.ts_rank_cd(ts_vector, ts_query)
 
             query = (
@@ -1373,7 +1488,11 @@ class AIVectorStore:
             # Fallback to conservative ILIKE matching if FTS isn't available (older Postgres/config).
             logger.warning(f"Keyword search failed, falling back to ILIKE: {e}")
             try:
-                keywords = query_text.lower().split()
+                # Bounded, sanitised terms: no terms => nothing to match (the old code returned an
+                # arbitrary, unrelated page of chunks with score 0).
+                keywords = keyword_fallback_terms(query_text)
+                if not keywords:
+                    return []
                 query = (
                     db.session.query(AIDocumentChunk, AIDocument)
                     .join(AIDocument, AIDocumentChunk.document_id == AIDocument.id)
@@ -1398,12 +1517,13 @@ class AIVectorStore:
                     if 'country_name' in filters and (filters.get('country_name') or '').strip():
                         query = query.filter(self._country_name_filter(filters['country_name']))
 
-                keyword_conditions = []
-                for keyword in keywords:
-                    if len(keyword) > 2:
-                        keyword_conditions.append(AIDocumentChunk.content.ilike(safe_ilike_pattern(keyword)))
-                if keyword_conditions:
-                    query = query.filter(db.or_(*keyword_conditions))
+                # Same document-level scoping as the FTS path (country_ids, date_range, source flags,
+                # require_phrase, ...) so the sequential scan covers as few documents as possible.
+                query = self._apply_generic_document_filters(query, filters)
+
+                query = query.filter(
+                    db.or_(*[ilike_contains(AIDocumentChunk.content, keyword) for keyword in keywords])
+                )
 
                 results = query.limit(top_k).all()
                 formatted_results = []
@@ -1449,20 +1569,7 @@ class AIVectorStore:
             query_embedding, _ = self._get_cached_embedding(query_text)
 
             # Build query specifically for system documents (submitted_document_id IS NOT NULL)
-            similarity_query = db.session.query(
-                AIEmbedding,
-                AIDocumentChunk,
-                AIDocument,
-                (1 - AIEmbedding.embedding.cosine_distance(query_embedding)).label('similarity')
-            ).join(
-                AIDocumentChunk, AIEmbedding.chunk_id == AIDocumentChunk.id
-            ).join(
-                AIDocument, AIEmbedding.document_id == AIDocument.id
-            ).filter(
-                AIDocument.searchable == True,
-                AIDocument.processing_status == 'completed',
-                AIDocument.submitted_document_id.isnot(None),  # ONLY system documents
-            )
+            similarity_query = self._base_similarity_query(query_embedding, system_only=True)  # ONLY system documents
 
             similarity_query = self._apply_document_permission_filters(
                 similarity_query, user_id, user_role
@@ -1472,16 +1579,17 @@ class AIVectorStore:
             if filters and filters.get("country_id"):
                 similarity_query = similarity_query.filter(self._country_id_filter(int(filters["country_id"])))
 
-            # Order by similarity and limit
-            results = similarity_query.order_by(text("similarity DESC")).limit(top_k * 2).all()
+            # Order by distance ASC (index-usable) and limit
+            self._tune_ann_search(top_k * 2, filtered=True)
+            results = similarity_query.order_by(self._distance_order(query_embedding)).limit(top_k * 2).all()
 
             if not results:
                 return []
 
             # Format results
             formatted_results = [
-                self._format_chunk_result(chunk, document, similarity_score=float(similarity), embedding=embedding)
-                for embedding, chunk, document, similarity in results
+                self._format_chunk_result(chunk, document, similarity_score=float(similarity), embedding_model=emb_model)
+                for emb_model, chunk, document, similarity in results
             ]
             for r in formatted_results:
                 r["is_system_document"] = True
@@ -1660,6 +1768,59 @@ class AIVectorStore:
             logger.error(f"Failed to get document statistics: {e}")
             return {}
 
+    def get_stale_index_report(self, *, sample_limit: int = 50) -> Dict[str, Any]:
+        """Admin report: which documents are not searchable under the *current* embedding model.
+
+        Retrieval only ranks embeddings produced by the current model/dimension (AI-7), so after a
+        model change, documents whose vectors come from another model silently vanish from search
+        until reindexed. This reports them (counts + a bounded sample) without loading any vector.
+        """
+        model = str(self.embedding_service.model)
+        dims = int(self.embedding_service.configured_dimensions)
+        sample_limit = max(1, min(int(sample_limit), 500))
+
+        per_model_rows = (
+            db.session.query(AIEmbedding.model, AIEmbedding.dimensions, func.count(AIEmbedding.id))
+            .group_by(AIEmbedding.model, AIEmbedding.dimensions)
+            .all()
+        )
+        embeddings_by_model = [
+            {
+                'model': m,
+                'dimensions': int(d),
+                'count': int(c),
+                'current': (m == model and int(d) == dims),
+            }
+            for m, d, c in per_model_rows
+        ]
+
+        current_doc_ids = (
+            db.session.query(AIEmbedding.document_id)
+            .filter(*self._current_embedding_clauses())
+            .distinct()
+            .subquery()
+        )
+        stale_query = (
+            db.session.query(AIDocument.id, AIDocument.title, AIDocument.embedding_model)
+            .filter(AIDocument.searchable.is_(True))
+            .filter(AIDocument.processing_status == 'completed')
+            .filter(~AIDocument.id.in_(db.session.query(current_doc_ids.c.document_id)))
+        )
+        stale_count = stale_query.count()
+        sample = stale_query.order_by(AIDocument.id).limit(sample_limit).all()
+
+        return {
+            'current_model': model,
+            'current_dimensions': dims,
+            'embeddings_by_model': embeddings_by_model,
+            'stale_document_count': int(stale_count),
+            'stale_documents': [
+                {'id': int(i), 'title': t, 'embedding_model': em}
+                for i, t, em in sample
+            ],
+            'sample_truncated': stale_count > len(sample),
+        }
+
     def reindex_document(self, document_id: int) -> bool:
         """
         Reindex a document (regenerate all embeddings).
@@ -1667,23 +1828,32 @@ class AIVectorStore:
         Useful when changing embedding models or fixing issues.
         """
         try:
-            # Delete existing embeddings
-            self.delete_document_embeddings(document_id)
-
-            # Get all chunks
-            chunks = AIDocumentChunk.query.filter_by(document_id=document_id).all()
+            chunks = (
+                AIDocumentChunk.query.filter_by(document_id=document_id)
+                .order_by(AIDocumentChunk.chunk_index)
+                .all()
+            )
 
             if not chunks:
                 logger.warning(f"No chunks found for document {document_id}")
                 return False
 
-            # Generate new embeddings
-            texts = [chunk.content for chunk in chunks]
+            # Embed FIRST (network, can fail); only then swap vectors, all in one transaction, so a
+            # provider outage or timeout leaves the existing embeddings untouched (AI-7).
+            embeddable = [c for c in chunks if (c.content or "").strip()]
+            if not embeddable:
+                logger.warning("Document %s has no non-empty chunks to embed", document_id)
+                return False
+            texts = [chunk.content for chunk in embeddable]
             embeddings, total_cost = self.embedding_service.generate_embeddings_batch(texts)
+            if len(embeddings) != len(embeddable):
+                raise VectorStoreError(
+                    f"Embedding count mismatch: {len(embeddings)} vectors for {len(embeddable)} chunks"
+                )
 
-            # Store new embeddings
-            chunks_with_embeddings = [(chunks[i], embeddings[i], total_cost / len(embeddings)) for i in range(len(chunks))]
-            self.store_document_embeddings(document_id, chunks_with_embeddings)
+            per_chunk_cost = total_cost / len(embeddings)
+            chunks_with_embeddings = [(embeddable[i], embeddings[i], per_chunk_cost) for i in range(len(embeddable))]
+            self.store_document_embeddings(document_id, chunks_with_embeddings, replace=True)
 
             logger.info(f"Reindexed document {document_id} with {len(embeddings)} embeddings")
             return True

@@ -17,18 +17,17 @@ class OpenAIChatCompletionProvider(ChatCompletionProvider):
         self,
         *,
         api_key: str,
-        default_model: str = "gpt-5-mini",
+        default_model: Optional[str] = None,
         timeout_sec: int = 60,
     ):
         if not api_key:
             raise ValueError("OPENAI_API_KEY required for OpenAI chat provider")
-        try:
-            from openai import OpenAI
-            # Agent stack disables SDK retries; long multi-step flows handle fallbacks themselves.
-            self._client = OpenAI(api_key=api_key, timeout=timeout_sec, max_retries=0)
-        except ImportError:
-            raise RuntimeError("OpenAI package not installed. Run: pip install openai")
-        self._default_model = default_model
+        from app.services.ai.ai_settings import DEFAULT_CHAT_MODEL
+        from app.services.ai.providers.openai_client import get_openai_client
+
+        # Agent stack disables SDK retries; long multi-step flows handle fallbacks themselves.
+        self._client = get_openai_client(api_key=api_key, timeout=timeout_sec, max_retries=0, cache=False)
+        self._default_model = default_model or DEFAULT_CHAT_MODEL
 
     @property
     def sdk_client(self):

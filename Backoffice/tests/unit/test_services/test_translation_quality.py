@@ -364,7 +364,7 @@ def test_purge_removed_deletes_db_and_live_po_leftovers(db_session, monkeypatch,
     po.append(polib.POEntry(msgid="Old label", msgstr="Ancien"))
     po.save(str(po_path))
     monkeypatch.setattr(
-        "app.routes.admin.utilities.helpers._translations_po_path",
+        "app.utils.i18n.translation_paths._translations_po_path",
         lambda _lang: str(po_path),
     )
 
@@ -409,7 +409,7 @@ def test_purge_removed_single_skips_active_pot_msgid(db_session, monkeypatch, tm
     po.append(polib.POEntry(msgid="Save", msgstr="Enregistrer"))
     po.save(str(po_path))
     monkeypatch.setattr(
-        "app.routes.admin.utilities.helpers._translations_po_path",
+        "app.utils.i18n.translation_paths._translations_po_path",
         lambda _lang: str(po_path),
     )
     db_session.add(

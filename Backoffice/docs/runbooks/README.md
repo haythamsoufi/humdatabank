@@ -18,10 +18,11 @@
 | Understand application logs | [Logging & health](observability/logging-and-health.md) |
 | Investigate a WAF 403 in production | [WAF 403 guide](incidents/waf-403-form-payload-refactor-guide.md) |
 | Triage an email shown as "Failed" that may have sent | [Email API no-response timeouts](incidents/email-api-no-response.md) |
-| Manage database migrations safely | [Flask-Migrate & pgvector](data/flask-migrate-and-pgvector.md) |
+| Manage database migrations safely | [Flask-Migrate & pgvector](data/flask-migrate-and-pgvector.md), [Migration policy](data/migration-policy.md) |
 | Track FDRS sync field coverage (template 21) | [FDRS sync coverage](fdrs-sync-coverage.md) |
 | Turn on FDRS per-page submit (local and production) | [FDRS page-level submission](fdrs-page-submission.md) |
 | Restore from backup | [Backup & restore](data/backup-and-restore.md) |
+| Size the DB connection pool / workers vs PostgreSQL `max_connections` | [Connection pool sizing](data/connection-pool-sizing.md) |
 | Understand the AI chat system | [AI system docs](ai/) |
 | Set up a new developer locally | **[Developer handbook](../../../docs/DEVELOPER-HANDBOOK.md)** — Quickstarts · [Backoffice README](../../README.md) · [Documentation index](../../docs/README.md) |
 
@@ -36,6 +37,7 @@ These runbooks cover the recurring tasks the IFRC ops team performs without need
 | [User & role management](operations/user-and-role-management.md) | Creating accounts, assigning roles and countries, approving self-service access requests, deactivating leavers |
 | [Form operations](operations/form-operations.md) | Building templates, assigning forms to countries, reviewing and exporting submissions |
 | [Routine maintenance](operations/routine-maintenance.md) | Weekly/monthly checks: session cleanup, DB health, AI trace review, translation sync |
+| [Translation catalog workflow](operations/translation-catalog-workflow.md) | Extracting/updating `.pot`/`.po`, the CI translation gate, coverage numbers, who translates what |
 | [Container SSH access](operations/container-ssh-access.md) | Opt-in break-glass shell in the App Service container (`ENABLE_SSH`, key vs platform mode) |
 
 ---
@@ -58,7 +60,7 @@ These runbooks cover the recurring tasks the IFRC ops team performs without need
 
 | Runbook | When to use |
 |---------|-------------|
-| [Azure App Service](deployment/azure-app-service.md) | Deploy order, migrations, slots, rollback, Redis/workers |
+| [Azure App Service](deployment/azure-app-service.md) | Deploy order, migrations, rollback (redeploy previous image), Redis/workers |
 | [Redis provisioning](deployment/redis-provisioning.md) | Azure Managed Redis Balanced B0 (West Europe, CHF) |
 | [Multi-instance without Redis](deployment/multi-instance-without-redis.md) | Scaling out (≥2 instances) when `REDIS_URL` is unavailable — risks, severity, mitigations |
 | [Release process](development/release-process.md) | Branch strategy, pre-release checklist, migration safety, CSS rebuild, go/no-go |
@@ -78,6 +80,8 @@ These runbooks cover the recurring tasks the IFRC ops team performs without need
 | Runbook | When to use |
 |---------|-------------|
 | [Flask-Migrate & pgvector](data/flask-migrate-and-pgvector.md) | Schema changes, migration single-head policy, pgvector / AI embedding caveats |
+| [Migration policy](data/migration-policy.md) | `CONCURRENTLY` + `autocommit_block`, batched backfills, FK `NOT VALID`, lock/statement timeouts, downgrades, boot-time upgrade risk, verification SQL |
+| [Connection pool sizing](data/connection-pool-sizing.md) | `workers x (pool_size + max_overflow)` vs `max_connections`, headroom, pre-change checklist |
 | [Backup & restore](data/backup-and-restore.md) | PostgreSQL dumps, file storage backups, DR checklist (includes **Azure Flexible Server restore → infra must recreate private endpoints**) |
 | [FDRS page-level submission](fdrs-page-submission.md) | Enable per-page save and submit on every FDRS assignment, then import section workflow KPIs as page status |
 
@@ -118,6 +122,7 @@ These runbooks cover the recurring tasks the IFRC ops team performs without need
 | [Tailwind & template safety](development/tailwind-and-template-safety.md) | CSS rebuild, CSP, sanitization, CI console guards |
 | [Slow local navigation (Windows)](development/local-windows-slow-navigation.md) | Pages fast on Azure, multi-second or stuck locally; endpoint protection, not the database |
 | [`scripts/` catalogue](development/repo-maintenance-scripts.md) | DB migration checker, AI trace exporters, console guard tooling |
+| [Repository hygiene](development/repo-hygiene.md) | Tracked files to untrack (`git rm --cached` commands), `data.json` plan |
 
 ---
 

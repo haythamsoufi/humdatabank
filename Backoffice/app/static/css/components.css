@@ -1145,7 +1145,7 @@ button.entity-status-chip.status-label,
 
 .assignment-status-pipeline-step[data-step-key="pending"].is-passed .assignment-status-pipeline-label,
 .assignment-status-pipeline-step[data-step-key="in_progress"].is-complete .assignment-status-pipeline-label {
-    color: #16a34a;
+    color: #15803d;
 }
 
 .assignment-status-pipeline-step.is-complete .assignment-status-pipeline-dot {
@@ -1159,7 +1159,7 @@ button.entity-status-chip.status-label,
     width: 0.875rem;
     height: 0.875rem;
     border-radius: 9999px;
-    background-color: #16a34a;
+    background-color: #15803d;
     color: #ffffff;
     font-size: 0.4375rem;
     line-height: 1;

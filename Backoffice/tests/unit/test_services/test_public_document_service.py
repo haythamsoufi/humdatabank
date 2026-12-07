@@ -1777,7 +1777,7 @@ class TestStreamPublicAiDocumentDownload:
 
         with app.app_context():
             with patch.object(svc, "_load_public_ai_document", return_value=doc), patch(
-                "app.routes.ai_documents.helpers._ai_doc_source_ready", return_value=True
+                "app.services.ai.documents.pipeline_helpers._ai_doc_source_ready", return_value=True
             ), patch(
                 "app.services.platform.storage_service.stream_response",
                 return_value=fake_response,
@@ -1811,7 +1811,7 @@ class TestStreamPublicAiDocumentDownload:
 
         with app.app_context():
             with patch.object(svc, "_load_public_ai_document", return_value=doc), patch(
-                "app.routes.ai_documents.helpers._validate_ifrc_fetch_url",
+                "app.services.ai.documents.pipeline_helpers._validate_ifrc_fetch_url",
                 return_value=(True, None),
             ):
                 result = svc.stream_public_ai_document_download("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
@@ -1837,7 +1837,7 @@ class TestStreamPublicAiDocumentDownload:
 
         with app.app_context():
             with patch.object(svc, "_load_public_ai_document", return_value=doc), patch(
-                "app.routes.ai_documents.helpers._ai_doc_source_ready", return_value=False
+                "app.services.ai.documents.pipeline_helpers._ai_doc_source_ready", return_value=False
             ):
                 with pytest.raises(ClientInputError, match="not available"):
                     svc.stream_public_ai_document_download("cccccccc-cccc-4ccc-8ccc-cccccccccccc")

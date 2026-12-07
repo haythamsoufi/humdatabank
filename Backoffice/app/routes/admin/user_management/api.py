@@ -719,8 +719,14 @@ def api_user_deletion_preview(user_id):
         return json_forbidden('Only system managers can delete users.')
     user = User.query.get_or_404(user_id)
     try:
+        from app.services.platform.user_lifecycle import issue_deletion_token
+
         preview = _get_user_deletion_preview(user)
-        return json_ok(status='success', data=preview)
+        return json_ok(
+            status='success',
+            data=preview,
+            confirmation_token=issue_deletion_token(current_user.id, user.id),
+        )
     except Exception as e:
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 

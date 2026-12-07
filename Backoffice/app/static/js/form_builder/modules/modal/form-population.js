@@ -436,7 +436,7 @@ export const FormPopulationMixin = {
                         label = 'Suggested';
                         badgeClass += ' bg-yellow-100 text-yellow-800';
                     } else if (Object.keys(publishedByKey).length > 0) {
-                        label = 'New field';
+                        label = window.t('New field');
                         badgeClass += ' bg-blue-100 text-blue-800';
                     }
                     if (label) {

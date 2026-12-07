@@ -9,8 +9,6 @@ import { processIndicatorName, initializeTooltips, addCommonWordsStyles } from '
 import { TranslationSafe } from '../../components/ClientOnly';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000';
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY || '';
-
 // Enable SSR to avoid build-time failures when API is unavailable
 export async function getServerSideProps() {
   return { props: {} };

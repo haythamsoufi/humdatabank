@@ -34,7 +34,7 @@ from app.services.security.api_authentication import (
     get_user_allowed_template_ids,
     redact_request_params,
 )
-from app.utils.api.api_pagination import validate_pagination_params
+from app.utils.api.api_pagination import session_row_cap, validate_pagination_params, wants_pagination
 from app.utils.forms.form_localization import get_localized_indicator_name
 
 
@@ -433,7 +433,8 @@ def get_form_items():
         elevated_access, auth_user, api_key_record = auth_result
 
         # Key-authenticated callers (scoped or not) always get a bounded, paginated response
-        should_paginate = elevated_access or api_key_record is not None
+        # (session callers may opt in with page/per_page; otherwise they get a row-capped list)
+        should_paginate = elevated_access or api_key_record is not None or wants_pagination(request.args)
 
         # Validate pagination parameters
         if should_paginate:
@@ -500,9 +501,12 @@ def get_form_items():
             total_items = paginated_items.total
             total_pages = paginated_items.pages
         else:
-            # User auth: get all accessible items
-            items = query.all()
-            total_items = len(items)
+            # Session auth without paging params: bounded list (the real total stays in `total_items`)
+            cap = session_row_cap()
+            items = query.limit(cap + 1).all()
+            truncated = len(items) > cap
+            items = items[:cap]
+            total_items = query.order_by(None).count() if truncated else len(items)
             total_pages = None
 
         # Batch-load template versions for all items (for template_version in response)
@@ -622,7 +626,8 @@ def get_form_items():
                 'total_items': total_items,
                 'total_pages': None,
                 'current_page': None,
-                'per_page': None
+                'per_page': None,
+                'truncated': truncated,
             })
 
     except Exception as e:

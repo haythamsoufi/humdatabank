@@ -405,8 +405,11 @@ def integrate_openai_with_telemetry(message, platform_context=None, conversation
 
         timeout_sec = int(current_app.config.get("AI_HTTP_TIMEOUT_SECONDS", 60))
         max_retries = int(current_app.config.get("AI_OPENAI_MAX_RETRIES", 1))
-        client = OpenAI(api_key=openai_key, timeout=timeout_sec, max_retries=max_retries)
-        model_name = current_app.config.get('OPENAI_MODEL', 'gpt-5-mini')
+        from app.services.ai import ai_settings
+        from app.services.ai.providers.openai_client import get_openai_client
+
+        client = get_openai_client(role="chat", api_key=openai_key, timeout=timeout_sec, max_retries=max_retries)
+        model_name = ai_settings.get_model("chat")
 
         # Build system prompt
         system_prompt = build_system_prompt(platform_context, safe_page_context, language)

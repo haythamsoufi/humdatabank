@@ -23,6 +23,8 @@ from dataclasses import dataclass
 import re
 from typing import Optional
 
+from app.utils.database.sql_utils import LIKE_ESCAPE_CHAR, escape_like_wildcards, ilike_contains
+
 # Stored on AIDocument.document_category. ``sitrep`` already existed.
 EMERGENCY_CATEGORY_VALUES = (
     "dref",
@@ -245,13 +247,17 @@ def sql_scope_clause(scope: str):
         return false()
     clauses = [AIDocument.document_category.in_(categories)]
     for needle in _SCOPE_NEEDLES.get(scope, ()):
-        like = f"%{needle}%"
-        clauses.append(AIDocument.title.ilike(like))
-        clauses.append(AIDocument.filename.ilike(like))
+        clauses.append(ilike_contains(AIDocument.title, needle))
+        clauses.append(ilike_contains(AIDocument.filename, needle))
     for pattern in _CODE_PATTERNS.get(scope, ()):
-        clauses.append(AIDocument.title.ilike(pattern))
-        clauses.append(AIDocument.filename.ilike(pattern))
+        clauses.append(AIDocument.title.ilike(escape_like_pattern(pattern), escape=LIKE_ESCAPE_CHAR))
+        clauses.append(AIDocument.filename.ilike(escape_like_pattern(pattern), escape=LIKE_ESCAPE_CHAR))
     return or_(*clauses)
+
+
+def escape_like_pattern(pattern: str) -> str:
+    """Escape ``_`` and the escape char in a trusted pattern but keep its intended ``%`` wildcards."""
+    return "%".join(escape_like_wildcards(part) for part in str(pattern).split("%"))
 
 
 def remember_ifrc_document_type(ai_doc, document_type: Optional[str]) -> None:

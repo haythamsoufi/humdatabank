@@ -105,8 +105,10 @@ def save_posted_settings(form, *, partial: bool = False) -> bool:
     it wants to change, and may send the nested ``schedule`` and ``ai`` objects
     that ``get_settings`` returns, so a partial save touches only the keys given.
     """
+    from app.plugins.plugin_utils import audit_plugin_settings_change
     from plugins.emergency_operations_monitoring.services.drafts import report_language
 
+    before_config = _store.get_all_config()
     nested_schedule = form.get("schedule") if isinstance(form.get("schedule"), dict) else {}
     nested_ai = form.get("ai") if isinstance(form.get("ai"), dict) else {}
 
@@ -160,4 +162,5 @@ def save_posted_settings(form, *, partial: bool = False) -> bool:
             ea["closed_since_year"] = EA_DEFAULT_SINCE_YEAR
         if ea:
             _store.update_section("emergency_appeals", ea)
+    audit_plugin_settings_change(PLUGIN_ID, before_config, _store.get_all_config(), source="settings")
     return True

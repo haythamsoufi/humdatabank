@@ -138,7 +138,7 @@
         if (!buttonEl.dataset.originalIconClass) buttonEl.dataset.originalIconClass = iconEl.className;
         if (!buttonEl.dataset.originalLabel) buttonEl.dataset.originalLabel = labelEl.textContent || 'Copy';
         iconEl.className = 'fas fa-check mr-1 copy-context-icon';
-        labelEl.textContent = 'Copied!';
+        labelEl.textContent = window.t('Copied!');
         buttonEl.classList.remove('text-gray-600', 'hover:text-blue-700');
         buttonEl.classList.add('text-green-600');
         if (buttonEl._copyResetTimer) clearTimeout(buttonEl._copyResetTimer);

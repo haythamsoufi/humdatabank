@@ -28,6 +28,7 @@
      style="z-index: {{ z_index }};"
      role="dialog"
      aria-modal="true"
+     tabindex="-1"
      aria-labelledby="{{ modal_id }}-title"
      aria-label="{{ aria_label or modal_title }}"
      {% for k, v in (data_attrs or {}).items() %} data-{{ k|replace('_', '-') }}="{{ v|e }}"{% endfor %}>

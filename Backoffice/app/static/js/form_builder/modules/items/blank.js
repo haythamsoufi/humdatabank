@@ -738,13 +738,8 @@ export const BlankTranslationEditor = {
         editor.className = [
             'blank-trans-editor blank-body-editor',
             'shadow-sm block w-full text-sm border border-gray-300 rounded-md',
-            'px-2.5 py-2',
+            'px-2.5 py-2 min-h-14 max-h-28 overflow-y-auto',
         ].join(' ');
-        // Use inline styles for height constraints so they can never be purged
-        // by the Tailwind build step or overridden by a missing stylesheet.
-        editor.style.minHeight = '3.5rem';
-        editor.style.maxHeight = '7rem';
-        editor.style.overflowY = 'auto';
         editor.contentEditable = 'true';
         editor.spellcheck = true;
 
@@ -794,13 +789,13 @@ export const BlankTranslationEditor = {
 <div class="relative flex rounded overflow-visible" id="blank-trans-color-wrapper">
   <button type="button" id="blank-trans-color-apply"
           class="body-fmt-btn flex flex-col items-center justify-center px-1.5 h-7 rounded-l hover:bg-gray-200 focus:outline-none"
-          title="Apply colour">
+          title=window.t("Apply colour")>
     <span id="blank-trans-color-letter" class="text-sm font-bold leading-none select-none" style="color:#374151">A</span>
     <span id="blank-trans-color-bar" class="block w-4 h-[3px] rounded-sm mt-0.5" style="background:#374151"></span>
   </button>
   <button type="button" id="blank-trans-color-trigger"
           class="body-fmt-btn flex items-center justify-center w-4 h-7 rounded-r hover:bg-gray-200 focus:outline-none"
-          aria-expanded="false" title="Choose colour">
+          aria-expanded="false" title=window.t("Choose colour")>
     <i class="fas fa-chevron-down text-[9px] text-gray-400" aria-hidden="true"></i>
   </button>
   <div id="blank-trans-color-dropdown"
@@ -814,7 +809,7 @@ export const BlankTranslationEditor = {
   </div>
 </div>
 <span class="h-4 border-l border-gray-300 mx-0.5" aria-hidden="true"></span>
-<button type="button" class="blank-trans-fmt-btn body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none text-gray-500" data-cmd="removeFormat" title="Clear formatting">
+<button type="button" class="blank-trans-fmt-btn body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none text-gray-500" data-cmd="removeFormat" title=window.t("Clear formatting")>
   <i class="fas fa-eraser text-xs"></i>
 </button>`;
 

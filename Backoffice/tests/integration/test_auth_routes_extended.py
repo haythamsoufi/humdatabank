@@ -43,7 +43,7 @@ class TestLoginRouteExtended:
         with app.app_context():
             create_test_user(db_session, email='locked-login@example.com', password='TestPass123!')
             for _ in range(ACCOUNT_LOCKOUT_THRESHOLD):
-                record_login_failure('locked-login@example.com')
+                record_login_failure('locked-login@example.com', ip='127.0.0.1')  # Flask test client address
         with patch('app.routes.auth.render_template', return_value=('locked', 200)):
             resp = client.post('/login', data={
                 'email': 'locked-login@example.com',

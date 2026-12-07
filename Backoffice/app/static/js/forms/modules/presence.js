@@ -155,8 +155,8 @@
       teamsBtn.target = '_blank';
       teamsBtn.rel = 'noopener noreferrer';
       teamsBtn.className = 'presence-teams-btn';
-      teamsBtn.title = 'Chat on Microsoft Teams';
-      teamsBtn.setAttribute('aria-label', 'Chat with ' + (u.name || 'user') + ' on Microsoft Teams');
+      teamsBtn.title = window.t('Chat on Microsoft Teams');
+      teamsBtn.setAttribute('aria-label', window.tf('Chat with %(name)s on Microsoft Teams', { name: u.name || window.t('user') }));
       if (teamsIconUrl) {
         const icon = document.createElement('img');
         icon.src = teamsIconUrl;

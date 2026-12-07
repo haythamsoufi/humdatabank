@@ -423,12 +423,21 @@ FORM_TEMPLATE_TOOL_SPECS: List[Dict[str, Any]] = [
             "description": (
                 "DESTRUCTIVE: delete the template's draft version and all its draft-only changes, "
                 "reverting to the published version. Call ONLY when the user explicitly asks to "
-                "undo/discard the draft. Never call this on your own initiative."
+                "undo/discard the draft. Never call this on your own initiative. Two-step: the first "
+                "call (no confirmation_token) discards nothing and returns a confirmation_token; ask "
+                "the user to confirm, then call again with that token in the user's NEXT turn."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "template_id": {"type": "integer"},
+                    "confirmation_token": {
+                        "type": "string",
+                        "description": (
+                            "Server-issued token from the first call; only valid after the user "
+                            "confirms in a later message."
+                        ),
+                    },
                 },
                 "required": ["template_id"],
             },

@@ -116,7 +116,7 @@ export const PropertiesMixin = {
         optPublic.textContent = 'Public';
         const optIfrc = document.createElement('option');
         optIfrc.value = 'ifrc_network';
-        optIfrc.textContent = 'Organization network';
+        optIfrc.textContent = window.t('Organization network');
         select.appendChild(optPublic);
         select.appendChild(optIfrc);
         // Default to Public for new items
@@ -180,7 +180,7 @@ export const PropertiesMixin = {
 
         const labelText = document.createElement('span');
         labelText.className = 'ml-2 text-sm text-gray-700';
-        labelText.textContent = 'Allow values over 100%';
+        labelText.textContent = window.t('Allow values over 100%');
 
         label.appendChild(checkbox);
         label.appendChild(labelText);

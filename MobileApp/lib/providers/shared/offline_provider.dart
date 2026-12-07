@@ -231,6 +231,7 @@ class OfflineProvider with ChangeNotifier {
           request.endpoint,
           queryParams: request.queryParams,
           includeAuth: request.includeAuth,
+          additionalHeaders: request.headers,
         );
         break;
       case 'POST':
@@ -239,6 +240,9 @@ class OfflineProvider with ChangeNotifier {
           body: request.body,
           includeAuth: request.includeAuth,
           contentType: request.contentType ?? ApiService.contentTypeJson,
+          // Replays the original Idempotency-Key so the server dedupes; auth
+          // headers are re-derived by ApiService.
+          additionalHeaders: request.headers,
         );
         break;
       case 'PUT':
@@ -252,6 +256,7 @@ class OfflineProvider with ChangeNotifier {
         response = await _apiService.delete(
           request.endpoint,
           includeAuth: request.includeAuth,
+          additionalHeaders: request.headers,
         );
         break;
       default:

@@ -7,13 +7,11 @@ Part of the /api/v1 blueprint.
 
 from flask import request, current_app
 from flask_login import login_required, current_user
-from sqlalchemy import desc
 
 # Import the API blueprint from parent
 from app.routes.api import api_bp
 
 # Import models
-from app.models import User
 from app.utils.auth.auth import require_api_key
 from app.services.security.api_key_permissions import USERS_READ
 from app.utils.security.rate_limiting import api_rate_limit
@@ -21,7 +19,14 @@ from app.utils.security.rate_limiting import api_rate_limit
 # Import utility functions
 from app.utils.api.api_helpers import json_response, api_error, get_json_safe
 from app.utils.api.api_responses import require_json_keys
-from app import db
+from app import db  # noqa: F401  (kept importable: tests patch `app.routes.api.quiz.db`)
+from app.models import User  # noqa: F401
+from app.services.public.quiz_service import (
+    QuizScoreError,
+    add_quiz_points,
+    clamp_leaderboard_limit,
+    get_leaderboard,
+)
 from app.utils.http.request_validation import enforce_csrf_json
 
 
@@ -41,26 +46,20 @@ def submit_quiz_score():
         if err:
             return err
 
-        score = data.get('score', 0)
-        if not isinstance(score, int) or score < 0:
-            return api_error('Invalid score. Must be a non-negative integer.', 400)
-        if score > 100:
-            return api_error('Invalid score. Must be at most 100 per submission.', 400)
-
-        # Update user's quiz score (additive - accumulates points)
+        # Shared validation + additive update (also used by the mobile route).
         user = current_user
         if not user:
             return api_error('User not authenticated', 401)
-
-        # Add the new score to existing score
-        user.quiz_score = (user.quiz_score or 0) + score
-        db.session.flush()
+        try:
+            result = add_quiz_points(user, data.get('score', 0))
+        except QuizScoreError as exc:
+            return api_error(exc.public_message, exc.status, extra={'error_code': exc.code})
 
         return json_response({
             'success': True,
             'message': 'Score submitted successfully',
-            'total_score': user.quiz_score,
-            'points_added': score
+            'total_score': result['total_score'],
+            'points_added': result['points_added']
         })
 
     except Exception as e:
@@ -78,26 +77,7 @@ def get_quiz_leaderboard():
     Returns top users by quiz_score.
     """
     try:
-        limit = request.args.get('limit', type=int, default=20)
-        if limit < 1 or limit > 100:
-            limit = 20
-
-        # Get top users by quiz score, only active users
-        top_users = User.query.filter(
-            User.active == True,
-            User.quiz_score > 0
-        ).order_by(
-            desc(User.quiz_score),
-            User.name.asc()  # Secondary sort by name for consistency
-        ).limit(limit).all()
-
-        leaderboard = []
-        for rank, user in enumerate(top_users, start=1):
-            leaderboard.append({
-                'rank': rank,
-                'name': user.name or user.email.split('@')[0],
-                'score': user.quiz_score or 0
-            })
+        leaderboard = get_leaderboard(clamp_leaderboard_limit(request.args.get('limit')))
 
         return json_response({
             'success': True,

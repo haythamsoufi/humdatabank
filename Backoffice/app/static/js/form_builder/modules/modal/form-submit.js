@@ -396,13 +396,13 @@ export const FormSubmitMixin = {
         const sectionId = sectionSelect ? sectionSelect.value : this.currentSectionId;
 
         if (!sectionId) {
-            Utils.showError('Please select a section');
+            Utils.showError(window.t('Please select a section'));
             return;
         }
 
         const tplId = window.templateId;
         if (!tplId) {
-            Utils.showError('Template ID not found');
+            Utils.showError(window.t('Template ID not found'));
             return;
         }
         formElement.action = `/admin/templates/${tplId}/sections/${sectionId}/items/new`;

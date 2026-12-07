@@ -149,7 +149,7 @@ REDIS_URL=rediss://<redis-host>:6380/0
 RATELIMIT_STORAGE_URI=rediss://<redis-host>:6380/0   # optional; defaults to REDIS_URL
 ```
 
-Mark `REDIS_URL` as a **deployment slot setting** if staging and production use different Redis instances.
+Set `REDIS_URL` on each app separately (staging and production are separate App Services) if they use different Redis instances.
 
 ### 6.1 Application Gateway and App Service — what changes (one-time)
 
@@ -177,7 +177,7 @@ Sources:
 | **Application Gateway** | **No change required** — Redis is not on the user→app HTTP path and we do not front Redis via AGW TCP listeners | None |
 | **Application Gateway backend timeout** (e.g. ≥300s for AI/SSE) | **Unchanged** — already needed for long AI streams; unrelated to Redis | Existing setting only |
 | **Private Link** (App Service VNet ↔ Redis) | **One-time** provision with Redis resource | Only if VNet layout changes later |
-| **App Service `REDIS_URL`** | **One-time** app setting per slot | Only if secret rotates |
+| **App Service `REDIS_URL`** | **One-time** app setting per app | Only if secret rotates |
 | **App Service ARR Affinity** | **One-time change after Redis verified:** set **Off** (was **On** without Redis) | Usually leave Off permanently |
 
 **Summary for infra:** provision Redis + Private Link, set `REDIS_URL`, flip ARR Affinity Off after validation. **No Application Gateway rule updates, listeners, or backend pool changes are needed for Redis.**
@@ -207,7 +207,7 @@ After verification (`Presence store: using Redis backend` in logs):
 ### Day-one setup (one-time) — then done
 
 1. Provision Azure Managed Redis B0 + Private Link  
-2. Set `REDIS_URL` on App Service (per slot)  
+2. Set `REDIS_URL` on App Service (per app)  
 3. Verify app logs (`Presence store: using Redis backend`)  
 4. Turn **ARR Affinity Off** on App Service  
 5. **Do not change Application Gateway** — not part of Redis connectivity  

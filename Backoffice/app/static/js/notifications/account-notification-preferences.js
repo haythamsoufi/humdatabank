@@ -45,10 +45,10 @@ class AccountNotificationPreferences {
             console.error('Error loading notification preferences:', error);
             const banner = document.getElementById('notification-preferences-load-error');
             if (banner) {
-                banner.textContent = 'Could not load notification preferences. Refresh the page and try again.';
+                banner.textContent = window.t('Could not load notification preferences. Refresh the page and try again.');
                 banner.classList.remove('hidden');
             } else if (window.showAlert) {
-                window.showAlert('Could not load notification preferences. Refresh the page and try again.', 'error');
+                window.showAlert(window.t('Could not load notification preferences. Refresh the page and try again.'), 'error');
             }
             const saveBtn = document.getElementById('save-preferences');
             if (saveBtn) saveBtn.disabled = true;
@@ -130,11 +130,11 @@ class AccountNotificationPreferences {
             previewEl.classList.add('hidden');
         } else if (frequency === 'daily') {
             previewEl.classList.remove('hidden');
-            previewText.textContent = `You will receive a daily digest email at ${digestTime}.`;
+            previewText.textContent = window.tf('You will receive a daily digest email at %(time)s.', { time: digestTime });
         } else if (frequency === 'weekly') {
             const dayName = digestDay ? digestDay.charAt(0).toUpperCase() + digestDay.slice(1) : 'Monday';
             previewEl.classList.remove('hidden');
-            previewText.textContent = `You will receive a weekly digest email every ${dayName} at ${digestTime}.`;
+            previewText.textContent = window.tf('You will receive a weekly digest email every %(day)s at %(time)s.', { day: dayName, time: digestTime });
         }
     }
 
@@ -287,7 +287,7 @@ class AccountNotificationPreferences {
 
             if (data.success) {
                 if (typeof window.showFlashMessage === 'function') {
-                    window.showFlashMessage('Preferences saved successfully', 'success');
+                    window.showFlashMessage(window.t('Preferences saved successfully'), 'success');
                 }
                 if (data.preferences) {
                     this.updateDigestPreview(data.preferences);
@@ -299,9 +299,9 @@ class AccountNotificationPreferences {
             console.error('Error saving notification preferences:', error);
             let errorMessage = 'Failed to save preferences. ';
             if (error.message.includes('Validation')) {
-                errorMessage += 'Please check your settings and try again.';
+                errorMessage += window.t('Please check your settings and try again.');
             } else if (error.message.includes('network') || error.message.includes('fetch')) {
-                errorMessage += 'Network error. Please check your connection and try again.';
+                errorMessage += window.t('Network error. Please check your connection and try again.');
             } else {
                 errorMessage += error.message || 'Please try again.';
             }

@@ -11,6 +11,7 @@ Auth policy:
     data/disaggregation-overview
     (global/regional for anonymous; country breakdown for authenticated org users), data/resources,
     data/unified-planning-config (appeals URL + unified planning type IDs for the mobile app),
+    data/unified-planning-documents (IFRC PublicSiteAppeals proxy; credentials stay on the server),
     data/unified-planning-thumbnail (JPEG first page — server-rendered; IFRC URL allowlist;
     prefer POST JSON ``{"url_b64": "<base64url>"}`` so Azure WAF does not inspect raw IFRC URLs).
     Rate-limited to prevent abuse.
@@ -21,7 +22,9 @@ from flask import request, current_app
 from flask_login import current_user
 
 from app.utils.api.api_pagination import validate_pagination_params
-from app.utils.mobile.mobile_auth import mobile_auth_required
+from app.utils.mobile.idempotency import claim_idempotency
+from app.utils.mobile.mobile_auth import mobile_auth_required, mobile_public
+from app.utils.mobile.mobile_validation import json_object, validation_errors_as_mobile
 from app.utils.security.rate_limiting import mobile_rate_limit
 from app import db
 from app.utils.mobile.mobile_responses import (
@@ -63,6 +66,7 @@ def _plugin_mobile_response(name, *args, **kwargs):
 
 @mobile_bp.route('/data/countrymap', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def countrymap():
     """Country map data for the mobile shell.
 
@@ -95,6 +99,7 @@ def countrymap():
 
 @mobile_bp.route('/data/sectors-subsectors', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def sectors_subsectors():
     """List sectors and nested subsectors (same shape as /api/v1/sectors-subsectors)."""
     from app.models import Sector, SubSector
@@ -156,6 +161,7 @@ def sectors_subsectors():
 
 @mobile_bp.route('/data/indicator-bank', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def public_indicator_bank():
     """Public indicator bank listing (mirrors /api/v1/indicator-bank)."""
     from app.services.indicators.bank_service import IndicatorBankFilters, get_indicator_list
@@ -175,16 +181,22 @@ def public_indicator_bank():
     items, total, page_out, per_page_out = get_indicator_list(
         filters, page=page, per_page=per_page
     )
-    return mobile_paginated(
+    result = mobile_paginated(
         items=items,
         total=total,
         page=page_out or page,
         per_page=per_page_out or per_page,
     )
+    # Large, rarely-changing public payload: ETag + Cache-Control (304 when the client copy is current).
+    from app.utils.api.api_helpers import public_cacheable
+
+    response = result[0] if isinstance(result, tuple) else result
+    return public_cacheable(response, max_age=300, stale_while_revalidate=60)
 
 
 @mobile_bp.route('/data/indicator-bank/<int:indicator_id>', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=120)
+@mobile_public
 def public_indicator_detail(indicator_id):
     """Single indicator detail (public) — fully localized."""
     from app.models import IndicatorBank
@@ -200,6 +212,8 @@ def public_indicator_detail(indicator_id):
 
 @mobile_bp.route('/data/indicator-suggestions', methods=['POST'])
 @mobile_rate_limit(requests_per_minute=5, shared=True)
+@validation_errors_as_mobile
+@mobile_public
 def submit_indicator_suggestion():
     """Submit an indicator suggestion (same JSON body as POST /api/v1/indicator-suggestions).
 
@@ -208,60 +222,50 @@ def submit_indicator_suggestion():
     global caps, and an optional reCAPTCHA token (``token``) when
     ``MOBILE_SUGGESTION_REQUIRE_CAPTCHA`` is enabled.
     """
-    from app.models import IndicatorSuggestion
-    from app.utils.api.api_helpers import get_json_safe
+    from app.services.indicators.suggestion_service import persist_suggestion
     from app.utils.indicators.suggestion_intake import (
         SuggestionValidationError,
         suggestion_throttle_error,
         validate_suggestion_payload,
     )
 
-    try:
-        data = get_json_safe()
-        if not isinstance(data, dict):
-            return mobile_bad_request('Request body must be a JSON object')
+    # Malformed / non-object JSON -> 400 INVALID_JSON (never treated as an empty body).
+    data = json_object()
 
+    # A retried submit (flaky network) must not create the suggestion and send the mails twice.
+    claim = claim_idempotency('indicator-suggestion')
+    if claim.replay is not None:
+        return claim.replay
+
+    try:
         if current_app.config.get('MOBILE_SUGGESTION_REQUIRE_CAPTCHA'):
             from app.routes.api.indicator_bank_compat import _verify_recaptcha
 
             token = data.get('token')
             if not isinstance(token, str) or not _verify_recaptcha(token):
+                claim.release()
                 return mobile_bad_request('reCAPTCHA validation failed')
 
         try:
             values = validate_suggestion_payload(data)
         except SuggestionValidationError as validation_error:
+            claim.release()
             return mobile_bad_request(validation_error.public_message)
 
         throttle_message = suggestion_throttle_error(values['submitter_email'])
         if throttle_message:
+            claim.release()
             return mobile_error(throttle_message, 429, error_code='RATE_LIMIT_EXCEEDED', retry_after=3600)
 
-        suggestion = IndicatorSuggestion(**values)
+        # Row + notification mails live in the shared service (also used by POST /api/v1/indicator-suggestions).
+        suggestion = persist_suggestion(values)
 
-        db.session.add(suggestion)
-        db.session.flush()
-
-        try:
-            from app.services.email.service import (
-                send_suggestion_confirmation_email,
-                send_admin_notification_email,
-            )
-
-            send_suggestion_confirmation_email(suggestion)
-            send_admin_notification_email(suggestion)
-        except Exception as email_error:
-            current_app.logger.error(
-                'Failed to send emails for suggestion %s: %s',
-                suggestion.id,
-                email_error,
-            )
-
-        return mobile_created(
+        return claim.finish(mobile_created(
             data={'suggestion_id': suggestion.id},
             message='Suggestion submitted successfully',
-        )
+        ))
     except Exception as e:
+        claim.release()
         current_app.logger.error('submit_indicator_suggestion: %s', e, exc_info=True)
         request_transaction_rollback()
         return mobile_server_error()
@@ -286,38 +290,16 @@ def quiz_leaderboard():
     Scores are stored on ``User.quiz_score`` (additive total per user), not a
     separate per-attempt table.
     """
-    from sqlalchemy import desc
-    from app.models import User
+    from app.services.public.quiz_service import clamp_leaderboard_limit, get_leaderboard
 
-    limit = request.args.get('limit', default=20, type=int)
-    if limit < 1 or limit > 100:
-        limit = 20
-
-    top_users = (
-        User.query.filter(
-            User.active == True,  # noqa: E712
-            User.quiz_score > 0,
-        )
-        .order_by(desc(User.quiz_score), User.name.asc())
-        .limit(limit)
-        .all()
-    )
-
-    items = []
-    for rank, user in enumerate(top_users, start=1):
-        items.append({
-            'rank': rank,
-            'name': user.name or (
-                user.email.split('@')[0] if user.email else 'User'
-            ),
-            'score': user.quiz_score or 0,
-        })
+    items = get_leaderboard(clamp_leaderboard_limit(request.args.get('limit')))
 
     return mobile_ok(data={'leaderboard': items}, meta={'total': len(items)})
 
 
 @mobile_bp.route('/data/periods', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_periods():
     """Distinct FDRS period names, newest first (mobile replacement for /api/v1/periods).
 
@@ -340,6 +322,7 @@ def mobile_periods():
 
 @mobile_bp.route('/data/fdrs-overview', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=30)
+@mobile_public
 def mobile_fdrs_overview():
     """Pre-aggregated FDRS indicator totals per country (mobile-optimised)."""
     return _plugin_mobile_response('fdrs_overview')
@@ -347,6 +330,7 @@ def mobile_fdrs_overview():
 
 @mobile_bp.route('/data/fdrs-reach-indicators', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_fdrs_reach_indicators():
     """People-reached indicators grouped by sector (home map chips)."""
     return _plugin_mobile_response('reach_indicators')
@@ -354,6 +338,7 @@ def mobile_fdrs_reach_indicators():
 
 @mobile_bp.route('/data/offline-home', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=6)
+@mobile_public
 def mobile_offline_home():
     """All home-map indicators and periods, for the offline cache."""
     return _plugin_mobile_response('offline_home')
@@ -361,6 +346,7 @@ def mobile_offline_home():
 
 @mobile_bp.route('/data/offline-countries', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=4)
+@mobile_public
 def mobile_offline_countries():
     """Country list, every country profile, and active operations, for the offline cache."""
     return _plugin_mobile_response('offline_countries')
@@ -368,6 +354,7 @@ def mobile_offline_countries():
 
 @mobile_bp.route('/data/country-profile/<iso3>', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_country_profile(iso3):
     """Public country profile (key figures, indicator series, cover images, documents)."""
     return _plugin_mobile_response('country_profile', iso3)
@@ -375,6 +362,7 @@ def mobile_country_profile(iso3):
 
 @mobile_bp.route('/data/go-documents', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=4)
+@mobile_public
 def mobile_go_documents_all():
     """GO document lists for every country, one response."""
     return _plugin_mobile_response('go_documents_all')
@@ -382,6 +370,7 @@ def mobile_go_documents_all():
 
 @mobile_bp.route('/data/country-profile/<iso3>/go-documents', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_country_go_documents(iso3):
     """Public GO emergency appeals, operations updates and situation reports for one country."""
     return _plugin_mobile_response('country_go_documents', iso3)
@@ -389,6 +378,7 @@ def mobile_country_go_documents(iso3):
 
 @mobile_bp.route('/data/country-profile/<iso3>/operations', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_country_operations(iso3):
     """Active GO emergencies for one country (counts, funding, and operations)."""
     return _plugin_mobile_response('country_operations', iso3)
@@ -396,6 +386,7 @@ def mobile_country_operations(iso3):
 
 @mobile_bp.route('/data/country-profile/<iso3>/international', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_country_international(iso3):
     """International bilateral support for one country (PNS outbound or host inbound)."""
     return _plugin_mobile_response('country_international', iso3)
@@ -403,6 +394,7 @@ def mobile_country_international(iso3):
 
 @mobile_bp.route('/data/country-profile/<iso3>/projects', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_country_projects(iso3):
     """Active projects for one country (NSD and other portfolios). Public fields only."""
     return _plugin_mobile_response('country_projects', iso3)
@@ -410,6 +402,7 @@ def mobile_country_projects(iso3):
 
 @mobile_bp.route('/data/region-profile/<slug>', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_region_profile(slug):
     """Public regional analysis (summed key indicators and top countries)."""
     return _plugin_mobile_response('region_profile', slug)
@@ -417,6 +410,7 @@ def mobile_region_profile(slug):
 
 @mobile_bp.route('/data/region-profile/<slug>/operations', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def mobile_region_operations(slug):
     """Active GO operations for one region (counts, funding, and countries)."""
     return _plugin_mobile_response('region_operations', slug)
@@ -424,6 +418,7 @@ def mobile_region_operations(slug):
 
 @mobile_bp.route('/data/disaggregation-overview', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=30)
+@mobile_public
 def mobile_disaggregation_overview():
     """Pre-aggregated sex/age/regional/country disaggregation breakdown for mobile analytics.
 
@@ -528,6 +523,7 @@ def _serialize_public_resource(r, *, locale: str, base_url: str, storage) -> dic
 
 @mobile_bp.route('/data/resources', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def public_resources():
     """Paginated public resources/publications listing (no JWT required; rate-limited).
 
@@ -634,13 +630,46 @@ def public_resources():
 
 @mobile_bp.route('/data/unified-planning-config', methods=['GET'])
 @mobile_rate_limit(requests_per_minute=60)
+@mobile_public
 def unified_planning_config():
     """Public config for unified planning documents: appeals API URL and type IDs."""
     return _plugin_mobile_response('unified_planning_config')
 
 
+@mobile_bp.route('/data/unified-planning-documents', methods=['GET'])
+@mobile_rate_limit(requests_per_minute=10)
+@mobile_public
+def unified_planning_documents():
+    """Visible IFRC PublicSiteAppeals rows (Plan, Mid-Year Report, Annual Report).
+
+    Query: ``typeLabels`` (repeatable and/or comma-separated ids or labels). Default: all three
+    types. Credentials stay on the server. 10 requests/min per client.
+    """
+    from app.services.content import ifrc_appeals_proxy as proxy
+    from app.utils.api.api_helpers import public_cacheable
+
+    try:
+        type_ids = proxy.parse_type_ids(request.args.getlist('typeLabels'))
+        documents = proxy.fetch_appeal_documents(type_ids)
+    except proxy.AppealsProxyError as exc:
+        return mobile_error(exc.public_message, exc.status, error_code=exc.code)
+
+    result = mobile_ok(data={'documents': documents})
+    response = result[0] if isinstance(result, tuple) else result
+    return public_cacheable(response, max_age=300, stale_while_revalidate=60)
+
+
+@mobile_bp.record_once
+def _alias_unified_planning_documents_endpoint(state):
+    """Tests and scanners look up ``mobile.unified_planning_documents`` (blueprint is ``mobile_api``)."""
+    view = state.app.view_functions.get(f'{state.blueprint.name}.unified_planning_documents')
+    if view is not None:
+        state.app.view_functions.setdefault('mobile.unified_planning_documents', view)
+
+
 @mobile_bp.route('/data/unified-planning-thumbnail', methods=['GET', 'POST'])
 @mobile_rate_limit(requests_per_minute=120)
+@mobile_public
 def unified_planning_thumbnail():
     """Return a small JPEG of the PDF first page for unified-planning grid tiles."""
     return _plugin_mobile_response('unified_planning_thumbnail')
@@ -649,35 +678,38 @@ def unified_planning_thumbnail():
 @mobile_bp.route('/data/quiz/submit-score', methods=['POST'])
 @mobile_rate_limit(requests_per_minute=10)
 @mobile_auth_required
+@validation_errors_as_mobile
 def submit_quiz_score():
     """Submit a quiz score (mirrors /api/v1/quiz/submit-score).
 
-    Points are added to the authenticated user's ``User.quiz_score`` (same as
-    the session-based v1 endpoint). The client should send only ``score``;
-    identity comes from the JWT.
+    Points are added to the authenticated user's ``User.quiz_score`` (same shared service as
+    the session-based v1 endpoint). The client should send only ``score`` (an integer 0-100,
+    ``bool`` rejected; at most ``QUIZ_MAX_SUBMISSIONS_PER_DAY`` submissions a day); identity comes
+    from the JWT. Send an ``Idempotency-Key`` header so a retried request is not counted twice.
     """
-    from app.utils.api.api_helpers import get_json_safe
+    from app.services.public.quiz_service import QuizScoreError, add_quiz_points, validate_quiz_score
 
-    data = get_json_safe()
+    data = json_object()
     score = data.get('score')
-    if score is None:
-        return mobile_bad_request('score is required')
-    if not isinstance(score, int) or score < 0 or score > 100:
-        return mobile_bad_request('Invalid score. Must be an integer from 0 to 100.')
+    try:
+        validate_quiz_score(score)
+    except QuizScoreError as exc:
+        return mobile_error(exc.public_message, exc.status, error_code=exc.code)
+
+    claim = claim_idempotency('quiz-score')
+    if claim.replay is not None:
+        return claim.replay
 
     try:
         user = current_user
-        user.quiz_score = (user.quiz_score or 0) + score
-        db.session.flush()
-        return mobile_ok(
-            message='Score submitted',
-            data={
-                'user_id': user.id,
-                'total_score': user.quiz_score,
-                'points_added': score,
-            },
-        )
+        try:
+            result = add_quiz_points(user, score)
+        except QuizScoreError as exc:
+            claim.release()
+            return mobile_error(exc.public_message, exc.status, error_code=exc.code)
+        return claim.finish(mobile_ok(message='Score submitted', data=result))
     except Exception as e:
+        claim.release()
         current_app.logger.error("submit_quiz_score: %s", e, exc_info=True)
         from app.utils.database.transactions import request_transaction_rollback
         request_transaction_rollback()

@@ -58,11 +58,17 @@ def screen_view():
     )
 
     data = get_json_safe()
-    screen_name = (data.get('screen_name') or '').strip()
+    raw_screen = data.get('screen_name') or ''
+    raw_route = data.get('route_path') or ''
+    if not isinstance(raw_screen, str) or not isinstance(raw_route, str):
+        return mobile_bad_request('screen_name and route_path must be strings')
+    screen_name = raw_screen.strip()
     if not screen_name:
         return mobile_bad_request('screen_name is required')
+    if len(screen_name) > 100 or len(raw_route) > 500:
+        return mobile_bad_request('screen_name or route_path is too long')
 
-    route_path = (data.get('route_path') or '').strip() or None
+    route_path = raw_route.strip() or None
     route_key = (route_path or "").strip()
 
     user_id = current_user.id

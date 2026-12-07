@@ -961,7 +961,7 @@ export const WidgetUiMixin = {
                         prevDetailEl.textContent = String(this._lastPreparingQueryDetail).trim();
                         this._lastPreparingQueryDetail = null;
                     } else {
-                        prevDetailEl.textContent = 'Done.';
+                        prevDetailEl.textContent = window.t('Done.');
                     }
                 }
             } else if (this._lastPreparingQueryDetail) {

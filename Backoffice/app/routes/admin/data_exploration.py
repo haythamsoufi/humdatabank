@@ -18,6 +18,7 @@ from app.utils.api.api_responses import json_auth_required, json_bad_request, js
 from app.utils.http.redirect_utils import get_current_relative_url
 from app.utils.http.request_utils import is_json_request
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
+from app.utils.api.api_errors import client_error_message
 from app.routes.admin.shared import admin_required, permission_required, permission_required_any
 from app.services.security.api_authentication import get_user_allowed_template_ids, _get_user_allowed_country_ids
 from app.utils.common.datetime_helpers import utcnow
@@ -1093,7 +1094,7 @@ def apply_imputed_value():
             try:
                 FormData.sync_imputed_numeric_value(fd, imputed_value)
             except ValueError as e:
-                return json_bad_request(str(e))
+                return json_bad_request(client_error_message(e, context="imputed_value"))
         if "imputed_disagg_data" in payload:
             fd.imputed_disagg_data = imputed_disagg_data
 

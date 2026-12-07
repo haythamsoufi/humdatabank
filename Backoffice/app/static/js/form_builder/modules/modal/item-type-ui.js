@@ -324,7 +324,7 @@ export const ItemTypeUIMixin = {
             displayColumnSelect.replaceChildren();
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select Column...';
+            placeholder.textContent = window.t('Select Column...');
             displayColumnSelect.appendChild(placeholder);
         }
         if (groupByWrapper) Utils.hideElement(groupByWrapper);
@@ -332,7 +332,7 @@ export const ItemTypeUIMixin = {
             groupBySelect.replaceChildren();
             const noGroup = document.createElement('option');
             noGroup.value = '';
-            noGroup.textContent = 'No grouping';
+            noGroup.textContent = window.t('No grouping');
             groupBySelect.appendChild(noGroup);
         }
         if (groupControlsWrapper) groupControlsWrapper.classList.add('hidden');

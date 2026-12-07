@@ -104,7 +104,9 @@ def _effective_query_rewrite_model() -> str:
     raw = current_app.config.get("AI_QUERY_REWRITE_MODEL")
     if isinstance(raw, str):
         raw = raw.strip() or None
-    return str(raw).strip() if raw else "gpt-4o-mini"
+    from app.services.ai import ai_settings
+
+    return str(raw).strip() if raw else ai_settings.get_model("rewrite", {})
 
 
 def _last_user_message(conversation_history: Optional[List[Dict[str, Any]]]) -> str:
@@ -211,13 +213,13 @@ def classify_greeting_only_llm(
         return False
 
     try:
-        from openai import OpenAI
+        from app.services.ai.providers.openai_client import get_openai_client
     except ImportError:
         return False
 
     model = _effective_query_rewrite_model()
     timeout_sec = int(current_app.config.get("AI_QUERY_REWRITE_TIMEOUT_SECONDS", 30))
-    client = OpenAI(api_key=api_key, timeout=timeout_sec, max_retries=0)
+    client = get_openai_client(role="rewrite", api_key=api_key, timeout=timeout_sec, max_retries=0)
 
     raw_for_llm = scrub_pii_text(raw)
     ctx = _recent_turns_for_greeting_classify(conversation_history)
@@ -347,13 +349,13 @@ def classify_platform_scope_llm(
         return True
 
     try:
-        from openai import OpenAI
+        from app.services.ai.providers.openai_client import get_openai_client
     except ImportError:
         return True
 
     model = _effective_query_rewrite_model()
     timeout_sec = int(current_app.config.get("AI_QUERY_REWRITE_TIMEOUT_SECONDS", 30))
-    client = OpenAI(api_key=api_key, timeout=timeout_sec, max_retries=0)
+    client = get_openai_client(role="rewrite", api_key=api_key, timeout=timeout_sec, max_retries=0)
 
     raw_for_llm = scrub_pii_text(raw)
     ctx = _recent_turns_for_greeting_classify(conversation_history, max_chars=500)
@@ -505,11 +507,11 @@ def _run_query_rewrite_completion(
     if not api_key:
         return raw, False
     try:
-        from openai import OpenAI
+        from app.services.ai.providers.openai_client import get_openai_client
     except ImportError:
         return raw, False
 
-    client = OpenAI(api_key=api_key, timeout=rewrite_timeout, max_retries=0)
+    client = get_openai_client(role="rewrite", api_key=api_key, timeout=rewrite_timeout, max_retries=0)
     raw_for_llm = scrub_pii_text(raw)
 
     page_hint = _minimal_page_context_for_rewriter(page_context)
@@ -642,13 +644,13 @@ def _unified_preflight_llm(
     if not api_key:
         return raw, False, True
     try:
-        from openai import OpenAI
+        from app.services.ai.providers.openai_client import get_openai_client
     except ImportError:
         return raw, False, True
 
     model = _effective_query_rewrite_model()
     timeout_sec = int(current_app.config.get("AI_QUERY_REWRITE_TIMEOUT_SECONDS", 30))
-    client = OpenAI(api_key=api_key, timeout=timeout_sec, max_retries=0)
+    client = get_openai_client(role="rewrite", api_key=api_key, timeout=timeout_sec, max_retries=0)
 
     raw_for_llm = scrub_pii_text(raw)
     ctx = _recent_turns_for_greeting_classify(conversation_history, max_chars=500)

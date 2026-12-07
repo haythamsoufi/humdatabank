@@ -18,6 +18,7 @@ from flask_login import current_user
 
 from app.routes.admin.shared import permission_required_any
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.api.api_responses import json_bad_request, json_forbidden, json_ok, json_server_error
 
 from . import bp
@@ -59,9 +60,11 @@ def _extract_form_image_with_vision(image_bytes: bytes, mime_type: str, filename
     if not api_key:
         raise RuntimeError("OPENAI_API_KEY is not configured.")
 
+    from app.services.ai import ai_settings
+
     model = str(
         current_app.config.get("AI_FORM_BUILDER_VISION_MODEL")
-        or current_app.config.get("OPENAI_MODEL", "gpt-4o-mini")
+        or ai_settings.get_model("form_builder")
     ).strip()
 
     b64 = base64.b64encode(image_bytes).decode("ascii")
@@ -89,9 +92,9 @@ def _extract_form_image_with_vision(image_bytes: bytes, mime_type: str, filename
         "- If the image is not a form, say so briefly and describe what you see."
     )
 
-    from openai import OpenAI
+    from app.services.ai.providers.openai_client import get_openai_client
 
-    client = OpenAI(api_key=api_key)
+    client = get_openai_client(role="form_builder", api_key=api_key)
     resp = client.chat.completions.create(
         model=model,
         messages=[
@@ -162,6 +165,11 @@ def ai_extract_document():
     )
     if not valid:
         return json_bad_request(error_message or "Unsupported file type.")
+
+    # SEC-2: malware scan before the upload is written to a temp file / parsed.
+    scan_error = check_upload_safe(file, label=file.filename)
+    if scan_error:
+        return json_bad_request(scan_error)
 
     from app.services.ai.documents.processor import AIDocumentProcessor, DocumentProcessingError
 
@@ -240,6 +248,11 @@ def ai_extract_image():
     )
     if not valid:
         return json_bad_request(error_message or "Unsupported image type.")
+
+    # SEC-2: scan before the image bytes are read and sent to the vision model.
+    scan_error = check_upload_safe(file, label=file.filename)
+    if scan_error:
+        return json_bad_request(scan_error)
 
     raw = file.read()
     if not raw:

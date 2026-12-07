@@ -13,11 +13,11 @@ class ValidationQuestion(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     template_id = db.Column(db.Integer, db.ForeignKey("form_template.id", ondelete="CASCADE"), nullable=False, index=True)
-    entity_type = db.Column(db.String(32), nullable=False, index=True)
-    entity_id = db.Column(db.Integer, nullable=False, index=True)
-    period_name = db.Column(db.String(64), nullable=False, index=True)
+    entity_type = db.Column(db.String(32), nullable=False)
+    entity_id = db.Column(db.Integer, nullable=False)
+    period_name = db.Column(db.String(64), nullable=False)
 
-    assigned_form_id = db.Column(db.Integer, db.ForeignKey("assigned_form.id", ondelete="SET NULL"), nullable=True)
+    assigned_form_id = db.Column(db.Integer, db.ForeignKey("assigned_form.id", ondelete="SET NULL"), nullable=True, index=True)
     assignment_entity_status_id = db.Column(
         db.Integer, db.ForeignKey("assignment_entity_status.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -35,7 +35,7 @@ class ValidationQuestion(db.Model):
     asked_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     drafted_at = db.Column(db.DateTime, nullable=True)
     answered_at = db.Column(db.DateTime, nullable=True)
-    answered_by_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    answered_by_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)
     answer_text = db.Column(db.Text, nullable=True)
     answer_outcome = db.Column(db.String(32), nullable=True)
     changes_made_approved_at = db.Column(db.DateTime, nullable=True)
@@ -47,7 +47,7 @@ class ValidationQuestion(db.Model):
     follow_up_round = db.Column(db.Integer, nullable=False, default=0)
 
     dispatch_batch_id = db.Column(
-        db.Integer, db.ForeignKey("validation_dispatch_batch.id", ondelete="SET NULL"), nullable=True
+        db.Integer, db.ForeignKey("validation_dispatch_batch.id", ondelete="SET NULL"), nullable=True, index=True
     )
     sent_at = db.Column(db.DateTime, nullable=True)
     delivery_channels = db.Column(db.JSON, nullable=True)
@@ -63,6 +63,10 @@ class ValidationQuestion(db.Model):
     )
 
     __table_args__ = (
+        # Names/columns match migration add_data_quality_and_validation_tables (DB-2); the
+        # composite replaces the single-column entity_type/entity_id indexes.
+        db.Index("ix_validation_question_entity", "entity_type", "entity_id"),
+        db.Index("ix_validation_question_period", "period_name"),
         db.Index(
             "ix_validation_question_scope",
             "template_id",
@@ -79,9 +83,9 @@ class ValidationDispatchBatch(db.Model):
     __tablename__ = "validation_dispatch_batch"
 
     id = db.Column(db.Integer, primary_key=True)
-    template_id = db.Column(db.Integer, db.ForeignKey("form_template.id", ondelete="CASCADE"), nullable=False)
+    template_id = db.Column(db.Integer, db.ForeignKey("form_template.id", ondelete="CASCADE"), nullable=False, index=True)
     period_name = db.Column(db.String(64), nullable=False)
-    created_by_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     sent_at = db.Column(db.DateTime, nullable=True)
     channels = db.Column(db.JSON, nullable=True)

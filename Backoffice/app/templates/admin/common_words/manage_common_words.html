@@ -1,5 +1,6 @@
 {% extends "core/layout.html" %}
 {% from "macros/breadcrumbs.html" import breadcrumb %}
+{% from "macros/i18n_html.html" import strong, span, code %}
 {% from "macros/modal_shell.html" import modal_shell %}
 {% from "macros/excel_import_dropzone.html" import excel_import_dropzone %}
 {% from "components/_page_header.html" import page_header %}
@@ -158,7 +159,7 @@
                     type="text"
                     name="search"
                     value="{{ search }}"
-                    placeholder="Search terms or meanings..."
+                    placeholder="{{ _('Search terms or meanings...')|forceescape }}"
                     class="search-input"
                 >
             </form>
@@ -168,19 +169,19 @@
         <div class="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h3 class="text-lg font-medium text-gray-900 mb-2">Bulk Operations</h3>
-                    <p class="text-sm text-gray-600">Import common words from Excel or export existing ones</p>
+                    <h3 class="text-lg font-medium text-gray-900 mb-2">{{ _('Bulk Operations') }}</h3>
+                    <p class="text-sm text-gray-600">{{ _('Import common words from Excel or export existing ones') }}</p>
                 </div>
                 <div class="flex flex-wrap gap-3">
                     <a href="{{ url_for('system_admin.export_common_words') }}"
                        class="btn btn-success">
                         <i class="fas fa-download"></i>
-                        Export to Excel
+                        {{ _('Export to Excel') }}
                     </a>
                     <button id="open-import-modal-btn"
                             class="btn btn-primary">
                         <i class="fas fa-upload"></i>
-                        Import from Excel
+                        {{ _('Import from Excel') }}
                     </button>
                 </div>
             </div>
@@ -193,23 +194,21 @@
             </div>
 
             <div class="mt-6 text-sm text-gray-600" id="total-count" style="display: none;">
-                Total: <span id="total-words-count">{{ common_words|length }}</span> common words
+                {{ _('Total: %(count)s common words', count=span(common_words|length, 'total-words-count')) }}
             </div>
         {% else %}
             <div class="text-center py-12">
                 <i class="fas fa-book text-4xl text-gray-300 mb-4"></i>
-                <h3 class="text-lg font-medium text-gray-900 mb-2">No common words found</h3>
+                <h3 class="text-lg font-medium text-gray-900 mb-2">{{ _('No common words found') }}</h3>
                 <p class="text-gray-600 mb-6">
                     {% if search %}
-                        No common words match your search criteria
-                    {% else %}
-                        Get started by adding your first common word
+                        {{ _('No common words match your search criteria {%% else %%} Get started by adding your first common word') }}
                     {% endif %}
                 </p>
                 {% if not search %}
                     <button id="open-add-modal-btn"
                             class="btn btn-primary">
-                        Add First Common Word
+                        {{ _('Add First Common Word') }}
                     </button>
                 {% endif %}
             </div>
@@ -219,24 +218,24 @@
     <!-- Import Modal -->
     {% call modal_shell('importModal', _('Import Common Words from Excel'), max_width='max-w-2xl', close_id='close-import-modal-btn') %}
                     <div class="mb-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-3">Instructions</h3>
+                        <h3 class="text-lg font-medium text-gray-900 mb-3">{{ _('Instructions') }}</h3>
                         <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
                             <ul class="text-sm text-blue-800 space-y-2">
-                                <li><strong>Format:</strong> Excel file (.xlsx) with columns: Term, Meaning, French, Spanish, Arabic, Chinese, Russian, Hindi, Active</li>
-                                <li><strong>Term:</strong> Required - The word or phrase to highlight</li>
-                                <li><strong>Meaning:</strong> Required - English definition</li>
-                                <li><strong>Language Columns:</strong> Optional translations in different languages</li>
-                                <li><strong>Active:</strong> Optional - TRUE/FALSE (default: TRUE)</li>
+                                <li><strong>{{ _('Format:') }}</strong> {{ _('Excel file (.xlsx) with columns: Term, Meaning, French, Spanish, Arabic, Chinese, Russian, Hindi, Active') }}</li>
+                                <li><strong>{{ _('Term:') }}</strong> {{ _('Required - The word or phrase to highlight') }}</li>
+                                <li><strong>{{ _('Meaning:') }}</strong> {{ _('Required - English definition') }}</li>
+                                <li><strong>{{ _('Language Columns:') }}</strong> {{ _('Optional translations in different languages') }}</li>
+                                <li><strong>{{ _('Active:') }}</strong> {{ _('Optional - TRUE/FALSE (default: TRUE)') }}</li>
                             </ul>
                         </div>
                     </div>
 
                     <div class="mb-6">
-                        <h3 class="text-lg font-medium text-gray-900 mb-3">Download Excel Template</h3>
+                        <h3 class="text-lg font-medium text-gray-900 mb-3">{{ _('Download Excel Template') }}</h3>
                         <a href="{{ url_for('system_admin.download_common_words_template') }}"
                            class="btn btn-success">
                             <i class="fas fa-download"></i>
-                            Download Excel Template
+                            {{ _('Download Excel Template') }}
                         </a>
                     </div>
 
@@ -257,7 +256,7 @@
                                        id="overwrite_existing"
                                        name="overwrite_existing"
                                        class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded">
-                                <span class="ml-2 text-sm text-gray-700">Overwrite existing terms if they already exist</span>
+                                <span class="ml-2 text-sm text-gray-700">{{ _('Overwrite existing terms if they already exist') }}</span>
                             </label>
                         </div>
 
@@ -265,11 +264,11 @@
                             <button type="button"
                                     id="cancel-import-modal-btn"
                                     class="px-4 py-2 text-gray-700 bg-gray-200 hover:bg-gray-300 rounded-lg transition-colors">
-                                Cancel
+                                {{ _('Cancel') }}
                             </button>
                             <button type="submit"
                                     class="btn btn-primary">
-                                Import Common Words
+                                {{ _('Import Common Words') }}
                             </button>
                         </div>
                     </form>
@@ -277,7 +276,7 @@
 
     <!-- Add/Edit Common Word Modal -->
     {% call modal_shell('editModal', _('Edit Common Word'), max_width='max-w-4xl', close_id='close-edit-modal-btn') %}
-                    <p id="modalSubtitle" class="text-sm text-gray-600 mb-4">Editing: <span id="editTermDisplay" class="font-medium"></span></p>
+                    <p id="modalSubtitle" class="text-sm text-gray-600 mb-4">{{ _('Editing: %(term)s', term=span('', 'editTermDisplay')) }}</p>
                     {# no-submit-guard: see _panel_common_words_body.html for rationale. #}
                     <form id="editForm" class="no-submit-guard" method="POST">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -285,18 +284,18 @@
 
                         <!-- Basic Information -->
                         <div class="mb-6">
-                            <h3 class="text-lg font-medium text-gray-900 mb-4">Basic Information</h3>
+                            <h3 class="text-lg font-medium text-gray-900 mb-4">{{ _('Basic Information') }}</h3>
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                     <label for="edit_term" class="block text-sm font-medium text-gray-700 mb-2">
-                                        Term *
+                                        {{ _('Term *') }}
                                     </label>
                                     <input type="text"
                                            id="edit_term"
                                            name="term"
                                            required
-                                           placeholder="Enter the term or phrase"
+                                           placeholder="{{ _('Enter the term or phrase')|forceescape }}"
                                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                                 </div>
 
@@ -306,28 +305,28 @@
                                                id="edit_is_active"
                                                name="is_active"
                                                class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded">
-                                        <span class="ml-2 text-sm text-gray-700">Active</span>
+                                        <span class="ml-2 text-sm text-gray-700">{{ _('Active') }}</span>
                                     </label>
                                 </div>
                             </div>
 
                             <div class="mt-4">
                                 <label for="edit_meaning" class="block text-sm font-medium text-gray-700 mb-2">
-                                    Meaning *
+                                    {{ _('Meaning *') }}
                                 </label>
                                 <textarea id="edit_meaning"
                                           name="meaning"
                                           required
                                           rows="4"
-                                          placeholder="Enter the meaning or definition"
+                                          placeholder="{{ _('Enter the meaning or definition')|forceescape }}"
                                           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"></textarea>
                             </div>
                         </div>
 
                         <!-- Multilingual Meanings -->
                         <div class="mb-6">
-                            <h3 class="text-lg font-medium text-gray-900 mb-4">Multilingual Meanings</h3>
-                            <p class="text-sm text-gray-600 mb-4">Provide translations of the meaning in different languages (optional)</p>
+                            <h3 class="text-lg font-medium text-gray-900 mb-4">{{ _('Multilingual Meanings') }}</h3>
+                            <p class="text-sm text-gray-600 mb-4">{{ _('Provide translations of the meaning in different languages (optional)') }}</p>
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {% for code in TRANSLATABLE_LANGUAGES %}
@@ -351,12 +350,12 @@
                             <button type="button"
                                     id="cancel-edit-modal-btn"
                                     class="px-4 py-2 text-gray-700 bg-gray-200 hover:bg-gray-300 rounded-lg transition-colors">
-                                Cancel
+                                {{ _('Cancel') }}
                             </button>
                             <button type="submit"
                                     id="submitButton"
                                     class="btn btn-primary">
-                                Update
+                                {{ _('Update') }}
                             </button>
                         </div>
                     </form>
@@ -806,26 +805,30 @@
             filter: false,
             cellRenderer: function(params) {
                 const data = params.data;
-                const termEscaped = (data.term || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                const meaningEscaped = (data.meaning || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                const translationsJson = JSON.stringify(data.meaning_translations || {}).replace(/'/g, "\\'");
-                const deleteUrl = data.delete_url || '';
-                const deleteConfirm = 'Are you sure you want to delete this common word?';
+                // SafeDom.escapeHtml escapes quotes; getAttribute()/dataset decode it back to the raw value.
+                const esc = SafeDom.escapeHtml;
+                const termEscaped = esc(data.term || '');
+                const meaningEscaped = esc(data.meaning || '');
+                const translationsJson = esc(JSON.stringify(data.meaning_translations || {}));
+                const deleteUrl = esc(data.delete_url || '');
+                const deleteConfirm = esc({{ _('Are you sure you want to delete this common word?')|tojson }});
+                const editLabel = esc({{ _('Edit')|tojson }});
+                const deleteLabel = esc({{ _('Delete')|tojson }});
 
                 let html = '<div class="flex items-center justify-center gap-2">';
-                html += '<button class="edit-common-word-btn text-blue-600 hover:text-blue-800 transition-colors" ';
-                html += 'data-word-id="' + data.id + '" ';
+                html += '<button type="button" class="edit-common-word-btn text-blue-600 hover:text-blue-800 transition-colors" ';
+                html += 'data-word-id="' + esc(data.id) + '" ';
                 html += 'data-term="' + termEscaped + '" ';
                 html += 'data-meaning="' + meaningEscaped + '" ';
-                html += 'data-is-active="' + data.is_active + '" ';
-                html += 'data-translations="' + translationsJson.replace(/"/g, '&quot;') + '" ';
-                html += 'title="Edit">';
-                html += '<i class="fas fa-pen"></i></button>';
+                html += 'data-is-active="' + esc(data.is_active) + '" ';
+                html += 'data-translations="' + translationsJson + '" ';
+                html += 'title="' + editLabel + '" aria-label="' + editLabel + '">';
+                html += '<i class="fas fa-pen" aria-hidden="true"></i></button>';
                 html += '<form method="POST" action="' + deleteUrl + '" ';
-                html += 'class="inline delete-common-word-form" data-confirm="' + deleteConfirm.replace(/'/g, "\\'") + '">';
+                html += 'class="inline delete-common-word-form" data-confirm="' + deleteConfirm + '">';
                 html += '<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">';
-                html += '<button type="submit" title="Delete" class="text-red-600 hover:text-red-800 transition-colors" data-loading-text="">';
-                html += '<i class="fas fa-trash"></i></button>';
+                html += '<button type="submit" title="' + deleteLabel + '" aria-label="' + deleteLabel + '" class="text-red-600 hover:text-red-800 transition-colors" data-loading-text="">';
+                html += '<i class="fas fa-trash" aria-hidden="true"></i></button>';
                 html += '</form>';
                 html += '</div>';
                 return html;

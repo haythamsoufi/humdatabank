@@ -51,7 +51,7 @@ function performUploadXhr(formData, csrfToken, onProgress) {
         xhr.upload.onprogress = function (evt) {
             if (typeof onProgress === 'function') onProgress(evt);
         };
-        xhr.onerror = function () { reject(new Error('Upload failed')); };
+        xhr.onerror = function () { reject(new Error(window.t('Upload failed'))); };
         xhr.onload = function () {
             let payload = null;
             try {

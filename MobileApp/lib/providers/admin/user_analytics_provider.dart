@@ -35,7 +35,8 @@ class UserAnalyticsProvider with ChangeNotifier, AsyncOperationMixin {
           _analyticsData = Map<String, dynamic>.from(data);
         } else {
           _analyticsData = null;
-          throw Exception(decoded['message']?.toString() ?? 'Failed to load analytics');
+          throw Exception(
+              mobileErrorMessage(decoded, fallback: 'Failed to load analytics'));
         }
       } else {
         _analyticsData = null;

@@ -59,7 +59,7 @@ export async function mhResponseAsResult(response) {
         const body = await response.json();
         return { ok: true, status: response.status, data: body, payload: body };
     } catch (_) {
-        const errBody = { error: 'Invalid JSON response' };
+        const errBody = { error: window.t('Invalid JSON response') };
         return { ok: false, status: response.status, data: errBody, payload: errBody };
     }
 }
@@ -174,7 +174,7 @@ async _fetchMatrixSearchOptionsCached(lookupListId, displayColumn, filters, plug
  */
 async searchListOptions(fieldId, lookupListId, displayColumn, filters, searchTerm) {
     if (!lookupListId || !displayColumn) {
-        debugError('matrix-handler', 'Missing required parameters for search', { lookupListId, displayColumn });
+        debugError('matrix-handler', window.t('Missing required parameters for search'), { lookupListId, displayColumn });
         this.showDropdownMessage(fieldId, _t('Matrix configuration is incomplete'));
         return;
     }
@@ -427,7 +427,7 @@ getCsrfToken() {
         return window.rawCsrfTokenValue;
     }
 
-    debugWarn('matrix-handler', 'No CSRF token found - API requests may fail');
+    debugWarn('matrix-handler', window.t('No CSRF token found - API requests may fail'));
     return '';
 },
 

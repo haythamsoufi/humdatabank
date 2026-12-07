@@ -274,7 +274,7 @@ def load_ppp_dashboard() -> dict:
     from app.models import AssignedForm, AssignmentEntityStatus, Country, FormData, FormItem, FormTemplateVersion
 
     versions = FormTemplateVersion.query.filter(
-        FormTemplateVersion.description.contains(KOBO_MARKER)
+        FormTemplateVersion.description.contains(KOBO_MARKER, autoescape=True)
     ).all()
     template_keys = {}
     for version in versions:

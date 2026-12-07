@@ -842,20 +842,61 @@ class TestListTranslationSources:
 # ---------------------------------------------------------------------------
 
 class TestUpdateTranslation:
-    def test_stubbed_endpoint_returns_501(self, app, db_session, route_admin):
+    def _call(self, app, route_admin, body, **patches):
         from app.routes.api.mobile.admin_content import update_translation
 
         with app.test_request_context(
-            '/api/mobile/v1/admin/content/translations/1',
+            '/api/mobile/v1/admin/content/translations',
             method='POST',
-            data=json.dumps({'locale': 'fr', 'msgid': 'hello', 'msgstr': 'bonjour'}),
+            data=json.dumps(body),
             content_type='application/json',
         ):
             login_user(route_admin)
-            with patch('app.utils.mobile.mobile_auth.enforce_api_or_csrf_protection'):
-                resp = update_translation(1)
+            with patch('app.utils.mobile.mobile_auth.enforce_api_or_csrf_protection'), \
+                 patch('app.routes.api.mobile.admin_content._supported_translation_languages',
+                       return_value=['en', 'fr']), \
+                 patch('app.routes.api.mobile.admin_content._msgid_is_known',
+                       return_value=patches.get('known', True)):
+                resp = update_translation()
+        body_obj, status = _parse(resp)
+        return status, (body_obj.get_json() if hasattr(body_obj, 'get_json') else body_obj)
 
-        body, status = _parse(resp)
-        assert status == 501
-        data = body.get_json() if hasattr(body, 'get_json') else body
-        assert data.get('error_code') == 'NOT_IMPLEMENTED'
+    def test_updates_by_msgid(self, app, db_session, route_admin):
+        with patch('app.services.translation.catalog_service.upsert_many',
+                   return_value=(1, ['fr'])) as upsert, \
+             patch('app.services.platform.user_analytics_service.log_admin_action'):
+            status, data = self._call(
+                app, route_admin, {'msgid': 'hello', 'translations': {'fr': 'bonjour'}})
+        assert status == 200
+        assert data['data']['updated_languages'] == ['fr']
+        assert upsert.call_args.args[:2] == ('hello', {'fr': 'bonjour'})
+
+    def test_msgid_required(self, app, db_session, route_admin):
+        status, data = self._call(app, route_admin, {'translations': {'fr': 'x'}})
+        assert status == 400
+
+    def test_unsupported_language_rejected(self, app, db_session, route_admin):
+        status, _ = self._call(app, route_admin, {'msgid': 'hello', 'translations': {'zz': 'x'}})
+        assert status == 400
+
+    def test_source_language_is_read_only(self, app, db_session, route_admin):
+        status, _ = self._call(app, route_admin, {'msgid': 'hello', 'translations': {'en': 'x'}})
+        assert status == 400
+
+    def test_unknown_msgid_is_404(self, app, db_session, route_admin):
+        status, _ = self._call(
+            app, route_admin, {'msgid': 'nope', 'translations': {'fr': 'x'}}, known=False)
+        assert status == 404
+
+    def test_legacy_id_route_points_to_msgid_endpoint(self, app, db_session, route_admin):
+        from app.routes.api.mobile.admin_content import update_translation_by_id
+
+        with app.test_request_context(
+            '/api/mobile/v1/admin/content/translations/1', method='POST',
+            data=json.dumps({}), content_type='application/json',
+        ):
+            login_user(route_admin)
+            with patch('app.utils.mobile.mobile_auth.enforce_api_or_csrf_protection'):
+                resp = update_translation_by_id(1)
+        _, status = _parse(resp)
+        assert status == 410

@@ -54,11 +54,11 @@
     </div>
     {% endif %}
     <div class="ml-auto flex items-center gap-2">
-      <button type="button" id="pmRefresh" class="professional-action-btn" title="{{ _('Reload the monitoring data') }}">
+      <button type="button" id="pmRefresh" class="professional-action-btn" title="{{ _('Reload the monitoring data')|forceescape }}">
         <i class="fas fa-rotate mr-1"></i>{{ _('Refresh') }}
       </button>
       <a id="pmExport" class="professional-action-btn" href="{{ url_for('project_assignments.monitoring_export') }}"
-         title="{{ _('Download every report with its due date, state and contacts as CSV') }}">
+         title="{{ _('Download every report with its due date, state and contacts as CSV')|forceescape }}">
         <i class="fas fa-file-csv mr-1"></i>{{ _('Export CSV') }}
       </a>
     </div>

@@ -146,15 +146,15 @@
 {% endcall %}
 
 <!-- Plugin Cleanup Confirmation Modal -->
-<div id="plugin-cleanup-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50 flex items-center justify-center p-4">
+<div id="plugin-cleanup-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="cleanup-modal-title" tabindex="-1">
     <div class="p-5 border w-11/12 md:w-3/4 lg:w-1/2 shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
         <div class="mt-3">
             <div class="flex items-center justify-between mb-4">
                 <h3 class="text-lg font-semibold text-red-700" id="cleanup-modal-title">
                     {{ _('Confirm Plugin Uninstallation') }}
                 </h3>
-                <button id="close-cleanup-modal-btn" class="text-gray-400 hover:text-gray-600">
-                    <i class="fas fa-times text-lg align-middle"></i>
+                <button id="close-cleanup-modal-btn" type="button" class="text-gray-400 hover:text-gray-600" aria-label="{{ _('Close')|forceescape }}">
+                    <i class="fas fa-times text-lg align-middle" aria-hidden="true"></i>
                 </button>
             </div>
 

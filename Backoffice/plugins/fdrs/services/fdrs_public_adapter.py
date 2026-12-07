@@ -554,7 +554,9 @@ def _fetch_cells(
         .filter(published_snapshot_clause())
     )
     if year is not None:
-        query = query.filter(AssignedForm.period_name.like(f"%{int(year)}%"))
+        from app.utils.database.sql_utils import safe_ilike_pattern
+
+        query = query.filter(AssignedForm.period_name.like(safe_ilike_pattern(str(int(year)))))
     if don_codes:
         query = query.filter(NationalSociety.fdrs_don_code.in_(don_codes))
     if zone_code:

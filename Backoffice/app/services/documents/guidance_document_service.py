@@ -15,6 +15,7 @@ from app.extensions import db
 from app.models import AIDocument, GuidanceDocument
 from app.services.platform import storage_service as storage
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
+from app.utils.api.api_errors import ClientInputError
 from app.utils.common.datetime_helpers import utcnow
 
 logger = logging.getLogger(__name__)
@@ -36,7 +37,7 @@ ALLOWED_GUIDANCE_EXTENSIONS = (
 )
 
 
-class GuidanceDocumentError(ValueError):
+class GuidanceDocumentError(ClientInputError):
     """User-facing validation error for guidance uploads."""
 
 
@@ -81,6 +82,13 @@ def save_guidance_document(
         raise GuidanceDocumentError(
             f"File too large. Maximum size is {MAX_GUIDANCE_FILE_BYTES // (1024 * 1024)}MB"
         )
+
+    # Malware scan before the file is stored (fails closed outside DEBUG; SEC-2).
+    from app.utils.files.file_scanning import check_upload_safe
+
+    scan_error = check_upload_safe(file_storage, label=filename)
+    if scan_error:
+        raise GuidanceDocumentError(scan_error)
 
     rel_path = f"guidance/{owner}/{uuid.uuid4().hex}/{filename}"
     stored = storage.upload(storage.ADMIN_DOCUMENTS, rel_path, file_storage)

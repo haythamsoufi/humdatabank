@@ -475,6 +475,7 @@ def _assemble_flat_data_payload(
     partial=None,
     scope_meta=None,
     array_catalog=None,
+    truncated=False,
 ):
     """
     Build a flat /data response dict with a stable, export-friendly key order.
@@ -509,6 +510,8 @@ def _assemble_flat_data_payload(
         payload['warning'] = warning
     if partial:
         payload['partial'] = partial
+    if truncated:
+        payload['truncated'] = True
     return payload
 
 
@@ -1112,10 +1115,12 @@ def _build_flat_data_response(
         total_pages = (total_items + per_page - 1) // per_page if per_page > 0 else 1
         resp_page = page
         resp_per_page = per_page
+        truncated = False
     else:
         total_pages = None
         resp_page = None
         resp_per_page = None
+        truncated = int(total_items or 0) > MAX_USER_AUTH_ROWS
 
     warning = None
     partial = None
@@ -1148,6 +1153,7 @@ def _build_flat_data_response(
         partial=partial,
         scope_meta=scope_meta,
         array_catalog=array_catalog,
+        truncated=truncated,
     )
     return json_response(response_data)
 
@@ -1209,6 +1215,8 @@ def _build_star_data_response(
             'current_page': None,
             'per_page': None,
         }
+        if int(total_items or 0) > MAX_USER_AUTH_ROWS:
+            meta['truncated'] = True
     if expansion_failed:
         meta['warning'] = 'Related tables expansion failed, showing page-scoped results only'
         meta['partial'] = True
@@ -1483,7 +1491,8 @@ def get_all_data():
         sort_field, sort_order, _ = get_sort_params(request.args)
 
         # API key auth always paginates. Session auth paginates when per_page is requested
-        # (e.g. data explorer sends per_page=10000); otherwise return all accessible rows.
+        # (e.g. data explorer sends per_page=10000); otherwise return accessible rows
+        # capped at MAX_USER_AUTH_ROWS (50000) with truncated=true when cut.
         # Public anonymous access always paginates (capped page size).
         key_authenticated = api_key_record is not None
         should_paginate = elevated_access or public_data_access or key_authenticated

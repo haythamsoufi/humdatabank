@@ -285,17 +285,8 @@ class PublicResourcesProvider with ChangeNotifier, AsyncOperationMixin {
         return;
       }
 
-      if (AppConfig.ifrcApiUser.isEmpty || AppConfig.ifrcApiPassword.isEmpty) {
-        if (!await _hydrateUnifiedPlanningFromDiskCache()) {
-          _unifiedPlanningDocuments = [];
-          _unifiedPlanningErrorCode = 'unified_error_credentials';
-        }
-        return;
-      }
-
       final labels = IfrcUnifiedPlanningService.parseTypeLabels(config);
       _unifiedPlanningDocuments = await _ifrcUnified.fetchDocuments(
-        ifrcListUrl: listUrl,
         typeLabels: labels,
       );
       _unifiedPlanningErrorCode = null;
@@ -307,9 +298,6 @@ class PublicResourcesProvider with ChangeNotifier, AsyncOperationMixin {
       if (!await _hydrateUnifiedPlanningFromDiskCache()) {
         _unifiedPlanningDocuments = [];
         switch (e.message) {
-          case 'missing_credentials':
-            _unifiedPlanningErrorCode = 'unified_error_credentials';
-            break;
           case 'ifrc_auth_failed':
             _unifiedPlanningErrorCode = 'unified_error_ifrc_auth';
             break;

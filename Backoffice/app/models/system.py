@@ -2,7 +2,8 @@
 System models for logging, notifications, and security.
 """
 from datetime import datetime
-from sqlalchemy import Column, Integer, ForeignKey, String, Text, DateTime, Boolean, JSON
+from sqlalchemy import Column, Integer, ForeignKey, String, Text, DateTime, Boolean, JSON, event
+from sqlalchemy import select as sa_select
 from sqlalchemy.orm import relationship, backref
 from ..extensions import db
 from .enums import (
@@ -21,7 +22,7 @@ class CountryAccessRequest(db.Model):
     __tablename__ = 'country_access_request'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     country_id = db.Column(db.Integer, db.ForeignKey('country.id'), nullable=False)
     request_message = db.Column(db.Text, nullable=True)
     status = pg_str_enum_column(
@@ -32,7 +33,7 @@ class CountryAccessRequest(db.Model):
     )
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     processed_at = db.Column(db.DateTime, nullable=True)
-    processed_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    processed_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
     admin_notes = db.Column(db.Text, nullable=True)
 
     # Relationships
@@ -43,6 +44,8 @@ class CountryAccessRequest(db.Model):
     __table_args__ = (
         db.Index('ix_car_status_time', 'status', 'created_at'),
         db.Index('ix_car_user', 'user_id'),
+        db.Index('ix_car_country', 'country_id'),  # FK index (DB-3)
+        db.Index('ix_car_processed_by', 'processed_by_user_id'),  # FK index (DB-3)
         # Only one pending request per user+country. Rejected/approved history
         # may accumulate (e.g. reject → re-request → reject again).
         db.Index(
@@ -64,7 +67,12 @@ class AdminActionLog(db.Model):
     __tablename__ = 'admin_action_log'
 
     id = db.Column(db.Integer, primary_key=True)
-    admin_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    # Nullable + SET NULL: deleting the actor must tombstone (not delete) the audit trail.
+    # ``actor_email_snapshot`` / ``actor_name_snapshot`` keep an accountable identity
+    # (or a pseudonym such as ``deleted-user-<id>`` after an erasure) once the FK is NULL.
+    admin_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    actor_email_snapshot = db.Column(db.String(255), nullable=True)
+    actor_name_snapshot = db.Column(db.String(255), nullable=True)
 
     # Action details
     action_type = db.Column(db.String(50), nullable=False)  # 'user_create', 'user_edit', 'form_assign', etc.
@@ -97,10 +105,45 @@ class AdminActionLog(db.Model):
         db.Index('ix_admin_action_type', 'action_type'),
         db.Index('ix_admin_action_target', 'target_type', 'target_id'),
         db.Index('ix_admin_action_risk', 'risk_level'),
+        db.Index('ix_admin_action_timestamp', 'timestamp'),  # retention / "latest actions" scans (DB-10)
     )
 
     def __repr__(self):
-        return f'<AdminActionLog {self.admin_user.email} - {self.action_type} at {self.timestamp}>'
+        actor = self.admin_user.email if self.admin_user else (self.actor_email_snapshot or 'deleted user')
+        return f'<AdminActionLog {actor} - {self.action_type} at {self.timestamp}>'
+
+
+@event.listens_for(AdminActionLog, 'before_insert')
+def _fill_admin_action_actor_snapshot(mapper, connection, target):
+    """Write-time actor snapshot for every audit row, whichever code path creates it.
+
+    ``admin_user_id`` is ``ON DELETE SET NULL``: a user removed by any path (not only the
+    admin UI, which tombstones explicitly) must not leave anonymous audit rows. Never raises:
+    the audit insert must not fail because the snapshot lookup did.
+    """
+    if target.admin_user_id is None or (target.actor_email_snapshot and target.actor_name_snapshot):
+        return
+    email = name = None
+    try:
+        from flask import has_request_context
+        from flask_login import current_user
+
+        if has_request_context() and getattr(current_user, 'is_authenticated', False) \
+                and getattr(current_user, 'id', None) == target.admin_user_id:
+            email, name = current_user.email, current_user.name
+        if email is None:
+            user_table = db.metadata.tables['user']
+            row = connection.execute(
+                sa_select(user_table.c.email, user_table.c.name).where(user_table.c.id == target.admin_user_id)
+            ).first()
+            if row is not None:
+                email, name = row[0], row[1]
+    except Exception:  # snapshot is best effort
+        return
+    if not target.actor_email_snapshot and email:
+        target.actor_email_snapshot = str(email)[:255]
+    if not target.actor_name_snapshot and name:
+        target.actor_name_snapshot = str(name)[:255]
 
 
 class SecurityEvent(db.Model):
@@ -108,7 +151,7 @@ class SecurityEvent(db.Model):
     __tablename__ = 'security_event'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)  # Nullable for anonymous events
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)  # Nullable for anonymous events
 
     # Event details
     event_type = db.Column(db.String(50), nullable=False)  # 'multiple_failed_logins', 'suspicious_activity', etc.
@@ -125,7 +168,7 @@ class SecurityEvent(db.Model):
 
     # Response tracking
     is_resolved = db.Column(db.Boolean, default=False, nullable=False)
-    resolved_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    resolved_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
     resolved_at = db.Column(db.DateTime, nullable=True)
     resolution_notes = db.Column(db.Text, nullable=True)
 
@@ -139,6 +182,8 @@ class SecurityEvent(db.Model):
         db.Index('ix_security_event_severity', 'severity'),
         db.Index('ix_security_event_resolved', 'is_resolved'),
         db.Index('ix_security_event_resolved_by', 'resolved_by_user_id'),
+        db.Index('ix_security_event_type_time', 'event_type', 'timestamp'),  # DB-10
+        db.Index('ix_security_event_timestamp', 'timestamp'),  # DB-10
     )
 
     def __repr__(self):
@@ -149,7 +194,7 @@ class Notification(db.Model):
     __tablename__ = 'notification'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     # Entity scope for the notification (replaces country_id)
     entity_type = db.Column(db.String(50), nullable=True)  # e.g., 'country', 'ns_branch', 'department'
     entity_id = db.Column(db.Integer, nullable=True)
@@ -200,7 +245,8 @@ class Notification(db.Model):
         db.Index('ix_notification_is_read', 'is_read'),
         db.Index('ix_notification_priority', 'priority'),
         db.Index('ix_notification_archived', 'is_archived'),
-        db.Index('ix_notification_hash', 'notification_hash'),
+        # ix_notification_hash (notification_hash) dropped (DB-11): it is the leading column of
+        # ix_notification_hash_user_time below, so the composite serves the same lookups.
         db.Index('ix_notification_expires', 'expires_at'),
         db.Index('ix_notification_group', 'group_id'),
         # Composite indexes for optimized queries
@@ -219,7 +265,7 @@ class NotificationPreferences(db.Model):
     __tablename__ = 'notification_preferences'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), unique=True, nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), unique=True, nullable=False)
     email_notifications = db.Column(db.Boolean, default=True, nullable=False)
     notification_types_enabled = db.Column(db.JSON, default=list, nullable=False)
     in_app_notification_types_enabled = db.Column(db.JSON, default=list, nullable=False)
@@ -284,7 +330,7 @@ class NotificationCampaign(db.Model):
     attachment_config = db.Column(db.JSON, nullable=True)  # {'static_attachments': [{'filename', 'content_base64', 'content_type'}], 'assignment_pdf_assigned_form_id': int or null}
 
     # Execution tracking
-    created_by = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
     sent_at = db.Column(db.DateTime, nullable=True)  # When campaign was actually sent
@@ -316,7 +362,7 @@ class EmailDeliveryLog(db.Model):
         db.ForeignKey('notification.id', ondelete='CASCADE'),
         nullable=True,
     )
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     email_address = db.Column(db.String(255), nullable=False)
     subject = db.Column(db.String(500), nullable=True)
     status = pg_str_enum_column(
@@ -352,7 +398,7 @@ class UserDevice(db.Model):
     __tablename__ = 'user_devices'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     device_token = db.Column(db.String(255), nullable=False, unique=True)
     platform = db.Column(db.String(20), nullable=False)  # 'ios' or 'android'
     app_version = db.Column(db.String(20), nullable=True)
@@ -384,7 +430,7 @@ class EntityActivityLog(db.Model):
     __tablename__ = 'entity_activity_log'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     # Polymorphic entity fields (primary)
     entity_type = db.Column(db.String(50), nullable=False)  # 'country', 'ns_branch', 'ns_subbranch', etc.
     entity_id = db.Column(db.Integer, nullable=False)
@@ -415,6 +461,7 @@ class EntityActivityLog(db.Model):
         db.Index('ix_entity_activity_category', 'activity_category'),
         db.Index('ix_entity_activity_assignment', 'assignment_id'),
         db.Index('ix_entity_activity_entity', 'entity_type', 'entity_id'),
+        db.Index('ix_entity_activity_entity_assignment', 'entity_type', 'entity_id', 'assignment_id'),  # migration add_perf_indexes_dashboard_queries (DB-2)
         db.Index('ix_entity_activity_country_time', 'country_id', 'timestamp'),
     )
 
@@ -437,7 +484,7 @@ class SystemSettings(db.Model):
     setting_value = db.Column(db.JSON, nullable=False)  # Store as JSON for flexibility
     description = db.Column(db.Text, nullable=True)  # Optional description of what this setting does
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
-    updated_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    updated_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
 
     # Relationship
     updated_by = db.relationship('User', foreign_keys=[updated_by_user_id])

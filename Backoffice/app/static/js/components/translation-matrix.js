@@ -158,7 +158,7 @@ export const TranslationMatrix = {
                 text: pageName,
                 target_languages: window.TranslationModalUtils ? window.TranslationModalUtils.getTargetLanguages() : []
               })
-            : Promise.reject(new Error('AutoTranslateService not loaded'))
+            : Promise.reject(new Error(window.t('AutoTranslateService not loaded')))
           ).catch(() => null)
         ))
         .then(results => {
@@ -178,7 +178,7 @@ export const TranslationMatrix = {
           {
             const icon = document.createElement('i');
             icon.className = 'fas fa-check w-4 h-4 mr-2';
-            autoBtn.append(icon, document.createTextNode('Translated!'));
+            autoBtn.append(icon, document.createTextNode(window.t('Translated!')));
           }
           setTimeout(() => { restoreOriginal(); autoBtn.disabled = false; }, 2000);
         })
@@ -354,7 +354,7 @@ export const TranslationMatrix = {
                 text: optionText,
                 target_languages: window.TranslationModalUtils ? window.TranslationModalUtils.getTargetLanguages() : []
               })
-            : Promise.reject(new Error('AutoTranslateService not loaded'))
+            : Promise.reject(new Error(window.t('AutoTranslateService not loaded')))
           ).catch(() => null)
         ))
         .then(results => {
@@ -374,7 +374,7 @@ export const TranslationMatrix = {
           {
             const icon = document.createElement('i');
             icon.className = 'fas fa-check w-4 h-4 mr-2';
-            autoBtn.append(icon, document.createTextNode('Translated!'));
+            autoBtn.append(icon, document.createTextNode(window.t('Translated!')));
           }
           setTimeout(() => { restoreOriginal(); autoBtn.disabled = false; }, 2000);
         })

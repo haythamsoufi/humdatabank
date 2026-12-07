@@ -12,6 +12,7 @@ from config import Config
 import json
 from sqlalchemy import event
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.api.api_errors import ClientInputError
 from app.utils.templates.stable_key import generate_stable_key
 
 
@@ -20,9 +21,9 @@ class FormTemplate(db.Model):
     id = Column(Integer, primary_key=True)
     created_at = Column(DateTime, default=utcnow)
     # Add created_by field to track template creator
-    created_by = Column(Integer, ForeignKey('user.id'), nullable=True)
+    created_by = Column(Integer, ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
     # Add owned_by field to track template owner
-    owned_by = Column(Integer, ForeignKey('user.id'), nullable=True)
+    owned_by = Column(Integer, ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
 
     # Versioning: pointer to currently published version (nullable for legacy until backfilled)
     # The foreign key is declared via __table_args__ with use_alter=True to avoid circular DDL issues.
@@ -67,6 +68,7 @@ class FormTemplate(db.Model):
     __table_args__ = (
         db.Index('ix_form_template_created_by', 'created_by'),
         db.Index('ix_form_template_owned_by', 'owned_by'),
+        db.Index('ix_form_template_published_version_id', 'published_version_id'),  # FK index (DB-3)
         db.ForeignKeyConstraint(
             ['published_version_id'],
             ['form_template_version.id'],
@@ -244,8 +246,8 @@ class FormTemplateVersion(db.Model):
     based_on_version_id = Column(Integer, ForeignKey('form_template_version.id', ondelete='SET NULL'), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
-    created_by = Column(Integer, ForeignKey('user.id'), nullable=True)
-    updated_by = Column(Integer, ForeignKey('user.id'), nullable=True)  # User who last edited this version
+    created_by = Column(Integer, ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    updated_by = Column(Integer, ForeignKey('user.id', ondelete='SET NULL'), nullable=True)  # User who last edited this version
 
     # Version-specific name (nullable - falls back to template.name if not set)
     name = Column(String(100), nullable=True)
@@ -290,6 +292,10 @@ class FormTemplateVersion(db.Model):
             'uq_form_template_version_single_draft', 'template_id',
             unique=True, postgresql_where=db.text("status = 'draft'"),
         ),
+        # FK indexes (DB-3): speeds ON DELETE SET NULL scans and "versions based on" lookups.
+        db.Index('ix_form_template_version_based_on_version_id', 'based_on_version_id'),
+        db.Index('ix_form_template_version_created_by', 'created_by'),
+        db.Index('ix_form_template_version_updated_by', 'updated_by'),
     )
 
     def get_effective_name(self):
@@ -405,9 +411,9 @@ class TemplateShare(db.Model):
 
     id = Column(Integer, primary_key=True)
     template_id = Column(Integer, ForeignKey('form_template.id', ondelete='CASCADE'), nullable=False)
-    shared_with_user_id = Column(Integer, ForeignKey('user.id'), nullable=False)
+    shared_with_user_id = Column(Integer, ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     shared_at = Column(DateTime, default=utcnow)
-    shared_by_user_id = Column(Integer, ForeignKey('user.id'), nullable=False)
+    shared_by_user_id = Column(Integer, ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
 
     # Relationships
     template = relationship('FormTemplate', backref='shared_with')
@@ -430,7 +436,7 @@ class FormSection(db.Model):
     # Version that this section belongs to (primary reference)
     version_id = Column(Integer, ForeignKey('form_template_version.id', ondelete='CASCADE'), nullable=False)
     # Template reference (denormalized for performance, can be derived from version)
-    template_id = Column(Integer, ForeignKey('form_template.id'), nullable=True)
+    template_id = Column(Integer, ForeignKey('form_template.id', ondelete='CASCADE'), nullable=True)
     name = Column(String(100), nullable=False)
     order = Column(Float, nullable=False, default=0)  # Changed to Float for hierarchical ordering
 
@@ -456,11 +462,11 @@ class FormSection(db.Model):
     version = relationship('FormTemplateVersion', foreign_keys=[version_id], lazy='select')
 
     # Relationship to RepeatGroupInstance - ensure cascade delete when section is deleted
-    repeat_instances = relationship('RepeatGroupInstance', backref='section', lazy='dynamic', cascade="all, delete-orphan")
+    repeat_instances = relationship('RepeatGroupInstance', backref='section', lazy='dynamic', cascade="all, delete-orphan", passive_deletes=True)
 
     # Relationship to DynamicIndicatorData - ensure cascade delete when section is deleted
-    dynamic_indicator_assignments = relationship('DynamicIndicatorData', backref='section', lazy='dynamic', cascade="all, delete-orphan")
-    dynamic_section_contexts = relationship('DynamicSectionContext', backref='section', lazy='dynamic', cascade="all, delete-orphan")
+    dynamic_indicator_assignments = relationship('DynamicIndicatorData', backref='section', lazy='dynamic', cascade="all, delete-orphan", passive_deletes=True)
+    dynamic_section_contexts = relationship('DynamicSectionContext', backref='section', lazy='dynamic', cascade="all, delete-orphan", passive_deletes=True)
 
     # Section configuration
     section_type = Column(String(50), default='standard', nullable=False)  # Use String for SQLite compatibility
@@ -506,6 +512,12 @@ class FormSection(db.Model):
         db.Index('ix_form_section_stable_key', 'template_id', 'stable_key'),
         db.Index(
             'uq_form_section_version_stable_key', 'version_id', 'stable_key',
+            unique=True, postgresql_where=db.text('stable_key IS NOT NULL'),
+        ),
+        # Older index from migration add_stable_key_to_form_structure; implied by the one above
+        # (see FormItem). Declared so the model matches deployed databases (DB-2).
+        db.Index(
+            'uq_form_section_stable_key', 'template_id', 'stable_key', 'version_id',
             unique=True, postgresql_where=db.text('stable_key IS NOT NULL'),
         ),
     )
@@ -741,7 +753,7 @@ class DataEntryMixin:
         elif isinstance(value, list):
             text = json.dumps(value, ensure_ascii=False)
         elif isinstance(value, dict):
-            raise ValueError("Structured form payloads must use a disaggregation data column")
+            raise ClientInputError("Structured form payloads must use a disaggregation data column")
         else:
             text = str(value)
         return text
@@ -891,9 +903,9 @@ class FormData(DataEntryMixin, db.Model):
     __tablename__ = 'form_data'
     id = db.Column(db.Integer, primary_key=True)
     # Polymorphic foreign key for multi-entity support
-    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id'), nullable=True)
-    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id'), nullable=True)
-    form_item_id = db.Column(db.Integer, db.ForeignKey('form_item.id'), nullable=False)
+    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id', ondelete='CASCADE'), nullable=True)
+    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id', ondelete='CASCADE'), nullable=True)
+    form_item_id = db.Column(db.Integer, db.ForeignKey('form_item.id', ondelete='CASCADE'), nullable=False)
     prefilled_value = db.Column(db.Text(), nullable=True)
     # Prefilled values can also include a disaggregation/matrix JSON payload that corresponds to disagg_data
     prefilled_disagg_data = db.Column(db.JSON(none_as_null=True), nullable=True)
@@ -935,6 +947,11 @@ class FormData(DataEntryMixin, db.Model):
         db.Index('ix_form_data_created_by', 'created_by_user_id'),
         db.Index('ix_form_data_published_at', 'published_at'),
         db.Index('ix_form_data_published_by', 'published_by_user_id'),
+        # Partial unique indexes from migration add_data_submission_integrity_constraints (DB-2).
+        db.Index('uq_form_data_aes_item', 'assignment_entity_status_id', 'form_item_id',
+                 unique=True, postgresql_where=db.text('assignment_entity_status_id IS NOT NULL')),
+        db.Index('uq_form_data_public_item', 'public_submission_id', 'form_item_id',
+                 unique=True, postgresql_where=db.text('public_submission_id IS NOT NULL')),
         db.CheckConstraint(
             '(assignment_entity_status_id IS NOT NULL) OR (public_submission_id IS NOT NULL)',
             name='ck_form_data_parent',
@@ -1142,6 +1159,7 @@ class SubmissionDiscussionComment(db.Model):
     __table_args__ = (
         db.Index('ix_sdc_aes', 'assignment_entity_status_id'),
         db.Index('ix_sdc_public', 'public_submission_id'),
+        db.Index('ix_sdc_created_by', 'created_by_user_id'),  # FK index (DB-3)
     )
 
     def __repr__(self):
@@ -1154,9 +1172,9 @@ class DynamicIndicatorData(DataEntryMixin, db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     # Polymorphic foreign key for multi-entity support
-    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id'), nullable=True)
-    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id'), nullable=True)
-    section_id = db.Column(db.Integer, db.ForeignKey('form_section.id'), nullable=False)  # The dynamic section
+    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id', ondelete='CASCADE'), nullable=True)
+    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id', ondelete='CASCADE'), nullable=True)
+    section_id = db.Column(db.Integer, db.ForeignKey('form_section.id', ondelete='CASCADE'), nullable=False)  # The dynamic section
     indicator_bank_id = db.Column(db.Integer, db.ForeignKey('indicator_bank.id'), nullable=False)
 
     # When this indicator belongs to a specific repeat-group entry, store the instance number.
@@ -1167,6 +1185,7 @@ class DynamicIndicatorData(DataEntryMixin, db.Model):
     custom_label = db.Column(db.String(255), nullable=True)
     order = db.Column(db.Float, nullable=False, default=0)
     added_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    # FK has no ON DELETE on purpose (DB-4): NOT NULL ownership; user_lifecycle re-points rows to the placeholder user first.
     added_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     prefilled_value = db.Column(db.Text(), nullable=True)
     prefilled_disagg_data = db.Column(db.JSON(none_as_null=True), nullable=True)
@@ -1195,6 +1214,8 @@ class DynamicIndicatorData(DataEntryMixin, db.Model):
         db.Index('ix_dynamic_indicator_added_by', 'added_by_user_id'),
         db.Index('ix_dynamic_indicator_added_at', 'added_at'),
         db.Index('ix_dynamic_indicator_data_created_by', 'created_by_user_id'),
+        db.Index('ix_dynamic_indicator_repeat_instance', 'section_id', 'repeat_instance_number'),  # migration add_dynamic_indicator_repeat_instance (DB-2)
+        db.Index('ix_dynamic_indicator_data_indicator_bank_id', 'indicator_bank_id'),  # FK index (DB-3)
         db.CheckConstraint(
             '(assignment_entity_status_id IS NOT NULL) OR (public_submission_id IS NOT NULL)',
             name='ck_dynamic_indicator_data_parent',
@@ -1240,9 +1261,9 @@ class DynamicSectionContext(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     # Parent (mirrors DynamicIndicatorData's polymorphic parents)
-    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id'), nullable=True)
-    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id'), nullable=True)
-    section_id = db.Column(db.Integer, db.ForeignKey('form_section.id'), nullable=False)
+    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id', ondelete='CASCADE'), nullable=True)
+    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id', ondelete='CASCADE'), nullable=True)
+    section_id = db.Column(db.Integer, db.ForeignKey('form_section.id', ondelete='CASCADE'), nullable=False)
 
     # Generic provider/context identity
     provider_id = db.Column(db.String(64), nullable=False)  # e.g. 'emergency_operations'
@@ -1268,6 +1289,7 @@ class DynamicSectionContext(db.Model):
         db.Index('ix_dynamic_section_context_aes', 'assignment_entity_status_id'),
         db.Index('ix_dynamic_section_context_public', 'public_submission_id'),
         db.Index('ix_dynamic_section_context_section', 'section_id'),
+        db.Index('ix_dynamic_section_context_created_by_user_id', 'created_by_user_id'),  # FK index (DB-3)
         db.CheckConstraint(
             '(assignment_entity_status_id IS NOT NULL) OR (public_submission_id IS NOT NULL)',
             name='ck_dynamic_section_context_parent',
@@ -1284,12 +1306,13 @@ class RepeatGroupInstance(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     # Polymorphic foreign key for multi-entity support
-    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id'), nullable=True)
-    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id'), nullable=True)
-    section_id = db.Column(db.Integer, db.ForeignKey('form_section.id'), nullable=False)
+    assignment_entity_status_id = db.Column(db.Integer, db.ForeignKey('assignment_entity_status.id', ondelete='CASCADE'), nullable=True)
+    public_submission_id = db.Column(db.Integer, db.ForeignKey('public_submission.id', ondelete='CASCADE'), nullable=True)
+    section_id = db.Column(db.Integer, db.ForeignKey('form_section.id', ondelete='CASCADE'), nullable=False)
     instance_number = db.Column(db.Integer, nullable=False)
     instance_label = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # FK has no ON DELETE on purpose (DB-4): NOT NULL ownership; user_lifecycle re-points rows to the placeholder user first.
     created_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
     is_hidden = db.Column(db.Boolean, nullable=False, default=False)
 
@@ -1298,7 +1321,7 @@ class RepeatGroupInstance(db.Model):
     public_submission = db.relationship('PublicSubmission')
     # Note: 'section' relationship is defined in FormSection with cascade delete
     created_by_user = db.relationship('User', backref='created_repeat_instances')
-    data_entries = db.relationship('RepeatGroupData', lazy='dynamic', cascade="all, delete-orphan")
+    data_entries = db.relationship('RepeatGroupData', lazy='dynamic', cascade="all, delete-orphan", passive_deletes=True)
 
     # Ensure unique instance numbers per section and assignment/submission
     __table_args__ = (
@@ -1324,10 +1347,10 @@ class RepeatGroupData(DataEntryMixin, db.Model):
     __tablename__ = 'repeat_group_data'
 
     id = db.Column(db.Integer, primary_key=True)
-    repeat_instance_id = db.Column(db.Integer, db.ForeignKey('repeat_group_instance.id'), nullable=False)
+    repeat_instance_id = db.Column(db.Integer, db.ForeignKey('repeat_group_instance.id', ondelete='CASCADE'), nullable=False)
 
     # Unified approach - link to FormItem instead of separate indicator_id/question_id
-    form_item_id = db.Column(db.Integer, db.ForeignKey('form_item.id'), nullable=False)
+    form_item_id = db.Column(db.Integer, db.ForeignKey('form_item.id', ondelete='CASCADE'), nullable=False)
 
     # Unified relationship - primary approach
     form_item = db.relationship('FormItem', foreign_keys=[form_item_id], overlaps="repeat_data_entries")
@@ -1347,6 +1370,8 @@ class RepeatGroupData(DataEntryMixin, db.Model):
         db.Index('ix_repeat_data_form_item', 'form_item_id'),
         db.Index('ix_repeat_data_submitted_at', 'submitted_at'),
         db.Index('ix_repeat_group_data_created_by', 'created_by_user_id'),
+        # Unique index from migration add_data_submission_integrity_constraints (DB-2).
+        db.Index('uq_repeat_group_data_instance_item', 'repeat_instance_id', 'form_item_id', unique=True),
         db.CheckConstraint(
             "disagg_data IS NULL OR NOT (disagg_data::jsonb ? 'mode') OR "
             "(disagg_data::jsonb ? 'mode' AND disagg_data::jsonb ? 'values')",

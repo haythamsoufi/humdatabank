@@ -34,7 +34,9 @@ from app.services.ai.policies.usage_budget import (
     budget_exceeded_payload,
     check_daily_cost_budget,
     daily_request_limit_string,
+    record_untraced_usage,
 )
+from app.services.ai.policies.prompt_policy import build_title_system_prompt, build_title_user_prompt
 from app.services.ai.policies.access_policy import (
     build_ai_access_policy,
     record_form_builder_authorization,
@@ -60,7 +62,14 @@ from app.services.ai.chat.request import (
     replace_conversation_messages,
     find_existing_reply_for_client_message_id,
 )
-from app.services.ai.chat.inflight_turns import begin_turn, finish_turn, get_running_turn, get_turn
+from app.services.ai.chat.inflight_turns import (
+    acquire_worker_slot,
+    begin_turn,
+    finish_turn,
+    get_running_turn,
+    get_turn,
+    release_worker_slot,
+)
 from sqlalchemy.orm.attributes import flag_modified
 from app.utils.common.datetime_helpers import utcnow
 from app.extensions import db, limiter
@@ -68,6 +77,12 @@ from app.models.ai_chat import AIConversation, AIMessage
 from app.models import AIReasoningTrace
 from app.services.ai.chat.retention import delete_archive_object, load_archived_conversation
 from app.services.ai.chat.dlp import screen_ai_message
+from app.services.ai.chat.history_safety import sanitize_appended_message, sanitize_imported_messages
+from app.utils.http.pagination_params import parse_limit
+from app.services.ai.tools.permission_events import register_permission_epoch_listeners
+
+# AI-21: after any committed RBAC / entity-access / AI-document ACL change, invalidate cached tool results.
+register_permission_epoch_listeners()
 
 from app.services.ai.chat.fastpath import try_answer_value_question
 
@@ -365,50 +380,32 @@ def _generate_refined_title_with_openai(
     if not user_text and not assistant_text:
         return None
 
-    try:
-        from openai import OpenAI
-    except Exception as e:
-        logger.debug("OpenAI import failed for title refinement: %s", e, exc_info=True)
-        return None
+    from app.services.ai import ai_settings
+    from app.services.ai.providers.openai_client import get_openai_client
 
     cfg_title_model = current_app.config.get("OPENAI_TITLE_MODEL")
-    cfg_chat_model = str(current_app.config.get("OPENAI_MODEL") or "gpt-5-mini").strip()
+    cfg_chat_model = ai_settings.get_model("chat")
     if cfg_title_model:
         model_name = str(cfg_title_model).strip()
-    elif cfg_chat_model.lower().startswith("gpt-5"):
+    elif ai_settings.is_reasoning_model(cfg_chat_model):
         # Reasoning models often burn the whole completion budget on tiny tasks, leaving
         # message.content empty (finish_reason=length). Prefer a small chat model for titles.
-        model_name = "gpt-4o-mini"
+        model_name = ai_settings.DEFAULT_AUX_MODEL
     else:
         model_name = cfg_chat_model
 
-    timeout_sec = int(current_app.config.get("AI_HTTP_TIMEOUT_SECONDS", 60))
-    client = OpenAI(api_key=api_key, timeout=timeout_sec)
+    try:
+        client = get_openai_client(role="title", api_key=api_key)
+    except Exception as e:
+        logger.debug("OpenAI client unavailable for title refinement: %s", e, exc_info=True)
+        return None
 
-    system_prompt = (
-        "You create concise conversation titles for a chat sidebar.\n"
-        "Rules:\n"
-        "- Return ONLY the title text.\n"
-        "- Max 8 words.\n"
-        "- No quotes, no markdown, no punctuation at the end.\n"
-        "- Be specific to the user's intent."
-    )
-    if not assistant_text:
-        user_prompt = (
-            f"User message:\n{user_text[:700]}\n\n"
-            "Generate a concise conversation title from this first message alone.\n"
-            "Do not copy the message verbatim; summarize intent."
-        )
-    else:
-        user_prompt = (
-            f"User message:\n{user_text[:700]}\n\n"
-            f"Assistant reply:\n{assistant_text[:900]}\n\n"
-            "Generate a better conversation title."
-        )
+    system_prompt = build_title_system_prompt()
+    user_prompt = build_title_user_prompt(user_text, assistant_text)
 
     title_candidates = [model_name]
-    if str(model_name or "").strip().lower().startswith("gpt-5"):
-        title_candidates.append("gpt-4o-mini")
+    if ai_settings.is_reasoning_model(model_name):
+        title_candidates.append(ai_settings.DEFAULT_AUX_MODEL)
 
     raw_title = ""
     last_title_max_out = 128
@@ -430,7 +427,7 @@ def _generate_refined_title_with_openai(
             }
             # GPT-5 family: internal reasoning can consume the entire completion budget unless
             # capped with reasoning_effort + a generous max_completion_tokens.
-            if last_model_used.lower().startswith("gpt-5"):
+            if ai_settings.is_reasoning_model(last_model_used):
                 try:
                     title_max_out = int(current_app.config.get("OPENAI_TITLE_MAX_COMPLETION_TOKENS", 2048))
                 except Exception as e:
@@ -447,6 +444,8 @@ def _generate_refined_title_with_openai(
 
             last_title_max_out = title_max_out
             completion = client.chat.completions.create(**kwargs)
+            # Title refinement is not traced; bill it to the daily budget (AI-17).
+            record_untraced_usage(getattr(completion, "usage", None), last_model_used)
             choice0 = completion.choices[0] if completion and completion.choices else None
             msg0 = choice0.message if choice0 else None
             raw_title = str((msg0.content or "") if msg0 else "").strip()
@@ -1123,7 +1122,7 @@ def chat():
     if body_error is not None:
         return body_error
 
-    parsed, err_msg, err_code = parse_chat_request(data)
+    parsed, err_msg, err_code = parse_chat_request(data, identity=identity)
     if err_msg:
         return json_error(err_msg, err_code, success=False)
     _policy, policy_error = _bind_ai_request_policy(identity, parsed)
@@ -1890,7 +1889,7 @@ def chat_stream():
     data, body_error = _chat_json_body()
     if body_error is not None:
         return body_error
-    parsed, err_msg, err_code = parse_chat_request(data)
+    parsed, err_msg, err_code = parse_chat_request(data, identity=identity)
     if err_msg:
         return json_error(err_msg, err_code, success=False)
     _policy, policy_error = _bind_ai_request_policy(identity, parsed)
@@ -2027,6 +2026,34 @@ def chat_stream():
                 masked_user_message=masked_user_message_for_client,
             )
         owns_turn = True
+
+    # AI-13: bound concurrently running stream workers (per caller + global). Joiners returned
+    # above and never spawn a worker, so only real new runs consume a slot.
+    def _stream_limit(key: str, default: int) -> int:
+        try:
+            return int(current_app.config.get(key, default))
+        except (TypeError, ValueError):
+            return default
+
+    worker_slot_held = acquire_worker_slot(
+        user_id_for_persist,
+        max_per_user=_stream_limit("AI_STREAM_MAX_INFLIGHT_PER_USER", 3),
+        max_per_anon=_stream_limit("AI_STREAM_MAX_INFLIGHT_ANON", 10),
+        max_global=_stream_limit("AI_STREAM_MAX_INFLIGHT_GLOBAL", 50),
+    )
+    if not worker_slot_held:
+        if owns_turn and user_id_for_persist and client_message_id:
+            with suppress(Exception):
+                finish_turn(user_id=user_id_for_persist, client_message_id=client_message_id, status="failed")
+        current_app.logger.warning(
+            "AI SSE[%s] rejected: too many concurrent stream workers user_id=%s", request_id, user_id_for_persist
+        )
+        return json_error(
+            "Too many AI requests are already running. Please wait for one to finish and try again.",
+            429,
+            success=False,
+            retry_after=5,
+        )
 
     current_app.logger.info(
         "AI SSE[%s] accepted user_id=%s conversation_id=%s client_message_id=%s",
@@ -2597,9 +2624,17 @@ def chat_stream():
             # Background thread: ensure scoped session is cleaned up.
             with suppress(Exception):
                 db.session.remove()
+            release_worker_slot(user_id_for_persist)
             q.put(None)
 
-    threading.Thread(target=_worker, daemon=True).start()
+    try:
+        threading.Thread(target=_worker, daemon=True).start()
+    except Exception:
+        release_worker_slot(user_id_for_persist)
+        if owns_turn and user_id_for_persist and client_message_id:
+            with suppress(Exception):
+                finish_turn(user_id=user_id_for_persist, client_message_id=client_message_id, status="failed")
+        raise
 
     def _sse_gen():
         started_at = time.time()
@@ -2885,7 +2920,7 @@ def list_conversations():
     if not identity.is_authenticated or not identity.user:
         return json_auth_required("Authentication required")
 
-    limit = min(int(request.args.get("limit", 50)), 200)
+    limit = parse_limit(request.args, "limit", default=50, maximum=200)
     convos = (
         AIConversation.query.filter_by(user_id=identity.user.id)
         .order_by(AIConversation.last_message_at.desc().nullslast(), AIConversation.updated_at.desc())
@@ -2997,7 +3032,7 @@ def get_or_delete_conversation(conversation_id: str):
         return json_ok()
 
     # GET method
-    limit = min(int(request.args.get("limit", 200)), 500)
+    limit = parse_limit(request.args, "limit", default=200, maximum=500)
     msgs = (
         AIMessage.query.filter_by(conversation_id=conversation_id, user_id=identity.user.id)
         .order_by(AIMessage.created_at.asc())
@@ -3325,25 +3360,20 @@ def append_conversation_message(conversation_id: str):
         return json_not_found("Not found")
 
     data = get_json_safe()
-    role = str(data.get("role") or "assistant").strip().lower()
-    content = str(data.get("content") or "").strip()
-    meta = data.get("meta")
-    if not content:
-        return json_bad_request("content required")
-    if role not in ("user", "assistant", "system"):
-        return json_bad_request("role must be user, assistant, or system")
-
-    meta_dict = dict(meta) if isinstance(meta, dict) else {}
-    meta_dict["client"] = "backoffice"
+    # AI-1/AI-4: never trust client role/meta. system is rejected, assistant is accepted only as an
+    # explicit error notice, meta is rebuilt from a whitelist (no client trace_id), text is masked + capped.
+    safe_msg, msg_error = sanitize_appended_message(data.get("role"), data.get("content"), data.get("meta"))
+    if safe_msg is None:
+        return json_bad_request(msg_error or "Invalid message")
 
     try:
         db.session.add(
             AIMessage(
                 conversation_id=conversation_id,
                 user_id=identity.user.id,
-                role=role,
-                content=content,
-                meta=meta_dict,
+                role=safe_msg["role"],
+                content=safe_msg["content"],
+                meta=safe_msg["meta"],
             )
         )
         convo.updated_at = utcnow()
@@ -3367,7 +3397,7 @@ def import_conversation_messages(conversation_id: str):
     import that history to the server after login so conversations are consistent across devices.
 
     Payload:
-      { "messages": [{"client_message_id": "...", "role": "user|assistant|system", "content": "...", "created_at": "iso"}], "client":"mobile" }
+      { "messages": [{"client_message_id": "...", "role": "user|assistant", "content": "...", "created_at": "iso"}], "client":"mobile" }
     """
     identity = resolve_ai_identity()
     beta_denied = _ai_beta_denied_response(identity)
@@ -3381,7 +3411,7 @@ def import_conversation_messages(conversation_id: str):
 
     data = get_json_safe()
     raw_messages = data.get("messages") or []
-    client = (data.get("client") or "unknown").strip()
+    client = str(data.get("client") or "unknown").strip()[:32]
 
     if not isinstance(raw_messages, list):
         return json_bad_request("messages must be a list")
@@ -3392,20 +3422,18 @@ def import_conversation_messages(conversation_id: str):
     if len(raw_messages) > max_import_messages:
         return json_bad_request(f"Too many messages (max {max_import_messages})")
 
+    # AI-4: per-item + total caps, DLP masking, system role rejected. Imported assistant rows are
+    # flagged (meta.imported) so they are treated as untrusted and never carry a trace digest.
+    accepted_messages, skipped = sanitize_imported_messages(raw_messages)
+
     convo = AIConversation.query.filter_by(id=conversation_id, user_id=identity.user.id).first()
     if not convo:
         # Best-effort title from the first user message
         title = None
-        for m in raw_messages:
-            try:
-                if (m or {}).get("role") == "user" and (m or {}).get("content"):
-                    txt = str(m.get("content")).strip()
-                    if txt:
-                        title = _build_initial_conversation_title(txt)
-                        break
-            except Exception as e:
-                logger.debug("Import message title parse failed: %s", e)
-                continue
+        for item in accepted_messages:
+            if item["role"] == "user":
+                title = _build_initial_conversation_title(item["content"])
+                break
         convo = AIConversation(
             id=conversation_id,
             user_id=identity.user.id,
@@ -3418,10 +3446,9 @@ def import_conversation_messages(conversation_id: str):
         db.session.add(convo)
 
     inserted = 0
-    skipped = 0
 
     def _parse_dt(s: Optional[str]):
-        if not s:
+        if not s or not isinstance(s, str):
             return None
         try:
             # Support trailing Z
@@ -3431,23 +3458,15 @@ def import_conversation_messages(conversation_id: str):
             logger.debug("_parse_dt failed for %r: %s", s, e)
             return None
 
-    allowed_roles = {"user", "assistant", "system"}
-
-    for m in raw_messages:
-        if not isinstance(m, dict):
-            skipped += 1
-            continue
-        role = str(m.get("role") or "").strip().lower()
-        content = str(m.get("content") or "").strip()
+    for item in accepted_messages:
+        m = raw_messages[item["index"]]
+        role = item["role"]
+        content = item["content"]
         client_message_id = (m.get("client_message_id") or None)
         if isinstance(client_message_id, str):
-            client_message_id = client_message_id.strip() or None
+            client_message_id = client_message_id.strip()[:64] or None
         else:
             client_message_id = None
-
-        if role not in allowed_roles or not content:
-            skipped += 1
-            continue
 
         # Idempotency: skip if client_message_id already exists for this conversation/user
         if client_message_id:

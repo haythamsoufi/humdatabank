@@ -64,7 +64,7 @@ export const DynamicSections = {
 
         const defaultOption = document.createElement('option');
         defaultOption.value = '';
-        defaultOption.textContent = 'Select Field';
+        defaultOption.textContent = window.t('Select Field');
         fieldSelect.appendChild(defaultOption);
 
         Object.keys(this.indicatorFieldsConfig).forEach(key => {
@@ -93,7 +93,7 @@ export const DynamicSections = {
         const primaryLabel = document.createElement('label');
         primaryLabel.htmlFor = primaryCheckbox.id;
         primaryLabel.className = 'text-sm text-blue-700 cursor-pointer whitespace-nowrap';
-        primaryLabel.textContent = 'Primary only';
+        primaryLabel.textContent = window.t('Primary only');
 
         primaryOnlyContainer.appendChild(primaryCheckbox);
         primaryOnlyContainer.appendChild(primaryLabel);
@@ -180,7 +180,7 @@ export const DynamicSections = {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'w-full bg-white border border-gray-300 rounded-md px-2 py-1 text-left text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 hover:bg-gray-50';
-        btn.textContent = 'Select values...';
+        btn.textContent = window.t('Select values...');
 
         const menu = document.createElement('div');
         menu.className = 'filter-values-menu absolute top-full left-0 right-0 mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto z-50 hidden';
@@ -275,7 +275,7 @@ export const DynamicSections = {
             {
                 const span = document.createElement('span');
                 span.className = 'font-medium';
-                span.textContent = 'All indicators from the bank will be included';
+                span.textContent = window.t('All indicators from the bank will be included');
                 display.appendChild(span);
             }
             return;
@@ -285,7 +285,7 @@ export const DynamicSections = {
         {
             const span = document.createElement('span');
             span.className = 'font-medium';
-            span.textContent = 'Calculating filtered indicators...';
+            span.textContent = window.t('Calculating filtered indicators...');
 
             const meta = document.createElement('span');
             meta.className = 'text-gray-500 text-xs';
@@ -322,7 +322,7 @@ export const DynamicSections = {
                 {
                     const span = document.createElement('span');
                     span.className = 'font-medium text-red-600';
-                    span.textContent = 'Error calculating filtered count';
+                    span.textContent = window.t('Error calculating filtered count');
                     const meta = document.createElement('span');
                     meta.className = 'text-gray-500 text-xs';
                     meta.textContent = `(${err?.message || ''})`;
@@ -424,7 +424,7 @@ export const DynamicSections = {
                     throw new Error(msg);
                 }
                 if (!data || data.success !== true) {
-                    const msg = (data && (data.error || data.message)) ? (data.error || data.message) : 'Save failed';
+                    const msg = (data && (data.error || data.message)) ? (data.error || data.message) : window.t('Save failed');
                     throw new Error(msg);
                 }
 
@@ -799,7 +799,7 @@ function setupDynamicConfigSummaryListeners(sectionId) {
                         text: englishText,
                         target_languages: window.TranslationModalUtils ? window.TranslationModalUtils.getTargetLanguages() : []
                     })
-                    : Promise.reject(new Error('AutoTranslateService not loaded'))
+                    : Promise.reject(new Error(window.t('AutoTranslateService not loaded')))
                 ).then(data => {
                     const translations = (data.translations && data.translations.label_translations) || data.translations || {};
                     if (window.TranslationModalUtils) {
@@ -809,7 +809,7 @@ function setupDynamicConfigSummaryListeners(sectionId) {
                     autoBtn.disabled = false;
                 }).catch(error => {
                     if (window.TranslationModalUtils && typeof window.TranslationModalUtils.showAutoTranslateError === 'function') {
-                        window.TranslationModalUtils.showAutoTranslateError(autoBtn, 'Auto Translate', error.message, { originalNodes });
+                        window.TranslationModalUtils.showAutoTranslateError(autoBtn, window.t('Auto Translate'), error.message, { originalNodes });
                     } else {
                         restoreBtn();
                         autoBtn.disabled = false;

@@ -16,6 +16,7 @@ from sqlalchemy.orm import aliased, joinedload
 from datetime import timedelta
 
 # Import the API blueprint from parent
+from app.services.platform.profile_update_service import ProfileValidationError, apply_profile_update
 from app.routes.api import api_bp
 
 # Import models
@@ -37,6 +38,7 @@ from app.utils.forms.form_localization import get_localized_template_name
 from app.utils.common.constants import SELECTED_COUNTRY_ID_SESSION_KEY
 from app.services.organization.entity_service import EntityService
 from app.utils.api.api_helpers import json_response, api_error, PAST_ASSIGNMENT_DAYS, get_json_safe
+from app.utils.api.api_errors import client_error_message
 from app.utils.organization.dashboard_focal_points import (
     get_fds_members_for_country,
     get_focal_points_for_country,
@@ -369,24 +371,11 @@ def update_current_user_profile():
         if err:
             return err
 
-        # Update user fields (only if provided)
-        updated_fields = []
-
-        if 'name' in data:
-            user.name = data['name'] if data['name'] else None
-            updated_fields.append('name')
-
-        if 'title' in data:
-            user.title = data['title'] if data['title'] else None
-            updated_fields.append('title')
-
-        if 'chatbot_enabled' in data:
-            user.chatbot_enabled = bool(data['chatbot_enabled'])
-            updated_fields.append('chatbot_enabled')
-
-        if 'profile_color' in data:
-            user.profile_color = data['profile_color'] if data['profile_color'] else '#3B82F6'
-            updated_fields.append('profile_color')
+        # Validate + assign (shared with PUT /api/mobile/v1/auth/profile).
+        try:
+            updated_fields, _values = apply_profile_update(user, data)
+        except ProfileValidationError as exc:
+            return api_error(client_error_message(exc, context="profile update"), 400)
 
         # Commit changes
         if updated_fields:

@@ -42,13 +42,13 @@
             <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                 <div class="min-w-0">
                     <p class="text-sm font-medium text-gray-700">{{ _('Total Submissions') }}:</p>
-                    <p class="text-sm text-gray-600">{{ submissions|length }} {{ _('submissions') }}</p>
+                    <p class="text-sm text-gray-600">{{ submission_status_counts.total if submission_status_counts is defined else submissions|length }} {{ _('submissions') }}</p>
                 </div>
                 <div class="min-w-0 sm:text-right">
                     <p class="text-sm text-gray-600">{{ _('Status Distribution') }}:</p>
-                    {% set pending_count = submissions|selectattr('status.value', 'equalto', 'pending')|list|length %}
-                    {% set approved_count = submissions|selectattr('status.value', 'equalto', 'approved')|list|length %}
-                    {% set rejected_count = submissions|selectattr('status.value', 'equalto', 'rejected')|list|length %}
+                    {% set pending_count = submission_status_counts.pending if submission_status_counts is defined else submissions|selectattr('status.value', 'equalto', 'pending')|list|length %}
+                    {% set approved_count = submission_status_counts.approved if submission_status_counts is defined else submissions|selectattr('status.value', 'equalto', 'approved')|list|length %}
+                    {% set rejected_count = submission_status_counts.rejected if submission_status_counts is defined else submissions|selectattr('status.value', 'equalto', 'rejected')|list|length %}
                     <div class="flex flex-wrap gap-2 mt-1 sm:justify-end">
                         {{ status_label(pending_count ~ ' ' ~ _('Pending'), 'pending') }}
                         {{ status_label(approved_count ~ ' ' ~ _('Approved'), 'success') }}
@@ -93,13 +93,13 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
             <div class="min-w-0">
                 <h3 class="text-lg font-semibold text-gray-900">{{ _('Total Public Submissions') }}</h3>
-                <p class="text-sm text-gray-600">{{ submissions|length }} {{ _('submissions') }}</p>
+                <p class="text-sm text-gray-600">{{ submission_status_counts.total if submission_status_counts is defined else submissions|length }} {{ _('submissions') }}</p>
             </div>
             <div class="min-w-0 sm:text-right">
                 <p class="text-sm text-gray-600">{{ _('Status Distribution') }}:</p>
-                {% set pending_count = submissions|selectattr('status.value', 'equalto', 'pending')|list|length %}
-                {% set approved_count = submissions|selectattr('status.value', 'equalto', 'approved')|list|length %}
-                {% set rejected_count = submissions|selectattr('status.value', 'equalto', 'rejected')|list|length %}
+                {% set pending_count = submission_status_counts.pending if submission_status_counts is defined else submissions|selectattr('status.value', 'equalto', 'pending')|list|length %}
+                {% set approved_count = submission_status_counts.approved if submission_status_counts is defined else submissions|selectattr('status.value', 'equalto', 'approved')|list|length %}
+                {% set rejected_count = submission_status_counts.rejected if submission_status_counts is defined else submissions|selectattr('status.value', 'equalto', 'rejected')|list|length %}
                 <div class="flex flex-wrap gap-2 mt-1 sm:justify-end">
                     {{ status_label(pending_count ~ ' ' ~ _('Pending'), 'pending') }}
                     {{ status_label(approved_count ~ ' ' ~ _('Approved'), 'success') }}
@@ -117,6 +117,10 @@
             {{ ag_grid_container('submissionsGrid', loading_text=_('Loading submissions data...'), grid_height='600px', include_card=false) }}
         {% else %}
             {{ empty_state(icon="fas fa-inbox", title=_('No public submissions found'), message=_('Public submissions will appear here once users start submitting data through the public URL.')) }}
+        {% endif %}
+        {% if submissions_pagination is defined %}
+            {% from "components/pagination.html" import render_pagination %}
+            {{ render_pagination(submissions_pagination) }}
         {% endif %}
     </div>
 {% endblock %}
@@ -260,21 +264,23 @@
             sortable: false,
             filter: false,
             cellRenderer: function(params) {
-                const viewUrl = params.data.view_url || '#';
-                const editUrl = params.data.edit_url || '#';
-                const deleteUrl = params.data.delete_url || '#';
-                const deleteConfirm = params.data.delete_confirm || '';
+                // SafeDom.escapeHtml escapes quotes, so row data cannot break out of attribute values.
+                const esc = SafeDom.escapeHtml;
+                const viewUrl = esc(params.data.view_url || '#');
+                const editUrl = esc(params.data.edit_url || '#');
+                const deleteUrl = esc(params.data.delete_url || '#');
+                const deleteConfirm = esc(params.data.delete_confirm || '');
                 let html = '<div class="flex items-center justify-center gap-3">';
-                html += '<a href="' + viewUrl + '" class="text-blue-600 hover:text-blue-900" title="' + {{ _("View")|tojson|safe }} + '"><i class="fas fa-eye fa-fw"></i></a>';
-                html += '<a href="' + editUrl + '" class="text-green-600 hover:text-green-900" title="' + {{ _("Edit")|tojson|safe }} + '"><i class="fas fa-pen fa-fw"></i></a>';
+                html += '<a href="' + viewUrl + '" class="text-blue-600 hover:text-blue-900" title="' + esc({{ _("View")|tojson|safe }}) + '" aria-label="' + esc({{ _("View")|tojson|safe }}) + '"><i class="fas fa-eye fa-fw" aria-hidden="true"></i></a>';
+                html += '<a href="' + editUrl + '" class="text-green-600 hover:text-green-900" title="' + esc({{ _("Edit")|tojson|safe }}) + '" aria-label="' + esc({{ _("Edit")|tojson|safe }}) + '"><i class="fas fa-pen fa-fw" aria-hidden="true"></i></a>';
                 {% if not assignment %}
                 if (params.data.has_assignment) {
                     html += '<a href="' + SafeDom.safeHrefAttr(params.data.view_assignment_url) + '" class="text-purple-600 hover:text-purple-900" title="' + {{ _("View Assignment Submissions")|tojson|safe }} + '"><i class="fas fa-tasks fa-fw"></i></a>';
                 }
                 {% endif %}
-                html += '<form action="' + deleteUrl + '" method="POST" class="inline-block" data-confirm="' + deleteConfirm.replace(/'/g, "\\'") + '" data-confirm-danger="true">';
+                html += '<form action="' + deleteUrl + '" method="POST" class="inline-block" data-confirm="' + deleteConfirm + '" data-confirm-danger="true">';
                 html += '<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">';
-                html += '<button type="submit" class="text-red-600 hover:text-red-900 delete-submission-btn" title="' + {{ _("Delete")|tojson|safe }} + '" data-confirm="' + deleteConfirm.replace(/'/g, "\\'") + '" data-loading-text=""><i class="fas fa-trash fa-fw"></i></button>';
+                html += '<button type="submit" class="text-red-600 hover:text-red-900 delete-submission-btn" title="' + esc({{ _("Delete")|tojson|safe }}) + '" aria-label="' + esc({{ _("Delete")|tojson|safe }}) + '" data-confirm="' + deleteConfirm + '" data-loading-text=""><i class="fas fa-trash fa-fw" aria-hidden="true"></i></button>';
                 html += '</form>';
                 html += '</div>';
                 return html;

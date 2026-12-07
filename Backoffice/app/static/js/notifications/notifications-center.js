@@ -117,7 +117,7 @@ class NotificationCenter {
                 const id = parseInt(el.getAttribute('data-notification-id') || '', 10);
                 if (!Number.isFinite(id)) return;
                 const doDelete = () => this.deleteNotifications([id]);
-                const msg = this.getTranslation('Delete this notification?');
+                const msg = this.getTranslation(window.t('Delete this notification?'));
                 if (window.showDangerConfirmation) {
                     window.showDangerConfirmation(
                         msg, doDelete, null,
@@ -194,7 +194,7 @@ class NotificationCenter {
         spinner.className = 'fas fa-spinner loading-spinner';
         const loadingP = document.createElement('p');
         loadingP.className = 'mt-3 text-gray-600';
-        loadingP.textContent = this.getTranslation('Loading notifications...');
+        loadingP.textContent = this.getTranslation(window.t('Loading notifications...'));
         loadingDiv.appendChild(spinner);
         loadingDiv.appendChild(loadingP);
         container.appendChild(loadingDiv);
@@ -257,10 +257,10 @@ class NotificationCenter {
             errorIcon.className = 'fas fa-exclamation-triangle empty-state-icon';
             const errorTitle = document.createElement('h3');
             errorTitle.className = 'empty-state-title';
-            errorTitle.textContent = this.getTranslation('Unable to Load Notifications');
+            errorTitle.textContent = this.getTranslation(window.t('Unable to Load Notifications'));
             const errorMessage = document.createElement('p');
             errorMessage.className = 'empty-state-message';
-            errorMessage.textContent = error.message || this.getTranslation('Please try again later');
+            errorMessage.textContent = error.message || this.getTranslation(window.t('Please try again later'));
             const retryBtn = document.createElement('button');
             retryBtn.type = 'button';
             retryBtn.setAttribute('data-action', 'notifications-center:retry');
@@ -559,27 +559,27 @@ class NotificationCenter {
     getEmptyStateMessage() {
         if (this.filters.search) {
             return {
-                title: this.getTranslation('No Results Found'),
+                title: this.getTranslation(window.t('No Results Found')),
                 message: `${this.getTranslation('No notifications match')} "${this.filters.search}". ${this.getTranslation('Try adjusting your search terms.')}`,
                 actionKey: 'notifications-center:clear-filters',
-                actionText: this.getTranslation('Clear Search')
+                actionText: this.getTranslation(window.t('Clear Search'))
             };
         } else if (this.currentTab === 'unread') {
             return {
-                title: this.getTranslation('All Caught Up!'),
-                message: this.getTranslation('You have no unread notifications. Great job staying on top of things!'),
+                title: this.getTranslation(window.t('All Caught Up!')),
+                message: this.getTranslation(window.t('You have no unread notifications. Great job staying on top of things!')),
                 actionKey: null
             };
         } else if (this.currentTab === 'archived') {
             return {
-                title: this.getTranslation('No Archived Notifications'),
-                message: this.getTranslation('You haven\'t archived any notifications yet.'),
+                title: this.getTranslation(window.t('No Archived Notifications')),
+                message: this.getTranslation(window.t("You haven't archived any notifications yet.")),
                 actionKey: null
             };
         } else {
             return {
-                title: this.getTranslation('No Notifications'),
-                message: this.getTranslation('You\'re all caught up!'),
+                title: this.getTranslation(window.t('No Notifications')),
+                message: this.getTranslation(window.t("You're all caught up!")),
                 actionKey: null
             };
         }
@@ -1020,7 +1020,7 @@ class NotificationCenter {
         const ids = Array.from(this.selectedNotifications);
 
         if (ids.length === 0) {
-            window.showAlert(this.getTranslation('Please select notifications first'), 'warning');
+            window.showAlert(this.getTranslation(window.t('Please select notifications first')), 'warning');
             return;
         }
 
@@ -1033,7 +1033,7 @@ class NotificationCenter {
                     this.loadNotifications();
                 } catch (error) {
                     console.error('Error deleting notifications:', error);
-                    window.showAlert(this.getTranslation('Failed to delete notifications. Please try again.'), 'error');
+                    window.showAlert(this.getTranslation(window.t('Failed to delete notifications. Please try again.')), 'error');
                 }
             };
 
@@ -1073,7 +1073,7 @@ class NotificationCenter {
             this.updateBulkActionsBar();
         } catch (error) {
             console.error(`Error performing ${action}:`, error);
-            window.showAlert(this.getTranslation('Failed to update notifications. Please try again.'), 'error');
+            window.showAlert(this.getTranslation(window.t('Failed to update notifications. Please try again.')), 'error');
         }
     }
 
@@ -1102,7 +1102,7 @@ class NotificationCenter {
             }
         } catch (error) {
             console.error('Error marking notifications as unread:', error);
-            window.showAlert(this.getTranslation('Failed to mark notifications as unread. Please try again.'), 'error');
+            window.showAlert(this.getTranslation(window.t('Failed to mark notifications as unread. Please try again.')), 'error');
         }
     }
 
@@ -1131,7 +1131,7 @@ class NotificationCenter {
             }
         } catch (error) {
             console.error('Error marking notifications as read:', error);
-            window.showAlert(this.getTranslation('Failed to mark notifications as read. Please try again.'), 'error');
+            window.showAlert(this.getTranslation(window.t('Failed to mark notifications as read. Please try again.')), 'error');
         }
     }
 
@@ -1234,7 +1234,7 @@ class NotificationCenter {
             }
         } catch (error) {
             console.error('Error archiving notifications:', error);
-            window.showAlert(this.getTranslation('Failed to archive notifications. Please try again.'), 'error');
+            window.showAlert(this.getTranslation(window.t('Failed to archive notifications. Please try again.')), 'error');
         }
     }
 
@@ -1267,7 +1267,7 @@ class NotificationCenter {
             }
         } catch (error) {
             console.error('Error deleting notifications:', error);
-            window.showAlert(this.getTranslation('Failed to delete notifications. Please try again.'), 'error');
+            window.showAlert(this.getTranslation(window.t('Failed to delete notifications. Please try again.')), 'error');
         }
     }
 
@@ -1410,14 +1410,14 @@ class NotificationCenter {
                         window.location.href = data.endpoint;
                     }
                 } else {
-                    window.showAlert(this.getTranslation('Action recorded successfully'), 'success');
+                    window.showAlert(this.getTranslation(window.t('Action recorded successfully')), 'success');
                 }
             } else {
                 throw new Error(data.error || 'Action failed');
             }
         } catch (error) {
             console.error('Error handling action:', error);
-            window.showAlert(this.getTranslation('Failed to process action. Please try again.'), 'error');
+            window.showAlert(this.getTranslation(window.t('Failed to process action. Please try again.')), 'error');
         }
     }
 
@@ -1434,7 +1434,7 @@ class NotificationCenter {
             );
         } else {
             if (window.showConfirmation) {
-                window.showConfirmation(this.getTranslation('Export as CSV? (Click OK for CSV, Cancel for JSON)'), () => this.performExport('csv'), () => this.performExport('json'), this.getTranslation('CSV'), this.getTranslation('JSON'), this.getTranslation('Export Format'));
+                window.showConfirmation(this.getTranslation(window.t('Export as CSV? (Click OK for CSV, Cancel for JSON)')), () => this.performExport('csv'), () => this.performExport('json'), this.getTranslation('CSV'), this.getTranslation('JSON'), this.getTranslation(window.t('Export Format')));
             } else {
                 this.performExport('csv');
             }
@@ -1452,7 +1452,7 @@ class NotificationCenter {
         if (this.filters.search) params.append('search', this.filters.search);
 
         const url = `/notifications/api/export?${params.toString()}`;
-        window.open(url, '_blank');
+        window.open(url, '_blank', 'noopener,noreferrer');
     }
 
 }

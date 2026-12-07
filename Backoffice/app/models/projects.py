@@ -203,6 +203,10 @@ class ProjectAssignment(db.Model):
     )
     data_owner_user = db.relationship("User", foreign_keys=[data_owner_id])
 
+    __table_args__ = (
+        db.Index("ix_project_assignment_data_owner", "data_owner_id"),  # migration add_project_assignment (DB-2/DB-3)
+    )
+
     def role_id_list(self) -> list:
         raw = self.allowed_role_ids if isinstance(self.allowed_role_ids, list) else []
         return [int(v) for v in raw if v is not None]

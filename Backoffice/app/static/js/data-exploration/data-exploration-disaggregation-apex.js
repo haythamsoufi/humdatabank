@@ -456,7 +456,7 @@
             .sort((a, b) => a.label.localeCompare(b.label));
 
         const comparison = [
-            { label: 'Leadership Roles', value: Object.values(result.womenInLeadership.leadership).reduce((s, d) => s + d.female, 0), knownTotal: Object.values(result.womenInLeadership.leadership).reduce((s, d) => s + d.female + d.male, 0), total: Object.values(result.womenInLeadership.leadership).reduce((s, d) => s + d.total, 0) },
+            { label: window.t('Leadership Roles'), value: Object.values(result.womenInLeadership.leadership).reduce((s, d) => s + d.female, 0), knownTotal: Object.values(result.womenInLeadership.leadership).reduce((s, d) => s + d.female + d.male, 0), total: Object.values(result.womenInLeadership.leadership).reduce((s, d) => s + d.total, 0) },
             { label: 'Volunteering', value: Object.values(result.womenInLeadership.volunteering).reduce((s, d) => s + d.female, 0), knownTotal: Object.values(result.womenInLeadership.volunteering).reduce((s, d) => s + d.female + d.male, 0), total: Object.values(result.womenInLeadership.volunteering).reduce((s, d) => s + d.total, 0) },
             { label: 'Staff', value: Object.values(result.womenInLeadership.staff).reduce((s, d) => s + d.female, 0), knownTotal: Object.values(result.womenInLeadership.staff).reduce((s, d) => s + d.female + d.male, 0), total: Object.values(result.womenInLeadership.staff).reduce((s, d) => s + d.total, 0) }
         ].map(item => ({ label: item.label, value: item.value, knownTotal: item.knownTotal, total: item.total, percentage: item.knownTotal > 0 ? Math.round((item.value / item.knownTotal) * 100) : 0 }));
@@ -1549,7 +1549,7 @@
                         <button type="button"
                                 class="region-table-header w-full px-4 py-3 flex items-center justify-between cursor-pointer transition-all duration-200"
                                 style="background: ${headerGradient};"
-                                title="Click to expand/collapse">
+                                title=window.t("Click to expand/collapse")>
                             <div class="flex items-center gap-3">
                                 <i class="fas fa-layer-group text-xs" style="color: rgba(255,255,255,0.7);"></i>
                                 <span class="font-semibold text-sm" style="color: #ffffff;">${escapeHtml(region)}</span>

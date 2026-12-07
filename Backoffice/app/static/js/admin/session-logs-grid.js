@@ -603,7 +603,7 @@
     async function fetchPathBreakdown(config, sessionId) {
         var template = config.pathBreakdownUrlTemplate || '';
         if (!template) {
-            throw new Error('Path breakdown URL not configured');
+            throw new Error(window.t('Path breakdown URL not configured'));
         }
         var url = template.split('SESSION_ID_PLACEHOLDER').join(encodeURIComponent(sessionId));
         var data = await window.apiFetch(url, {
@@ -619,10 +619,18 @@
         return data;
     }
 
+    function notifyUser(message, type) {
+        if (typeof window.showAlert === 'function') {
+            window.showAlert(message, type || 'info');
+        } else if (typeof console !== 'undefined') {
+            console.warn(message);
+        }
+    }
+
     function submitForceLogout(sessionId, config) {
         var token = getCsrfToken();
         if (!token) {
-            window.alert('CSRF token missing. Refresh the page and try again.');
+            notifyUser(window.t('CSRF token missing. Refresh the page and try again.'), 'error');
             return;
         }
         var url = (config.endSessionUrlTemplate || '').split('SESSION_ID_PLACEHOLDER').join(encodeURIComponent(sessionId));
@@ -655,9 +663,12 @@
         if (ev.stopPropagation) ev.stopPropagation();
         var sidLogout = btn.getAttribute('data-session-id');
         if (!sidLogout) return true;
-        var msg = config.confirmForceLogout || 'Are you sure?';
-        if (!window.confirm(msg)) return true;
-        submitForceLogout(sidLogout, config);
+        var msg = config.confirmForceLogout || window.t('Are you sure?');
+        if (typeof window.showDangerConfirmation === 'function') {
+            window.showDangerConfirmation(msg, function () { submitForceLogout(sidLogout, config); });
+        } else if (typeof window.showConfirmation === 'function') {
+            window.showConfirmation(msg, function () { submitForceLogout(sidLogout, config); });
+        }
         return true;
     }
 
@@ -842,7 +853,7 @@
                 updatePaginationUi(state);
             } catch (err) {
                 console.error('Session logs grid:', err);
-                window.alert((t.loadError || 'Could not load session logs.') + (err && err.message ? ' ' + err.message : ''));
+                notifyUser((t.loadError || window.t('Could not load session logs.')) + (err && err.message ? ' ' + err.message : ''), 'error');
             } finally {
                 hideSessionGridLoading(loadingEl);
             }

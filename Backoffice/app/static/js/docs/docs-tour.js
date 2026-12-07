@@ -39,7 +39,7 @@
                 data = await r.json();
             }
             if (!data || !data.success || !data.workflow) {
-                throw new Error('Workflow lookup failed (bad response)');
+                throw new Error(window.t('Workflow lookup failed (bad response)'));
             }
             if (data.workflow.pages && data.workflow.pages.length > 0) {
                 targetPage = data.workflow.pages[0];
@@ -54,7 +54,7 @@
             }
         } catch (err) {
             console.warn('Tour start failed:', err);
-            if (window.showAlert) window.showAlert('This guide does not have an interactive tour available yet.', 'info');
+            if (window.showAlert) window.showAlert(window.t('This guide does not have an interactive tour available yet.'), 'info');
         } finally {
             // Re-enable button (in case we stayed on page)
             tourButton.disabled = false;

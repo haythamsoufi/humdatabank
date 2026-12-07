@@ -6,7 +6,7 @@
 
 {% block head %}
     {{ super() }}
-    <style>
+    <style nonce="{{ csp_nonce() }}">
         #translations-io-modal {
             align-items: flex-start;
         }

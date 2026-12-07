@@ -67,7 +67,12 @@ def language_flag_svg(language):
 # Language switching route
 @bp.route('/language/<language>')
 def set_language(language):
-    """Set the language for the current session"""
+    """Set the language for the current session.
+
+    The UI uses plain links (GET), so the state change cannot require POST without touching
+    every template; instead a request the browser marks as initiated by another site
+    (``Sec-Fetch-Site: cross-site``, e.g. an ``<img>``/link on a hostile page) is ignored.
+    """
     from app.utils.http.redirect_utils import get_safe_redirect_url, is_safe_redirect_url
     from app.i18n import (
         persist_user_preferred_language,
@@ -77,6 +82,8 @@ def set_language(language):
     from flask_login import current_user
 
     resolved = resolve_supported_language(language)
+    if request.headers.get('Sec-Fetch-Site', '').lower() == 'cross-site':
+        resolved = None
 
     if resolved:
         session["language"] = resolved
@@ -100,9 +107,15 @@ def set_language(language):
 
 # Translation reload route (for development)
 @bp.route('/reload-translations')
+@login_required
 def reload_translations():
-    """Manually reload translations (development only)"""
+    """Manually reload translations (development only; needs translation-manage permission)"""
+    from app.routes.admin.shared import user_has_permission
     from app.utils.http.redirect_utils import get_safe_redirect_url, is_safe_redirect_url
+    # Authorisation does not depend on DEBUG: a misconfigured deployment must not expose this.
+    if not user_has_permission('admin.translations.manage'):
+        flash(_("Access denied. Translation management permission required."), "warning")
+        return redirect(url_for('main.dashboard'))
     if current_app.config.get('DEBUG', False):
         from flask_babel import refresh
         try:

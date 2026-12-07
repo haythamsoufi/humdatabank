@@ -81,7 +81,7 @@
                 <button type="button" id="add-row-at-end-btn"
                         class="btn btn-success leading-4">
                     <i class="fas fa-plus mr-2"></i>
-                    Add Row
+                    {{ _('Add Row') }}
                 </button>
                 {% endif %}
             </div>
@@ -103,7 +103,7 @@
                             {% endfor %}
                             {% if not lookup_list.is_system_list %}
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Actions
+                                {{ _('Actions') }}
                             </th>
                             {% endif %}
                         </tr>
@@ -120,7 +120,7 @@
                             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 {% if not lookup_list.is_system_list %}editable hover:bg-blue-50 cursor-pointer{% endif %}"
                                 {% if not lookup_list.is_system_list %}
                                 data-column="{{ col.name }}"
-                                title="Click to edit"
+                                title="{{ _('Click to edit')|forceescape }}"
                                 {% endif %}>
                                 {% if row.data is mapping %}
                                     {{ row.data.get(col.name, '') }}
@@ -131,10 +131,10 @@
                             {% endfor %}
                             {% if not lookup_list.is_system_list %}
                             <td class="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
-                                <button type="button" class="add-row-btn text-green-600 hover:text-green-800 p-1" title="Add Row Below">
+                                <button type="button" class="add-row-btn text-green-600 hover:text-green-800 p-1" title="{{ _('Add Row Below')|forceescape }}" aria-label="{{ _('Add Row Below')|forceescape }}">
                                     <i class="fas fa-plus w-4 h-4"></i>
                                 </button>
-                                <button type="button" data-delete-row="{{ row.id }}" class="text-red-400 hover:text-red-600 p-1" title="Delete Row">
+                                <button type="button" data-delete-row="{{ row.id }}" class="text-red-400 hover:text-red-600 p-1" title="{{ _('Delete Row')|forceescape }}" aria-label="{{ _('Delete Row')|forceescape }}">
                                     <i class="fas fa-trash w-4 h-4"></i>
                                 </button>
                             </td>
@@ -149,19 +149,19 @@
                 <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
                 </svg>
-                <h3 class="mt-2 text-sm font-medium text-gray-900">No data rows</h3>
-                <p class="mt-1 text-sm text-gray-500">This list has columns configured but no data rows yet.</p>
+                <h3 class="mt-2 text-sm font-medium text-gray-900">{{ _('No data rows') }}</h3>
+                <p class="mt-1 text-sm text-gray-500">{{ _('This list has columns configured but no data rows yet.') }}</p>
                 {% if not lookup_list.is_system_list %}
                 <div class="mt-4 space-x-3">
                     <button type="button" id="add-first-row-btn"
                             class="btn btn-success">
                         <i class="fas fa-plus mr-2"></i>
-                        Add First Row
+                        {{ _('Add First Row') }}
                     </button>
                     <button type="button" id="open-import-data-modal-btn"
                             class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
                         <i class="fas fa-upload mr-2"></i>
-                        Import Data
+                        {{ _('Import Data') }}
                     </button>
                 </div>
                 {% endif %}
@@ -172,13 +172,13 @@
             <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
             </svg>
-            <h3 class="mt-2 text-sm font-medium text-gray-900">No columns configured</h3>
-            <p class="mt-1 text-sm text-gray-500">This list has no columns configured.</p>
+            <h3 class="mt-2 text-sm font-medium text-gray-900">{{ _('No columns configured') }}</h3>
+            <p class="mt-1 text-sm text-gray-500">{{ _('This list has no columns configured.') }}</p>
             <div class="mt-4">
                 <a href="{{ url_for('system_admin.manage_lists') }}"
                    class="btn btn-primary">
                     <i class="fas fa-pen mr-2"></i>
-                    Edit List Configuration
+                    {{ _('Edit List Configuration') }}
                 </a>
             </div>
         </div>
@@ -192,31 +192,31 @@
         <form action="{{ url_for('system_admin.import_into_lookup_list', list_id=lookup_list.id) }}" method="post" enctype="multipart/form-data">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
             <div class="mb-4">
-                <label class="block text-sm font-medium text-gray-700 mb-1">Select Mode</label>
+                <label class="block text-sm font-medium text-gray-700 mb-1">{{ _('Select Mode') }}</label>
                 <div class="flex items-center gap-6">
                     <label class="inline-flex items-center">
                         <input type="radio" name="mode" value="append" class="form-radio h-4 w-4 text-blue-600" checked>
-                        <span class="ml-2 text-sm text-gray-700">Append to Existing</span>
+                        <span class="ml-2 text-sm text-gray-700">{{ _('Append to Existing') }}</span>
                     </label>
                     <label class="inline-flex items-center">
                         <input type="radio" name="mode" value="replace" class="form-radio h-4 w-4 text-red-600">
-                        <span class="ml-2 text-sm text-gray-700">Replace Existing</span>
+                        <span class="ml-2 text-sm text-gray-700">{{ _('Replace Existing') }}</span>
                     </label>
                 </div>
             </div>
             <div class="mb-4">
-                <label for="import_data_file" class="block text-sm font-medium text-gray-700">File (CSV, XLS, XLSX)</label>
+                <label for="import_data_file" class="block text-sm font-medium text-gray-700">{{ _('File (CSV, XLS, XLSX)') }}</label>
                 <input type="file" id="import_data_file" name="file" accept=".csv,.xls,.xlsx" required
                        class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
             </div>
             <div class="flex justify-end space-x-3 mt-6">
                 <button type="button" id="close-import-data-modal-btn"
                         class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500">
-                    Cancel
+                    {{ _('Cancel') }}
                 </button>
                 <button type="submit"
                         class="btn btn-primary">
-                    Import
+                    {{ _('Import') }}
                 </button>
             </div>
         </form>

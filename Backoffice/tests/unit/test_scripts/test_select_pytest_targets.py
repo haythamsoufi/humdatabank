@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from scripts.ci.select_pytest_targets import (
     WORKFLOW_PATH,
     PytestPlan,
@@ -33,10 +35,11 @@ class TestPlanPytestRun:
         )
         assert plan.mode == "skip"
 
-    def test_conftest_alone_does_not_run_the_suite(self):
+    def test_conftest_alone_runs_the_smoke_suite_not_the_full_suite(self):
         plan = plan_pytest_run(["Backoffice/tests/conftest.py"], BACKOFFICE_ROOT)
-        assert plan.mode == "skip"
-        assert plan.targets == ()
+        assert plan.mode == "smoke"
+        assert "tests/unit/test_app/test_app_init.py" in plan.targets
+        assert "tests/unit/test_app/test_bootstrap.py" in plan.targets
 
     def test_workflow_maps_to_selector_tests_only(self):
         plan = plan_pytest_run([WORKFLOW_PATH], BACKOFFICE_ROOT)
@@ -44,16 +47,37 @@ class TestPlanPytestRun:
         assert plan.targets == ("tests/unit/test_scripts/test_select_pytest_targets.py",)
         assert plan.needs_render_libs is False
 
-    def test_requirements_alone_skips(self):
-        plan = plan_pytest_run(["Backoffice/requirements.txt"], BACKOFFICE_ROOT)
-        assert plan.mode == "skip"
+    def test_requirements_always_run_smoke_including_app_boot(self):
+        for changed in ("Backoffice/requirements.txt", "Backoffice/requirements-dev.txt"):
+            plan = plan_pytest_run([changed], BACKOFFICE_ROOT)
+            assert plan.mode == "smoke", changed
+            assert "tests/unit/test_app/test_app_init.py" in plan.targets, changed
 
-    def test_migrations_alone_do_not_run_the_suite(self):
+    def test_dockerfile_runs_smoke_plus_container_hardening(self):
+        plan = plan_pytest_run(["Backoffice/Dockerfile"], BACKOFFICE_ROOT)
+        assert plan.mode == "smoke"
+        assert "tests/unit/test_app/test_container_hardening.py" in plan.targets
+
+    def test_config_and_shared_fixtures_run_smoke(self):
+        for changed in (
+            "Backoffice/config/config.py",
+            "Backoffice/tests/shared_fixtures.py",
+            "Backoffice/conftest.py",
+            "Backoffice/pytest.ini",
+            "Backoffice/entrypoint.sh",
+        ):
+            plan = plan_pytest_run([changed], BACKOFFICE_ROOT)
+            assert plan.mode == "smoke", changed
+            assert plan.targets, changed
+
+    def test_migrations_run_smoke_and_the_alembic_graph_test(self):
         plan = plan_pytest_run(
             ["Backoffice/migrations/versions/abc123_example.py"],
             BACKOFFICE_ROOT,
         )
-        assert plan.mode == "skip"
+        assert plan.mode == "smoke"
+        assert "tests/unit/test_scripts/test_check_alembic_single_head.py" in plan.targets
+        assert "tests/unit/test_app/test_app_init.py" in plan.targets
 
     def test_changed_test_file_is_selected(self):
         rel = "tests/unit/test_scripts/test_select_pytest_targets.py"
@@ -153,13 +177,40 @@ class TestPlanPytestRun:
             plan = plan_pytest_run([changed], BACKOFFICE_ROOT)
             assert "tests/unit/test_plugins/test_plugin_contract.py" in plan.targets, changed
 
-    def test_unmapped_python_skips_rather_than_full_suite(self, tmp_path: Path):
+    def test_unmapped_app_python_runs_smoke_instead_of_skipping(self, tmp_path: Path):
+        (tmp_path / "app").mkdir()
+        (tmp_path / "app" / "no_tests_here.py").write_text("# dummy\n", encoding="utf-8")
+        smoke = tmp_path / "tests" / "unit" / "test_app"
+        smoke.mkdir(parents=True)
+        (smoke / "test_app_init.py").write_text("def test_boot():\n    assert True\n", encoding="utf-8")
+        plan = plan_pytest_run(["Backoffice/app/no_tests_here.py"], tmp_path)
+        assert plan.mode == "smoke"
+        assert "no matching tests" in plan.reason
+        assert plan.targets == ("tests/unit/test_app/test_app_init.py",)
+
+    def test_unmapped_app_python_without_any_smoke_target_fails_loudly(self, tmp_path: Path):
         (tmp_path / "app").mkdir()
         (tmp_path / "app" / "no_tests_here.py").write_text("# dummy\n", encoding="utf-8")
         (tmp_path / "tests" / "unit").mkdir(parents=True)
-        plan = plan_pytest_run(["Backoffice/app/no_tests_here.py"], tmp_path)
+        with pytest.raises(SystemExit):
+            plan_pytest_run(["Backoffice/app/no_tests_here.py"], tmp_path)
+
+    def test_unmapped_non_app_python_still_skips(self, tmp_path: Path):
+        (tmp_path / "tools").mkdir()
+        (tmp_path / "tools" / "helper_script.py").write_text("# dummy\n", encoding="utf-8")
+        (tmp_path / "tests" / "unit").mkdir(parents=True)
+        plan = plan_pytest_run(["Backoffice/tools/helper_script.py"], tmp_path)
         assert plan.mode == "skip"
-        assert "no matching tests" in plan.reason
+
+    def test_loose_stem_match_avoids_smoke_fallback(self, tmp_path: Path):
+        tests = tmp_path / "tests" / "unit" / "test_services"
+        tests.mkdir(parents=True)
+        (tests / "test_thing_extra_cases.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+        (tmp_path / "app" / "services").mkdir(parents=True)
+        (tmp_path / "app" / "services" / "thing.py").write_text("x = 1\n", encoding="utf-8")
+        plan = plan_pytest_run(["Backoffice/app/services/thing.py"], tmp_path)
+        assert plan.mode == "selected"
+        assert plan.targets == ("tests/unit/test_services/test_thing_extra_cases.py",)
 
     def test_non_backoffice_paths_are_ignored(self):
         plan = plan_pytest_run(["Website/app/page.tsx"], BACKOFFICE_ROOT)
@@ -182,3 +233,18 @@ class TestPlanPytestRun:
         )
         assert plan.mode == "selected"
         assert plan.targets == ("tests/unit/test_services/test_foo.py",)
+
+
+class TestDbFreeGuards:
+    def test_listed_guard_files_exist(self):
+        from scripts.ci.select_pytest_targets import DB_FREE_GUARD_TESTS
+
+        missing = [t for t in DB_FREE_GUARD_TESTS if not (BACKOFFICE_ROOT / t).is_file()]
+        assert not missing, f"DB-free guard tests renamed or removed: {missing}"
+        assert len(set(DB_FREE_GUARD_TESTS)) == len(DB_FREE_GUARD_TESTS)
+
+    def test_cli_prints_the_list(self, capsys):
+        from scripts.ci.select_pytest_targets import DB_FREE_GUARD_TESTS, main
+
+        assert main(["--print-db-free-guards"]) == 0
+        assert capsys.readouterr().out.split() == list(DB_FREE_GUARD_TESTS)

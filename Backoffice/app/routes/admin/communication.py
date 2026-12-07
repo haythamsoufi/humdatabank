@@ -6,7 +6,7 @@ Admin Communication Module - Communication Center for admins (view notifications
 import csv
 import io
 
-from flask import Blueprint, Response, render_template, request, flash, current_app
+from flask import Blueprint, Response, render_template, request, flash, current_app, url_for
 from flask_login import current_user
 from app.extensions import csrf, db
 from app.models import User, NotificationType, Notification, NotificationCampaign
@@ -44,9 +44,24 @@ from app.services.communication.campaign_email_templates_service import (
     set_all_campaign_email_templates,
 )
 from app.utils.organization.organization_helpers import get_org_name
+from app.utils.api.api_errors import client_error_message
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.common.error_handling import handle_json_view_exception
-from app.utils.api.api_responses import json_bad_request, json_not_found, json_ok, json_server_error
+from app.utils.api.api_responses import (
+    json_accepted,
+    json_bad_request,
+    json_forbidden,
+    json_not_found,
+    json_ok,
+    json_server_error,
+)
+from app.services.email.campaign_broadcast import (
+    audit_preference_override,
+    can_override_preferences,
+    max_broadcast_recipients,
+    normalize_user_ids,
+    resolve_active_recipients,
+)
 from flask_babel import gettext as _
 from datetime import datetime, timedelta
 from sqlalchemy import cast, String
@@ -95,27 +110,6 @@ def _attach_rbac_role_codes(rows):
         if uid is not None:
             row['rbac_role_codes'] = rbac_role_codes_by_user_id.get(uid, [])
     return rows
-
-
-def _latest_admin_notifications_by_user(user_ids, within_seconds=30):
-    """Map user_id -> most recent admin_message notification created within the window."""
-    if not user_ids:
-        return {}
-    recent_cutoff = utcnow() - timedelta(seconds=within_seconds)
-    rows = (
-        Notification.query.filter(
-            Notification.user_id.in_(user_ids),
-            cast(Notification.notification_type, String) == NotificationType.admin_message.value,
-            Notification.created_at >= recent_cutoff,
-        )
-        .order_by(Notification.user_id, Notification.created_at.desc())
-        .all()
-    )
-    by_user = {}
-    for notification in rows:
-        if notification.user_id not in by_user:
-            by_user[notification.user_id] = notification
-    return by_user
 
 
 @bp.route("/communication/center", methods=["GET"])
@@ -367,7 +361,7 @@ def api_notification_type_preview():
             user_name=getattr(current_user, "name", None) or "Preview User",
         )
     except ValueError as exc:
-        return json_bad_request(str(exc))
+        return json_bad_request(client_error_message(exc, context="notification_type_preview"))
 
     email_html = preview.pop("email_html", None)
     if email_html:
@@ -438,9 +432,10 @@ def api_send_notifications():
             text = re.sub(r'<script[^>]*>.*?</script>', '', text, flags=re.IGNORECASE | re.DOTALL)
             # Remove event handlers (onclick, onerror, etc.)
             text = re.sub(r'\s*on\w+\s*=\s*["\'][^"\']*["\']', '', text, flags=re.IGNORECASE)
-            # Remove javascript: and data: URLs
+            # Remove javascript: URLs. A blanket ``data:`` strip used to corrupt ordinary text
+            # ("data: 12 items"); escape() below already neutralises any markup, so data: URLs
+            # cannot become active links.
             text = re.sub(r'javascript:', '', text, flags=re.IGNORECASE)
-            text = re.sub(r'data:', '', text, flags=re.IGNORECASE)
             # Escape remaining HTML (this will be unescaped by templates if needed)
             return escape(text)
 
@@ -460,30 +455,39 @@ def api_send_notifications():
             if not validate_notification_url(redirect_url):
                 return json_bad_request('Redirect URL contains unsafe content (potential security risk). Only relative paths or whitelisted domains are allowed.')
 
-        # Ensure user_ids is a list
-        if isinstance(user_ids, str):
-            try:
-                user_ids = [int(id.strip()) for id in user_ids.split(',') if id.strip().isdigit()]
-            except ValueError:
-                return json_bad_request('Invalid user IDs format')
-        elif not isinstance(user_ids, list):
-            user_ids = [user_ids] if user_ids else []
+        # Bypassing a user's opt-out is a separate privilege and is always audited.
+        override_preferences = bool(override_preferences)
+        if override_preferences and not can_override_preferences(current_user):
+            return json_forbidden('You do not have permission to override user notification preferences.')
 
-        # Validate user IDs exist and get user emails
-        valid_user_ids = []
-        user_emails = {}
-        for user_id in user_ids:
-            try:
-                user_id = int(user_id)
-                user = User.query.get(user_id)
-                if user:
-                    valid_user_ids.append(user_id)
-                    user_emails[user_id] = user.email
-            except (ValueError, TypeError):
-                continue
+        user_ids = normalize_user_ids(user_ids)
+        if len(user_ids) > max_broadcast_recipients():
+            return json_bad_request(f'Too many recipients (maximum {max_broadcast_recipients()} per send).')
+
+        # One query, active accounts only
+        recipients = resolve_active_recipients(user_ids)
+        valid_user_ids = [u.id for u in recipients]
+        user_emails = {u.id: u.email for u in recipients}
 
         if not valid_user_ids:
             return json_bad_request('No valid users found')
+
+        if override_preferences:
+            audit_preference_override(
+                'communication_send', len(valid_user_ids), send_email=bool(send_email), send_push=bool(send_push)
+            )
+        elif send_email:
+            # Honour explicit email opt-outs unless the admin holds the override permission.
+            from app.models import NotificationPreferences
+
+            opted_out = {
+                row.user_id
+                for row in NotificationPreferences.query.filter(
+                    NotificationPreferences.user_id.in_(valid_user_ids),
+                    NotificationPreferences.email_notifications.is_(False),
+                ).all()
+            }
+            user_emails = {uid: email for uid, email in user_emails.items() if uid not in opted_out}
 
         # Create notification records when email and/or push is requested
         if send_email or send_push:
@@ -515,7 +519,12 @@ def api_send_notifications():
                     flash_category='danger'
                 )
 
-        notification_by_user = _latest_admin_notifications_by_user(valid_user_ids) if (send_email or send_push) else {}
+        # The notifications create_notification just returned (no time-window matching).
+        notification_by_user = {}
+        for created in (notifications if (send_email or send_push) else None) or []:
+            created_user_id = created.get('user_id') if isinstance(created, dict) else getattr(created, 'user_id', None)
+            if created_user_id is not None:
+                notification_by_user.setdefault(created_user_id, created)
 
         # Track results
         email_results = {'success': False, 'sent': 0, 'failed': 0}
@@ -581,12 +590,22 @@ def api_send_notifications():
                 org_name=get_org_name(),
             )
 
+            if not email_html or not str(email_html).strip():
+                # Never send a blank email because the template rendered to nothing.
+                current_app.logger.error(
+                    "Admin communication email rendered an empty body; send aborted (admin %s)", current_user.id
+                )
+                email_results = {'success': False, 'sent': 0, 'failed': len(user_emails), 'error': 'empty_body'}
+                user_emails = {}
+
             for uid in valid_user_ids:
                 recipient = user_emails.get(uid)
                 if not recipient:
                     continue
                 notification = notification_by_user.get(uid)
-                notification_id = notification.id if notification else None
+                notification_id = (
+                    notification.get('id') if isinstance(notification, dict) else getattr(notification, 'id', None)
+                )
                 log = log_email_attempt(notification_id, uid, recipient, title)
                 try:
                     email_success = send_email_message(
@@ -607,7 +626,9 @@ def api_send_notifications():
                         f"Error sending email notification to {recipient}: {str(e)}"
                     )
 
-            if email_sent_count or email_failed_count:
+            if email_results.get('error') == 'empty_body':
+                pass  # keep the failure recorded above
+            elif email_sent_count or email_failed_count:
                 email_results = {
                     'success': email_sent_count > 0 and email_failed_count == 0,
                     'sent': email_sent_count,
@@ -636,26 +657,29 @@ def api_send_notifications():
             if redirect_url:
                 notification_data['redirect_url'] = redirect_url
 
-            # Send push notifications
-            result = PushNotificationService.send_bulk_push_notifications(
+            # Queue the push (FCM blocks once per device); results come from the job status endpoint.
+            from app.services.notification.push_jobs import enqueue_bulk_push
+
+            push_job_id = enqueue_bulk_push(
+                current_app._get_current_object(),
                 user_ids=valid_user_ids,
                 title=title,
                 body=message,
                 data=notification_data,
-                priority=priority
+                priority=priority,
+                requested_by=current_user.id,
             )
-
             push_results = {
-                'success': result.get('success', False),
-                'devices': result.get('total_devices', 0),
-                'sent': result.get('total_success', 0),
-                'failed': result.get('total_failure', 0)
+                'success': True,
+                'queued': True,
+                'job_id': push_job_id,
+                'devices': 0,
+                'sent': 0,
+                'failed': 0,
             }
 
             current_app.logger.info(
-                f"Admin {current_user.id} ({current_user.email}) sent push notification to {len(valid_user_ids)} users. "
-                f"Result: success={push_results['success']}, total_devices={push_results['devices']}, "
-                f"success_count={push_results['sent']}, failure_count={push_results['failed']}"
+                f"Admin {current_user.id} ({current_user.email}) queued push job {push_job_id} for {len(valid_user_ids)} users."
             )
 
         # Build response message
@@ -663,11 +687,17 @@ def api_send_notifications():
         if send_email:
             if email_results['success']:
                 messages.append(f"Email sent successfully to {email_results['sent']} user(s).")
+            elif email_results.get('error') != 'empty_body' and not email_results['sent'] and not email_results['failed']:
+                messages.append("No email sent: the selected user(s) opted out of email notifications.")
             else:
                 messages.append(f"Email failed to send to {email_results['failed']} user(s).")
 
         if send_push:
-            if push_results['devices'] == 0:
+            if push_results.get('queued'):
+                messages.append(
+                    f"Push notification queued for {len(valid_user_ids)} user(s); delivery continues in the background."
+                )
+            elif push_results['devices'] == 0:
                 messages.append(f"Push notification: No registered devices found. Users will see the notification when they open the app.")
             elif push_results['success']:
                 messages.append(f"Push notification sent to {push_results['sent']} device(s).")
@@ -683,13 +713,27 @@ def api_send_notifications():
         # Determine flash message category
         if overall_success:
             flash_category = 'success'
-        elif (send_email and not email_results['success']) or (send_push and push_results['devices'] == 0):
+        elif (send_email and not email_results['success']) or (
+            send_push and push_results['devices'] == 0 and not push_results.get('queued')
+        ):
             flash_category = 'warning'
         else:
             flash_category = 'error'
 
         flash_message = ' '.join(messages)
         flash(flash_message, flash_category)
+
+        if send_push and push_results.get('queued'):
+            return json_accepted(
+                success=overall_success,
+                message=flash_message,
+                flash_message=flash_message,
+                flash_category=flash_category,
+                email_results=email_results,
+                push_results=push_results,
+                push_job_id=push_results['job_id'],
+                push_status_url=url_for('notifications.api_admin_push_job_status', job_id=push_results['job_id']),
+            )
 
         return json_ok(
             success=overall_success,

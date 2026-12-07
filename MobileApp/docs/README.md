@@ -10,9 +10,7 @@ This folder consolidates all MobileApp documentation.
 
 ### Build & release
 
-- **Bundle identifiers (Android/iOS)**: [`build/bundle-identifiers.md`](build/bundle-identifiers.md)
-- **Android release signing**: [`build/android-signing.md`](build/android-signing.md)
-- **Google Play publication**: [`build/play-store-publication.md`](build/play-store-publication.md)
+- Bundle identifiers, Android release signing and Google Play publication notes have not been written yet (the former `build/*.md` files do not exist in the repository). iOS packaging is covered below.
 
 ### iOS
 
@@ -28,7 +26,7 @@ This folder consolidates all MobileApp documentation.
 
 ### Policy
 
-- **Privacy policy (in-repo text)**: [`policy/privacy-policy.md`](policy/privacy-policy.md)
+- **Privacy policy (in-repo text)**: [`user-guide/privacy-policy.md`](user-guide/privacy-policy.md)
 
 ### Notes (historical / migration)
 

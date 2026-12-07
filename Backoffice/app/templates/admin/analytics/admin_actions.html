@@ -40,12 +40,12 @@
             <div>
                 <label for="admin" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Admin Email') }}</label>
                 <input type="text" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm p-2" id="admin" name="admin"
-                       value="{{ filters.admin or '' }}" placeholder="Search by admin email">
+                       value="{{ filters.admin or '' }}" placeholder="{{ _('Search by admin email')|forceescape }}">
             </div>
             <div>
-                <label for="action_type" class="block text-sm font-medium text-gray-700 mb-1">Action Type</label>
+                <label for="action_type" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Action Type') }}</label>
                 <select class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-2 pl-2 pr-8" id="action_type" name="action_type">
-                    <option value="">All Types</option>
+                    <option value="">{{ _('All Types') }}</option>
                     {% for at_val in action_types %} {# Renamed to avoid conflict with Jinja's `action_type` #}
                     <option value="{{ at_val }}" {% if filters.action_type == at_val %}selected{% endif %}>
                         {{ at_val.replace('_', ' ')|title }}
@@ -54,27 +54,27 @@
                 </select>
             </div>
             <div>
-                <label for="risk_level" class="block text-sm font-medium text-gray-700 mb-1">Risk Level</label>
+                <label for="risk_level" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Risk Level') }}</label>
                 <select class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-2 pl-2 pr-8" id="risk_level" name="risk_level">
-                    <option value="">All Levels</option>
-                    <option value="low" {% if filters.risk_level == 'low' %}selected{% endif %}>Low</option>
-                    <option value="medium" {% if filters.risk_level == 'medium' %}selected{% endif %}>Medium</option>
-                    <option value="high" {% if filters.risk_level == 'high' %}selected{% endif %}>High</option>
+                    <option value="">{{ _('All Levels') }}</option>
+                    <option value="low" {% if filters.risk_level == 'low' %}selected{% endif %}>{{ _('Low') }}</option>
+                    <option value="medium" {% if filters.risk_level == 'medium' %}selected{% endif %}>{{ _('Medium') }}</option>
+                    <option value="high" {% if filters.risk_level == 'high' %}selected{% endif %}>{{ _('High') }}</option>
                 </select>
             </div>
             <div class="flex items-center pt-7"> {# pt-7 to align with other inputs that have labels #}
                 <input class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mr-2" type="checkbox" id="requires_review"
                        name="requires_review" value="1" {% if filters.requires_review %}checked{% endif %}>
                 <label class="text-sm font-medium text-gray-700" for="requires_review">
-                    Requires Review
+                    {{ _('Requires Review') }}
                 </label>
             </div>
             <div class="col-span-1 sm:col-span-2 lg:col-span-4 flex flex-col sm:flex-row gap-3 sm:items-end justify-start pt-2">
                 <button type="submit" class="btn btn-primary w-full sm:w-auto">
-                    <i class="fas fa-filter mr-2"></i> Filter
+                    <i class="fas fa-filter mr-2"></i> {{ _('Filter') }}
                 </button>
                 <a href="{{ url_for('analytics.admin_actions') }}" class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
-                    Clear Filters
+                    {{ _('Clear Filters') }}
                 </a>
             </div>
     {% endcall %}
@@ -82,7 +82,7 @@
     <div class="bg-white shadow-lg rounded-lg overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row justify-between items-start sm:items-center">
             <h5 class="text-xl font-semibold text-gray-800 mb-2 sm:mb-0">
-                <i class="fas fa-cog mr-2"></i> Admin Actions <span class="text-sm text-gray-500 font-normal">({{ actions.total }} total)</span>
+                <i class="fas fa-cog mr-2" aria-hidden="true"></i> {{ _('Admin Actions') }} <span class="text-sm text-gray-500 font-normal">({{ _('%(count)s total', count=actions.total) }})</span>
             </h5>
             {% if actions.pages > 0 %}
             <div class="text-sm text-gray-600">
@@ -96,13 +96,13 @@
                 <table class="min-w-full divide-y divide-gray-200">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Timestamp</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Admin</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Action</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Risk Level</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IP Address</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Timestamp') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Admin') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Action') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Description') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Risk Level') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('IP Address') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Status') }}</th>
                         </tr>
                     </thead>
                     <tbody class="bg-white divide-y divide-gray-200">
@@ -116,7 +116,7 @@
                                 <div class="text-sm font-medium text-gray-900">{{ action.admin.name or action.admin.email }}</div>
                                 <div class="text-xs text-gray-500">{{ action.admin.email }}</div>
                                 {% else %}
-                                <span class="text-sm text-gray-500">Unknown Admin</span>
+                                <span class="text-sm text-gray-500">{{ _('Unknown Admin') }}</span>
                                 {% endif %}
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">
@@ -126,7 +126,7 @@
                                 <div class="text-sm text-gray-900 truncate" title="{{action.description}}">{{ action.description }}</div>
                                 {% if action.details %}
                                 <button class="text-xs text-blue-500 hover:text-blue-700 mt-1 toggle-details-btn" type="button" data-details-id="details-{{ action.id }}">
-                                    View Details
+                                    {{ _('View Details') }}
                                 </button>
                                 <div class="hidden mt-2 p-3 bg-gray-100 rounded-md border border-gray-200" id="details-{{ action.id }}">
                                     <pre class="text-xs text-gray-700 details-pre">{{ action.details }}</pre>

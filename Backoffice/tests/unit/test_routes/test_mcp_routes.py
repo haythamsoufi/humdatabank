@@ -59,7 +59,7 @@ class TestMcpProxyPublicMode:
         assert resp.status_code == 404
 
     def test_proxies_post_to_upstream(self, mcp_config, client):
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             resp = client.post(
                 "/mcp",
                 data='{"jsonrpc":"2.0","id":1}',
@@ -77,13 +77,13 @@ class TestMcpProxyPublicMode:
         assert call.kwargs["stream"] is True
 
     def test_returns_502_when_upstream_unreachable(self, mcp_config, client):
-        with patch("app.routes.mcp.requests.request", side_effect=requests.ConnectionError("boom")):
+        with patch("app.routes.mcp._send_upstream", side_effect=requests.ConnectionError("boom")):
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 502
 
     def test_inbound_credentials_are_not_forwarded(self, mcp_config, client):
         client.set_cookie("session", "secret-session")
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             client.post(
                 "/mcp?api_key=leak&keep=1",
                 json={"jsonrpc": "2.0", "id": 1},
@@ -106,32 +106,32 @@ class TestMcpProxyPublicMode:
 
     def test_upstream_set_cookie_is_dropped(self, mcp_config, client):
         upstream = _upstream_response(headers={"Content-Type": "application/json", "Set-Cookie": "a=b"})
-        with patch("app.routes.mcp.requests.request", return_value=upstream):
+        with patch("app.routes.mcp._send_upstream", return_value=upstream):
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert "Set-Cookie" not in resp.headers
 
     def test_dot_segments_in_subpath_are_rejected(self, mcp_config, client):
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             resp = client.get("/mcp/a/%2e%2e/%2e%2e/admin")
         assert resp.status_code in (400, 404)
         for call in mock_request.call_args_list:
             assert ".." not in call.kwargs["url"]
 
     def test_upstream_path_is_confined_under_mcp(self, mcp_config, client):
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             client.get("/mcp/sse/messages")
         assert mock_request.call_args.kwargs["url"] == "https://mcp.example.test/mcp/sse/messages"
 
     def test_oversized_body_rejected(self, mcp_config, client):
         mcp_config.config["MCP_PROXY_MAX_BODY_BYTES"] = 2048
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             resp = client.post("/mcp", data=b"x" * 5000, content_type="application/json")
         assert resp.status_code == 413
         mock_request.assert_not_called()
 
     def test_upstream_auth_token_is_injected(self, mcp_config, client):
         mcp_config.config["MCP_UPSTREAM_AUTH_TOKEN"] = "upstream-token"
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             client.post("/mcp", json={"jsonrpc": "2.0", "id": 1}, headers={"Authorization": "Bearer user"})
         assert mock_request.call_args.kwargs["headers"]["Authorization"] == "Bearer upstream-token"
 
@@ -149,7 +149,7 @@ class TestMcpUpstreamPolicy:
     )
     def test_unsafe_upstream_is_rejected(self, mcp_config, client, url):
         mcp_config.config["MCP_UPSTREAM_URL"] = url
-        with patch("app.routes.mcp.requests.request") as mock_request:
+        with patch("app.routes.mcp._send_upstream") as mock_request:
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 503
         mock_request.assert_not_called()
@@ -161,7 +161,7 @@ class TestMcpUpstreamPolicy:
             "app.utils.http.outbound_url.resolve_host_ips",
             lambda host, port=None: (ipaddress.ip_address("169.254.169.254"),),
         )
-        with patch("app.routes.mcp.requests.request") as mock_request:
+        with patch("app.routes.mcp._send_upstream") as mock_request:
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 503
         mock_request.assert_not_called()
@@ -174,7 +174,7 @@ class TestMcpUpstreamPolicy:
             lambda host, port=None: (ipaddress.ip_address("10.1.2.3"),),
         )
         mcp_config.config["MCP_UPSTREAM_ALLOWED_NETWORKS"] = "10.1.0.0/16"
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()):
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()):
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 200
 
@@ -186,7 +186,7 @@ class TestMcpProxyRequiredMode:
 
     def test_default_mode_is_public(self, mcp_config, client):
         mcp_config.config.pop("MCP_PROXY_AUTH_MODE", None)
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 200
         mock_request.assert_called_once()
@@ -196,27 +196,27 @@ class TestMcpProxyRequiredMode:
 
         assert DEFAULT_MCP_PROXY_AUTH_MODE == "public"
         mcp_config.config["MCP_PROXY_AUTH_MODE"] = "  "
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 200
         mock_request.assert_called_once()
 
     def test_unknown_mode_fails_closed(self, mcp_config, client):
         mcp_config.config["MCP_PROXY_AUTH_MODE"] = "open"
-        with patch("app.routes.mcp.requests.request") as mock_request:
+        with patch("app.routes.mcp._send_upstream") as mock_request:
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 401
         mock_request.assert_not_called()
 
     def test_anonymous_is_rejected(self, client):
-        with patch("app.routes.mcp.requests.request") as mock_request:
+        with patch("app.routes.mcp._send_upstream") as mock_request:
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 401
         assert resp.headers.get("WWW-Authenticate", "").startswith("Bearer")
         mock_request.assert_not_called()
 
     def test_session_user_without_mcp_permission_is_forbidden(self, logged_in_client):
-        with patch("app.routes.mcp.requests.request") as mock_request:
+        with patch("app.routes.mcp._send_upstream") as mock_request:
             resp = logged_in_client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 403
         mock_request.assert_not_called()
@@ -225,7 +225,7 @@ class TestMcpProxyRequiredMode:
         with patch(
             "app.services.organization.authorization_service.AuthorizationService.has_rbac_permission",
             return_value=True,
-        ), patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        ), patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             resp = logged_in_client.post("/mcp", json={"jsonrpc": "2.0", "id": 1})
         assert resp.status_code == 200
         mock_request.assert_called_once()
@@ -235,7 +235,7 @@ class TestMcpProxyRequiredMode:
 
         api_key[0].permissions = build_permissions_document([DATA_READ])
         db_session.commit()
-        with patch("app.routes.mcp.requests.request") as mock_request:
+        with patch("app.routes.mcp._send_upstream") as mock_request:
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1}, headers=auth_headers)
         assert resp.status_code == 403
         mock_request.assert_not_called()
@@ -246,7 +246,7 @@ class TestMcpProxyRequiredMode:
         record = api_key[0] if isinstance(api_key, tuple) else api_key
         record.permissions = build_permissions_document([MCP_USE])
         db_session.commit()
-        with patch("app.routes.mcp.requests.request", return_value=_upstream_response()) as mock_request:
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
             resp = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1}, headers=auth_headers)
         assert resp.status_code == 200
         forwarded = {k.lower() for k in mock_request.call_args.kwargs["headers"]}

@@ -35,6 +35,7 @@ from app.services.platform.product_analytics_service import get_product_analytic
 from app.middleware.activity_middleware import track_admin_action
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_pagination import validate_pagination_params
+from app.utils.http.pagination_params import clamp_int
 from app.utils.api.api_responses import json_ok, json_server_error
 from app.services.audit.details_service import (
     format_activity_log_details,
@@ -66,6 +67,11 @@ import json
 bp = Blueprint('analytics', __name__, url_prefix='/admin/analytics')
 
 
+def _days_arg(default: int = 30) -> int:
+    """``?days=`` bounded to 1..3650 (a negative or huge value used to reach date arithmetic unchecked)."""
+    return clamp_int(request.args.get('days'), default, minimum=1, maximum=3650)
+
+
 def _audit_trail_risk_level_for_activity_row(activity_log: UserActivityLog) -> str:
     """
     Risk shown on the unified audit trail for rows backed only by UserActivityLog.
@@ -83,7 +89,7 @@ def _audit_trail_risk_level_for_activity_row(activity_log: UserActivityLog) -> s
 def analytics_dashboard():
     """Main analytics dashboard with overview statistics."""
     # Get date range from query params (default to last 30 days)
-    days = request.args.get('days', 30, type=int)
+    days = _days_arg()
 
     # Get overview statistics
     login_analytics = get_user_login_analytics(days=days)
@@ -143,7 +149,7 @@ def page_path_analytics():
     Aggregate page_view_path_counts across sessions (session-tracked routes, not audit trail).
     Query: days, user_id, user (email), path_prefix, export=csv
     """
-    days = request.args.get('days', 30, type=int) or 30
+    days = _days_arg()
     path_prefix = (request.args.get('path_prefix') or '').strip() or None
     user_id = request.args.get('user_id', type=int)
     user_email = (request.args.get('user') or '').strip() or None
@@ -179,7 +185,7 @@ def page_path_analytics():
         )
 
     paths_full = data['paths']
-    limit = int(data.get('display_limit') or 500)
+    limit = clamp_int(data.get('display_limit'), 500, minimum=1, maximum=5000)
     paths_display = paths_full[:limit]
     paths_truncated = len(paths_full) > limit
 
@@ -498,7 +504,7 @@ def resolve_security_event(event_id):
 def user_analytics(user_id):
     """View analytics for a specific user."""
     user = User.query.get_or_404(user_id)
-    days = request.args.get('days', 30, type=int)
+    days = _days_arg()
 
     # Get user-specific analytics
     login_analytics = get_user_login_analytics(user_id=user_id, days=days)
@@ -606,7 +612,7 @@ def user_analytics(user_id):
 @permission_required('admin.analytics.view')
 def chart_login_activity():
     """API endpoint for login activity chart data."""
-    days = request.args.get('days', 30, type=int)
+    days = _days_arg()
     analytics = get_user_login_analytics(days=days)
 
     return json_ok(
@@ -620,7 +626,7 @@ def chart_login_activity():
 @permission_required('admin.analytics.view')
 def chart_user_activity():
     """API endpoint for user activity chart data."""
-    days = request.args.get('days', 30, type=int)
+    days = _days_arg()
     analytics = get_user_activity_analytics(days=days)
 
     return json_ok(

@@ -40,9 +40,11 @@ from app.utils.security.rate_limiting import api_rate_limit
 from app import db
 
 # Import utility functions
-from app.utils.api.api_helpers import json_response, api_error, get_json_safe
+from app.utils.api.api_helpers import json_response, api_error, get_json_safe, public_cacheable
 from app.utils.api.api_responses import require_json_data, require_json_keys
 from app.utils.forms.form_localization import get_localized_indicator_type, get_localized_indicator_unit
+from app.services.indicators.suggestion_service import persist_suggestion
+from app.utils.api.pagination_meta import page_meta
 from app.services.indicators.bank_service import (
     IndicatorBankFilters,
     build_sector_subsector_names as _build_sector_subsector_names,
@@ -76,6 +78,7 @@ def get_indicator_bank():
         - indicators: Indicator objects for this page
         - total: Matching indicators across all pages
         - page, per_page: The page that was returned
+        - total_pages: ceil(total / per_page), same value as the mobile `meta.total_pages`
     """
     try:
         current_app.logger.debug("Entering indicator bank API endpoint")
@@ -104,11 +107,11 @@ def get_indicator_bank():
             'total': total,
             'page': page,
             'per_page': per_page,
+            'total_pages': page_meta(total, page, per_page)['total_pages'],
         })
         # Public, rarely-changing data. Allow downstream caches (AGW, CDN, BI tools) to
         # reuse the response for 5 minutes before re-querying the backend.
-        response.headers['Cache-Control'] = 'public, max-age=300, stale-while-revalidate=60'
-        return response
+        return public_cacheable(response, max_age=300, stale_while_revalidate=60)
 
     except Exception as e:
         current_app.logger.error(f"API Error fetching indicator bank: {e}", exc_info=True)
@@ -293,35 +296,23 @@ def submit_indicator_suggestion():
                     'tertiary': None
                 }
 
-        # Create new suggestion
-        suggestion = IndicatorSuggestion(
-            submitter_name=data['submitter_name'],
-            submitter_email=data['submitter_email'],
-            suggestion_type=data['suggestion_type'],
-            indicator_id=data.get('indicator_id'),  # Optional for new indicators
-            indicator_name=data['indicator_name'],
-            definition=data.get('definition'),
-            type=data.get('type'),
-            unit=data.get('unit'),
-            sector=sector_data,
-            sub_sector=subsector_data,
-            emergency=data.get('emergency', False),
-            related_programs=data.get('related_programs'),
-            reason=data['reason'],
-            additional_notes=data.get('additional_notes')
-        )
-
-        db.session.add(suggestion)
-        db.session.flush()
-
-        # Send confirmation email to submitter
-        try:
-            from app.services.email.service import send_suggestion_confirmation_email, send_admin_notification_email
-            send_suggestion_confirmation_email(suggestion)
-            send_admin_notification_email(suggestion)
-        except Exception as email_error:
-            current_app.logger.error(f"Failed to send emails for suggestion {suggestion.id}: {str(email_error)}")
-            # Don't fail the request if email sending fails
+        # Create the row and send the mails (shared with the mobile route).
+        suggestion = persist_suggestion({
+            'submitter_name': data['submitter_name'],
+            'submitter_email': data['submitter_email'],
+            'suggestion_type': data['suggestion_type'],
+            'indicator_id': data.get('indicator_id'),  # Optional for new indicators
+            'indicator_name': data['indicator_name'],
+            'definition': data.get('definition'),
+            'type': data.get('type'),
+            'unit': data.get('unit'),
+            'sector': sector_data,
+            'sub_sector': subsector_data,
+            'emergency': data.get('emergency', False),
+            'related_programs': data.get('related_programs'),
+            'reason': data['reason'],
+            'additional_notes': data.get('additional_notes'),
+        })
 
         return json_response({
             'message': 'Suggestion submitted successfully',

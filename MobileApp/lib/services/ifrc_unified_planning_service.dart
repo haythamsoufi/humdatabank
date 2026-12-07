@@ -6,7 +6,7 @@ import '../config/app_config.dart';
 import '../models/shared/unified_planning_document.dart';
 import '../utils/debug_logger.dart';
 
-/// Fetches unified planning documents from IFRC GO using config from the backoffice.
+/// Fetches unified planning documents (IFRC GO appeals) via the Backoffice mobile API.
 class IfrcUnifiedPlanningService {
   IfrcUnifiedPlanningService._();
   static final IfrcUnifiedPlanningService instance = IfrcUnifiedPlanningService._();
@@ -163,34 +163,39 @@ class IfrcUnifiedPlanningService {
     return s.replaceAll(_iso2SuffixRe, '').trim();
   }
 
-  /// GET IFRC appeals list with HTTP Basic auth (credentials from app env / dart-define).
+  /// GET the IFRC appeals list through the Backoffice proxy
+  /// ([AppConfig.mobileUnifiedPlanningDocumentsEndpoint]). The app holds no IFRC
+  /// credentials; the server authenticates to IFRC GO and returns the raw appeal rows
+  /// under `data.documents` (a bare `data` list is accepted too).
   Future<List<UnifiedPlanningDocument>> fetchDocuments({
-    required String ifrcListUrl,
     required Map<int, String> typeLabels,
   }) async {
-    final user = AppConfig.ifrcApiUser;
-    final password = AppConfig.ifrcApiPassword;
-    if (user.isEmpty || password.isEmpty) {
-      throw StateError('missing_credentials');
-    }
-
-    final uri = Uri.parse(ifrcListUrl);
-    final token = base64Encode(utf8.encode('$user:$password'));
+    final uri = Uri.parse(
+      '${AppConfig.baseApiUrl}${AppConfig.mobileUnifiedPlanningDocumentsEndpoint}',
+    );
     final headers = <String, String>{
       'Accept': 'application/json',
       'User-Agent': 'hum-databank-mobile/1.0',
-      'Authorization': 'Basic $token',
     };
+    final key = AppConfig.apiKey.trim();
+    if (key.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $key';
+    }
 
     final res = await http.get(uri, headers: headers).timeout(const Duration(seconds: 45));
-    if (res.statusCode == 401) {
+    if (res.statusCode == 401 || res.statusCode == 403) {
       throw StateError('ifrc_auth_failed');
     }
     if (res.statusCode != 200) {
       throw StateError('ifrc_http_${res.statusCode}');
     }
 
-    final decoded = jsonDecode(res.body);
+    final root = jsonDecode(res.body);
+    if (root is! Map<String, dynamic>) {
+      throw StateError('ifrc_invalid_json');
+    }
+    final payload = root['data'];
+    final decoded = payload is Map<String, dynamic> ? payload['documents'] : payload;
     if (decoded is! List) {
       throw StateError('ifrc_invalid_json');
     }

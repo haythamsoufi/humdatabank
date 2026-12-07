@@ -17,7 +17,13 @@ from sqlalchemy.orm import relationship, backref, foreign
 from sqlalchemy import and_
 from ..extensions import db
 from .enums import AssignmentEntityStatusValue, AssignmentSectionStatusValue, PublicSubmissionStatus
-from app.utils.common.datetime_helpers import utcnow
+from app.utils.common.datetime_helpers import utcnow, now_in_org_timezone
+
+# Deadline timezone policy (PL-18): ``AssignedForm.expiry_date`` and
+# ``AssignmentEntityStatus.due_date`` are calendar dates in the organization timezone
+# (Geneva / Europe/Zurich), not UTC instants. ``due_date`` is stored as that date at
+# naive 00:00. A deadline day is inclusive: it is passed once the org-local date is
+# later. Details: ``app/services/assignments/deadlines.py``.
 
 assigned_form_submission_review_recipient = Table(
     'assigned_form_submission_review_recipient',
@@ -399,7 +405,7 @@ class AssignedForm(db.Model):
             return True
         if self.expiry_date is None:
             return False
-        today = utcnow().date()
+        today = now_in_org_timezone().date()
         return self.expiry_date < today
 
     @property
@@ -456,7 +462,7 @@ class AssignedForm(db.Model):
     @classmethod
     def operational_clause(cls):
         """SQL filter for assignments with an open data-collection round (governance metrics)."""
-        today = utcnow().date()
+        today = now_in_org_timezone().date()
         return and_(
             cls.is_active.is_(True),
             cls.is_closed.is_(False),
@@ -484,7 +490,7 @@ class AssignmentEntityStatus(db.Model):
     __tablename__ = 'assignment_entity_status'
 
     id = db.Column(db.Integer, primary_key=True)
-    assigned_form_id = db.Column(db.Integer, db.ForeignKey('assigned_form.id'), nullable=False)
+    assigned_form_id = db.Column(db.Integer, db.ForeignKey('assigned_form.id', ondelete='CASCADE'), nullable=False)
 
     # Polymorphic entity reference
     entity_type = db.Column(db.String(50), nullable=False)  # 'country', 'ns_branch', 'ns_subbranch', etc.
@@ -500,6 +506,7 @@ class AssignmentEntityStatus(db.Model):
         nullable=False,
     )
     status_timestamp = db.Column(db.DateTime, default=db.func.now())
+    # Org-timezone calendar date stored as naive 00:00 (see deadline policy at top of module).
     due_date = db.Column(db.DateTime, nullable=True)
     is_public_available = db.Column(db.Boolean, default=False, nullable=False)
 
@@ -682,6 +689,8 @@ class AssignmentPageStatus(db.Model):
         db.Index('ix_aps_aes', 'assignment_entity_status_id'),
         db.Index('ix_aps_page', 'form_page_id'),
         db.Index('ix_aps_status', 'status'),
+        db.Index('ix_assignment_page_status_submitted_by_user_id', 'submitted_by_user_id'),
+        db.Index('ix_assignment_page_status_status_changed_by_user_id', 'status_changed_by_user_id'),
     )
 
     def __repr__(self):
@@ -721,6 +730,7 @@ class AssignmentEntityStatusNote(db.Model):
     __table_args__ = (
         db.Index('ix_aesn_aes', 'assignment_entity_status_id'),
         db.Index('ix_aesn_aes_created', 'assignment_entity_status_id', 'created_at'),
+        db.Index('ix_assignment_entity_status_note_created_by_user_id', 'created_by_user_id'),
     )
 
     def __repr__(self):
@@ -733,7 +743,7 @@ class AssignmentEntityStatusNote(db.Model):
 class PublicSubmission(db.Model):
     __tablename__ = 'public_submission'
     id = db.Column(db.Integer, primary_key=True)
-    assigned_form_id = db.Column(db.Integer, db.ForeignKey('assigned_form.id'), nullable=True)
+    assigned_form_id = db.Column(db.Integer, db.ForeignKey('assigned_form.id', ondelete='CASCADE'), nullable=True)
     # NULL for public links that are not country-specific (surveys, general forms).
     country_id = db.Column(db.Integer, db.ForeignKey('country.id'), nullable=True)
     submitted_at = db.Column(db.DateTime, default=utcnow, nullable=False)
@@ -749,6 +759,15 @@ class PublicSubmission(db.Model):
     submitter_name = db.Column(db.String(255), nullable=True)
     submitter_email = db.Column(db.String(255), nullable=True)
 
+    # Reviewer accountability (PL-12): set on approve/reject.
+    reviewed_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
+
+    # Abuse controls (SEC-3): keyed HMAC of the submitter IP (never the raw address) and the
+    # uploaded bytes, so the per-IP/day upload cap can be enforced across workers.
+    client_ip_hash = db.Column(db.String(64), nullable=True)
+    upload_bytes = db.Column(db.BigInteger, nullable=False, default=0, server_default='0')
+
     # Relationships to the data and documents submitted as part of this submission
     data_entries = relationship('FormData', lazy='dynamic', cascade="all, delete-orphan")
     submitted_documents = relationship('SubmittedDocument', lazy='dynamic', cascade="all, delete-orphan")
@@ -758,6 +777,10 @@ class PublicSubmission(db.Model):
         db.Index('ix_public_submission_submitted_at', 'submitted_at'),
         db.Index('ix_public_submission_status', 'status'),
         db.Index('ix_public_submission_submitter_email', 'submitter_email'),
+        db.Index('ix_public_submission_ip_submitted', 'client_ip_hash', 'submitted_at'),
+        db.Index('ix_public_submission_country_id', 'country_id'),
+        db.Index('ix_public_submission_reviewed_by', 'reviewed_by_user_id'),
+        db.Index('ix_public_submission_assigned_submitted', 'assigned_form_id', 'submitted_at'),
     )
 
     def __repr__(self):

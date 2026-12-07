@@ -368,21 +368,10 @@ class AppConfig {
   static const String mobileUnifiedPlanningThumbnailEndpoint =
       '$mobileApiPrefix/data/unified-planning-thumbnail';
 
-  /// IFRC GO API credentials for client-side PublicSiteAppeals fetch (unified planning).
-  /// Set via `.env` or `--dart-define=IFRC_API_USER=...` / `IFRC_API_PASSWORD=...`.
-  static String get ifrcApiUser {
-    final v = dotenv.env['IFRC_API_USER'] ?? dotenv.env['IFRC_API_USERNAME'];
-    if (v != null && v.trim().isNotEmpty) return v.trim();
-    const d = String.fromEnvironment('IFRC_API_USER', defaultValue: '');
-    return d.trim();
-  }
-
-  static String get ifrcApiPassword {
-    final v = dotenv.env['IFRC_API_PASSWORD'];
-    if (v != null && v.trim().isNotEmpty) return v.trim();
-    const d = String.fromEnvironment('IFRC_API_PASSWORD', defaultValue: '');
-    return d.trim();
-  }
+  /// Unified planning document list, fetched by the Backoffice (it holds the IFRC GO
+  /// credentials; the app ships none). Response: `data.documents` = IFRC appeal rows.
+  static const String mobileUnifiedPlanningDocumentsEndpoint =
+      '$mobileApiPrefix/data/unified-planning-documents';
 
   /// `per_page` for public indicator bank list requests. Must stay within the
   /// Backoffice `public_indicator_bank` route `max_per_page` (currently 2000).

@@ -882,10 +882,11 @@ class TestPluginLifecycle:
 
         with patch("app.plugins.manager.utcnow") as m:
             m.return_value.isoformat.return_value = "2026-01-01T00:00:00"
-            with patch("shutil.rmtree"):
-                result = pm.uninstall_plugin("plugin_a")
+            # Real removal: uninstall now verifies the directory is gone (PL-20).
+            result = pm.uninstall_plugin("plugin_a")
         assert result is True
         assert "plugin_a" not in pm.plugins
+        assert not (plugins_dir / "plugin_a").exists()
 
     def test_uninstall_plugin_not_found(self, tmp_path):
         pm = self._loaded_pm(tmp_path)

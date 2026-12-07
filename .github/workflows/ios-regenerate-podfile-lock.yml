@@ -23,20 +23,25 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: ios-regenerate-podfile-lock-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   pod-lock:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           xcode-version: latest-stable
 
       - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: '3.41.9'
           channel: 'stable'
@@ -85,7 +90,7 @@ jobs:
           echo "path=${ROOT}/ios/Podfile.lock" >> "$GITHUB_OUTPUT"
 
       - name: Upload Podfile.lock artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ios-podfile-lock
           path: ${{ steps.flutter_path.outputs.path }}/ios/Podfile.lock
@@ -93,7 +98,7 @@ jobs:
 
       - name: Create Pull Request
         if: ${{ inputs.open_pull_request }}
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6
         with:
           commit-message: 'chore(ios): regenerate Podfile.lock'
           title: 'chore(ios): regenerate Podfile.lock'

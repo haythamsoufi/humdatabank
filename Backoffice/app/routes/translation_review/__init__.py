@@ -30,6 +30,7 @@ from app.services.translation_review.assignment_service import (
 from app.services.translation_review.audit import log_inline_translation_edit
 from app.services.translation_review.compile_helper import compile_and_refresh_locale
 from app.utils.api.api_responses import json_auth_required, json_bad_request, json_forbidden, json_ok
+from app.utils.http.pagination_params import clamp_int, parse_limit
 from app.utils.http.request_utils import get_request_data, is_json_request
 
 bp = Blueprint('translation_review', __name__, url_prefix='/translation-review')
@@ -70,6 +71,19 @@ def _read_po_msgstr(msgid: str, locale: str) -> str:
     except Exception as exc:
         current_app.logger.warning('Failed reading PO entry for %s/%s: %s', locale, msgid[:40], exc)
         return ''
+
+
+DEFAULT_MAX_TRANSLATION_LENGTH = 5000
+
+
+def _max_translation_length() -> int:
+    """Upper bound for one inline-edited translation (and its msgid); ``TRANSLATION_REVIEW_MAX_LENGTH``."""
+    return clamp_int(
+        current_app.config.get('TRANSLATION_REVIEW_MAX_LENGTH'),
+        DEFAULT_MAX_TRANSLATION_LENGTH,
+        minimum=100,
+        maximum=100000,
+    )
 
 
 def _require_review_access():
@@ -172,6 +186,11 @@ def save_review_string():
     translation = data.get('translation')
     if translation is None:
         return json_bad_request(_('translation is required'))
+    if not isinstance(translation, str):
+        return json_bad_request(_('translation must be text'))
+    max_length = _max_translation_length()
+    if len(translation) > max_length or len(msgid) > max_length:
+        return json_bad_request(_('Translation is too long (maximum %(max)s characters)', max=max_length))
 
     # Blank translations are allowed (they revert the string to untranslated) -- only
     # a non-empty translation must preserve every source placeholder.
@@ -204,6 +223,59 @@ def save_review_string():
     )
 
 
+@bp.route('/api/string/revert', methods=['POST'])
+@login_required
+@limiter.limit('30 per minute')
+def revert_review_string():
+    """Undo the latest inline edit of a string by restoring the text recorded in the audit trail."""
+    denied = _require_review_access()
+    if denied:
+        return denied
+    if not is_json_request():
+        return json_bad_request(_('JSON request required'))
+
+    data = get_request_data()
+    msgid = _msgid_from_payload(data)
+    if not msgid:
+        return json_bad_request(_('msgid is required'))
+
+    locale = _resolve_locale(data.get('locale'))
+    if not locale or locale == 'en':
+        return json_bad_request(_('A non-English locale is required'))
+    if not user_can_edit_locale(current_user, locale):
+        return json_forbidden(_('You do not have permission to edit translations for this language'))
+
+    from app.services.translation.catalog_service import PROVENANCE_HUMAN, get_msgstr
+    from app.services.translation_review.audit import find_revertible_edit, log_inline_translation_revert
+
+    edit = find_revertible_edit(msgid, locale)
+    if edit is None:
+        return json_bad_request(_('There is no earlier edit to revert for this string'))
+
+    previous = (edit.old_values or {}).get('msgstr') or ''
+    current_value = get_msgstr(msgid, locale) or _read_po_msgstr(msgid, locale)
+    # Human provenance on purpose: a machine provenance write is refused for human-protected rows.
+    updated_count, updated_langs = _update_po_translations(
+        msgid, {locale: previous}, provenance=PROVENANCE_HUMAN
+    )
+    if updated_count <= 0:
+        return json_bad_request(_('No translations were updated'))
+
+    compile_and_refresh_locale(locale)
+    log_inline_translation_revert(
+        msgid=msgid,
+        locale=locale,
+        reverted_edit_id=int(edit.id),
+        old_value=current_value,
+        new_value=previous,
+    )
+    return json_ok(
+        message=_('Translation reverted'),
+        new_translation=previous,
+        updated_languages=updated_langs,
+    )
+
+
 @bp.route('/api/queue', methods=['GET'])
 @login_required
 def review_queue():
@@ -217,7 +289,7 @@ def review_queue():
         return json_forbidden(_('You do not have permission to edit translations for this language'))
     from app.services.translation.catalog_service import list_unreviewed
 
-    rows = list_unreviewed(locale, limit=int(request.args.get('limit') or 50))
+    rows = list_unreviewed(locale, limit=parse_limit(request.args, 'limit', default=50, maximum=200))
     return json_ok(
         locale=locale,
         items=[
@@ -242,7 +314,17 @@ def list_glossary_candidates():
     from app.services.translation.glossary_terms import list_glossary_candidates as _list_candidates
 
     locale = _resolve_locale(request.args.get('locale'))
-    result = _list_candidates(target_lang=locale, limit=80)
+    if user_has_manage_translations(current_user):
+        # Managers may review every language; an English/unknown locale means "all".
+        target_lang = locale if locale and locale != 'en' else None
+    else:
+        if not locale or locale == 'en':
+            return json_bad_request(_('A non-English locale is required'))
+        if not user_can_edit_locale(current_user, locale):
+            return json_forbidden(_('You do not have permission to edit translations for this language'))
+        target_lang = locale
+    limit = parse_limit(request.args, 'limit', default=80, maximum=200)
+    result = _list_candidates(target_lang=target_lang, limit=limit)
     return json_ok(items=result['items'])
 
 
@@ -257,22 +339,27 @@ def decide_glossary_candidate(candidate_id):
         return json_bad_request(_('JSON request required'))
     data = get_request_data() or {}
     accept = bool(data.get('accept'))
-    source_term = data.get('source_term')
-    target_term = data.get('target_term')
-    if accept:
-        if source_term is not None and not str(source_term).strip():
-            return json_bad_request(_('Source term is required'))
-        if target_term is not None and not str(target_term).strip():
-            return json_bad_request(_('Target term is required'))
-    from app.services.translation.glossary_mining import decide_candidate
-
-    ok = decide_candidate(
-        candidate_id,
-        accept=accept,
-        tier=data.get('tier'),
-        source_term=str(source_term).strip() if source_term is not None else None,
-        target_term=str(target_term).strip() if target_term is not None else None,
+    from app.services.translation.glossary_mining import (
+        ALLOWED_GLOSSARY_TIERS,
+        candidate_target_lang,
+        decide_candidate,
     )
+
+    # The reviewer must be allowed to edit the candidate's own target language.
+    target_lang = candidate_target_lang(candidate_id)
+    if target_lang is None:
+        return json_bad_request(_('Candidate not found or already reviewed'))
+    if not user_can_edit_locale(current_user, target_lang):
+        return json_forbidden(_('You do not have permission to edit translations for this language'))
+
+    # Reviewers only accept or reject what the miner proposed: client-supplied terms are ignored,
+    # and only translation managers may change the tier.
+    tier = None
+    if accept and user_has_manage_translations(current_user):
+        requested_tier = data.get('tier')
+        if requested_tier in ALLOWED_GLOSSARY_TIERS:
+            tier = requested_tier
+    ok = decide_candidate(candidate_id, accept=accept, tier=tier)
     if not ok:
         return json_bad_request(_('Candidate not found or already reviewed'))
     return json_ok(accepted=accept)

@@ -60,14 +60,14 @@ npm run build:css
 ## 3. Staging Deployment
 
 1. Merge feature branch → staging (or main, depending on your workflow).
-2. Azure App Service will deploy automatically if CI/CD is configured (see `deployment/azure-app-service.md`).
-3. If deploying manually:
+2. Run **Actions -> Deploy to Webapp -> Staging** once the merge commit's "Backoffice CI gate" is green (see `deployment/azure-app-service.md`). The workflow builds the image, deploys the immutable `:<sha>` tag, and its smoke job waits for `/health/ready` to report the new commit.
+3. Migrations run automatically when the container starts (`entrypoint.sh` runs `flask db upgrade`). If you must run them by hand (break-glass; needs an SSH-enabled image):
    ```bash
-   # On the server or via az CLI
    python -m flask db upgrade
-   # Then restart the web app / swap slot
+   az webapp restart --name <webapp-name> --resource-group <rg-name>
    ```
 4. **Staging smoke test:**
+   - `GET /health/ready` → HTTP 200 (the deploy workflow already checks this and the reported `git_sha`).
    - Anonymous: `GET /` (or your configured health landing route) → HTTP 200.
    - Authenticated: login as a focal point + load a form.
    - Admin: load the assignment management page.
@@ -91,24 +91,16 @@ npm run build:css
 
 ```
 1. Take DB snapshot (mandatory before any migration)
-2. Deploy new code to staging slot
-3. Run: python -m flask db upgrade  (on production DB)
-4. Swap slots (staging → production)
-5. Verify: smoke tests on production
-6. Monitor: az webapp log tail ... for 10+ minutes post-swap
+2. Run "Deploy to Webapp" -> Production from main (same commit that passed on Staging).
+   Migrations run at container start (entrypoint.sh).
+3. Smoke job: /health/ready must report the new git_sha (automatic)
+4. Verify: smoke tests on production
+5. Monitor: az webapp log tail ... for 10+ minutes post-deploy
 ```
 
-### Slot swap (Azure App Service)
+### Staging and production are separate apps
 
-```bash
-az webapp deployment slot swap \
-  --name <webapp-name> \
-  --resource-group <rg-name> \
-  --slot staging \
-  --target-slot production
-```
-
-After swap, check **sticky settings** — `DATABASE_URL`, `SECRET_KEY`, `REDIS_URL`, `OPENAI_API_KEY` and other provider keys must be configured as **slot settings** (not swapped with slot) if they differ between slots.
+There are no deployment slots: staging (`ifrc-databank-staging-2`) and production (`ifrc-databank-app`) are separate App Services deployed by the same workflow. Check that `DATABASE_URL`, `SECRET_KEY`, `REDIS_URL`, `OPENAI_API_KEY` and other provider keys are set on **each** app and differ between them where intended (see [Azure App Service](../deployment/azure-app-service.md) §2).
 
 ---
 
@@ -143,12 +135,7 @@ In browser:
 ### Safe rollback (within same migration revision)
 
 If the new code has a bug but no schema change:
-```bash
-az webapp deployment slot swap \
-  --name <webapp-name> --resource-group <rg-name> \
-  --slot production --target-slot staging
-# (swaps back to previous code)
-```
+Run **Actions -> Deploy to Webapp** with `rollback_to_sha` set to the previous good commit SHA (the build is skipped and the app is repointed at the existing `:<sha>` image; see [Azure App Service](../deployment/azure-app-service.md) §7 for the CLI break-glass variant).
 
 ### Migration rollback (handle with extreme care)
 

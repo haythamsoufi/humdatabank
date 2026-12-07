@@ -656,7 +656,7 @@ function initPagination() {
 
     /** Build navigation controls element */
     function buildNavigationControls() {
-        const PAGINATION_LABELS = window.PAGINATION_LABELS || { previous: "Previous Page", next: "Next Page", of: "of" };
+        const PAGINATION_LABELS = window.PAGINATION_LABELS || { previous: window.t("Previous Page"), next: window.t("Next Page"), of: "of" };
         const wrapper = document.createElement('div');
         wrapper.id = 'page-navigation-controls';
         wrapper.className = 'flex items-center justify-between mt-8';

@@ -26,6 +26,7 @@ from app.services.validation.registry_service import (
 )
 from app.utils.api.api_helpers import get_json_safe
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
+from app.utils.api.api_errors import client_error_message
 from app.utils.api.api_responses import json_bad_request, json_ok
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.http.request_validation import enforce_csrf_json
@@ -36,10 +37,10 @@ def _handle_registry_mutation(operation: Callable[[], dict], *, log_label: str):
     try:
         return json_ok(row=operation())
     except (KeyError, TypeError, ValueError) as exc:
-        return json_bad_request(str(exc))
+        return json_bad_request(client_error_message(exc, context=log_label))
     except Exception as exc:
         db.session.rollback()
-        return handle_json_view_exception(exc, str(exc), log_message=f"{log_label}: {exc}")
+        return handle_json_view_exception(exc, GENERIC_ERROR_MESSAGE, log_message=f"{log_label}: {exc}")
 
 
 def _handle_registry_delete(operation: Callable[[], None], *, log_label: str):
@@ -49,7 +50,7 @@ def _handle_registry_delete(operation: Callable[[], None], *, log_label: str):
         return json_ok(deleted=True)
     except Exception as exc:
         db.session.rollback()
-        return handle_json_view_exception(exc, str(exc), log_message=f"{log_label}: {exc}")
+        return handle_json_view_exception(exc, GENERIC_ERROR_MESSAGE, log_message=f"{log_label}: {exc}")
 
 
 @bp.route("/validation-rules", methods=["GET"])
@@ -187,7 +188,7 @@ def validation_rules_question_templates_update_api(row_id: int):
         )
         return json_ok(row=row)
     except ValueError as exc:
-        return json_bad_request(str(exc))
+        return json_bad_request(client_error_message(exc, context="validation_rules_question_templates_update"))
     except Exception as exc:
         db.session.rollback()
         return handle_json_view_exception(exc, GENERIC_ERROR_MESSAGE)

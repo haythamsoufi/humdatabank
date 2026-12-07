@@ -8,6 +8,15 @@ from flask import Blueprint
 # Create main API blueprint
 api_bp = Blueprint('api', __name__, url_prefix='/api/v1')
 
+
+@api_bp.after_request
+def _api_version_headers(response):
+    """``API-Version`` on every ``/api/v1`` response; ``Deprecation``/``Sunset`` once ``API_V1_SUNSET`` is set."""
+    from app.utils.api.api_versioning import API_V1_VERSION, apply_version_headers
+
+    return apply_version_headers(response, version=API_V1_VERSION, sunset_setting="API_V1_SUNSET")
+
+
 # Register all sub-blueprints
 def register_api_blueprints(app):
     """Register all API blueprints with the main application"""

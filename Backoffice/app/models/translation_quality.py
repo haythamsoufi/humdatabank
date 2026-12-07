@@ -27,7 +27,7 @@ class TranslationString(db.Model):
     msgstr_plural = db.Column(_JSON, nullable=True)
     provenance = db.Column(db.String(40), nullable=False, default="unknown_presumed_machine", index=True)
     engine = db.Column(db.String(40), nullable=True, index=True)
-    actor_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    actor_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)  # FK index (DB-3)
     status = db.Column(db.String(20), nullable=False, default="unreviewed", index=True)
     version = db.Column(db.Integer, nullable=False, default=1)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
@@ -62,13 +62,13 @@ class TranslationEntityProvenance(db.Model):
     __tablename__ = "translation_entity_provenance"
 
     id = db.Column(db.Integer, primary_key=True)
-    entity_type = db.Column(db.String(80), nullable=False, index=True)
-    entity_id = db.Column(db.Integer, nullable=False, index=True)
+    entity_type = db.Column(db.String(80), nullable=False)
+    entity_id = db.Column(db.Integer, nullable=False)
     field_name = db.Column(db.String(80), nullable=False)
     locale = db.Column(db.String(10), nullable=False)
     provenance = db.Column(db.String(40), nullable=False, default="unknown_presumed_machine")
     engine = db.Column(db.String(40), nullable=True)
-    actor_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    actor_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)  # FK index (DB-3)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
     __table_args__ = (
@@ -76,6 +76,9 @@ class TranslationEntityProvenance(db.Model):
             "entity_type", "entity_id", "field_name", "locale",
             name="uq_translation_entity_prov",
         ),
+        # Names match migration add_translation_quality_tables (DB-2).
+        db.Index("ix_translation_entity_prov_type", "entity_type"),
+        db.Index("ix_translation_entity_prov_entity", "entity_id"),
     )
 
 

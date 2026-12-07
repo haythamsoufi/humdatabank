@@ -116,6 +116,10 @@ def create_app(config_name=None):
     from app.runtime.logging_config import configure_access_log_filters
     configure_access_log_filters(app)
 
+    # OPS-5: JSON logs (LOG_FORMAT=json) + Azure Monitor / Sentry, all env-gated and non-fatal.
+    from app.runtime.observability import init_observability
+    init_observability(app)
+
     from app.services.monitoring.memory import memory_monitor
     from app.services.monitoring.system import system_monitor
     from app.services.monitoring import slow_requests
@@ -167,7 +171,14 @@ def create_app(config_name=None):
         from app.plugins.form_integration import FormIntegration
         app.plugin_manager = PluginManager(app)
         app.form_integration = FormIntegration(app.plugin_manager)
-        app.plugin_manager.load_plugins()
+        try:
+            app.plugin_manager.load_plugins()
+        except Exception:
+            # One broken plugin must not abort app creation (hooks are guarded per plugin in the manager).
+            app.logger.exception("Plugin loading failed; continuing with the plugins loaded so far")
+        # Fatal by design in production/staging: stored plugin secrets without PLUGIN_SECRETS_KEY.
+        from app.plugins.secret_store import enforce_plugin_secrets_policy
+        enforce_plugin_secrets_policy(app)
         app.plugin_manager.register_template_loader()
         app.plugin_manager.register_context_processors()
     elif app.debug and not is_reloading and not app.config.get('TESTING'):
@@ -194,7 +205,11 @@ def create_app(config_name=None):
     if hasattr(app, 'plugin_manager') and (
         not app.debug or serves_http or app.config.get('TESTING')
     ):
-        app.plugin_manager.register_blueprints()
+        try:
+            app.plugin_manager.register_blueprints()
+        except Exception:
+            # Per-plugin hooks are already guarded; this keeps a manager-level bug from aborting app creation.
+            app.logger.exception("Plugin blueprint registration failed; continuing without it")
         app.plugin_manager.register_activation_guard()
 
     from app.middleware.error_handlers import register_error_handlers
@@ -269,11 +284,20 @@ def _configure_cors(app, selected_config_name):
         "allow_headers": [
             "Content-Type", "Authorization", "X-API-Key", "Cookie", "Accept",
             "X-Requested-With", "X-CSRFToken", "X-CSRF-Token",
+            # Mobile/web-client headers (Flutter web, embedded WebViews).
+            "X-App-Version", "X-Device-Token", "X-Mobile-Auth", "Idempotency-Key", "X-Request-ID",
         ],
-        "expose_headers": ["Content-Disposition", "Content-Length"],
+        "expose_headers": [
+            "Content-Disposition", "Content-Length", "Retry-After", "X-Request-ID",
+            "API-Version", "Deprecation", "Sunset", "ETag", "Idempotency-Replayed",
+        ],
         "supports_credentials": True,
     }
+    # The mobile API authenticates with a Bearer JWT, never with cookies: browsers must not send
+    # credentials cross-origin to it (the more specific resource wins over ``/api/*``).
+    mobile_cors = dict(api_cors, supports_credentials=False)
     CORS(app, resources={
+        r"/api/mobile/*": mobile_cors,
         r"/api/*": api_cors,
         r"/publications/*": {
             "origins": cors_origins,

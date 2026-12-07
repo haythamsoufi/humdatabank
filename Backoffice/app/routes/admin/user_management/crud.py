@@ -27,6 +27,7 @@ from app.services.organization.authorization_service import AuthorizationService
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_responses import json_bad_request, json_forbidden, json_ok
 from app.utils.common.error_handling import handle_json_view_exception
+from app.utils.http.pagination_params import clamp_int
 from app.utils.organization.entity_groups import get_enabled_entity_groups
 from app.utils.profiles.profile_utils import PROFILE_COLORS
 from app.models.system import UserDevice
@@ -61,19 +62,32 @@ from .helpers import (
 )
 
 
+USERS_PER_PAGE_DEFAULT = 1000
+USERS_PER_PAGE_MAX = 5000
+
+
 # === User Management Routes ===
 @bp.route("/users", methods=["GET"])
 @permission_required('admin.users.view')
 def manage_users():
-    # Default ordering for the Users grid: stable, predictable by primary key
-    users = User.query.order_by(User.id.asc()).all()
+    # Default ordering for the Users grid: stable, predictable by primary key.
+    # Server-side pagination (DB-5): the grid is client-side (AG Grid), so the default page is
+    # large; ``?page=`` / ``?per_page=`` bound memory and the IN (...) lists below.
+    page = clamp_int(request.args.get("page"), 1, minimum=1, maximum=100000)
+    per_page = clamp_int(request.args.get("per_page"), USERS_PER_PAGE_DEFAULT, minimum=1, maximum=USERS_PER_PAGE_MAX)
+    users_pagination = User.query.order_by(User.id.asc()).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
+    users = users_pagination.items
+    # Plain ids: a savepoint/session rollback below must not force per-row refreshes of `users`.
+    page_user_ids = [u.id for u in users]
     # Preload RBAC roles and access groups for display (avoid N+1 queries in templates).
     # Access Groups share rbac_user_role but are not permission roles.
     rbac_roles_by_user_id = {}
     access_groups_by_user_id = {}
     try:
         from app.models.rbac import RbacUserRole, RbacRole
-        user_ids = [u.id for u in users]
+        user_ids = page_user_ids
         user_roles = RbacUserRole.query.filter(RbacUserRole.user_id.in_(user_ids)).all() if user_ids else []
         role_ids = list({ur.role_id for ur in user_roles})
         roles = RbacRole.query.filter(RbacRole.id.in_(role_ids)).all() if role_ids else []
@@ -90,7 +104,8 @@ def manage_users():
         for groups in access_groups_by_user_id.values():
             groups.sort(key=lambda item: (item.get("name") or "").casefold())
     except Exception as e:
-        current_app.logger.debug("rbac_roles_by_user_id query failed: %s", e)
+        current_app.logger.warning("rbac_roles_by_user_id query failed: %s", e, exc_info=True)
+        safe_rollback(reason="manage_users_rbac_roles")
         rbac_roles_by_user_id = {}
         access_groups_by_user_id = {}
 
@@ -101,7 +116,7 @@ def manage_users():
     try:
         from sqlalchemy import func
 
-        user_ids = [u.id for u in users]
+        user_ids = page_user_ids
         users_by_id = {u.id: u for u in users}
         if user_ids:
             # Counts by (user_id, entity_type)
@@ -133,6 +148,14 @@ def manage_users():
                 .order_by(Country.name.asc())
                 .all()
             )
+            # FDS members may sit on another page of the (paginated) user list: load the missing ones.
+            missing_fds_ids = {
+                int(row[2]) for row in country_rows
+                if row[2] is not None and int(row[2]) not in users_by_id
+            }
+            if missing_fds_ids:
+                for extra_user in User.query.filter(User.id.in_(missing_fds_ids)).all():
+                    users_by_id[extra_user.id] = extra_user
             fds_members_by_target = {}
             for uid, cname, fds_member_user_id in country_rows:
                 target_user_id = int(uid)
@@ -163,7 +186,8 @@ def manage_users():
                 for uid, members in fds_members_by_target.items()
             }
     except Exception as e:
-        current_app.logger.debug("entity_counts/user_countries query failed: %s", e)
+        current_app.logger.warning("entity_counts/user_countries query failed: %s", e, exc_info=True)
+        safe_rollback(reason="manage_users_entity_counts")
         entity_counts_by_user_id = {}
         user_countries_by_id = {}
         fds_members_by_user_id = {}
@@ -172,7 +196,7 @@ def manage_users():
     try:
         from sqlalchemy import func
 
-        user_ids = [u.id for u in users]
+        user_ids = page_user_ids
         if user_ids:
             last_login_rows = (
                 db.session.query(
@@ -190,7 +214,8 @@ def manage_users():
                 int(uid): ts for uid, ts in last_login_rows if uid is not None and ts is not None
             }
     except Exception as e:
-        current_app.logger.debug("last_login_by_user_id query failed: %s", e)
+        current_app.logger.warning("last_login_by_user_id query failed: %s", e, exc_info=True)
+        safe_rollback(reason="manage_users_last_login")
         last_login_by_user_id = {}
 
     # Get all countries and group by region
@@ -212,6 +237,7 @@ def manage_users():
 
     return render_template("admin/user_management/users.html",
                            users=users,
+                           users_pagination=users_pagination,
                            title="Users",
                            Country=Country,
                            countries_by_region=countries_by_region,
@@ -1214,6 +1240,18 @@ def edit_user(user_id):
                     flash("Password does not meet strength requirements: " + " ".join(pw_errors), "warning")
                     return redirect(url_for("user_management.edit_user", user_id=user.id))
                 user.set_password(form.password.data)
+                # SEC-11: an admin-set password must end the user's other sessions / mobile
+                # token families. Skipped when editing yourself (you keep your own session).
+                if user.id != current_user.id:
+                    try:
+                        from app.services.platform.user_analytics_service import revoke_all_user_sessions
+                        revoke_all_user_sessions(user.id, 'password_reset_by_admin')
+                    except Exception:
+                        current_app.logger.error(
+                            "Failed to revoke sessions after admin password change for user %s",
+                            user.id,
+                            exc_info=True,
+                        )
 
             # Update country assignments — requires entity grants permission.
             if 'countries' in enabled_entity_groups:
@@ -1589,24 +1627,47 @@ def delete_user(user_id):
         flash("You cannot delete your own account.", "danger")
         return redirect(url_for("user_management.manage_users"))
 
-    # Store user info for audit logging before deletion
+    from app.services.platform import user_lifecycle as lifecycle
+
+    if lifecycle.is_placeholder_user(user):
+        flash("The 'Deleted user' placeholder account cannot be deleted.", "danger")
+        return redirect(url_for("user_management.manage_users"))
+
+    # Server-validated confirmation: the signed token comes from the deletion preview and
+    # the actor must type the target's email (PL-4).
+    refusal = lifecycle.verify_deletion_confirmation(
+        request.form.get('confirmation_token'),
+        request.form.get('confirm_email'),
+        actor_id=current_user.id,
+        target_id=user.id,
+        target_email=user.email,
+    )
+    if refusal:
+        flash(refusal, "danger")
+        return redirect(url_for("user_management.edit_user", user_id=user_id))
+    erase = request.form.get('erase') == '1'
+
+    # Store user info for the flash message before deletion
     user_email = user.email
-    user_name = user.name
+    email_digest = lifecycle.email_digest(user_email)
 
     try:
         # Cascade first; if it raises, no audit entry is written for a deletion that never happened.
-        # user_email / user_name are captured above so they survive after the user record is deleted.
-        _cascade_delete_user_related(user)
+        summary = _cascade_delete_user_related(user, erase=erase)
 
+        # The audit entry identifies the user by id + a one-way digest, never the raw
+        # email/name (PL-15); the actor snapshot on tombstoned rows carries accountability.
         log_admin_action(
             action_type='user_delete',
-            description=f'Deleted user: {user_email}',
+            description=f'{"Erased" if erase else "Deleted"} user #{user_id}',
             target_type='user',
             target_id=user_id,
-            target_description=f'{user_name or user_email}',
+            target_description=f'user #{user_id}',
             old_values={
-                'email': user_email,
-                'name': user_name,
+                'user_id': user_id,
+                'email_digest': email_digest,
+                'erase': erase,
+                'summary': summary,
             },
             risk_level='medium'
         )
@@ -1614,7 +1675,7 @@ def delete_user(user_id):
         flash(f"User {user_email} deleted successfully.", "success")
     except Exception as e:
         request_transaction_rollback()
-        current_app.logger.error(f"Error deleting user {user_id} ({user_email}): {e}", exc_info=True)
+        current_app.logger.error(f"Error deleting user {user_id}: {e}", exc_info=True)
         flash(
             "Unable to delete user due to existing linked data. "
             "You can deactivate the user instead so they cannot log in.",
@@ -1633,8 +1694,47 @@ def user_deletion_preview(user_id):
         return json_forbidden('Only system managers can delete users.')
     user = User.query.get_or_404(user_id)
     try:
+        from app.services.platform import user_lifecycle as lifecycle
+
         preview = _get_user_deletion_preview(user)
-        return json_ok(preview=preview)
+        return json_ok(
+            preview=preview,
+            confirmation_token=lifecycle.issue_deletion_token(current_user.id, user.id),
+            confirm_email_hint=user.email,
+        )
+    except Exception as e:
+        return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
+
+
+@bp.route("/users/<int:user_id>/data-export", methods=["GET"])
+@permission_required('admin.users.delete')
+def user_data_export(user_id):
+    """Download a JSON export of the personal data held about a user (GDPR access request)."""
+    from flask import Response
+    import json as _json
+
+    from app.services.platform import user_lifecycle as lifecycle
+
+    if not current_user.is_authenticated or not AuthorizationService.is_system_manager(current_user):
+        return json_forbidden('Only system managers can export user data.')
+    user = User.query.get_or_404(user_id)
+    try:
+        payload = lifecycle.export_user_data(user)
+        log_admin_action(
+            action_type='user_data_export',
+            description=f'Exported personal data of user #{user_id}',
+            target_type='user',
+            target_id=user_id,
+            target_description=f'user #{user_id}',
+            risk_level='medium',
+        )
+        response = Response(
+            _json.dumps(payload, ensure_ascii=False, indent=2, default=str),
+            mimetype='application/json',
+        )
+        response.headers['Content-Disposition'] = f'attachment; filename="user-{user_id}-data-export.json"'
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     except Exception as e:
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
@@ -1659,6 +1759,12 @@ def archive_user(user_id):
         user.deactivated_at = None if new_active else db.func.now()
 
         db.session.flush()
+
+        if not new_active:
+            # Cut off sessions, mobile refresh-token families, API keys and devices now
+            # rather than letting them live until they expire (PL-10).
+            from app.utils.auth.account_deactivation import revoke_user_access_on_deactivation
+            revoke_user_access_on_deactivation(user.id, revoked_by_user_id=current_user.id)
 
         action = "reactivated" if new_active else "deactivated"
         log_admin_action(

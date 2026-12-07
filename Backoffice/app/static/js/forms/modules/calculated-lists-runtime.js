@@ -38,7 +38,7 @@ function declaredCalculatedListAdapterSpecs() {
         const parsed = JSON.parse(node.textContent);
         return Array.isArray(parsed) ? parsed : [];
     } catch (err) {
-        debugWarn(MODULE, 'Failed to parse calculated-list adapters', err);
+        debugWarn(MODULE, window.t('Failed to parse calculated-list adapters'), err);
         return [];
     }
 }
@@ -179,7 +179,7 @@ export function initCalculatedLists() {
             return;
         }
         loadDeclaredCalculatedListAdapters().then(checkAndInit).catch((err) => {
-            debugWarn(MODULE, 'Calculated list adapters failed to load', err);
+            debugWarn(MODULE, window.t('Calculated list adapters failed to load'), err);
             checkAndInit();
         });
     };
@@ -380,7 +380,7 @@ function setupCalculatedSelect(selectElement) {
         debugLog(MODULE, `Parsed filters:`, filters);
     } catch (e) {
         debugError(MODULE, `❌ Failed to parse filters for ${selectElement.id}:`, e);
-        debugWarn(MODULE, 'Failed to parse listFilters for', selectElement, e);
+        debugWarn(MODULE, window.t('Failed to parse listFilters for'), selectElement, e);
     }
 
     // Identify dependencies (other field IDs referenced via value_field_id)
@@ -512,7 +512,7 @@ function setupCalculatedMultiSelect(multiSelectDiv) {
         debugLog(MODULE, `Parsed filters:`, filters);
     } catch (e) {
         debugError(MODULE, `❌ Failed to parse filters for ${multiSelectDiv.id}:`, e);
-        debugWarn(MODULE, 'Failed to parse listFilters for', multiSelectDiv, e);
+        debugWarn(MODULE, window.t('Failed to parse listFilters for'), multiSelectDiv, e);
     }
 
     // Identify dependencies (other field IDs referenced via value_field_id)
@@ -922,7 +922,7 @@ async function refreshSelectOptions(selectElement, lookupListId, displayColumn, 
         } else {
             clearSelectStaleSavedValue(selectElement);
             selectElement.value = '';
-            debugLog(MODULE, 'Reset to empty (no previous value)');
+            debugLog(MODULE, window.t('Reset to empty (no previous value)'));
         }
 
         if (window.applyUniqueSectionOptions) {
@@ -1011,7 +1011,7 @@ async function refreshMultiSelectOptions(multiSelectDiv, fieldId, lookupListId, 
         const dropdown = multiSelectDiv.querySelector('.multi-select-dropdown');
         if (!dropdown) {
             debugError(MODULE, `❌ Could not find dropdown container for multi-select ${multiSelectDiv.id}`);
-            debugWarn(MODULE, 'Could not find dropdown container for multi-select', multiSelectDiv);
+            debugWarn(MODULE, window.t('Could not find dropdown container for multi-select'), multiSelectDiv);
             return;
         }
 

@@ -167,7 +167,7 @@ class TestIssueTokensLockout:
         from app.utils.auth.login_security import ACCOUNT_LOCKOUT_THRESHOLD, record_login_failure
         with app.app_context():
             for _ in range(ACCOUNT_LOCKOUT_THRESHOLD):
-                record_login_failure('mobile@test.com')
+                record_login_failure('mobile@test.com', ip='127.0.0.1')  # Flask test client address
         resp = client.post(f'{PREFIX}/auth/token', json={
             'email': 'mobile@test.com', 'password': 'MobilePass123!',
         })

@@ -496,7 +496,7 @@
 {% endif %}
 
 <!-- Styled Confirm/Alert Modal (consistent with entry form modals) -->
-<div id="styled-message-modal" class="fixed inset-0 bg-gray-800 bg-opacity-75 overflow-y-auto h-full w-full hidden z-50 flex items-center justify-center px-4">
+<div id="styled-message-modal" class="fixed inset-0 bg-gray-800 bg-opacity-75 overflow-y-auto h-full w-full hidden z-50 flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-label="{{ _('Message')|forceescape }}" tabindex="-1">
     <div class="relative mx-auto w-full max-w-lg bg-white rounded-lg shadow-xl">
         <button type="button" id="styled-message-close" class="absolute top-3 right-3 btn-close-icon text-gray-400 hover:text-gray-600" aria-label="{{ _('Close modal')|forceescape }}">
             <i class="fas fa-times w-6 h-6"></i>
@@ -645,7 +645,7 @@
                 var id = params.value;
                 if (base && String(base).trim()) {
                     var b = String(base).replace(/\/+$/, '');
-                    return '<a href="' + b + '/IndicatorDetail/' + id + '" target="_blank" class="hover:underline font-medium text-blue-600">' + id + '</a>';
+                    return '<a href="' + b + '/IndicatorDetail/' + id + '" target="_blank" rel="noopener noreferrer" class="hover:underline font-medium text-blue-600">' + id + '</a>';
                 }
                 return '<span class="font-medium text-gray-800">' + id + '</span>';
             },

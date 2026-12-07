@@ -60,7 +60,7 @@ export const TranslationUtils = (() => {
     {
       const icon = document.createElement('i');
       icon.className = 'fas fa-exclamation-triangle w-4 h-4 mr-2 text-red-500';
-      button.append(icon, document.createTextNode('Translation Failed'));
+      button.append(icon, document.createTextNode(window.t('Translation Failed')));
     }
     button.classList.add('bg-red-600', 'hover:bg-red-700');
     button.classList.remove('bg-green-600', 'hover:bg-green-700');
@@ -72,13 +72,13 @@ export const TranslationUtils = (() => {
       button.classList.add('bg-green-600', 'hover:bg-green-700');
     }, restoreDelayMs);
     if (alertOnError) {
-      if (window.showAlert) window.showAlert('Translation failed: ' + errorMessage, 'error');
+      if (window.showAlert) window.showAlert(window.tf('Translation failed: %(error)s', { error: errorMessage }), 'error');
     }
   }
 
   function handleAutoTranslateResponse(response) {
     if (!response) {
-      throw new Error('No response from translation service');
+      throw new Error(window.t('No response from translation service'));
     }
 
     const parseJsonSafe = () =>

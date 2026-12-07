@@ -1,0 +1,39 @@
+# Coverage configuration for the Backoffice test suite (OPS-19).
+#
+# Why this file exists: the [coverage:run] / [coverage:report] sections that used to live in
+# pytest.ini were never read - coverage.py only reads .coveragerc, setup.cfg, tox.ini and
+# pyproject.toml, not pytest.ini. That is why `plugins/pb_progress` / `plugins/emergency_operations`
+# looked "excluded": the omit globs were dead (and the first one pointed at a path that does not
+# exist; the P&B plugin lives in plugins/ifrc/pb_progress).
+#
+# Plugins are first-party code with their own tests (see testpaths in pytest.ini), so they are
+# measured. Only tests, migrations, scripts and vendored/generated paths are omitted.
+# Usage:  pytest --cov=app --cov=plugins --cov-report=term-missing --cov-report=xml:coverage.xml
+[run]
+source =
+    app
+    plugins
+omit =
+    */tests/*
+    */migrations/*
+    */__pycache__/*
+    */venv/*
+    */env/*
+    */site-packages/*
+    */scripts/*
+    */visuals/_debug_figures/*
+[report]
+precision = 2
+show_missing = True
+skip_covered = False
+exclude_lines =
+    pragma: no cover
+    def __repr__
+    raise AssertionError
+    raise NotImplementedError
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:
+    @abstractmethod
+
+[xml]
+output = coverage.xml

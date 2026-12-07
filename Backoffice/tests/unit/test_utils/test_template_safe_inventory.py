@@ -13,6 +13,11 @@ Justifications for the reviewed entries:
   ``format_activity_value`` / ``render_matrix_change`` return ``escape``-d output.
 - forms/entry_form/*: ``form_integration.render_custom_field_entry_form`` returns ``Markup``
   built from an autoescaped plugin template (or the escaped fallback).
+- forms/entry_form/partials/_data_change_history.html: same ``format_activity_value`` /
+  ``render_matrix_change`` helpers (they ``escape`` every interpolated value but return plain ``str``);
+  these 5 usages already exist at HEAD and were simply missing from this inventory.
+- Translated sentences with HTML placeholders use ``macros/i18n_html.html`` (strong/span/code),
+  not ``'<strong>..'|safe``.
 - Remaining multi-line/JS entries wrap ``_()``/``url_for`` values already passed through ``tojson``.
 """
 import re
@@ -26,6 +31,7 @@ _REVIEWED = {
     "app/templates/core/activity_items_partial.html": 10,
     "app/templates/core/dashboard/_admin_panel.html": 10,
     "app/templates/forms/entry_form/entry_form.html": 2,
+    "app/templates/forms/entry_form/partials/_data_change_history.html": 5,
     "app/templates/macros/excel_import_dropzone.html": 2,
     "app/templates/macros/excel_io_modal.html": 31,
     "app/templates/macros/modal_shell.html": 1,

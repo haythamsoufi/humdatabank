@@ -2,6 +2,23 @@
  * Field mapping review page — link draft fields to published stable_key identity.
  */
 
+function msg(key, fallback) {
+    const el = document.getElementById('field-mapping-i18n');
+    return (el && el.dataset[key]) || fallback;
+}
+
+function fmt(template, params) {
+    return String(template).replace(/%\((\w+)\)s/g, (m, k) => (params && k in params ? String(params[k]) : m));
+}
+
+function notify(message, type) {
+    if (typeof window.showAlert === 'function') {
+        window.showAlert(message, type || 'error');
+    } else if (typeof console !== 'undefined') {
+        console.warn(message);
+    }
+}
+
 function getCsrfToken() {
     const el = document.getElementById('field-mapping-csrf');
     return el ? el.value : '';
@@ -41,20 +58,18 @@ async function linkRow(rowEl, publishedStableKey, confirmReassign = false, confi
         });
         if (resp.status === 409 && data.type_mismatch) {
             const mismatchMessage =
-                `${data.error || 'These fields differ.'}\n\n` +
-                'Link them anyway? Check the field mapping guide before confirming.';
+                `${data.error || msg('fieldsDiffer', 'These fields differ.')}\n\n` +
+                msg('mismatchBody', window.t('Link them anyway? Check the field mapping guide before confirming.'));
             setButtonsLoading(rowEl, false);
             if (window.showConfirmation) {
                 window.showConfirmation(
                     mismatchMessage,
                     () => { linkRow(rowEl, publishedStableKey, confirmReassign, true); },
                     null,
-                    'Link anyway',
-                    'Cancel',
-                    'Fields differ'
+                    msg('linkAnyway', window.t('Link anyway')),
+                    msg('cancel', 'Cancel'),
+                    msg('fieldsDifferTitle', window.t('Fields differ'))
                 );
-            } else if (window.confirm(mismatchMessage)) {
-                await linkRow(rowEl, publishedStableKey, confirmReassign, true);
             }
             return;
         }
@@ -63,34 +78,38 @@ async function linkRow(rowEl, publishedStableKey, confirmReassign = false, confi
             const published = data.published_item || data.published_section;
             const existingLabel = existing?.label || existing?.name || existing?.id;
             const publishedLabel = published?.label || published?.name || published?.id;
-            const draftLabel = rowEl.dataset.draftLabel || 'this field';
-            const message =
-                `Published field "${publishedLabel}" is already linked to draft field "${existingLabel}".\n\n` +
-                `Link it to "${draftLabel}" instead?\n` +
-                `"${existingLabel}" will become a new field (submission data will not carry forward to it).`;
+            const draftLabel = rowEl.dataset.draftLabel || msg('thisField', 'this field');
+            const message = fmt(
+                msg('reassignMessage', ''),
+                { published: publishedLabel, existing: existingLabel, draft: draftLabel }
+            );
             setButtonsLoading(rowEl, false);
             if (window.showConfirmation) {
                 window.showConfirmation(
                     message,
                     () => { linkRow(rowEl, publishedStableKey, true, confirmTypeMismatch); },
                     null,
-                    'Confirm reassign',
-                    'Cancel',
-                    'Reassign field link?'
+                    msg('reassignConfirm', window.t('Confirm reassign')),
+                    msg('cancel', 'Cancel'),
+                    msg('reassignTitle', window.t('Reassign field link?'))
                 );
-            } else if (window.confirm(message)) {
-                await linkRow(rowEl, publishedStableKey, true, confirmTypeMismatch);
             }
             return;
         }
         if (!resp.ok || !data.success) {
-            window.alert(data.error || 'Link failed.');
+            notify(data.error || msg('linkFailed', window.t('Link failed.')), 'error');
             return;
         }
         if (data.warnings && data.warnings.length) {
-            window.alert(data.warnings.join('\n'));
+            // Warnings are server-provided text; show them, then reload once the user acknowledges.
+            if (typeof window.showAlert === 'function') {
+                window.showAlert(data.warnings.join('\n'), 'warning', null, () => location.reload());
+                return;
+            }
         }
         location.reload();
+    } catch (err) {
+        notify((err && err.message) || msg('linkFailed', window.t('Link failed.')), 'error');
     } finally {
         setButtonsLoading(rowEl, false);
     }
@@ -103,10 +122,12 @@ async function unlinkRow(rowEl) {
     try {
         const { resp, data } = await postJson(unlinkUrl, {});
         if (!resp.ok || !data.success) {
-            window.alert(data.error || 'Could not mark as new field.');
+            notify(data.error || msg('unlinkFailed', window.t('Could not mark as new field.')), 'error');
             return;
         }
         location.reload();
+    } catch (err) {
+        notify((err && err.message) || msg('unlinkFailed', window.t('Could not mark as new field.')), 'error');
     } finally {
         setButtonsLoading(rowEl, false);
     }
@@ -193,7 +214,7 @@ function wireFieldMappingPage() {
             applyBtn.addEventListener('click', () => {
                 const key = selectEl.value;
                 if (!key) {
-                    window.alert('Select a published field or section first.');
+                    notify(msg('selectFirst', window.t('Select a published field or section first.')), 'warning');
                     return;
                 }
                 linkRow(rowEl, key, false);
@@ -203,11 +224,14 @@ function wireFieldMappingPage() {
         const unlinkBtn = rowEl.querySelector('[data-action="unlink"]');
         if (unlinkBtn) {
             unlinkBtn.addEventListener('click', () => {
-                const msg = 'Mark this as a new field? Submission data will not carry forward to it on deploy.';
                 if (window.showConfirmation) {
-                    window.showConfirmation(msg, () => unlinkRow(rowEl), null, 'Mark as new', 'Cancel');
-                } else if (window.confirm(msg)) {
-                    unlinkRow(rowEl);
+                    window.showConfirmation(
+                        msg('markNewMessage', ''),
+                        () => unlinkRow(rowEl),
+                        null,
+                        msg('markNewConfirm', window.t('Mark as new')),
+                        msg('cancel', 'Cancel')
+                    );
                 }
             });
         }

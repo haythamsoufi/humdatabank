@@ -200,7 +200,9 @@ class TestServiceWorkerDoesNotReusePathnameOnlyCache:
         assert "u.search" in source
         assert "stripping query/hash" not in source
         assert "cache-first and ignore querystring" not in source
-        assert "cache: 'reload'" in source
+        # FE-12: no blanket `cache: 'reload'`; ?v= URLs are content-addressed (cache-first).
+        assert "cache: 'reload'" not in source
+        assert "isVersionedUrl" in source
         assert "isCodeAsset" in source
 
 

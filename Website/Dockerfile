@@ -1,9 +1,13 @@
+# syntax=docker/dockerfile:1
 FROM node:20-alpine AS builder
 WORKDIR /app
 
-# Build-time environment variables (can be passed as --build-arg)
+# Build-time environment variables (can be passed as --build-arg).
+# The Backoffice API key is NOT a build arg / ENV: build args and ENV values are stored in image
+# history and NEXT_PUBLIC_* values are compiled into browser bundles. Pass it as a BuildKit secret:
+#   docker build --secret id=backoffice_api_key,env=BACKOFFICE_API_KEY ./Website
+# and provide BACKOFFICE_API_KEY as a runtime environment variable when running the container.
 ARG NEXT_PUBLIC_API_URL
-ARG NEXT_PUBLIC_API_KEY
 ARG NEXT_INTERNAL_API_URL
 ARG NEXT_PUBLIC_USE_LOCAL_STORE=true
 ARG NEXT_PUBLIC_FORCE_API=false
@@ -12,7 +16,6 @@ ARG SYNC_DATA_DURING_BUILD=false
 
 # Set environment variables for build (available during build and runtime)
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
-ENV NEXT_PUBLIC_API_KEY=${NEXT_PUBLIC_API_KEY}
 ENV NEXT_INTERNAL_API_URL=${NEXT_INTERNAL_API_URL}
 ENV NEXT_PUBLIC_USE_LOCAL_STORE=${NEXT_PUBLIC_USE_LOCAL_STORE}
 ENV NEXT_PUBLIC_FORCE_API=${NEXT_PUBLIC_FORCE_API}
@@ -52,20 +55,22 @@ RUN echo "🔍 Verifying build environment..." && \
 
 # Create data directory and optionally sync data
 # Set SYNC_DATA_DURING_BUILD=true to enable data sync during build
-RUN mkdir -p data && \
-    if [ "$SYNC_DATA_DURING_BUILD" = "true" ] && [ -n "$NEXT_PUBLIC_API_URL" ] && [ -n "$NEXT_PUBLIC_API_KEY" ]; then \
+RUN --mount=type=secret,id=backoffice_api_key \
+    mkdir -p data && \
+    if [ "$SYNC_DATA_DURING_BUILD" = "true" ] && [ -n "$NEXT_PUBLIC_API_URL" ] && [ -s /run/secrets/backoffice_api_key ]; then \
       echo "🔄 Syncing data from API during build..." && \
-      node scripts/sync-data.js 2>&1 || echo "⚠️ Data sync failed, continuing build"; \
+      BACKOFFICE_API_KEY="$(cat /run/secrets/backoffice_api_key)" node scripts/sync-data.js 2>&1 || echo "⚠️ Data sync failed, continuing build"; \
     else \
       touch data/.gitkeep && \
-      echo "📁 Data directory created (sync skipped - set SYNC_DATA_DURING_BUILD=true to enable)"; \
+      echo "📁 Data directory created (sync skipped - set SYNC_DATA_DURING_BUILD=true and pass the backoffice_api_key secret to enable)"; \
     fi
-
 # Run the build with increased memory and full output
 # Next.js will show detailed errors automatically
-RUN echo "🏗️  Starting Next.js build..." && \
+RUN --mount=type=secret,id=backoffice_api_key \
+    echo "🏗️  Starting Next.js build..." && \
     echo "Environment: NODE_ENV=$NODE_ENV" && \
     echo "Memory limit: 4GB" && \
+    BACKOFFICE_API_KEY="$(cat /run/secrets/backoffice_api_key 2>/dev/null)" \
     NODE_OPTIONS="--max-old-space-size=4096" npm run build
 
 # Production runtime image
@@ -74,7 +79,6 @@ WORKDIR /app
 
 # Accept build args to pass environment variables to runtime
 ARG NEXT_PUBLIC_API_URL
-ARG NEXT_PUBLIC_API_KEY
 ARG NEXT_INTERNAL_API_URL
 ARG NEXT_PUBLIC_USE_LOCAL_STORE=true
 ARG NEXT_PUBLIC_FORCE_API=false
@@ -83,24 +87,30 @@ ARG NEXT_PUBLIC_FORCE_API=false
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
-ENV NEXT_PUBLIC_API_KEY=${NEXT_PUBLIC_API_KEY}
 ENV NEXT_INTERNAL_API_URL=${NEXT_INTERNAL_API_URL}
 ENV NEXT_PUBLIC_USE_LOCAL_STORE=${NEXT_PUBLIC_USE_LOCAL_STORE}
 ENV NEXT_PUBLIC_FORCE_API=${NEXT_PUBLIC_FORCE_API}
 
-# Copy production node_modules and build output
-COPY --from=builder /app/package*.json ./
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/next.config.js ./next.config.js
+# Copy production node_modules and build output. Files are owned by the unprivileged `node` user
+# (uid 1000, built into node:alpine) because the server writes to ./data (dataStore sync) and ./.next/cache at runtime.
+COPY --from=builder --chown=node:node /app/package*.json ./
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/.next ./.next
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/next.config.js ./next.config.js
+# next.config.js requires this at boot to fail fast when BACKOFFICE_API_KEY is unset
+COPY --from=builder --chown=node:node /app/lib/serverApiKey.js ./lib/serverApiKey.js
 # Copy PostCSS and Tailwind config files (needed for runtime CSS processing if any)
-COPY --from=builder /app/postcss.config.js ./postcss.config.js
-COPY --from=builder /app/tailwind.config.js ./tailwind.config.js
+COPY --from=builder --chown=node:node /app/postcss.config.js ./postcss.config.js
+COPY --from=builder --chown=node:node /app/tailwind.config.js ./tailwind.config.js
 # Copy data directory (may be empty if sync failed, but directory structure is preserved)
-COPY --from=builder /app/data ./data
+COPY --from=builder --chown=node:node /app/data ./data
 # Copy config.env.example as reference (optional, for documentation)
-COPY --from=builder /app/config.env.example ./config.env.example
+COPY --from=builder --chown=node:node /app/config.env.example ./config.env.example
+
+# F31: do not run the Next.js server as root. If ./data is a bind mount or volume, make it writable by
+# uid 1000 (e.g. `chown -R 1000:1000 <dir>`); a root-owned mount makes the data sync fail with EACCES.
+USER node
 
 EXPOSE 3000
 

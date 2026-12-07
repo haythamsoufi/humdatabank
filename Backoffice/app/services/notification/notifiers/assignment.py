@@ -15,6 +15,7 @@ from app.services.notification.assignment_review_recipient import (
     resolve_submission_review_recipient_user_ids,
 )
 from app.services.notification.creation import create_notification
+from app.services.assignments.deadlines import format_due_date
 
 from app.services.notification.core import (
     log_entity_activity,
@@ -319,7 +320,7 @@ def preview_assignment_created_grouped_email(
         assigned_form_id=0,
     )
 
-    due_date_str = due_date.strftime('%Y-%m-%d') if due_date else _('No deadline set')
+    due_date_str = format_due_date(due_date) if due_date else _('No deadline set')
     message_params = _build_assignment_notification_params(
         aes, assigned_form, template_name, due_date_str=due_date_str
     )
@@ -432,7 +433,7 @@ def notify_assignment_created(
     # Create notifications for focal points using translation keys
     # Use assigned_form_id instead of AES ID for related_object_id to ensure proper deduplication
     # across multiple entities in the same assignment
-    due_date_str = aes.due_date.strftime('%Y-%m-%d') if aes.due_date else _('No deadline set')
+    due_date_str = format_due_date(aes.due_date) if aes.due_date else _('No deadline set')
     message_params = _build_assignment_notification_params(
         aes, assigned_form, template_name, due_date_str=due_date_str
     )

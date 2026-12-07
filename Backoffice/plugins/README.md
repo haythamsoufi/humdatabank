@@ -172,14 +172,34 @@ Admin-feature plugins (`is_admin_feature()`) register via the admin-feature blue
 - Bundled plugins (`plugins/metadata.py::BUNDLED_PLUGIN_IDS`: their code ships in the repository and core imports it) cannot be uninstalled, because that would delete tracked code. They can be deactivated unless another active plugin requires them. `FIRST_PARTY_PLUGIN_IDS` only drives author metadata.
 - `get_optional_plugins()` declares soft dependencies: the plugin works without them, and the management page warns while they are inactive. Required-dependency cycles are logged at load.
 - Activation state is re-read from the database at most every `PLUGIN_ACTIVATION_SYNC_TTL_SECONDS` seconds per worker (default 2; `0` checks on every request). Static assets of inactive plugins answer 404 unless `PLUGIN_STATIC_REQUIRE_ACTIVE=false`.
-- Optional settings: `PLUGIN_FIELD_CONFIG_ENFORCE=true` rejects invalid plugin field config on save (default: log only); `PLUGIN_SECRETS_KEY` encrypts secret-looking plugin settings (`api_key`, `token`, `password`, ...) at rest as `enc:v1:...` (default: off; plaintext keeps reading, losing the key makes encrypted values unreadable); `PLUGIN_LOGGER_OWN_HANDLER_ONLY=true` stops plugin loggers propagating to root handlers.
+- Optional settings: `PLUGIN_FIELD_CONFIG_ENFORCE=true` rejects invalid plugin field config on save (default: log only); `PLUGIN_SECRETS_KEY` encrypts secret-looking plugin settings (`api_key`, `token`, `password`, ...) at rest as `enc:v2:...` (see "Secrets in plugin settings"; **required in production/staging** once any plugin holds a secret); `PLUGIN_LOGGER_OWN_HANDLER_ONLY=true` stops plugin loggers propagating to root handlers.
 - Plugins are never installed at runtime: there is no ZIP upload. Plugin code is added to `plugins/` in the repository and ships in the core image, so every instance runs the same reviewed code.
 - Install, uninstall, activate and deactivate are recorded in the admin audit trail (`plugin_<action>`).
 - `update_settings()` returns `False` by default. Override it together with `supports_settings_update()` to expose a settings form.
 
 ### Secrets in plugin settings
 
-Pass `secret_paths` to `BasePluginRoutes` so API keys are replaced by a placeholder in responses and kept unchanged when the placeholder is posted back (`redact_secrets` / `restore_secrets` in `app/plugins/plugin_utils.py`). Keys whose name looks secret (`api_key`, `token`, `password`, ...) are masked even when not declared. Never log a request URL that carries a key; use `safe_request_error()`.
+Pass `secret_paths` to `BasePluginRoutes` so API keys are replaced by a placeholder in responses and kept unchanged when the placeholder is posted back (`redact_secrets` / `restore_secrets` in `app/plugins/plugin_utils.py`). Keys whose name looks secret (`api_key`, `token`, `password`, ...) are masked even when not declared. Never log a request URL that carries a key; use `safe_request_error()`. Redaction and restore walk lists and nested containers, and the name rule covers `api_key`, `secret`, `token`, `password`, `credential`, `private_key`, `authorization`, `connection_string`, `access_key`, `signing_key`, `passphrase`, `*_dsn`, `*_pwd`, `*_jwt`.
+
+**Encryption at rest (`app/plugins/secret_store.py`).** `PLUGIN_SECRETS_KEY` is a Fernet key or any passphrase (stretched with PBKDF2-HMAC-SHA256, 390k iterations). New writes are `enc:v2:<token>`. `enc:v1:` values (single unsalted SHA-256, written by earlier releases) and plaintext still decrypt/read; they are rewritten as `enc:v2` at startup (`enforce_plugin_secrets_policy`) and on the next settings save, so no secret is lost. Values under a secret-looking key are encrypted at any depth (dicts and lists included).
+
+**Startup policy.** When `FLASK_CONFIG` is `production` or `staging` and `plugin_data` already holds secrets but `PLUGIN_SECRETS_KEY` is unset, the app refuses to start (`PluginSecretsConfigError`). Set the key; existing plaintext is encrypted on that boot. `STRICT_ENV_VALIDATION=false` is the emergency opt-out. Changing the key makes existing values unreadable: rotate by exporting settings first.
+
+### Audit trail of configuration changes
+
+Every plugin configuration write is recorded in the admin audit trail as `plugin_settings_update` (changed keys only, secret values masked as `***`, risk `high` when a secret changed, `medium` otherwise): the settings POST, `/api/config`, `/api/config/<section>` (via `BasePluginRoutes`) and the custom config routes of `interactive_map`, `emergency_operations` and `emergency_operations_monitoring`. Plugin reload, reload-all and scan are audited as `plugin_reload` / `plugin_reload_all` / `plugin_scan`. A plugin that persists configuration through its own route must call `audit_plugin_settings_change(plugin_id, before, after, secret_paths)` from `app/plugins/plugin_utils.py`.
+
+### Who may activate/deactivate (decision needed)
+
+Activating a plugin enables its routes and scheduled jobs, so activate and deactivate require **system manager** in addition to `admin.plugins.manage` (same as install/uninstall). The policy is the single line `plugin_activation_permission_required = system_manager_required` in `app/routes/admin/plugin_management.py`; replace the right-hand side with `lambda f: f` to allow every holder of `admin.plugins.manage`. This default is **pending product-owner confirmation**.
+
+### Fault isolation
+
+A plugin whose `get_blueprint`, `get_additional_blueprints`, `get_field_types` or `is_admin_feature` raises is logged, skipped for that hook and recorded in `PluginManager.failed_plugins` (exposed as `failed_hooks` in `get_plugin_info`); registration of other plugins continues, including during activation sync. The loader no longer prepends a plugin directory to `sys.path`, so two plugins cannot shadow each other's top-level module names: use package-relative or absolute (`plugins.<id>...`) imports (CI test `test_plugin_hook_isolation.py` scans for bare imports). Uninstall aborts, keeping the plugin registered, when its files cannot be removed.
+
+### Route classification (login-only vs admin)
+
+Plugin routes use `plugin_route_wrapper` (login only) or `plugin_admin_route_wrapper` (login + `admin.plugins.manage`). Login-only is acceptable for entity-scoped reads that check assignment/entity access themselves and for non-sensitive public reference data (GO appeals). Cross-entity aggregates (`/api/stats`, `/api/data-cache/status`) are admin-only. New login-only routes that return data of more than one entity must enforce entity access in the handler.
 
 ### Deploying plugins
 

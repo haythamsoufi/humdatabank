@@ -291,7 +291,7 @@ def _document_source_url(document: AIDocument | Dict[str, Any] | None) -> str | 
 
 
 def _ai_document_has_local_file(document: AIDocument) -> bool:
-    from app.routes.ai_documents.helpers import _ai_doc_source_ready
+    from app.services.ai.documents.pipeline_helpers import _ai_doc_source_ready
 
     return bool(getattr(document, "storage_path", None) and _ai_doc_source_ready(document))
 
@@ -1694,7 +1694,7 @@ def stream_public_ai_document_download(public_id: object):
 
     from flask import redirect, send_file
 
-    from app.routes.ai_documents.helpers import _ai_doc_source_ready, _validate_ifrc_fetch_url
+    from app.services.ai.documents.pipeline_helpers import _ai_doc_source_ready, _validate_ifrc_fetch_url
     from app.services.platform import storage_service as _storage
 
     doc = _load_public_ai_document(public_id)

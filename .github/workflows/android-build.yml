@@ -53,20 +53,21 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       # APK builds need JDK 17 (AGP / Kotlin); avoid relying on runner defaults
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           # Keep in sync with MobileApp/pubspec.yaml. Flutter 3.41.9 stable ships Dart 3.11.4.
           flutter-version: '3.41.9'
@@ -87,7 +88,7 @@ jobs:
 
       # Speed: reuse downloaded dependencies + build cache between runs (APK + bundle Gradle phases).
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             ~/.gradle/caches
@@ -206,9 +207,6 @@ jobs:
 
       - name: Build APK (release)
         working-directory: ${{ steps.flutter_path.outputs.path }}
-        env:
-          IFRC_API_USER: ${{ secrets.IFRC_API_USER }}
-          IFRC_API_PASSWORD: ${{ secrets.IFRC_API_PASSWORD }}
         run: |
           # Compile-time flag must match .env (derived from BACKEND_URL in resolve_env step)
           case "${{ steps.resolve_env.outputs.profile }}" in
@@ -229,16 +227,11 @@ jobs:
             $ORG_CONFIG \
             --dart-define=MOBILE_APP_API_KEY="${{ steps.env_secrets.outputs.api_key }}" \
             --dart-define=MAPBOX_ACCESS_TOKEN="${{ secrets.MAPBOX_ACCESS_TOKEN }}" \
-            --dart-define=IFRC_API_USER="$IFRC_API_USER" \
-            --dart-define=IFRC_API_PASSWORD="$IFRC_API_PASSWORD" \
             --dart-define=SENTRY_DSN="${{ secrets.SENTRY_DSN }}"
 
       - name: Build App Bundle (Play Store .aab)
         if: github.event_name != 'workflow_dispatch' || inputs.build_app_bundle
         working-directory: ${{ steps.flutter_path.outputs.path }}
-        env:
-          IFRC_API_USER: ${{ secrets.IFRC_API_USER }}
-          IFRC_API_PASSWORD: ${{ secrets.IFRC_API_PASSWORD }}
         run: |
           # Compile-time flag must match .env (derived from BACKEND_URL in resolve_env step)
           case "${{ steps.resolve_env.outputs.profile }}" in
@@ -259,14 +252,12 @@ jobs:
             $ORG_CONFIG \
             --dart-define=MOBILE_APP_API_KEY="${{ steps.env_secrets.outputs.api_key }}" \
             --dart-define=MAPBOX_ACCESS_TOKEN="${{ secrets.MAPBOX_ACCESS_TOKEN }}" \
-            --dart-define=IFRC_API_USER="$IFRC_API_USER" \
-            --dart-define=IFRC_API_PASSWORD="$IFRC_API_PASSWORD" \
             --dart-define=SENTRY_DSN="${{ secrets.SENTRY_DSN }}"
 
       # APK + AAB when build_app_bundle is enabled; otherwise APK only (manual runs).
       - name: Archive Android build artifacts (APK + AAB)
         if: github.event_name != 'workflow_dispatch' || inputs.build_app_bundle
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: android-build-ci
           path: |
@@ -276,7 +267,7 @@ jobs:
 
       - name: Archive Android build artifacts (APK only)
         if: github.event_name == 'workflow_dispatch' && inputs.build_app_bundle == false
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: android-build-ci
           path: ${{ steps.flutter_path.outputs.path }}/build/app/outputs/flutter-apk/*.apk

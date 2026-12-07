@@ -225,7 +225,7 @@ class FormTemplateAIService:
 
     @staticmethod
     def _get_or_create_draft(template: FormTemplate, user_id: int) -> FormTemplateVersion:
-        from app.routes.admin.form_builder.helpers.template_mgmt import _get_or_create_draft_version
+        from app.services.forms.template_versioning import _get_or_create_draft_version
 
         draft = _get_or_create_draft_version(template, user_id)
         # Compare to the value string — str(enum) is the member repr, not "draft".
@@ -452,7 +452,7 @@ class FormTemplateAIService:
         except Exception as exc:
             db.session.rollback()
             logger.error("create_template failed: %s", exc, exc_info=True)
-            raise FormTemplateAIError(f"Failed to create template: {exc}") from exc
+            raise FormTemplateAIError("Failed to create template. An internal error occurred; please try again or contact an administrator.") from exc
 
         return {
             "template_id": template.id,
@@ -523,7 +523,7 @@ class FormTemplateAIService:
         except Exception as exc:
             db.session.rollback()
             logger.error("apply_edits failed: %s", exc, exc_info=True)
-            raise FormTemplateAIError(f"Failed to apply edits: {exc}") from exc
+            raise FormTemplateAIError("Failed to apply edits. An internal error occurred; please try again or contact an administrator.") from exc
 
         return {
             "template_id": template.id,
@@ -641,7 +641,7 @@ class FormTemplateAIService:
         except Exception as exc:
             db.session.rollback()
             logger.error("restore_draft_structure failed: %s", exc, exc_info=True)
-            raise FormTemplateAIError(f"Failed to restore draft structure: {exc}") from exc
+            raise FormTemplateAIError("Failed to restore draft structure. An internal error occurred; please try again or contact an administrator.") from exc
 
         return {
             "template_id": template.id,
@@ -951,7 +951,7 @@ class FormTemplateAIService:
         except Exception as exc:
             db.session.rollback()
             logger.error("translate_template failed: %s", exc, exc_info=True)
-            raise FormTemplateAIError(f"Failed to translate template: {exc}") from exc
+            raise FormTemplateAIError("Failed to translate template. An internal error occurred; please try again or contact an administrator.") from exc
 
         return {
             "template_id": template.id,
@@ -1008,7 +1008,7 @@ class FormTemplateAIService:
         except Exception as exc:
             db.session.rollback()
             logger.error("discard_draft failed: %s", exc, exc_info=True)
-            raise FormTemplateAIError(f"Failed to discard draft: {exc}") from exc
+            raise FormTemplateAIError("Failed to discard draft. An internal error occurred; please try again or contact an administrator.") from exc
 
         return {
             "template_id": template.id,

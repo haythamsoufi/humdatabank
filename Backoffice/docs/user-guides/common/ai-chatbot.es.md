@@ -259,4 +259,4 @@ Para un resumen de uso aceptable y salvaguardas, consulte la [Política de Uso d
 ## Relacionado
 
 - [Política de Uso de IA](ai-use-policy.md) — Uso aceptable, manejo de datos y responsabilidades
-- [Manejo de datos y privacidad](data-handling-and-privacy.md) — Orientación básica para manejar y compartir datos de forma segura
+- [Manejo de datos y privacidad](../../data-reporting/data-handling-and-privacy.es.md) — Orientación básica para manejar y compartir datos de forma segura

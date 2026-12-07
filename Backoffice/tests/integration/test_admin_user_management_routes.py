@@ -374,18 +374,38 @@ class TestDeleteUserRoute:
         assert resp.status_code in (200, 302)
 
     def test_system_manager_can_delete_other_user(
-        self, logged_in_sm_client, test_user, db_session, app
+        self, logged_in_sm_client, system_manager_user, test_user, db_session, app
     ):
+        from app.services.platform.user_lifecycle import issue_deletion_token
+
         user_id = test_user.id
+        user_email = test_user.email
+        with app.app_context():
+            token = issue_deletion_token(system_manager_user.id, user_id)
         resp = _admin_post(
             logged_in_sm_client,
             f"/admin/users/delete/{user_id}",
+            data={"confirmation_token": token, "confirm_email": user_email},
         )
         assert resp.status_code in (200, 302)
         with app.app_context():
             from app.models import User
             deleted = User.query.get(user_id)
             assert deleted is None
+
+    def test_delete_without_confirmation_is_refused(
+        self, logged_in_sm_client, test_user, db_session, app
+    ):
+        user_id = test_user.id
+        resp = _admin_post(
+            logged_in_sm_client,
+            f"/admin/users/delete/{user_id}",
+            follow_redirects=False,
+        )
+        assert resp.status_code in (200, 302)
+        with app.app_context():
+            from app.models import User
+            assert User.query.get(user_id) is not None
 
     def test_cannot_delete_self(self, logged_in_sm_client, system_manager_user, db_session):
         resp = _admin_post(

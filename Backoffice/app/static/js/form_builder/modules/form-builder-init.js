@@ -102,11 +102,15 @@ function confirmDeploy(form, baseMessage) {
         orphanedWithData = orphaned || 0;
         const onConfirm = () => {
             if (fieldMappingUrl && (message.includes('Review field mapping') || message.includes('suggested matches'))) {
-                const reviewFirst = window.confirm(
-                    message + '\n\nOpen the field mapping review page now? (Cancel to deploy anyway.)'
-                );
-                if (reviewFirst) {
-                    window.location.href = fieldMappingUrl;
+                if (typeof window.showConfirmation === 'function') {
+                    window.showConfirmation(
+                        message + '\n\n' + window.t('Open the field mapping review page now? (Cancel to deploy anyway.)'),
+                        () => { window.location.href = fieldMappingUrl; },
+                        (reason) => { if (reason === 'cancel') doDeploy(); },
+                        window.t('Review mapping'),
+                        window.t('Deploy anyway'),
+                        window.t('Review field mapping first?')
+                    );
                     return;
                 }
             }
@@ -1019,7 +1023,7 @@ export function initBulkCollapseExpandControls() {
                 const pageToggles = Array.from(document.querySelectorAll('.page-toggle-btn'));
                 if (pageToggles.length === 0) {
                     pagesBtn.disabled = true;
-                    pagesBtn.setAttribute('title', 'No pages to collapse/expand');
+                    pagesBtn.setAttribute('title', window.t('No pages to collapse/expand'));
                 } else {
                     pagesBtn.disabled = false;
                     const allHidden = pageToggles.every((toggle) => {
@@ -1035,7 +1039,7 @@ export function initBulkCollapseExpandControls() {
                 const sectionItems = Array.from(document.querySelectorAll('.section-item'));
                 if (sectionItems.length === 0) {
                     sectionsBtn.disabled = true;
-                    sectionsBtn.setAttribute('title', 'No sections to collapse/expand');
+                    sectionsBtn.setAttribute('title', window.t('No sections to collapse/expand'));
                 } else {
                     sectionsBtn.disabled = false;
                     const allCollapsed = sectionItems.every((s) => s.classList.contains('section-collapsed'));

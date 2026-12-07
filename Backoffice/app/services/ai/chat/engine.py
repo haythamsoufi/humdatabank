@@ -16,6 +16,8 @@ from app.utils.ai.ai_utils import (
     is_user_history_entry,
     openai_model_supports_sampling_params,
 )
+from app.services.ai import ai_settings
+from app.services.ai.providers.openai_client import get_openai_client
 from app.services.ai.chat.helpers import (
     build_lightweight_system_prompt,
     format_ai_response_for_html,
@@ -542,15 +544,10 @@ def _revise_response_with_llm(
         api_key = current_app.config.get("OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY")
         if not api_key:
             return text
-        model = (
-            current_app.config.get("AI_RESPONSE_REVISION_MODEL")
-            or current_app.config.get("OPENAI_MODEL")
-            or "gpt-5-mini"
-        )
+        model = current_app.config.get("AI_RESPONSE_REVISION_MODEL") or ai_settings.get_model("chat")
         max_tokens = int(current_app.config.get("AI_RESPONSE_REVISION_MAX_TOKENS", 1500))
         timeout_sec = int(current_app.config.get("AI_HTTP_TIMEOUT_SECONDS", 60))
-        from openai import OpenAI
-        client = OpenAI(api_key=api_key, timeout=timeout_sec)
+        client = get_openai_client(role="chat", api_key=api_key, timeout=timeout_sec)
         lang = (language or "en").split("-")[0]
         system = (
             "You are an editor. Revise the assistant response for clarity, consistency, and tone. "
@@ -594,17 +591,11 @@ def _generate_greeting_reply_llm(
     role = str((user_info or {}).get("role") or "user").strip()
     api_key = current_app.config.get("OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY")
     if not api_key:
-        return "Hello — what would you like to do?", str(current_app.config.get("OPENAI_MODEL", "gpt-5-mini"))
+        return "Hello — what would you like to do?", ai_settings.get_model("chat")
 
-    model = (
-        current_app.config.get("AI_QUERY_REWRITE_MODEL")
-        or current_app.config.get("OPENAI_MODEL")
-        or "gpt-5-mini"
-    )
+    model = current_app.config.get("AI_QUERY_REWRITE_MODEL") or ai_settings.get_model("chat")
     timeout_sec = int(current_app.config.get("AI_QUERY_REWRITE_TIMEOUT_SECONDS", 30))
-    from openai import OpenAI
-
-    client = OpenAI(api_key=api_key, timeout=timeout_sec, max_retries=0)
+    client = get_openai_client(role="rewrite", api_key=api_key, timeout=timeout_sec, max_retries=0)
     system = (
         "You are a concise assistant for the Humanitarian Databank platform.\n"
         f"The user sent a brief greeting or social message with no specific question. Respond in {lang}.\n"
@@ -651,18 +642,12 @@ def _generate_out_of_scope_reply_llm(
         return (
             "I can help with humanitarian and country data, documents in this platform, indicators, "
             "and how to use the Databank — I can’t assist with unrelated general requests like that.",
-            str(current_app.config.get("OPENAI_MODEL", "gpt-5-mini")),
+            ai_settings.get_model("chat"),
         )
 
-    model = (
-        current_app.config.get("AI_QUERY_REWRITE_MODEL")
-        or current_app.config.get("OPENAI_MODEL")
-        or "gpt-5-mini"
-    )
+    model = current_app.config.get("AI_QUERY_REWRITE_MODEL") or ai_settings.get_model("chat")
     timeout_sec = int(current_app.config.get("AI_QUERY_REWRITE_TIMEOUT_SECONDS", 30))
-    from openai import OpenAI
-
-    client = OpenAI(api_key=api_key, timeout=timeout_sec, max_retries=0)
+    client = get_openai_client(role="rewrite", api_key=api_key, timeout=timeout_sec, max_retries=0)
     system = (
         "You are a concise assistant for the Humanitarian Databank platform.\n"
         f"The user's message is not about this product (they asked for unrelated general content such as "
@@ -787,7 +772,6 @@ def _generate_focal_orientation_reply(
     that enforces the correct response format.
     """
     from app.utils.common.datetime_helpers import parse_iso_utc, utcnow
-    from app.utils.ai.ai_utils import openai_model_supports_sampling_params
 
     lang = (preferred_language or "en").split("-")[0]
 
@@ -850,19 +834,14 @@ def _generate_focal_orientation_reply(
 
     # --- LLM call -------------------------------------------------------------
     api_key = current_app.config.get("OPENAI_API_KEY") or os.environ.get("OPENAI_API_KEY")
-    model = str(
-        current_app.config.get("AI_QUERY_REWRITE_MODEL")
-        or current_app.config.get("OPENAI_MODEL")
-        or "gpt-4o-mini"
-    )
+    model = str(current_app.config.get("AI_QUERY_REWRITE_MODEL") or ai_settings.get_model("rewrite"))
 
     if not api_key:
         return _build_focal_orientation_fallback(ns_label, pending_count, pending_details), model
 
     try:
-        from openai import OpenAI
-
-        client = OpenAI(
+        client = get_openai_client(
+            role="rewrite",
             api_key=api_key,
             timeout=int(current_app.config.get("AI_QUERY_REWRITE_TIMEOUT_SECONDS", 30)),
             max_retries=0,
@@ -1422,16 +1401,15 @@ class AIChatEngine:
         # 2) OpenAI (streaming or non-streaming)
         if current_app.config.get("OPENAI_API_KEY") and not _is_cancelled():
             try:
-                model_name = current_app.config.get("OPENAI_MODEL", "gpt-5-mini")
+                model_name = ai_settings.get_model("chat")
                 if on_delta:
                     with force_locale(locale_code):
                         _emit_step(_("Putting together your answer…"))
-                    from openai import OpenAI
                     import os
 
                     openai_key = current_app.config.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
                     timeout_sec = int(current_app.config.get("AI_HTTP_TIMEOUT_SECONDS", 60))
-                    client = OpenAI(api_key=openai_key, timeout=timeout_sec)
+                    client = get_openai_client(role="chat", api_key=openai_key, timeout=timeout_sec)
 
                     messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
                     # Include conversation history for context (last 5 exchanges, same as non-streaming).

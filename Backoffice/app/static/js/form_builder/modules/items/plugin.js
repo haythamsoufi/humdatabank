@@ -170,12 +170,12 @@ export const PluginItem = {
                         <div class="mb-4">
                             <div class="flex items-center justify-between mb-2">
                                 <label for="item-plugin-label" class="block text-gray-700 text-sm font-semibold">Field Label</label>
-                                <button type="button" id="plugin-translations-btn" class="inline-flex items-center text-blue-600 hover:text-blue-800 text-sm font-medium" title="Add translations">
+                                <button type="button" id="plugin-translations-btn" class="inline-flex items-center text-blue-600 hover:text-blue-800 text-sm font-medium" title=window.t("Add translations")>
                                     <i class="fas fa-language w-4 h-4 mr-1"></i>
                                     Translations
                                 </button>
                             </div>
-                            <textarea name="label" id="item-plugin-label" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="3" placeholder="Field Label" required autocomplete="off"></textarea>
+                            <textarea name="label" id="item-plugin-label" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="3" placeholder=window.t("Field Label") required autocomplete="off"></textarea>
                         </div>
                         <div class="item-description-hint-section mb-4">
                             <div class="item-description-hint-section-inner">
@@ -185,7 +185,7 @@ export const PluginItem = {
                                             <input type="checkbox" class="item-show-description-toggle form-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
                                             <span class="item-show-description-label text-sm font-medium text-gray-700">Description</span>
                                         </label>
-                                        <button type="button" class="item-description-translations-btn hidden inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="Add translations" aria-label="Add translations">
+                                        <button type="button" class="item-description-translations-btn hidden inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title=window.t("Add translations") aria-label=window.t("Add translations")>
                                             <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                         </button>
                                     </div>
@@ -243,7 +243,7 @@ export const PluginItem = {
         {
             const loading = document.createElement('div');
             loading.className = 'text-gray-500 text-sm';
-            loading.textContent = 'Loading configuration...';
+            loading.textContent = window.t('Loading configuration...');
             container.appendChild(loading);
         }
         console.log('[PluginItem] loadConfiguration: Fetching configuration', {
@@ -353,7 +353,7 @@ export const PluginItem = {
                 container.replaceChildren();
                 const err = document.createElement('div');
                 err.className = 'text-red-500 text-sm';
-                err.textContent = 'Error loading configuration';
+                err.textContent = window.t('Error loading configuration');
                 container.appendChild(err);
             });
     },

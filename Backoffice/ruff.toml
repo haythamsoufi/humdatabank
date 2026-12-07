@@ -1,0 +1,17 @@
+# Ruff configuration for Backoffice (OPS-9). Run from Backoffice/:  ruff check .
+#
+# Ratchet policy: the rule set starts at "correctness only" (syntax errors, undefined names,
+# invalid comparisons) so CI is green today without a mass reformat. Files that already contain
+# violations are baselined in per-file-ignores below - REMOVE an entry when the file is fixed,
+# never add one for new code. Widen `select` (e.g. add "F401", "F811", "B", "UP") one rule family
+# at a time, baselining or fixing as you go. `ruff format` is intentionally NOT enforced yet.
+target-version = "py311"
+extend-exclude = ["node_modules", "app/static", "translations", "instance", ".tmp", ".playwright-mcp"]
+
+[lint]
+select = ["E9", "F63", "F7", "F82"]
+
+[lint.per-file-ignores]
+# Empty on purpose. F821/F823 used to be baselined here; the named defects were fixed
+# (missing imports, a nested import that shadowed db, a stray token, dead test code).
+# Do not add a new file here. Fix the name instead.

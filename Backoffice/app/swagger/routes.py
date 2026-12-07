@@ -1,11 +1,13 @@
 """
 Swagger/OpenAPI documentation routes.
 
-These GET routes are public. The document describes `/api/v1`; it does not
+These GET routes are public. `/api-docs/openapi.json` describes `/api/v1` and
+`/api-docs/mobile/openapi.json` describes `/api/mobile/v1`; neither does
 return databank records. Calling a protected operation from Try it out still
 requires that operation's own API key or session.
 """
 from flask import Blueprint, current_app, jsonify, render_template
+from app.swagger.mobile_openapi_spec import get_mobile_openapi_spec
 from app.swagger.openapi_spec import get_openapi_spec
 from app.utils.api.api_responses import json_error, json_ok, json_server_error
 
@@ -72,6 +74,47 @@ def openapi_yaml():
         return json_error("YAML format not available. Install PyYAML to enable.", 503)
     except Exception as e:
         current_app.logger.error(f"Error generating OpenAPI YAML: {e}", exc_info=True)
+        return json_server_error("Failed to generate API documentation")
+
+
+@swagger_bp.route('/mobile/')
+def mobile_swagger_ui():
+    """Swagger UI for the mobile API (`/api/mobile/v1`)."""
+    response = current_app.make_response(render_template(
+        'swagger/swagger_ui.html',
+        spec_path='/api-docs/mobile/openapi.json',
+        doc_title='Mobile API',
+    ))
+    response.headers['Content-Type'] = 'text/html; charset=utf-8'
+    return response
+
+
+@swagger_bp.route('/mobile/openapi.json')
+def mobile_openapi_json():
+    """Serve the mobile OpenAPI specification as JSON."""
+    try:
+        spec = get_mobile_openapi_spec()
+        if 'openapi' not in spec or 'paths' not in spec:
+            current_app.logger.error("Mobile OpenAPI spec is missing 'openapi' or 'paths'")
+            return json_server_error("Invalid OpenAPI specification")
+        return jsonify(spec)
+    except Exception as e:
+        current_app.logger.error(f"Error generating mobile OpenAPI spec: {e}", exc_info=True)
+        return json_server_error("Failed to generate API documentation")
+
+
+@swagger_bp.route('/mobile/openapi.yaml')
+def mobile_openapi_yaml():
+    """Serve the mobile OpenAPI specification as YAML."""
+    try:
+        import yaml
+        spec = get_mobile_openapi_spec()
+        yaml_str = yaml.dump(spec, default_flow_style=False, allow_unicode=True, sort_keys=False)
+        return current_app.response_class(yaml_str, mimetype='application/x-yaml; charset=utf-8')
+    except ImportError:
+        return json_error("YAML format not available. Install PyYAML to enable.", 503)
+    except Exception as e:
+        current_app.logger.error(f"Error generating mobile OpenAPI YAML: {e}", exc_info=True)
         return json_server_error("Failed to generate API documentation")
 
 

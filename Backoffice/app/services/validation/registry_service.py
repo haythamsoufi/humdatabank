@@ -10,6 +10,7 @@ from app.models.validation import ValidationKpiCheckType, ValidationQuestionTemp
 from plugins.fdrs.data_quality import fdrs_v1_catalog as cat
 from plugins.fdrs.validation.fdrs_matrix.history import CHECK_TYPE_3YEAR_AVG, CHECK_TYPE_PAST_YEAR
 from app.services.validation.rule_registry import list_registered_rule_packs, list_rule_definitions
+from app.utils.api.api_errors import ClientInputError
 from app.utils.indicators.data_quality_constants import REGISTERED_RULE_PACKS
 
 
@@ -72,11 +73,11 @@ def upsert_threshold(
 ) -> dict[str, Any]:
     kpi_code = (kpi_code or "").strip()
     if not kpi_code:
-        raise ValueError("kpi_code is required.")
+        raise ClientInputError("kpi_code is required.")
     if country_id is None:
-        raise ValueError("country_id is required.")
+        raise ClientInputError("country_id is required.")
     if threshold_fraction < 0:
-        raise ValueError("threshold_fraction must be zero or positive.")
+        raise ClientInputError("threshold_fraction must be zero or positive.")
 
     Country.query.get_or_404(country_id)
 
@@ -149,10 +150,10 @@ def upsert_check_type(
 ) -> dict[str, Any]:
     kpi_code = (kpi_code or "").strip()
     if not kpi_code:
-        raise ValueError("kpi_code is required.")
+        raise ClientInputError("kpi_code is required.")
     allowed = {opt["value"] for opt in CHECK_TYPE_OPTIONS}
     if check_type not in allowed:
-        raise ValueError(f"check_type must be one of: {', '.join(sorted(allowed))}")
+        raise ClientInputError(f"check_type must be one of: {', '.join(sorted(allowed))}")
 
     row = ValidationKpiCheckType.query.get(row_id) if row_id else None
     if row is None:
@@ -213,7 +214,7 @@ def update_question_template(
     row = ValidationQuestionTemplate.query.get_or_404(row_id)
     text = (template_text or "").strip()
     if not text:
-        raise ValueError("template_text is required.")
+        raise ClientInputError("template_text is required.")
     row.template_text = text
     if needs_ending_value is not None:
         row.needs_ending_value = bool(needs_ending_value)

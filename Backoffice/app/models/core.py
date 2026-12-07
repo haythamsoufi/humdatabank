@@ -36,7 +36,7 @@ class UserEntityPermission(db.Model):
     __tablename__ = 'user_entity_permissions'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
 
     # Polymorphic fields
     entity_type = db.Column(db.String(50), nullable=False)  # 'country', 'ns_branch', 'ns_subbranch', 'ns_localunit', 'division', 'department'
@@ -117,6 +117,18 @@ class User(UserMixin, db.Model):
         db.CheckConstraint(
             "assignment_access_mode IN ('all','selected','templates')",
             name='ck_user_assignment_access_mode',
+        ),
+        db.Index(
+            'ix_user_email_trgm',
+            'email',
+            postgresql_using='gin',
+            postgresql_ops={'email': 'gin_trgm_ops'},
+        ),
+        db.Index(
+            'ix_user_name_trgm',
+            'name',
+            postgresql_using='gin',
+            postgresql_ops={'name': 'gin_trgm_ops'},
         ),
     )
 
@@ -464,7 +476,13 @@ def load_user(id):
         if 'user' not in inspect(db.engine).get_table_names():
             return None
         _user_table_exists = True
-    return db.session.get(User, int(id))
+    # ``active`` is a column on the row fetched here (identity-map hit within a request), so
+    # rejecting deactivated accounts costs no extra query. Without this an archived user's
+    # existing session cookie kept working until it expired.
+    user = db.session.get(User, int(id))
+    if user is not None and not user.active:
+        return None
+    return user
 
 
 class Country(db.Model):
@@ -492,7 +510,7 @@ class Country(db.Model):
     # Store ISO code (e.g. "en", "fr"). Keep backward-compat with legacy values like "English".
     preferred_language = Column(String(10), nullable=True, default='en')
     currency_code = Column(String(3), nullable=True)
-    fds_member_user_id = Column(Integer, ForeignKey('user.id'), nullable=True)
+    fds_member_user_id = Column(Integer, ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
 
     # Multilingual Country Name fields
     name_translations = Column(JSONB, nullable=True)
@@ -661,7 +679,7 @@ class UserLoginLog(db.Model):
     __tablename__ = 'user_login_log'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True, index=True)
     email_attempted = db.Column(db.String(120), nullable=False)
 
     # Event details
@@ -694,6 +712,10 @@ class UserLoginLog(db.Model):
 
     # Relationship
     user = db.relationship('User', backref='login_logs')
+
+    __table_args__ = (
+        db.Index('ix_user_login_log_event_type_timestamp', 'event_type', 'timestamp'),
+    )
 
     def __repr__(self):
         return f'<UserLoginLog {self.email_attempted} - {self.event_type} at {self.timestamp}>'
@@ -797,7 +819,7 @@ class UserActivityLog(db.Model):
     __tablename__ = 'user_activity_log'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
     # Matches UserSessionLog.session_id (Flask cookie sid or mobile JWT sid) when known
     user_session_id = db.Column(db.String(255), nullable=True, index=True)
 
@@ -835,7 +857,7 @@ class UserSessionLog(db.Model):
     __tablename__ = 'user_session_log'
 
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
 
     # Session identifiers
     session_id = db.Column(db.String(255), nullable=False, unique=True)
@@ -868,6 +890,11 @@ class UserSessionLog(db.Model):
 
     # Relationship
     user = db.relationship('User', backref='session_logs')
+
+    __table_args__ = (
+        db.Index('ix_usl_active_session_start', 'is_active', 'session_start'),
+        db.Index('ix_usl_user_session_start', 'user_id', 'session_start'),
+    )
 
     def __repr__(self):
         return f'<UserSessionLog {self.user.email} - Session {self.session_id[:8]}...>'

@@ -1,0 +1,4 @@
+# Advisories allow-listed for scripts/ci/check_pip_audit.py (OPS-10).
+# One advisory id or alias (PYSEC-/GHSA-/CVE-) per line, with a reason and an expiry date:
+#   CVE-2099-0000  # reason - revisit by 2027-03-01
+

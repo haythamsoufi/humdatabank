@@ -181,7 +181,7 @@ class PluginFieldLoader {
             if (!raw) return null;
             return JSON.parse(raw);
         } catch (e) {
-            debugWarn('plugin-field-loader', 'Failed to parse data-entry-form-config', e);
+            debugWarn('plugin-field-loader', window.t('Failed to parse data-entry-form-config'), e);
             return null;
         }
     }
@@ -280,7 +280,7 @@ class PluginFieldLoader {
                 templateFetched = true;
 
                 if (!html || html.trim().length === 0) {
-                    throw new Error('Template fetch returned empty HTML');
+                    throw new Error(window.t('Template fetch returned empty HTML'));
                 }
 
                 container.replaceChildren();
@@ -297,7 +297,7 @@ class PluginFieldLoader {
                         `Template injection did not produce expected DOM for ${pluginType} field ${fieldId}. Container HTML:`,
                         container.innerHTML.substring(0, 800)
                     );
-                    throw new Error('Template injection did not produce expected DOM structure');
+                    throw new Error(window.t('Template injection did not produce expected DOM structure'));
                 }
 
                 debugLog('plugin-field-loader', `Injected entry template for ${pluginType} field ${fieldId}`);
@@ -337,7 +337,7 @@ class PluginFieldLoader {
         if (templateName && !templateInjected) {
             debugError('plugin-field-loader', `Template injection failed for ${pluginType} field ${fieldId}. Cannot initialize.`);
             this.showError(container, `Plugin template failed to load. Please refresh the page.`);
-            return { ok: false, domVerified: false, moduleImported, templateFetched, error: 'Template missing' };
+            return { ok: false, domVerified: false, moduleImported, templateFetched, error: window.t('Template missing') };
         }
 
         // Load declared CSS files (generic)
@@ -474,7 +474,7 @@ class PluginFieldLoader {
         const icon = document.createElement('i');
         icon.className = 'fas fa-cog fa-spin text-2xl mb-2';
         const p = document.createElement('p');
-        p.textContent = `Loading ${displayName} plugin...`;
+        p.textContent = window.tf('Loading %(name)s plugin...', { name: displayName });
         center.append(icon, p);
         content.appendChild(center);
 
@@ -507,7 +507,7 @@ class PluginFieldLoader {
                 debugLog('plugin-field-loader', 'wrapper dataset after propagation →', wrapper.dataset);
             }
         } catch (e) {
-            debugWarn('plugin-field-loader', 'Failed to propagate container dataset to wrapper', e);
+            debugWarn('plugin-field-loader', window.t('Failed to propagate container dataset to wrapper'), e);
         }
 
         // Try to load plugin assets and initialize
@@ -665,7 +665,7 @@ class PluginFieldLoader {
             h5.textContent = displayName;
             const p = document.createElement('p');
             p.className = 'text-xs text-gray-500 mb-3';
-            p.textContent = 'Plugin interface not available';
+            p.textContent = window.t('Plugin interface not available');
             const textarea = document.createElement('textarea');
             textarea.name = `plugin_${safePluginType}_${safeFieldId}`;
             textarea.placeholder = `Enter ${displayName} data...`;
@@ -688,7 +688,7 @@ class PluginFieldLoader {
             icon.className = 'fas fa-exclamation-triangle text-red-500 text-2xl mb-3';
             const h4 = document.createElement('h4');
             h4.className = 'text-sm font-medium text-red-700 mb-2';
-            h4.textContent = 'Plugin Error';
+            h4.textContent = window.t('Plugin Error');
             const p = document.createElement('p');
             p.className = 'text-xs text-red-600';
             p.textContent = String(message || '');
@@ -847,12 +847,12 @@ class PluginFieldLoader {
         h4.textContent = displayName;
         const p = document.createElement('p');
         p.className = 'text-sm text-gray-500 mb-4';
-        p.textContent = 'Plugin field loaded successfully';
+        p.textContent = window.t('Plugin field loaded successfully');
         const box = document.createElement('div');
         box.className = 'bg-gray-100 border border-gray-200 rounded-lg p-4';
         const p2 = document.createElement('p');
         p2.className = 'text-sm text-gray-600';
-        p2.textContent = 'Plugin configuration and rendering will be available when the plugin system is fully integrated.';
+        p2.textContent = window.t('Plugin configuration and rendering will be available when the plugin system is fully integrated.');
         box.appendChild(p2);
         center.append(icon, h4, p, box);
         wrap.appendChild(center);
@@ -913,7 +913,7 @@ class PluginFieldLoader {
         const spinner = document.createElement('div');
         spinner.className = 'animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2';
         const p = document.createElement('p');
-        p.textContent = 'Loading plugin field...';
+        p.textContent = window.t('Loading plugin field...');
         center.append(spinner, p);
         wrap.appendChild(center);
         container.appendChild(wrap);
@@ -932,7 +932,7 @@ class PluginFieldLoader {
         icon.className = 'fas fa-exclamation-triangle text-3xl text-red-500 mb-3';
         const h4 = document.createElement('h4');
         h4.className = 'text-lg font-medium text-red-700 mb-2';
-        h4.textContent = 'Plugin Error';
+        h4.textContent = window.t('Plugin Error');
         const p = document.createElement('p');
         p.className = 'text-sm text-red-600 mb-4';
         p.textContent = String(message || '');

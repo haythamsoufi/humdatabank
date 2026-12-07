@@ -314,7 +314,7 @@
             if (hiddenRows.length > 0) {
                 var btn = document.createElement('button');
                 btn.type = 'button';
-                btn.textContent = 'Show more rows (' + hiddenRows.length + ')';
+                btn.textContent = window.tf('Show more rows (%(count)s)', { count: hiddenRows.length });
                 btn.style.marginTop = '0.5rem';
                 btn.style.padding = '0.35rem 0.65rem';
                 btn.style.border = '1px solid #cbd5e1';
@@ -484,7 +484,7 @@
             var existing = document.querySelector('script[data-chat-immersive-leaflet]');
             if (existing) {
                 existing.addEventListener('load', function () { resolve(window.L); }, { once: true });
-                existing.addEventListener('error', function () { reject(new Error('Leaflet failed to load')); }, { once: true });
+                existing.addEventListener('error', function () { reject(new Error(window.t('Leaflet failed to load'))); }, { once: true });
                 return;
             }
             var script = document.createElement('script');
@@ -492,7 +492,7 @@
             script.defer = true;
             script.setAttribute('data-chat-immersive-leaflet', '1');
             script.onload = function () { resolve(window.L); };
-            script.onerror = function () { reject(new Error('Leaflet failed to load')); };
+            script.onerror = function () { reject(new Error(window.t('Leaflet failed to load'))); };
             document.head.appendChild(script);
         });
         return leafletLoadPromise;
@@ -546,7 +546,7 @@
                     if (data && Array.isArray(data.features) && data.features.length) return data;
                 } catch (e) { /* try next source */ }
             }
-            throw new Error('World GeoJSON unavailable');
+            throw new Error(window.t('World GeoJSON unavailable'));
         })();
         return worldGeoJsonPromise;
     }
@@ -763,7 +763,7 @@
 
         if (!items.length) return null;
         if (hasMissing) {
-            items.unshift({ color: '#e5e7eb', label: 'No data', filter: { kind: 'missing' } });
+            items.unshift({ color: '#e5e7eb', label: window.t('No data'), filter: { kind: 'missing' } });
         }
 
         return {
@@ -803,8 +803,8 @@
 
                 var closeBtn = document.createElement('button');
                 closeBtn.type = 'button';
-                closeBtn.setAttribute('aria-label', 'Hide legend');
-                closeBtn.title = 'Hide legend';
+                closeBtn.setAttribute('aria-label', window.t('Hide legend'));
+                closeBtn.title = window.t('Hide legend');
                 closeBtn.textContent = '\u00D7';
                 closeBtn.style.cssText = 'position:absolute;top:0;right:0;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:none;border-radius:4px;background:rgba(255,255,255,0.95);color:#475569;cursor:pointer;font-size:18px;line-height:1;opacity:0;transition:opacity 0.15s ease;box-shadow:0 1px 3px rgba(0,0,0,0.1)';
                 closeBtn.addEventListener('click', function (e) {
@@ -1121,7 +1121,7 @@
                 },
                 body: JSON.stringify({ rows: rows })
             });
-            if (!res.ok) throw (window.httpErrorSync && window.httpErrorSync(res, 'Excel export failed: ' + res.status)) || new Error('Excel export failed: ' + res.status);
+            if (!res.ok) throw (window.httpErrorSync && window.httpErrorSync(res, window.tf('Excel export failed: %(status)s', { status: res.status }))) || new Error(window.tf('Excel export failed: %(status)s', { status: res.status }));
             var blob = await res.blob();
             var url = URL.createObjectURL(blob);
             var a = document.createElement('a');
@@ -1157,7 +1157,7 @@
 
         var btn = document.createElement('button');
         btn.type = 'button';
-        btn.textContent = 'Export ▾';
+        btn.textContent = window.t('Export ▾');
         btn.style.fontSize = '0.75rem';
         btn.style.padding = '0.22rem 0.55rem';
         btn.style.border = '1px solid #cbd5e1';
@@ -1431,9 +1431,9 @@
 
         var fileBase = slugifyFileName((normalized.title || 'worldmap') + '-' + (normalized.metric || 'value'));
         createExportDropdown(actions, [
-            { label: 'Save PNG', onClick: function () { saveMapAsPng(mapEl, fileBase); } },
-            { label: 'Save SVG', onClick: function () { saveMapAsSvg(mapEl, fileBase); } },
-            { label: 'Save Excel', onClick: function () { saveMapAsExcel(normalized, fileBase); } }
+            { label: window.t('Save PNG'), onClick: function () { saveMapAsPng(mapEl, fileBase); } },
+            { label: window.t('Save SVG'), onClick: function () { saveMapAsSvg(mapEl, fileBase); } },
+            { label: window.t('Save Excel'), onClick: function () { saveMapAsExcel(normalized, fileBase); } }
         ]);
 
         if (targetContent) {
@@ -1642,7 +1642,7 @@
                 var fallback = document.createElement('div');
                 fallback.style.fontSize = '0.82rem';
                 fallback.style.color = '#334155';
-                fallback.textContent = 'Map preview unavailable. Data points: ' + normalized.countries.length;
+                fallback.textContent = window.tf('Map preview unavailable. Data points: %(count)s', { count: normalized.countries.length });
                 mapEl.appendChild(fallback);
             });
         return true;
@@ -1671,7 +1671,7 @@
                 },
                 body: JSON.stringify({ rows: rows })
             });
-            if (!res.ok) throw (window.httpErrorSync && window.httpErrorSync(res, 'Excel export failed: ' + res.status)) || new Error('Excel export failed: ' + res.status);
+            if (!res.ok) throw (window.httpErrorSync && window.httpErrorSync(res, window.tf('Excel export failed: %(status)s', { status: res.status }))) || new Error(window.tf('Excel export failed: %(status)s', { status: res.status }));
             var blob = await res.blob();
             var url = URL.createObjectURL(blob);
             var a = document.createElement('a');
@@ -1720,7 +1720,7 @@
                 },
                 body: JSON.stringify({ rows: exportRows })
             });
-            if (!res.ok) throw (window.httpErrorSync && window.httpErrorSync(res, 'Excel export failed: ' + res.status)) || new Error('Excel export failed: ' + res.status);
+            if (!res.ok) throw (window.httpErrorSync && window.httpErrorSync(res, window.tf('Excel export failed: %(status)s', { status: res.status }))) || new Error(window.tf('Excel export failed: %(status)s', { status: res.status }));
             var blob = await res.blob();
             var url = URL.createObjectURL(blob);
             var a = document.createElement('a');
@@ -1940,9 +1940,9 @@
         var dataLabelsCheckbox = document.createElement('input');
         dataLabelsCheckbox.type = 'checkbox';
         dataLabelsCheckbox.checked = false;
-        dataLabelsCheckbox.setAttribute('aria-label', 'Show data labels on chart');
+        dataLabelsCheckbox.setAttribute('aria-label', window.t('Show data labels on chart'));
         dataLabelsToggle.appendChild(dataLabelsCheckbox);
-        dataLabelsToggle.appendChild(document.createTextNode('Show data labels'));
+        dataLabelsToggle.appendChild(document.createTextNode(window.t('Show data labels')));
         var dataLabelsHint = document.createElement('span');
         dataLabelsHint.textContent = '— drag labels to reposition';
         dataLabelsHint.style.color = '#94a3b8';
@@ -2431,9 +2431,9 @@
         var fileBase = slugifyFileName((normalized.title || 'trend') + '-' + (normalized.metric || 'value'));
         var chartRef = { current: null };
         createExportDropdown(actions, [
-            { label: 'Save PNG', onClick: function () { saveApexChartAsImage(chartRef.current, fileBase, 'png', chartSwitch); } },
-            { label: 'Save SVG', onClick: function () { saveApexChartAsImage(chartRef.current, fileBase, 'svg', chartSwitch); } },
-            { label: 'Save Excel', onClick: function () { saveChartAsExcel(normalized, fileBase); } }
+            { label: window.t('Save PNG'), onClick: function () { saveApexChartAsImage(chartRef.current, fileBase, 'png', chartSwitch); } },
+            { label: window.t('Save SVG'), onClick: function () { saveApexChartAsImage(chartRef.current, fileBase, 'svg', chartSwitch); } },
+            { label: window.t('Save Excel'), onClick: function () { saveChartAsExcel(normalized, fileBase); } }
         ]);
 
         if (targetContent) {
@@ -2492,7 +2492,7 @@
         Promise.resolve()
             .then(function () { return ensureApexCharts(); })
             .then(function (ApexCharts) {
-                if (!ApexCharts) throw new Error('ApexCharts unavailable');
+                if (!ApexCharts) throw new Error(window.t('ApexCharts unavailable'));
                 var chart = new ApexCharts(chartEl, {
                     chart: {
                         type: 'area',
@@ -2622,7 +2622,7 @@
                 var fallback = document.createElement('div');
                 fallback.style.fontSize = '0.82rem';
                 fallback.style.color = '#334155';
-                fallback.textContent = 'Chart preview unavailable. Data points: ' + normalized.series.length;
+                fallback.textContent = window.tf('Chart preview unavailable. Data points: %(count)s', { count: normalized.series.length });
                 chartEl.appendChild(fallback);
             });
 
@@ -2662,9 +2662,9 @@
             return;
         }
 
-        var newChatLabel = t('newChat', 'New chat');
-        var deleteChatLabel = t('deleteChat', 'Delete chat');
-        var runningLabel = t('running', 'Running…');
+        var newChatLabel = t('newChat', window.t('New chat'));
+        var deleteChatLabel = t('deleteChat', window.t('Delete chat'));
+        var runningLabel = t('running', window.t('Running…'));
 
         sidebarRunningLog('renderChatListItems start', { conversationCount: conversations.length, activeId: activeId || null });
         conversations.forEach(function (chat) {
@@ -2725,8 +2725,8 @@
             del.addEventListener('click', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
-                var message = t('deleteConversationConfirm', 'Delete this conversation? This cannot be undone.');
-                var title2 = t('deleteConversationTitle', 'Delete conversation?');
+                var message = t('deleteConversationConfirm', window.t('Delete this conversation? This cannot be undone.'));
+                var title2 = t('deleteConversationTitle', window.t('Delete conversation?'));
                 var deleteLabel = t('delete', 'Delete');
                 var cancelLabel = t('cancel', 'Cancel');
                 if (typeof window.showDangerConfirmation === 'function') {
@@ -2771,7 +2771,7 @@
         const query = (searchEl && searchEl.value) ? searchEl.value.trim().toLowerCase() : '';
         var filtered = lastConversations;
         if (query) {
-            var ncLabel = t('newChat', 'New chat');
+            var ncLabel = t('newChat', window.t('New chat'));
             filtered = lastConversations.filter(function (c) {
                 const title = (c.title || ncLabel).toLowerCase();
                 return title.indexOf(query) !== -1;
@@ -2793,7 +2793,7 @@
             try { listEl.replaceChildren(); } catch (_) { listEl.innerHTML = ''; }
             var loadingLi = document.createElement('li');
             loadingLi.className = 'chat-immersive-chat-list-loading';
-            loadingLi.textContent = t('loading', 'Loading…');
+            loadingLi.textContent = t('loading', window.t('Loading…'));
             listEl.appendChild(loadingLi);
         } else {
             try { listEl.setAttribute('aria-busy', 'true'); } catch (e) { /* ignore */ }
@@ -2922,9 +2922,9 @@
                 if (!b) return;
                 // Hide button if no conversations
                 if (!lastConversations.length) return;
-                var message = t('clearAllConversationsConfirm', 'Delete all conversations? This cannot be undone.');
-                var title = t('clearAllConversationsTitle', 'Clear all conversations?');
-                var deleteLabel = t('clearAll', 'Clear all');
+                var message = t('clearAllConversationsConfirm', window.t('Delete all conversations? This cannot be undone.'));
+                var title = t('clearAllConversationsTitle', window.t('Clear all conversations?'));
+                var deleteLabel = t('clearAll', window.t('Clear all'));
                 var cancelLabel = t('cancel', 'Cancel');
                 if (typeof window.showDangerConfirmation === 'function') {
                     window.showDangerConfirmation(
@@ -3389,7 +3389,7 @@
             var fileBase = slugifyFileName((payload.title || 'data-table') + '-table');
             createExportDropdown(actions, [
                 {
-                    label: 'Save Excel',
+                    label: window.t('Save Excel'),
                     onClick: function () {
                         saveDataTableAsExcel(columns, allRows, fileBase);
                     }

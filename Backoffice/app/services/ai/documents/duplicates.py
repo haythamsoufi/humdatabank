@@ -302,7 +302,7 @@ def delete_ai_document_for_dedupe(doc: AIDocument) -> None:
     linked_submitted = bool(getattr(doc, "submitted_document_id", None))
     if storage_path and not linked_submitted:
         try:
-            from app.routes.ai_documents.helpers import _ai_doc_storage_delete
+            from app.services.ai.documents.pipeline_helpers import _ai_doc_storage_delete
 
             _ai_doc_storage_delete(storage_path)
         except Exception as e:

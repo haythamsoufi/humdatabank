@@ -289,6 +289,11 @@ def init_scheduler(app, is_reloader):
                         from app.services.ai.quality.trace_privacy import purge_expired_trace_content
                         purge_expired_trace_content()
 
+                    def _run_data_retention():
+                        # PL-14: configurable, batched, dry-run capable (see data_retention.py).
+                        from app.services.platform.data_retention import run_data_retention
+                        run_data_retention(app)
+
                     def _process_scheduled_notifications():
                         from app.services.notification.scheduling import process_scheduled_notifications
                         processed = process_scheduled_notifications()
@@ -314,6 +319,13 @@ def init_scheduler(app, is_reloader):
                         func=lambda: _run_scheduled_job(app, 'cleanup_notifications', _cleanup_notifications),
                         trigger="cron", hour=2, minute=0,
                         id='cleanup_notifications', name='Cleanup old notifications',
+                        replace_existing=True
+                    )
+
+                    scheduler.add_job(
+                        func=lambda: _run_scheduled_job(app, 'data_retention', _run_data_retention),
+                        trigger="cron", hour=4, minute=15,
+                        id='data_retention', name='Apply data retention policies',
                         replace_existing=True
                     )
 

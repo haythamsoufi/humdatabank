@@ -81,12 +81,16 @@ def _build_embedding_provider(config):
     if provider_name == "openai":
         api_key = config.get("OPENAI_API_KEY")
         model = config.get("AI_EMBEDDING_MODEL", "text-embedding-3-small")
-        timeout = int(config.get("AI_HTTP_TIMEOUT_SECONDS", 60))
+        from app.services.ai import ai_settings
+
+        timeout = ai_settings.get_timeout_seconds("embedding", config)
+        max_attempts = ai_settings.get_max_attempts("embedding", config)
         return OpenAIEmbeddingProvider(
             model=model,
             dimensions=dimensions,
             api_key=api_key or "",
             timeout_sec=timeout,
+            max_attempts=max_attempts,
         )
 
     raise ValueError(f"Unknown AI_EMBEDDING_PROVIDER: {provider_name!r}")

@@ -1411,7 +1411,7 @@ function evaluateSingleCondition(condition) {
 
 function clearFieldValues(fieldContainer) {
     if (!fieldContainer) {
-        debugWarn(MODULE_NAME, 'No field container provided to clearFieldValues');
+        debugWarn(MODULE_NAME, window.t('No field container provided to clearFieldValues'));
         return;
     }
 
@@ -1507,7 +1507,7 @@ function clearFieldValues(fieldContainer) {
 
 function loadSavedFieldValues(fieldContainer) {
     if (!fieldContainer) {
-        debugWarn(MODULE_NAME, 'No field container provided to loadSavedFieldValues');
+        debugWarn(MODULE_NAME, window.t('No field container provided to loadSavedFieldValues'));
         return;
     }
 

@@ -403,7 +403,7 @@ function toggleFieldInputs(fieldContainer, disable, processedIds = new Set()) {
                 // Update button text to show no selections
                 const textSpan = button.querySelector('.multi-select-text');
                 if (textSpan) {
-                    textSpan.textContent = 'Select options...';
+                    textSpan.textContent = window.t('Select options...');
                 }
 
                 debugLog(MODULE_NAME, `Cleared ${checkboxes.length} multi-select checkboxes`);

@@ -6,6 +6,7 @@ from app import db
 from app.models.validation import ValidationQuestion
 from .question_lifecycle import clear_review_state, mark_drafted
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.api.api_errors import ClientInputError
 
 FOLLOW_UP_SOURCE = "follow_up"
 FOLLOW_UP_ELIGIBLE_STATUSES = frozenset({"answered"})
@@ -43,11 +44,11 @@ def create_follow_up(
     severity: str | None = None,
 ) -> ValidationQuestion:
     if not can_create_follow_up(parent):
-        raise ValueError("Follow-up is only allowed for answered questions without an open follow-up.")
+        raise ClientInputError("Follow-up is only allowed for answered questions without an open follow-up.")
 
     cleaned_question = (question_text or "").strip()
     if not cleaned_question:
-        raise ValueError("question_text is required")
+        raise ClientInputError("question_text is required")
 
     created_at = utcnow()
     follow_up = ValidationQuestion(

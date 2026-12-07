@@ -60,7 +60,7 @@ export const CalculatedLists = {
         if (!colSelect) return;
 
         // Clear existing options
-        this._setSelectPlaceholder(colSelect, 'Select Column...');
+        this._setSelectPlaceholder(colSelect, window.t('Select Column...'));
 
         const selectedOption = selectElement.selectedOptions && selectElement.selectedOptions[0];
         if (selectedOption && selectedOption.dataset.columns) {
@@ -199,7 +199,7 @@ export const CalculatedLists = {
                     container.replaceChildren();
                     const msg = document.createElement('p');
                     msg.className = 'text-sm text-red-600 mt-1';
-                    msg.textContent = 'Could not load configuration. Please try again.';
+                    msg.textContent = window.t('Could not load configuration. Please try again.');
                     container.appendChild(msg);
                 }
             });
@@ -263,13 +263,13 @@ export const CalculatedLists = {
     addFilter: function() {
         const listSelect = Utils.getElementById('item-calculated-list-select');
         if (!listSelect || !listSelect.value) {
-            Utils.showError('Please select a list first');
+            Utils.showError(window.t('Please select a list first'));
             return;
         }
 
         const selectedOption = listSelect.options[listSelect.selectedIndex];
         if (!selectedOption || !selectedOption.dataset.columns) {
-            Utils.showError('List columns not available');
+            Utils.showError(window.t('List columns not available'));
             return;
         }
 
@@ -277,7 +277,7 @@ export const CalculatedLists = {
         try {
             columns = JSON.parse(selectedOption.dataset.columns);
         } catch (err) {
-            Utils.showError('Invalid column configuration');
+            Utils.showError(window.t('Invalid column configuration'));
             return;
         }
 
@@ -302,7 +302,7 @@ export const CalculatedLists = {
         const fieldSelect = document.createElement('select');
         fieldSelect.className = 'filter-field-select flex-1 text-sm border border-gray-300 rounded-md pl-2 pr-7 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500';
         fieldSelect.style.minWidth = '140px';
-        this._setSelectPlaceholder(fieldSelect, 'Select Field');
+        this._setSelectPlaceholder(fieldSelect, window.t('Select Field'));
         (columns || []).forEach((col) => {
             const name = col && col.name !== undefined && col.name !== null ? String(col.name) : '';
             if (!name) return;
@@ -333,9 +333,9 @@ export const CalculatedLists = {
 
         const valueSelect = document.createElement('select');
         valueSelect.className = 'filter-value-select flex-1 text-sm border border-gray-300 rounded-md pl-2 pr-7 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500';
-        valueSelect.title = 'Select value source';
+        valueSelect.title = window.t('Select value source');
         valueSelect.style.minWidth = '140px';
-        this._setSelectPlaceholder(valueSelect, 'Custom value');
+        this._setSelectPlaceholder(valueSelect, window.t('Custom value'));
 
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
@@ -354,7 +354,7 @@ export const CalculatedLists = {
         const valueInput = document.createElement('input');
         valueInput.type = 'text';
         valueInput.className = 'filter-value-input w-full text-sm border border-gray-300 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500';
-        valueInput.placeholder = 'Enter custom value';
+        valueInput.placeholder = window.t('Enter custom value');
         valueInput.style.display = 'none';
 
         inputRow.appendChild(valueInput);
@@ -384,7 +384,7 @@ export const CalculatedLists = {
         if (!selectEl) return;
 
         // Keep the "Custom value" option as first
-        this._setSelectPlaceholder(selectEl, 'Custom value');
+        this._setSelectPlaceholder(selectEl, window.t('Custom value'));
 
         // Add other template items
         const items = DataManager.getData('allTemplateItems') || [];
@@ -733,7 +733,7 @@ export const CalculatedLists = {
 
         if (listSelect) listSelect.value = '';
         if (colWrapper) Utils.hideElement(colWrapper);
-        if (colSelect) this._setSelectPlaceholder(colSelect, 'Select Column...');
+        if (colSelect) this._setSelectPlaceholder(colSelect, window.t('Select Column...'));
         if (filtersJsonInput) filtersJsonInput.value = '[]';
         if (pluginConfigContainer) pluginConfigContainer.replaceChildren();
         if (pluginConfigInput) pluginConfigInput.value = '{}';

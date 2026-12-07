@@ -125,7 +125,9 @@ def update_user(user_id):
         if raw is None:
             user.name = None
         else:
-            name = str(raw).strip()
+            if not isinstance(raw, str):
+                return mobile_bad_request('name must be a string')
+            name = raw.strip()
             if len(name) > 100:
                 return mobile_bad_request('Name must be 100 characters or less')
             user.name = name if name else None
@@ -135,20 +137,26 @@ def update_user(user_id):
         if raw is None or (isinstance(raw, str) and not str(raw).strip()):
             user.title = None
         else:
-            t = str(raw).strip()
+            if not isinstance(raw, str):
+                return mobile_bad_request('title must be a string')
+            t = raw.strip()
             if len(t) > 100:
                 return mobile_bad_request('Title must be 100 characters or less')
             user.title = t
 
     if 'chatbot_enabled' in data:
-        user.chatbot_enabled = bool(data.get('chatbot_enabled'))
+        if not isinstance(data.get('chatbot_enabled'), bool):
+            return mobile_bad_request('chatbot_enabled must be true or false')
+        user.chatbot_enabled = data.get('chatbot_enabled')
 
     if 'profile_color' in data:
         raw_pc = data.get('profile_color')
         if raw_pc is None:
             pass
         else:
-            pc = str(raw_pc).strip()
+            if not isinstance(raw_pc, str):
+                return mobile_bad_request('profile_color must be a string')
+            pc = raw_pc.strip()
             if not pc:
                 return mobile_bad_request('profile_color cannot be empty')
             if not re.match(r'^#[0-9A-Fa-f]{6}$', pc):
@@ -156,7 +164,9 @@ def update_user(user_id):
             user.profile_color = pc
 
     if 'active' in data:
-        new_active = bool(data.get('active'))
+        if not isinstance(data.get('active'), bool):
+            return mobile_bad_request('active must be true or false')
+        new_active = data.get('active')
         if not new_active and user.id == current_user.id:
             return mobile_bad_request('You cannot deactivate your own account')
         user.active = new_active
@@ -175,8 +185,12 @@ def update_user(user_id):
         raw_ids = data.get('rbac_role_ids')
         if not isinstance(raw_ids, list):
             return mobile_bad_request('rbac_role_ids must be a list')
+        if len(raw_ids) > 100:
+            return mobile_bad_request('rbac_role_ids may contain at most 100 ids')
         requested_role_ids = []
         for x in raw_ids:
+            if isinstance(x, bool):
+                return mobile_bad_request('Invalid role id in rbac_role_ids')
             try:
                 requested_role_ids.append(int(x))
             except Exception:

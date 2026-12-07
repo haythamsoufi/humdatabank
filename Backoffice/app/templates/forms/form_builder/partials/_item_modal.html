@@ -17,7 +17,7 @@
             <i class="fas fa-plus-circle w-6 h-6 mr-2 text-green-600"></i>
             {{ _('Add Item to') }} <span id="item-modal-section-name" class="font-bold ml-1">{{ _('Section') }}</span>
         </h3>
-        <form id="item-modal-form" method="POST" action="" data-loading-text="{{ _('Saving…') }}">
+        <form id="item-modal-form" method="POST" action="" data-loading-text="{{ _('Saving…')|forceescape }}">
             {# CSRF token - pre-populated server-side; JS may refresh it if the session token rotates #}
             <div id="item-modal-csrf-container">
                 <input id="section-csrf_token-item-modal" name="csrf_token" type="hidden" value="{{ section_form.csrf_token.current_token }}">
@@ -272,7 +272,7 @@
                                 <label class="flex items-center gap-2 text-gray-700 text-sm">
                                     <input type="checkbox" name="exclude_from_completion_rate" id="item-exclude-from-completion-rate" class="form-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
                                     <span>{{ _('Exclude from completion rate') }}</span>
-                                    {{ field_help(_('When enabled, this field is ignored when calculating assignment completion and will not appear in missing-field highlights. Changing this setting recalculates stored completion rates for assignments on this template that already have progress (completion rate is set and greater than 0%).')) }}
+                                    {{ field_help(_('When enabled, this field is ignored when calculating assignment completion and will not appear in missing-field highlights. Changing this setting recalculates stored completion rates for assignments on this template that already have progress (completion rate is set and greater than 0%%).')) }}
                                 </label>
                             </div>
 

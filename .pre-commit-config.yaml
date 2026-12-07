@@ -1,0 +1,54 @@
+# pre-commit hooks (OPS-9). Install once:
+#   pip install -r Backoffice/requirements-dev.txt pre-commit
+#   pre-commit install
+#
+# Deliberately light: the same cheap, deterministic checks CI runs, so a failure here is a failure
+# in CI. No whole-file reformatting hooks (line endings are mixed on Windows checkouts).
+# The ruff and script hooks are `local` so they use the versions pinned in
+# Backoffice/requirements-dev.txt instead of a second copy that can drift.
+
+minimum_pre_commit_version: '3.5.0'
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        exclude: ^(Backoffice/templates/|MobileApp/ios/Pods/)
+      - id: check-json
+        exclude: ^(\.devcontainer/|.*tsconfig.*\.json$|Website/data/)
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ['--maxkb=2048']
+      - id: detect-private-key
+        exclude: ^(Backoffice/tests/|Backoffice/docs/|Backoffice/scripts/ci/scan_secrets\.py$)
+
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (correctness rules, baseline in Backoffice/ruff.toml)
+        entry: ruff check --config Backoffice/ruff.toml
+        language: system
+        types: [python]
+        files: ^Backoffice/
+
+      - id: alembic-single-head
+        name: alembic migrations have a single head
+        entry: python Backoffice/scripts/ci/check_alembic_single_head.py
+        language: system
+        pass_filenames: false
+        files: ^Backoffice/migrations/
+
+      - id: markdown-links
+        name: markdown relative links resolve
+        entry: python Backoffice/scripts/ci/check_markdown_links.py --files
+        language: system
+        types: [markdown]
+
+      - id: no-console-saved-bypass
+        name: no __consoleSaved bypass in templates
+        entry: python Backoffice/scripts/ci/check_no_console_saved_bypass.py
+        language: system
+        pass_filenames: false
+        files: ^Backoffice/app/templates/

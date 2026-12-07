@@ -2,9 +2,14 @@
 CLI commands for AI regression testing.
 
 Usage:
-    flask ai-regression run [--limit N]
+    flask ai-regression validate-fixtures            # schema check, no DB / no LLM (CI-safe)
+    flask ai-regression run --suite fixtures         # drive the real engine (DB + OPENAI_API_KEY)
+    flask ai-regression run --suite all --output report.json
     flask ai-regression report
     flask ai-regression golden-pairs
+
+Exit codes for ``run``: 0 ran with pass rate >= ``--min-pass-rate`` (default 1.0), 1 pass rate
+below it, 2 errors or nothing ran.
 """
 
 import click
@@ -18,17 +23,46 @@ def ai_regression_cli():
     pass
 
 
+@ai_regression_cli.command("validate-fixtures")
+@click.option("--fixtures", default=None, help="Fixture JSON path (default: committed golden_regression.json).")
+def validate_fixtures(fixtures):
+    """Validate the committed regression fixtures (no database, no LLM calls)."""
+    from app.services.ai.quality.regression_test import DEFAULT_FIXTURE_PATH, load_fixture_cases
+
+    path = fixtures or DEFAULT_FIXTURE_PATH
+    try:
+        cases = load_fixture_cases(path)
+    except (OSError, ValueError) as exc:
+        click.echo(f"INVALID fixtures ({path}): {exc}", err=True)
+        raise SystemExit(2)
+    by_cat = {}
+    for c in cases:
+        by_cat[c["category"]] = by_cat.get(c["category"], 0) + 1
+    click.echo(f"OK: {len(cases)} fixture case(s) in {path} {by_cat}")
+
+
 @ai_regression_cli.command("run")
+@click.option("--suite", type=click.Choice(["fixtures", "golden", "all"]), default="fixtures", show_default=True,
+              help="fixtures = committed cases; golden = reviewed DB pairs; all = both.")
 @click.option("--limit", default=50, show_default=True, help="Max golden pairs to run.")
+@click.option("--fixtures", default=None, help="Fixture JSON path (default: committed golden_regression.json).")
+@click.option("--user", "user_override", default=None,
+              help="Run every case as this user (admin|sys|focal|email) instead of the per-case user.")
+@click.option("--min-pass-rate", default=1.0, show_default=True, type=float,
+              help="Minimum pass ratio required for exit 0 (1.0 = every case must pass).")
 @click.option("--output", default=None, help="Write JSON report to this file path.")
 @with_appcontext
-def run_regression(limit: int, output):
-    """Run regression tests against golden Q&A pairs and print a report."""
-    from app.services.ai.quality.regression_test import AIRegressionTestRunner
+def run_regression(suite: str, limit: int, fixtures, user_override, min_pass_rate: float, output):
+    """Run regression cases through the real chat engine and print a report."""
+    from app.services.ai.quality.regression_test import AIRegressionTestRunner, ChatDebugEngine
 
-    click.echo(f"Running regression tests (limit={limit})...")
-    runner = AIRegressionTestRunner()
-    report = runner.run_all(limit=limit)
+    click.echo(f"Running AI regression (suite={suite}, limit={limit})...")
+    runner = AIRegressionTestRunner(engine=ChatDebugEngine(user_override=user_override))
+    try:
+        report = runner.run_all(limit=limit, suite=suite, fixture_path=fixtures)
+    except (OSError, ValueError) as exc:
+        click.echo(f"Could not load cases: {exc}", err=True)
+        raise SystemExit(2)
     runner.print_report(report)
 
     if output:
@@ -37,9 +71,10 @@ def run_regression(limit: int, output):
             json.dump(report.to_dict(), f, indent=2, ensure_ascii=False)
         click.echo(f"Report written to {os.path.abspath(output)}")
 
-    # Exit with non-zero if any tests failed (useful for CI)
-    if report.failed > 0 or report.errored > 0:
-        raise SystemExit(1)
+    # Meaningful exit code for CI: 0 pass, 1 below --min-pass-rate, 2 errors / nothing ran.
+    code = report.exit_code(min_pass_rate=min_pass_rate)
+    if code:
+        raise SystemExit(code)
 
 
 @ai_regression_cli.command("golden-pairs")

@@ -2,6 +2,16 @@
 # Azure Deployment Script for Humanitarian Databank
 # Bash script to automate Azure resource creation and deployment
 #
+# LEGACY (OPS-14): this script provisions the original code-based (Oryx / ZIP / git push) App Service
+# and the Azure resources around it. Production and staging now run the Docker image built by
+# .github/workflows/deploy-to-webapp.yml (see docs/runbooks/deployment/azure-app-service.md). Use this
+# script only to bootstrap a NEW environment's resources; do not use it to deploy code.
+#
+# SECRETS: generated with openssl (cryptographically secure, URL-safe alphabet so the PostgreSQL
+# password can be embedded in DATABASE_URL), never printed to the terminal. Set KEY_VAULT_NAME to also
+# store them in an existing Azure Key Vault (recommended), then reference them from app settings with
+# @Microsoft.KeyVault(SecretUri=...). Without KEY_VAULT_NAME they go to a 0600 file only.
+#
 # USAGE: Run this script from the Backoffice/azure directory
 #   cd Backoffice/azure
 #   chmod +x azure-deploy.sh
@@ -108,8 +118,13 @@ echo ""
 print_info "Step 2: Creating PostgreSQL Flexible Server..."
 print_warning "This may take 5-10 minutes..."
 
-# Generate strong password (16 chars with mixed case, numbers, symbols)
-POSTGRES_PASSWORD=$(openssl rand -base64 16 | tr -d "=+/" | cut -c1-16)
+# Generate a strong, URL-safe password (A-Za-z0-9-_). PostgreSQL requires 3 of 4 character classes:
+# regenerate until upper, lower and digit are all present.
+gen_urlsafe() { openssl rand -base64 "$(( $1 * 3 / 4 + 3 ))" | tr '+/' '-_' | tr -d '=\n' | cut -c1-"$1"; }
+POSTGRES_PASSWORD="$(gen_urlsafe 32)"
+until [[ "$POSTGRES_PASSWORD" =~ [A-Z] && "$POSTGRES_PASSWORD" =~ [a-z] && "$POSTGRES_PASSWORD" =~ [0-9] ]]; do
+    POSTGRES_PASSWORD="$(gen_urlsafe 32)"
+done
 POSTGRES_ADMIN="ifrcadmin"
 
 az postgres flexible-server create \
@@ -130,7 +145,7 @@ az postgres flexible-server create \
 if [ $? -eq 0 ]; then
     print_success "✓ PostgreSQL Server created: $POSTGRES_SERVER"
     print_success "  Admin: $POSTGRES_ADMIN"
-    print_warning "  Password: $POSTGRES_PASSWORD (SAVE THIS!)"
+    print_info "  Password: generated (not displayed; see the credentials section at the end)"
 else
     print_error "✗ Failed to create PostgreSQL Server"
     exit 1
@@ -278,11 +293,12 @@ APPINSIGHTS_KEY=$(az monitor app-insights component show \
 echo ""
 print_info "Step 7: Configuring Web App Settings..."
 
-# Generate SECRET_KEY
-SECRET_KEY=$(openssl rand -base64 32)
-
-# Generate API_KEY
-API_KEY=$(cat /dev/urandom | tr -dc 'A-Za-z0-9' | fold -w 32 | head -n 1)
+# Generate SECRET_KEY (48 chars, URL-safe) and API_KEY (40 chars, alphanumeric) from openssl
+if ! declare -F gen_urlsafe >/dev/null; then
+    gen_urlsafe() { openssl rand -base64 "$(( $1 * 3 / 4 + 3 ))" | tr '+/' '-_' | tr -d '=\n' | cut -c1-"$1"; }
+fi
+SECRET_KEY="$(gen_urlsafe 48)"
+API_KEY="$(openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | cut -c1-40)"
 
 # Build DATABASE_URL
 DATABASE_URL="postgresql+psycopg2://${POSTGRES_ADMIN}:${POSTGRES_PASSWORD}@${POSTGRES_SERVER}.postgres.database.azure.com:5432/ifrc_databank?sslmode=require"
@@ -352,14 +368,8 @@ echo ""
 print_info "Web App URL: https://$WEBAPP_NAME.azurewebsites.net"
 echo ""
 print_warning "=========================================="
-print_warning "IMPORTANT: Save these credentials!"
-print_warning "=========================================="
-print_warning "PostgreSQL Admin: $POSTGRES_ADMIN"
-print_warning "PostgreSQL Password: $POSTGRES_PASSWORD"
-print_warning "SECRET_KEY: $SECRET_KEY"
-print_warning "API_KEY: $API_KEY"
-echo ""
-print_warning "Save these to a secure location NOW!"
+print_warning "Credentials were generated but are NOT shown here."
+print_warning "They are written to a private file / Key Vault below."
 print_warning "=========================================="
 echo ""
 print_info "Next steps:"
@@ -370,10 +380,30 @@ print_info "   cd .. (to Backoffice root)"
 print_info "   git push azure main:master"
 print_info "4. Create admin user: set ENABLE_SSH=true on the app, then 'az webapp ssh' and run 'flask create-admin' (see docs/runbooks/operations/container-ssh-access.md); unset ENABLE_SSH afterwards"
 echo ""
-print_info "For detailed instructions, see azure/AZURE_DEPLOYMENT_GUIDE.md"
+print_info "For detailed instructions, see docs/runbooks/deployment/azure-app-service.md"
 echo ""
 
-# Save credentials to file
+# Store credentials. Preferred: Azure Key Vault (set KEY_VAULT_NAME to an existing vault you can write to).
+if [ -n "${KEY_VAULT_NAME:-}" ]; then
+    print_info "Storing secrets in Key Vault '$KEY_VAULT_NAME'..."
+    store_secret() {
+        # value goes through stdin so it never appears in the process list
+        printf '%s' "$2" | az keyvault secret set --vault-name "$KEY_VAULT_NAME" --name "$1" \
+            --file /dev/stdin --encoding utf-8 --output none
+    }
+    store_secret "$WEBAPP_NAME-postgres-password" "$POSTGRES_PASSWORD" &&
+    store_secret "$WEBAPP_NAME-secret-key" "$SECRET_KEY" &&
+    store_secret "$WEBAPP_NAME-api-key" "$API_KEY" &&
+    store_secret "$WEBAPP_NAME-database-url" "$DATABASE_URL" &&
+        print_success "Secrets stored in Key Vault '$KEY_VAULT_NAME' (names prefixed with '$WEBAPP_NAME-')." ||
+        print_error "Could not write to Key Vault '$KEY_VAULT_NAME' - falling back to the local credentials file."
+    print_info "Next: enable a managed identity on the Web App, grant it 'Key Vault Secrets User', then replace the plain app settings"
+    print_info "with Key Vault references:  SECRET_KEY=@Microsoft.KeyVault(SecretUri=https://$KEY_VAULT_NAME.vault.azure.net/secrets/$WEBAPP_NAME-secret-key/)"
+else
+    print_warning "KEY_VAULT_NAME is not set: secrets will only be saved to a local file. Prefer Azure Key Vault (see header)."
+fi
+
+# Local fallback file: owner-read/write only, secrets never echoed to the terminal.
 CREDS_FILE="azure-credentials-$TIMESTAMP.txt"
 (umask 077 && : > "$CREDS_FILE")
 cat > "$CREDS_FILE" << EOF
@@ -403,8 +433,9 @@ Storage Account: $STORAGE_ACCOUNT
 
 ========================================
 KEEP THIS FILE SECURE AND PRIVATE!
+Move these values to Azure Key Vault, then delete this file.
 ========================================
 EOF
 
-print_success "Credentials saved to: $CREDS_FILE"
-print_warning "Delete this file after saving credentials to a secure location!"
+print_success "Credentials saved to: $CREDS_FILE (mode 600)"
+print_warning "Move them to Azure Key Vault and delete this file (it is also gitignored via azure-credentials-*.txt)."

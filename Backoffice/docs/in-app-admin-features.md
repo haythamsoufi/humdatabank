@@ -335,7 +335,7 @@ These are used heavily alongside admin work:
 
 | Area | Entry | Notes |
 |------|--------|--------|
-| **Account settings** | Profile menu | Language, password, profile fields ([Account settings](user-guides/common/account-settings.md)). |
+| **Account settings** | Profile menu | Language, password, profile fields ([Account settings](getting-started/account-settings.md)). |
 | **Notifications (user)** | Bell icon | Personal inbox; distinct from admin **Communication Center**. |
 | **Help Documentation** | Nav / profile | Public help docs blueprint (`help_docs`), separate from admin in-app **Documentation**. |
 | **Forms / data entry** | Assignments | Focal-point data collection ([Fill and submit a form](user-guides/focal-point/submit-data.md)). |

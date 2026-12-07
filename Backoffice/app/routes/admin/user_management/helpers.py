@@ -14,7 +14,7 @@ from app.models import (
     DynamicIndicatorData, RepeatGroupInstance, RepeatGroupData, SubmittedDocument,
     IndicatorBankHistory, IndicatorSuggestion, CommonWord,
     FormTemplate, FormTemplateVersion, SystemSettings, APIKey,
-    PasswordResetToken, AIConversation, AIMessage,
+    PasswordResetToken, AIConversation, AIMessage, GuidanceDocument,
 )
 from app.models.system import UserDevice
 from app.utils.organization.entity_groups import get_enabled_entity_groups, get_allowed_entity_type_codes
@@ -738,14 +738,9 @@ def _get_user_deletion_preview(user: User) -> dict:
         'notification_preferences': 1 if NotificationPreferences.query.filter_by(user_id=uid).first() else 0,
         'entity_activity_logs': EntityActivityLog.query.filter_by(user_id=uid).count(),
         'country_access_requests': CountryAccessRequest.query.filter_by(user_id=uid).count(),
-        'admin_action_logs': AdminActionLog.query.filter_by(admin_user_id=uid).count(),
         'user_session_logs': UserSessionLog.query.filter_by(user_id=uid).count(),
         'template_shares_given': TemplateShare.query.filter_by(shared_by_user_id=uid).count(),
         'template_shares_received': TemplateShare.query.filter_by(shared_with_user_id=uid).count(),
-        'dynamic_indicator_data': DynamicIndicatorData.query.filter_by(added_by_user_id=uid).count(),
-        'repeat_group_instances': RepeatGroupInstance.query.filter_by(created_by_user_id=uid).count(),
-        'submitted_documents': SubmittedDocument.query.filter_by(uploaded_by_user_id=uid).count(),
-        'indicator_bank_history': IndicatorBankHistory.query.filter_by(user_id=uid).count(),
         'entity_permissions': UserEntityPermission.query.filter_by(user_id=uid).count(),
         'user_devices': UserDevice.query.filter_by(user_id=uid).count(),
         # Delete logs either owned by this user, OR linked to notifications owned by this user
@@ -762,7 +757,15 @@ def _get_user_deletion_preview(user: User) -> dict:
         'ai_messages': AIMessage.query.filter_by(user_id=uid).count(),
         'user_activity_logs': UserActivityLog.query.filter_by(user_id=uid).count(),
     }
+    # Kept (not deleted): audit trail is tombstoned and shared operational rows are
+    # re-pointed to the "Deleted user" placeholder (PL-4).
     will_unassign = {
+        'admin_action_logs': AdminActionLog.query.filter_by(admin_user_id=uid).count(),
+        'dynamic_indicator_data': DynamicIndicatorData.query.filter_by(added_by_user_id=uid).count(),
+        'repeat_group_instances': RepeatGroupInstance.query.filter_by(created_by_user_id=uid).count(),
+        'submitted_documents': SubmittedDocument.query.filter_by(uploaded_by_user_id=uid).count(),
+        'indicator_bank_history': IndicatorBankHistory.query.filter_by(user_id=uid).count(),
+        'guidance_documents': GuidanceDocument.query.filter_by(uploaded_by_user_id=uid).count(),
         'user_login_logs': UserLoginLog.query.filter_by(user_id=uid).count(),
         'security_events_reported': SecurityEvent.query.filter_by(user_id=uid).count(),
         'security_events_resolved_by': SecurityEvent.query.filter_by(resolved_by_user_id=uid).count(),
@@ -777,9 +780,19 @@ def _get_user_deletion_preview(user: User) -> dict:
         'will_unassign': will_unassign,
     }
 
-def _cascade_delete_user_related(user: User) -> None:
-    """Delete or unassign records that reference the given user, then delete the user itself."""
+def _cascade_delete_user_related(user: User, *, erase: bool = False) -> dict:
+    """Delete personal rows, tombstone/re-point shared ones, then delete the user itself.
+
+    The user's ``AdminActionLog`` rows are kept (FK nulled + actor snapshot) and other
+    people's operational rows are re-pointed to the "Deleted user" placeholder instead of
+    being deleted. With ``erase=True`` IP/user-agent and the user's email/name are also
+    scrubbed from login/security logs and audit JSON. Returns counts for the audit entry.
+    See ``app.services.platform.user_lifecycle``.
+    """
+    from app.services.platform import user_lifecycle as lifecycle
+
     uid = user.id
+    summary: dict = {'erase': bool(erase)}
 
     # 1) Clear entity permissions (legacy countries derived from permissions)
     UserEntityPermission.query.filter_by(user_id=uid).delete(synchronize_session=False)
@@ -799,26 +812,21 @@ def _cascade_delete_user_related(user: User) -> None:
         db.session.delete(prefs)
     EntityActivityLog.query.filter_by(user_id=uid).delete(synchronize_session=False)
     CountryAccessRequest.query.filter_by(user_id=uid).delete(synchronize_session=False)
-    AdminActionLog.query.filter_by(admin_user_id=uid).delete(synchronize_session=False)
+    # Audit trail is kept: tombstone (FK -> NULL + actor snapshot) instead of delete.
+    summary['admin_actions_tombstoned'] = lifecycle.tombstone_admin_actions(user, erase=erase)
     UserSessionLog.query.filter_by(user_id=uid).delete(synchronize_session=False)
     TemplateShare.query.filter(
         db.or_(TemplateShare.shared_by_user_id == uid, TemplateShare.shared_with_user_id == uid)
     ).delete(synchronize_session=False)
-    DynamicIndicatorData.query.filter_by(added_by_user_id=uid).delete(synchronize_session=False)
-    # repeat_group_data.repeat_instance_id → repeat_group_instance.id has no DB CASCADE;
-    # delete child rows before the instances to avoid FK violations.
-    user_instance_ids_sq = db.session.query(RepeatGroupInstance.id).filter_by(
-        created_by_user_id=uid
-    ).subquery()
-    RepeatGroupData.query.filter(
-        RepeatGroupData.repeat_instance_id.in_(user_instance_ids_sq)
-    ).delete(synchronize_session=False)
-    RepeatGroupInstance.query.filter_by(created_by_user_id=uid).delete(synchronize_session=False)
-    SubmittedDocument.query.filter_by(uploaded_by_user_id=uid).delete(synchronize_session=False)
-    IndicatorBankHistory.query.filter_by(user_id=uid).delete(synchronize_session=False)
+    # Other people's operational rows (documents, repeat groups, dynamic indicator rows,
+    # indicator history) stay; NOT NULL ownership moves to the deactivated placeholder.
+    placeholder = lifecycle.get_or_create_deleted_user_placeholder()
+    summary['reassigned'] = lifecycle.reassign_operational_rows(user, placeholder.id)
     UserDevice.query.filter_by(user_id=uid).delete(synchronize_session=False)
     PasswordResetToken.query.filter_by(user_id=uid).delete(synchronize_session=False)
-    APIKey.query.filter_by(user_id=uid).delete(synchronize_session=False)
+    # api_key_usage rows cascade in the database (and api_usage.api_key_id is SET NULL), so no
+    # manual usage cleanup is needed; the count keeps the audit entry informative.
+    summary['api_keys_deleted'] = APIKey.query.filter_by(user_id=uid).delete(synchronize_session=False)
     NotificationCampaign.query.filter_by(created_by=uid).delete(synchronize_session=False)
     # AI chat tables do not define DB-level cascade; delete children first
     AIMessage.query.filter_by(user_id=uid).delete(synchronize_session=False)
@@ -827,9 +835,7 @@ def _cascade_delete_user_related(user: User) -> None:
     # 3) Unassign nullable references to preserve history
     # user_activity_log.user_id is NOT NULL in the current schema; delete these logs instead
     UserActivityLog.query.filter_by(user_id=uid).delete(synchronize_session=False)
-    UserLoginLog.query.filter_by(user_id=uid).update({'user_id': None}, synchronize_session=False)
-    SecurityEvent.query.filter_by(user_id=uid).update({'user_id': None}, synchronize_session=False)
-    SecurityEvent.query.filter_by(resolved_by_user_id=uid).update({'resolved_by_user_id': None}, synchronize_session=False)
+    summary['logs'] = lifecycle.unassign_login_and_security_logs(user, erase=erase)
     CountryAccessRequest.query.filter_by(processed_by_user_id=uid).update({'processed_by_user_id': None}, synchronize_session=False)
     APIKey.query.filter_by(created_by_user_id=uid).update({'created_by_user_id': None}, synchronize_session=False)
     SystemSettings.query.filter_by(updated_by_user_id=uid).update({'updated_by_user_id': None}, synchronize_session=False)
@@ -842,12 +848,17 @@ def _cascade_delete_user_related(user: User) -> None:
     FormTemplateVersion.query.filter_by(created_by=uid).update({'created_by': None}, synchronize_session=False)
     FormTemplateVersion.query.filter_by(updated_by=uid).update({'updated_by': None}, synchronize_session=False)
 
-    # 5) Commit intermediate cleanup before deleting the user
+    # 5) On erasure, scrub the user's email/name from other admins' audit entries
+    if erase:
+        summary['audit_rows_scrubbed'] = lifecycle.scrub_audit_pii(user)
+
+    # 6) Commit intermediate cleanup before deleting the user
     db.session.flush()
 
-    # 6) Finally delete the user
+    # 7) Finally delete the user
     db.session.delete(user)
     db.session.flush()
+    return summary
 
 
 def build_admin_user_list_rows(users: list) -> list[dict]:

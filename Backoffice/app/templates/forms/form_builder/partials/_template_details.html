@@ -133,7 +133,7 @@
 
     {# Edit Template Details Form (remains hidden by default) #}
     <div id="edit-template-details-form-container" class="hidden mt-6 border-t border-gray-200 pt-6">
-       <form method="POST" action="{{ url_for('form_builder.edit_template', template_id=template.id) }}" class="mb-0" id="template-details-form" data-loading-text="{{ _('Saving…') }}">
+       <form method="POST" action="{{ url_for('form_builder.edit_template', template_id=template.id) }}" class="mb-0" id="template-details-form" data-loading-text="{{ _('Saving…')|forceescape }}">
             {{ form.csrf_token }}
             <input type="hidden" name="submit" value="Save Template">
             <input type="hidden" name="version_id" value="{{ active_version_id }}">
@@ -354,9 +354,9 @@
                                     <input type="text" name="page_names" value="{{ page.name }}" placeholder="{{ _('Page name')|forceescape }}" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 w-full text-sm border-gray-300 rounded-md">
                                     <input type="hidden" name="page_orders" value="{{ page.order }}">
                                     <input type="hidden" name="page_name_translations" value="{{ page.name_translations|safe_json_attr if page.name_translations else '{}' }}" data-translations="{{ page.name_translations|safe_json_attr if page.name_translations else '{}' }}" data-page-name="{{ page.name }}">
-                                    <button type="button" class="move-up-btn text-gray-600 hover:text-gray-800 p-1" title="{{ _('Move Up')|forceescape }}"><i class="fas fa-chevron-up w-4 h-4"></i></button>
-                                    <button type="button" class="move-down-btn text-gray-600 hover:text-gray-800 p-1" title="{{ _('Move Down')|forceescape }}"><i class="fas fa-chevron-down w-4 h-4"></i></button>
-                                    <button type="button" class="remove-page-btn text-red-600 hover:text-red-800 p-1" title="{{ _('Remove Page')|forceescape }}"><i class="fas fa-trash w-4 h-4"></i></button>
+                                    <button type="button" class="move-up-btn text-gray-600 hover:text-gray-800 p-1" title="{{ _('Move Up')|forceescape }}" aria-label="{{ _('Move Up')|forceescape }}"><i class="fas fa-chevron-up w-4 h-4"></i></button>
+                                    <button type="button" class="move-down-btn text-gray-600 hover:text-gray-800 p-1" title="{{ _('Move Down')|forceescape }}" aria-label="{{ _('Move Down')|forceescape }}"><i class="fas fa-chevron-down w-4 h-4"></i></button>
+                                    <button type="button" class="remove-page-btn text-red-600 hover:text-red-800 p-1" title="{{ _('Remove Page')|forceescape }}" aria-label="{{ _('Remove Page')|forceescape }}"><i class="fas fa-trash w-4 h-4"></i></button>
                                 </div>
                                 {% endfor %}
                             </div>

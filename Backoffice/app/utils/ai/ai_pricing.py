@@ -3,12 +3,19 @@ Centralized AI model pricing (chat and embedding).
 
 Pricing can be overridden via config AI_MODEL_PRICING (JSON). Values are per 1M tokens.
 Defaults are kept here for maintainability; update when provider pricing changes.
+
+Fail-closed policy (AI-16): a model that is not in the table (after normalising dated
+snapshot suffixes such as ``-2024-08-06``) is billed at ``CONSERVATIVE_UNKNOWN_CHAT_PRICING``
+and a WARNING is logged once per model. Under-estimating cost would let the usage budget be
+exceeded silently, so an unknown model must never be priced as the cheapest tier.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
+import threading
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -16,8 +23,13 @@ logger = logging.getLogger(__name__)
 # Chat: USD per 1M input tokens, USD per 1M output tokens (divide by 1_000_000 for per-token)
 DEFAULT_CHAT_PRICING: Dict[str, Dict[str, float]] = {
     "gpt-5-mini": {"input": 0.25, "output": 2.00},
+    "gpt-5-nano": {"input": 0.05, "output": 0.40},
+    "gpt-5": {"input": 1.25, "output": 10.00},
     "gpt-5.2": {"input": 1.75, "output": 14.00},
     "gpt-5.2-pro": {"input": 21.00, "output": 168.00},
+    "gpt-4.1": {"input": 2.00, "output": 8.00},
+    "gpt-4.1-mini": {"input": 0.40, "output": 1.60},
+    "gpt-4.1-nano": {"input": 0.10, "output": 0.40},
     "gpt-4-turbo": {"input": 10.00, "output": 30.00},
     "gpt-4-turbo-preview": {"input": 10.00, "output": 30.00},
     "gpt-4o": {"input": 2.50, "output": 10.00},
@@ -26,12 +38,39 @@ DEFAULT_CHAT_PRICING: Dict[str, Dict[str, float]] = {
     "gpt-3.5-turbo": {"input": 0.50, "output": 1.50},
 }
 
+# Rate used for any model we cannot identify. Deliberately the most expensive non-"pro"
+# frontier tier we price (over-estimating is the safe direction for a spend budget).
+CONSERVATIVE_UNKNOWN_CHAT_PRICING: Dict[str, float] = {"input": 1.75, "output": 14.00}
+# "pro" variants of unknown generations are billed at the pro tier.
+CONSERVATIVE_UNKNOWN_PRO_PRICING: Dict[str, float] = DEFAULT_CHAT_PRICING["gpt-5.2-pro"]
+
 # Embedding: USD per 1M tokens
 DEFAULT_EMBEDDING_PRICING: Dict[str, float] = {
     "text-embedding-3-small": 0.02,
     "text-embedding-3-large": 0.13,
     "text-embedding-ada-002": 0.10,
 }
+CONSERVATIVE_UNKNOWN_EMBEDDING_PRICING: float = max(DEFAULT_EMBEDDING_PRICING.values())
+
+_SNAPSHOT_SUFFIX_RE = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|\d{4})$")
+
+_WARNED_LOCK = threading.Lock()
+_WARNED_MODELS: set = set()
+
+
+def _warn_unknown_once(kind: str, model: str, rate_desc: str) -> None:
+    key = f"{kind}:{model}"
+    with _WARNED_LOCK:
+        if key in _WARNED_MODELS:
+            return
+        _WARNED_MODELS.add(key)
+    logger.warning(
+        "AI pricing: unknown %s model %r - billing at conservative rate %s. "
+        "Add it to DEFAULT_CHAT_PRICING or AI_MODEL_PRICING.",
+        kind,
+        model,
+        rate_desc,
+    )
 
 
 def _get_config_overrides() -> Optional[Dict[str, Any]]:
@@ -53,10 +92,30 @@ def _get_config_overrides() -> Optional[Dict[str, Any]]:
     return None
 
 
+def _per_token(v: Dict[str, float]) -> Dict[str, float]:
+    return {"input": v["input"] / 1_000_000, "output": v["output"] / 1_000_000}
+
+
+def _lookup_known_chat_model(model: str) -> Optional[Dict[str, float]]:
+    """Exact (case-insensitive) match, optionally after stripping a dated snapshot suffix."""
+    m = str(model or "").strip().lower()
+    if not m:
+        return None
+    if m in DEFAULT_CHAT_PRICING:
+        return DEFAULT_CHAT_PRICING[m]
+    base = _SNAPSHOT_SUFFIX_RE.sub("", m)
+    if base != m and base in DEFAULT_CHAT_PRICING:
+        return DEFAULT_CHAT_PRICING[base]
+    return None
+
+
 def get_chat_pricing(model: str) -> Dict[str, float]:
     """
     Return {input: per_token_usd, output: per_token_usd} for the given chat model.
     Per-token = per_1M / 1_000_000.
+
+    Unknown models (including unlisted gpt-5.x variants) fail closed to a conservative rate
+    and log a warning once per model name.
     """
     overrides = _get_config_overrides()
     if overrides:
@@ -69,33 +128,21 @@ def get_chat_pricing(model: str) -> Dict[str, float]:
                     "output": float(entry["output"]) / 1_000_000,
                 }
 
-    m = str(model or "").strip()
-    # Lookup by exact key first
-    for key, val in DEFAULT_CHAT_PRICING.items():
-        if m == key:
-            return {"input": val["input"] / 1_000_000, "output": val["output"] / 1_000_000}
+    known = _lookup_known_chat_model(model)
+    if known is not None:
+        return _per_token(known)
 
-    # Fallback by pattern
-    m_lower = m.lower()
-    if "gpt-5" in m_lower and "pro" in m_lower:
-        v = DEFAULT_CHAT_PRICING["gpt-5.2-pro"]
-    elif "gpt-5" in m_lower:
-        v = DEFAULT_CHAT_PRICING["gpt-5-mini"]
-    elif "gpt-4o-mini" in m_lower or "gpt-4.1-mini" in m_lower:
-        v = DEFAULT_CHAT_PRICING["gpt-4o-mini"]
-    elif "gpt-4o" in m_lower or "gpt-4.1" in m_lower:
-        v = DEFAULT_CHAT_PRICING["gpt-4o"]
-    elif "gpt-4" in m_lower:
-        v = DEFAULT_CHAT_PRICING["gpt-4-turbo"]
-    elif "gpt-3.5" in m_lower:
-        v = DEFAULT_CHAT_PRICING["gpt-3.5-turbo"]
+    m = str(model or "").strip()
+    if "pro" in m.lower():
+        rate = CONSERVATIVE_UNKNOWN_PRO_PRICING
     else:
-        v = DEFAULT_CHAT_PRICING["gpt-5-mini"]
-    return {"input": v["input"] / 1_000_000, "output": v["output"] / 1_000_000}
+        rate = CONSERVATIVE_UNKNOWN_CHAT_PRICING
+    _warn_unknown_once("chat", m or "<empty>", f"{rate['input']}/{rate['output']} per 1M tokens")
+    return _per_token(rate)
 
 
 def get_embedding_pricing(model: str) -> float:
-    """Return cost per token (USD) for the given embedding model."""
+    """Return cost per token (USD) for the given embedding model (unknown -> highest known rate)."""
     overrides = _get_config_overrides()
     if overrides:
         emb = overrides.get("embedding")
@@ -105,7 +152,15 @@ def get_embedding_pricing(model: str) -> float:
             except (TypeError, ValueError):
                 pass
 
-    return (DEFAULT_EMBEDDING_PRICING.get(model) or 0.02) / 1_000_000
+    known = DEFAULT_EMBEDDING_PRICING.get(model)
+    if known is not None:
+        return known / 1_000_000
+    _warn_unknown_once(
+        "embedding",
+        str(model or "<empty>"),
+        f"{CONSERVATIVE_UNKNOWN_EMBEDDING_PRICING} per 1M tokens",
+    )
+    return CONSERVATIVE_UNKNOWN_EMBEDDING_PRICING / 1_000_000
 
 
 def estimate_chat_cost(model: str, input_tokens: int, output_tokens: int) -> float:

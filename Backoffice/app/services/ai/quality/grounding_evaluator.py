@@ -408,9 +408,11 @@ def _resolve_llm_judge_config() -> Tuple[bool, str]:
 
     if not model_cfg:
         main_model = current_app.config.get("OPENAI_MODEL", "") or ""
+        from app.services.ai import ai_settings
+
         model_cfg = (
             main_model if main_model.lower() in _JUDGE_SAFE_MODELS
-            else "gpt-4o-mini"
+            else ai_settings.get_model("judge", {})
         )
 
     return enabled, model_cfg
@@ -419,11 +421,9 @@ def _resolve_llm_judge_config() -> Tuple[bool, str]:
 def _model_supports_strict_schema(model: str) -> bool:
     """Whether the model reliably supports response_format json_schema with strict=True."""
     m = (model or "").strip().lower()
-    if m.startswith("gpt-5"):
-        return False
-    if m.startswith("o1") or m.startswith("o3") or m.startswith("o4"):
-        return False
-    return True
+    from app.services.ai import ai_settings
+
+    return not ai_settings.is_reasoning_model(m)
 
 
 def llm_judge_evaluate(
@@ -453,7 +453,7 @@ def llm_judge_evaluate(
         return None
 
     try:
-        from openai import OpenAI
+        from app.services.ai.providers.openai_client import get_openai_client
         from app.utils.ai.ai_utils import openai_model_supports_sampling_params
 
         api_key = current_app.config.get("OPENAI_API_KEY")
@@ -462,7 +462,7 @@ def llm_judge_evaluate(
             return None
 
         timeout_sec = int(current_app.config.get("AI_HTTP_TIMEOUT_SECONDS", 30))
-        client = OpenAI(api_key=api_key, timeout=timeout_sec)
+        client = get_openai_client(role="judge", api_key=api_key, timeout=timeout_sec)
 
         prompt = _build_llm_judge_prompt(
             query, answer, retrieved_chunks, output_context=output_context,

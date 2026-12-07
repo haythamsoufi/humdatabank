@@ -165,12 +165,13 @@ def _operation_document_ids(operation) -> list[int]:
     from app.models.embeddings import AIDocument
     from app.models.enums import AIDocumentProcessingStatusValue
 
-    needle = f"%{code}%"
+    from app.utils.database.sql_utils import ilike_contains
+
     rows = (
         AIDocument.query.filter(
             AIDocument.searchable.is_(True),
             AIDocument.processing_status == AIDocumentProcessingStatusValue.completed,
-            or_(AIDocument.title.ilike(needle), AIDocument.filename.ilike(needle)),
+            or_(ilike_contains(AIDocument.title, code), ilike_contains(AIDocument.filename, code)),
         )
         .with_entities(AIDocument.id)
         .order_by(AIDocument.id)

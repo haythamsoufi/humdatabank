@@ -60,6 +60,32 @@ file is never accidentally interpreted as a real `.env` file.)
 | `K6_WRITE_ENABLED` | `false` | Set to `true` to actually run the write-smoke scenario. **Throwaway staging DB only.** |
 | `K6_WRITE_PATH` | `/api/v1/indicator-suggestions` | Endpoint used by `write-smoke.js` when enabled. |
 
+### Admin pages + DB pool usage (DB-14, session-authenticated)
+
+`scenarios/admin-pages-session.js` logs in with a real **session** (not an API key), walks the server-rendered
+admin list pages and samples SQLAlchemy pool usage from `GET /health/ready`.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `K6_AUTH_MODE` | `dev-act-as` on loopback, else `cookie` | `dev-act-as`: **local only** - uses the dev "Act as" login (`/login/dev-act-as`; refused for non-loopback `BASE_URL`). `cookie`: staging - uses `K6_SESSION_COOKIE`. |
+| `K6_ACT_AS_PRESET` | `admin` | Preset for dev act-as (`admin`, `sys_manager`, `focal`). |
+| `K6_SESSION_COOKIE` | _(unset)_ | Value of the Flask `session` cookie of a **dedicated staging test account** (never a real person, never production). |
+| `K6_SESSION_COOKIE_NAME` | `session` | Cookie name override. |
+| `K6_VUS` / `K6_DURATION` | `5` / `2m` | Concurrency and hold time. |
+| `K6_POOL_MAX_OVERFLOW` | `20` | Denominator for the pool ratio: `checked_out / (size + max_overflow)`; match `SQLALCHEMY_MAX_OVERFLOW`. |
+| `K6_REQUIRE_POOL_METRICS` | `false` | `true` fails the run if no pool samples were collected. |
+
+The target app must run with `HEALTH_READY_INCLUDE_POOL=true` (off by default because `/health/ready` is
+unauthenticated) so the response contains `db_pool`. Thresholds (`db_pool_usage_ratio` p95/max, admin page latency)
+live in `lib/config.js` and are profile-based like the rest. All requests are read-only `GET`s.
+
+```bash
+# local (dev act-as)
+k6 run k6-load-tests/scenarios/admin-pages-session.js -e BASE_URL=http://127.0.0.1:5000
+# staging (session cookie)
+k6 run k6-load-tests/scenarios/admin-pages-session.js -e BASE_URL=https://your-staging-host -e K6_SESSION_COOKIE=<value>
+```
+
 > **Auth note:** API keys must be sent in the `Authorization: Bearer <key>` header.
 > Query-string keys are explicitly rejected by `Backoffice/app/utils/auth/auth.py:_extract_api_key()`.
 

@@ -4,15 +4,30 @@
 from flask import request, current_app
 from flask_login import current_user
 
-from app.utils.api.api_helpers import get_json_safe
 from app.utils.mobile.mobile_auth import mobile_auth_required
 from app.utils.mobile.mobile_responses import mobile_ok, mobile_bad_request
+from app.utils.mobile.mobile_validation import (
+    json_object,
+    one_of,
+    optional_str,
+    require_str,
+    validation_errors_as_mobile,
+)
 from app.utils.notifications.notification_push import is_notifications_push_enabled, PUSH_NOT_ENABLED_CODE
+from app.utils.security.rate_limiting import mobile_rate_limit
 from app.routes.api.mobile import mobile_bp
+
+# Length caps for client-supplied device fields (FCM tokens are ~160 chars, APNs 64 hex).
+DEVICE_TOKEN_MAX = 512
+DEVICE_TEXT_MAX = 100
+DEVICE_VERSION_MAX = 50
+DEVICE_TIMEZONE_MAX = 64
 
 
 @mobile_bp.route('/devices/register', methods=['POST'])
+@mobile_rate_limit(requests_per_minute=20)
 @mobile_auth_required
+@validation_errors_as_mobile
 def register_device():
     """Register a device for push notifications."""
     if not is_notifications_push_enabled():
@@ -22,14 +37,14 @@ def register_device():
         )
 
     from app.services.notification.push import PushNotificationService
-    data = get_json_safe()
-    device_token = data.get('device_token')
-    platform = data.get('platform')
-
-    if not device_token:
-        return mobile_bad_request('device_token is required')
-    if not platform or platform not in ('ios', 'android'):
-        return mobile_bad_request('platform must be "ios" or "android"')
+    data = json_object()
+    device_token = require_str(data, 'device_token', max_len=DEVICE_TOKEN_MAX)
+    platform = one_of(data, 'platform', ('ios', 'android'))
+    app_version = optional_str(data, 'app_version', max_len=DEVICE_VERSION_MAX)
+    device_model = optional_str(data, 'device_model', max_len=DEVICE_TEXT_MAX)
+    device_name = optional_str(data, 'device_name', max_len=DEVICE_TEXT_MAX)
+    os_version = optional_str(data, 'os_version', max_len=DEVICE_VERSION_MAX)
+    device_timezone = optional_str(data, 'timezone', max_len=DEVICE_TIMEZONE_MAX)
 
     from app.utils.security.client_ip import get_client_ip
     ip_address = get_client_ip()
@@ -38,12 +53,12 @@ def register_device():
         user_id=current_user.id,
         device_token=device_token,
         platform=platform,
-        app_version=data.get('app_version'),
-        device_model=data.get('device_model'),
-        device_name=data.get('device_name'),
-        os_version=data.get('os_version'),
+        app_version=app_version,
+        device_model=device_model,
+        device_name=device_name,
+        os_version=os_version,
         ip_address=ip_address,
-        timezone=data.get('timezone'),
+        timezone=device_timezone,
     )
     if result.get('success'):
         if result.get('message') == 'Device registered':
@@ -54,7 +69,7 @@ def register_device():
                 context_data={
                     'device_id': result.get('device_id'),
                     'platform': platform,
-                    'device_model': data.get('device_model'),
+                    'device_model': device_model,
                 },
             )
         return mobile_ok(data=result)
@@ -62,14 +77,14 @@ def register_device():
 
 
 @mobile_bp.route('/devices/unregister', methods=['POST'])
+@mobile_rate_limit(requests_per_minute=20)
 @mobile_auth_required
+@validation_errors_as_mobile
 def unregister_device():
     """Unregister a device for push notifications."""
     from app.services.notification.push import PushNotificationService
-    data = get_json_safe()
-    device_token = data.get('device_token')
-    if not device_token:
-        return mobile_bad_request('device_token is required')
+    data = json_object()
+    device_token = require_str(data, 'device_token', max_len=DEVICE_TOKEN_MAX)
 
     result = PushNotificationService.unregister_device(
         user_id=current_user.id, device_token=device_token
@@ -80,7 +95,9 @@ def unregister_device():
 
 
 @mobile_bp.route('/devices/heartbeat', methods=['POST'])
+@mobile_rate_limit(requests_per_minute=60)
 @mobile_auth_required
+@validation_errors_as_mobile
 def device_heartbeat():
     """Lightweight heartbeat to update device last_active_at."""
     if not is_notifications_push_enabled():
@@ -90,8 +107,11 @@ def device_heartbeat():
     from app.services.platform.user_analytics_service import _update_session_activity_explicit
     from flask import session as flask_session, g
 
-    data = get_json_safe()
-    device_token = data.get('device_token') or request.headers.get('X-Device-Token')
+    # The body is optional here: the token may arrive in the ``X-Device-Token`` header instead.
+    data = json_object(required=False)
+    device_token = optional_str(data, 'device_token', max_len=DEVICE_TOKEN_MAX) or (
+        (request.headers.get('X-Device-Token') or '').strip()[:DEVICE_TOKEN_MAX] or None
+    )
     if not device_token:
         return mobile_bad_request('device_token is required')
 

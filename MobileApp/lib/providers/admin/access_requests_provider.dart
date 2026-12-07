@@ -178,10 +178,9 @@ class AccessRequestsProvider with ChangeNotifier, AsyncOperationMixin {
     if (response.statusCode == 400) {
       try {
         final decoded = decodeJsonObject(response.body);
-        if (decoded['error'] != null) {
-          _failure = AccessRequestsFailureServerMessage(
-            decoded['error'].toString(),
-          );
+        final text = mobileErrorMessage(decoded);
+        if (text.isNotEmpty) {
+          _failure = AccessRequestsFailureServerMessage(text);
         } else {
           _failure = const AccessRequestsFailureAction();
         }

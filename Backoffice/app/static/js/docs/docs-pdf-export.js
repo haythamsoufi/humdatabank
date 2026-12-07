@@ -93,7 +93,7 @@
             });
 
             if (!response.ok) {
-                var message = 'PDF export failed. Please try again.';
+                var message = window.t('PDF export failed. Please try again.');
                 if (response.status === 503) {
                     message = 'PDF generation is not available on this server.';
                 }
@@ -109,9 +109,9 @@
         } catch (err) {
             console.error('Documentation PDF export failed:', err);
             if (window.showToast) {
-                window.showToast(err.message || 'PDF export failed. Please try again.', 'error');
+                window.showToast(err.message || window.t('PDF export failed. Please try again.'), 'error');
             } else {
-                window.alert(err.message || 'PDF export failed. Please try again.');
+                window.alert(err.message || window.t('PDF export failed. Please try again.'));
             }
         } finally {
             isExporting = false;

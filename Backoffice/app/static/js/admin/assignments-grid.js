@@ -168,8 +168,8 @@
             filter: 'agTextColumnFilter'
         },
         { field: 'fund', headerName: 'Fund', hide: true, filter: 'agTextColumnFilter' },
-        { field: 'manager_email', headerName: 'Manager email', hide: true, filter: 'agTextColumnFilter' },
-        { field: 'project_status', headerName: 'Project status', hide: true, filter: 'agTextColumnFilter' },
+        { field: 'manager_email', headerName: window.t('Manager email'), hide: true, filter: 'agTextColumnFilter' },
+        { field: 'project_status', headerName: window.t('Project status'), hide: true, filter: 'agTextColumnFilter' },
         {
             field: 'actions',
             headerName: cfg.t.actions_9f36b7c9,
@@ -177,40 +177,44 @@
             pinned: 'right', lockPinned: true, lockVisible: true,
             sortable: false, filter: false,
             cellRenderer: function (params) {
-                var editUrl = params.data.edit_url || '';
-                var deleteUrl = params.data.delete_url || '';
-                var deleteConfirm = params.data.delete_confirm || '';
-                var toggleActiveUrl = params.data.toggle_active_url || '';
-                var closeUrl = params.data.close_url || '';
-                var reopenClosedUrl = params.data.reopen_closed_url || '';
+                // Every interpolation below goes through SafeDom.escapeHtml (escapes quotes) so
+                // data from the grid row can never break out of an attribute value.
+                var esc = window.SafeDom.escapeHtml;
+                var editUrl = esc(params.data.edit_url || '');
+                var deleteUrl = esc(params.data.delete_url || '');
+                var deleteConfirm = esc(params.data.delete_confirm || '');
+                var toggleActiveUrl = esc(params.data.toggle_active_url || '');
+                var closeUrl = esc(params.data.close_url || '');
+                var reopenClosedUrl = esc(params.data.reopen_closed_url || '');
+                var safeCsrf = esc(csrfToken);
                 var isActive = params.data.is_active !== false;
                 var isClosed = params.data.is_closed === true;
                 var html = '<div class="flex items-center justify-center gap-2">';
                 if (toggleActiveUrl) {
                     html += '<form action="' + toggleActiveUrl + '" method="POST" class="inline-block">';
-                    html += '<input type="hidden" name="csrf_token" value="' + csrfToken + '">';
-                    html += '<button type="submit" class="' + (isActive ? 'text-amber-600 hover:text-amber-900' : 'text-green-600 hover:text-green-900') + '" title="' + (isActive ? cfg.t.deactivate_a69a5bbb : cfg.t.activate_7de8b7d4) + '" data-loading-text=""><i class="fas fa-fw ' + (isActive ? 'fa-pause-circle' : 'fa-play-circle') + '"></i></button>';
+                    html += '<input type="hidden" name="csrf_token" value="' + safeCsrf + '">';
+                    html += '<button type="submit" class="' + (isActive ? 'text-amber-600 hover:text-amber-900' : 'text-green-600 hover:text-green-900') + '" title="' + esc(isActive ? cfg.t.deactivate_a69a5bbb : cfg.t.activate_7de8b7d4) + '" data-loading-text=""><i class="fas fa-fw ' + (isActive ? 'fa-pause-circle' : 'fa-play-circle') + '"></i></button>';
                     html += '</form>';
                 }
                 if (isClosed && reopenClosedUrl) {
                     html += '<form action="' + reopenClosedUrl + '" method="POST" class="inline-block">';
-                    html += '<input type="hidden" name="csrf_token" value="' + csrfToken + '">';
-                    html += '<button type="submit" class="text-orange-600 hover:text-orange-900" title="' + cfg.t.reopen_e5aae0b1 + '" data-loading-text=""><i class="fas fa-fw fa-undo"></i></button>';
+                    html += '<input type="hidden" name="csrf_token" value="' + safeCsrf + '">';
+                    html += '<button type="submit" class="text-orange-600 hover:text-orange-900" title="' + esc(cfg.t.reopen_e5aae0b1) + '" data-loading-text=""><i class="fas fa-fw fa-undo"></i></button>';
                     html += '</form>';
                 } else if (closeUrl) {
-                    var closeConfirm = (params.data.close_confirm || '').replace(/'/g, "\\'");
+                    var closeConfirm = esc(params.data.close_confirm || '');
                     html += '<form action="' + closeUrl + '" method="POST" class="inline-block close-assignment-form" data-confirm="' + closeConfirm + '">';
-                    html += '<input type="hidden" name="csrf_token" value="' + csrfToken + '">';
-                    html += '<button type="submit" class="close-assignment-btn text-slate-600 hover:text-slate-900" title="' + cfg.t.close_dce5c6fe + '" data-loading-text=""><i class="fas fa-fw fa-lock"></i></button>';
+                    html += '<input type="hidden" name="csrf_token" value="' + safeCsrf + '">';
+                    html += '<button type="submit" class="close-assignment-btn text-slate-600 hover:text-slate-900" title="' + esc(cfg.t.close_dce5c6fe) + '" data-loading-text=""><i class="fas fa-fw fa-lock"></i></button>';
                     html += '</form>';
                 }
                 if (editUrl) {
-                    html += '<a href="' + editUrl + '" class="text-blue-600 hover:text-blue-900" title="' + cfg.t.edit_21ec7a3d + '"><i class="fas fa-pen fa-fw"></i></a>';
+                    html += '<a href="' + editUrl + '" class="text-blue-600 hover:text-blue-900" title="' + esc(cfg.t.edit_21ec7a3d) + '"><i class="fas fa-pen fa-fw"></i></a>';
                 }
                 if (deleteUrl) {
-                    html += '<form action="' + deleteUrl + '" method="POST" class="inline-block" data-confirm="' + deleteConfirm.replace(/'/g, "\\'") + '" data-confirm-danger="true">';
-                    html += '<input type="hidden" name="csrf_token" value="' + csrfToken + '">';
-                    html += '<button type="submit" class="text-red-600 hover:text-red-900 delete-assignment-btn" title="' + cfg.t.delete_21f2d0f8 + '" data-loading-text="" data-confirm="' + deleteConfirm.replace(/'/g, "\\'") + '"><i class="fas fa-trash fa-fw"></i></button>';
+                    html += '<form action="' + deleteUrl + '" method="POST" class="inline-block" data-confirm="' + deleteConfirm + '" data-confirm-danger="true">';
+                    html += '<input type="hidden" name="csrf_token" value="' + safeCsrf + '">';
+                    html += '<button type="submit" class="text-red-600 hover:text-red-900 delete-assignment-btn" title="' + esc(cfg.t.delete_21f2d0f8) + '" data-loading-text="" data-confirm="' + deleteConfirm + '"><i class="fas fa-trash fa-fw"></i></button>';
                     html += '</form>';
                 }
                 html += '</div>';

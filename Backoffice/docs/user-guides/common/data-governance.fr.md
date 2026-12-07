@@ -291,7 +291,7 @@ Avant utilisation : définissez qui peut soumettre et comment l’URL est partag
 
 Réduisez les risques en évitant les identifiants personnels inutiles dans les soumissions et pièces jointes, et en définissant qui peut accéder aux données sensibles, combien de temps elles sont conservées et comment elles sont partagées. La plateforme assure le contrôle d’accès et l’audit ; Votre organisation définit ce qu’il faut collecter et comment stocker et partager les exportations.
 
-*Voir :* [Gestion des données et confidentialité](data-handling-and-privacy.md)
+*Voir :* [Gestion des données et confidentialité](../../data-reporting/data-handling-and-privacy.fr.md)
 
 ### Résumé
 
@@ -422,7 +422,7 @@ Les pratiques suivantes contribuent à maintenir la gouvernance dans l’usage q
 | Cycle de vie | Statuts, réouverture | [Statuts de soumissions](submission-statuses-and-permissions.md), [Examiner et approuver](../admin/review-approve-submissions.md) |
 | Manipulation sécurisée | Exportations | [Exporter et télécharger les données](../admin/export-download-data.md) |
 | Manipulation sécurisée | URLs publiques | [Soumissions d’URL publiques](../admin/public-url-submissions.md) |
-| Manipulation sécurisée | Confidentialité et sensibilité | [Gestion des données et confidentialité](data-handling-and-privacy.md) |
+| Manipulation sécurisée | Confidentialité et sensibilité | [Gestion des données et confidentialité](../../data-reporting/data-handling-and-privacy.fr.md) |
 | Opérations | Cycle de bout en bout | [Exécuter un cycle de rapport](../admin/run-a-reporting-cycle.md) |
 
 ---
@@ -471,6 +471,6 @@ Pour les organisations utilisant ou évaluant **Microsoft Champview**, la cartog
 
 ## Documentation associée
 
-- [Gestion des données et confidentialité](data-handling-and-privacy.md) — Pratiques pour les soumissions, exportations et URL publiques
-- [Comment fonctionne la plateforme](../getting-started/how-it-works.md) — Modèles, devoirs et flux de soumission
+- [Gestion des données et confidentialité](../../data-reporting/data-handling-and-privacy.fr.md) — Pratiques pour les soumissions, exportations et URL publiques
+- [Comment fonctionne la plateforme](../../getting-started/how-it-works.fr.md) — Modèles, devoirs et flux de soumission
 - [Obtenir de l’aide](getting-help.md)

@@ -29,6 +29,7 @@ from app.services.organization.authorization_service import AuthorizationService
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_responses import json_bad_request, json_ok
+from app.utils.files.file_scanning import check_upload_safe
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,9 @@ def upload_excel(version: str):
     file = request.files.get("excel")
     if not file or not file.filename:
         return json_bad_request("No Excel file provided.")
+    scan_error = check_upload_safe(file, label=file.filename)  # fails closed outside DEBUG (SEC-2)
+    if scan_error:
+        return json_bad_request(scan_error)
     try:
         upload_result = PBProgressService.store_excel(
             version_key,

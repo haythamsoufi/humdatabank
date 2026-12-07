@@ -30,6 +30,8 @@ WS5_CHAIN = (
     ("b9f7a3c8d61e", "a8e6f2b7295a"),  # round 2 (F37)
 )
 WS5_HEAD = WS5_CHAIN[-1][0]
+# Form-item data-type migration sits on top of the WS5 chain (single Alembic head).
+CURRENT_HEAD = "data_type_form_items"
 
 # FK columns deliberately without a supporting index: tiny tables (a handful to a few hundred
 # rows) or columns that are never filtered/joined on and only matter on a (rare) parent delete.
@@ -140,7 +142,8 @@ def test_alembic_single_head_and_ws5_chain():
     spec.loader.exec_module(mod)
     graph = mod.build_graph(VERSIONS)
     assert mod.problems(graph) == []
-    assert graph.heads == [WS5_HEAD]
+    assert graph.heads == [CURRENT_HEAD]
+    assert graph.parents[CURRENT_HEAD] == (WS5_HEAD,)
     for revision, down in WS5_CHAIN:
         assert graph.parents[revision] == (down,), revision
 

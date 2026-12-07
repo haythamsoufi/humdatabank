@@ -16,6 +16,7 @@ from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
 from app.services.platform import storage_service as storage
+from app.utils.api.api_errors import ClientInputError
 
 SYSTEM_BRANDING_REL_PREFIX = "branding"
 
@@ -83,11 +84,11 @@ def _assert_raster_content_matches_extension(file_storage: FileStorage, ext: str
             detected = (img.format or "").upper()
             img.verify()
     except Exception as exc:
-        raise ValueError("File is not a valid image") from exc
+        raise ClientInputError("File is not a valid image") from exc
     finally:
         file_storage.seek(0)
     if detected not in _EXTENSION_FORMATS.get(ext, frozenset()):
-        raise ValueError("File content does not match its extension")
+        raise ClientInputError("File content does not match its extension")
 
 
 def _validate_and_upload(
@@ -98,21 +99,21 @@ def _validate_and_upload(
 ) -> str:
     """Upload to ``SYSTEM/branding/<uuid>_<stem>.ext``; return stored rel path."""
     if not file_storage or not file_storage.filename:
-        raise ValueError("No file")
+        raise ClientInputError("No file")
     name = secure_filename(file_storage.filename)
     if not name:
-        raise ValueError("Invalid filename")
+        raise ClientInputError("Invalid filename")
     _, ext = os.path.splitext(name)
     ext = ext.lower()
     if ext not in allowed_ext:
-        raise ValueError(
+        raise ClientInputError(
             "File type not allowed. Allowed: " + ", ".join(sorted(allowed_ext))
         )
     file_storage.seek(0, os.SEEK_END)
     sz = file_storage.tell()
     file_storage.seek(0)
     if sz > _MAX_BYTES:
-        raise ValueError(f"File is too large (max {_MAX_BYTES // (1024 * 1024)} MB)")
+        raise ClientInputError(f"File is too large (max {_MAX_BYTES // (1024 * 1024)} MB)")
     _assert_raster_content_matches_extension(file_storage, ext)
     uniq = uuid.uuid4().hex[:12]
     safe_stem = secure_filename(basename_stem) or basename_stem

@@ -156,7 +156,7 @@ export const SpotlightToursMixin = {
             let tooltipContent = `
                 <div class="chatbot-spotlight-tooltip__row">
                     <div class="chatbot-spotlight-tooltip__text">${this.escapeHtml(helpText || 'Here it is.')}</div>
-                    <button type="button" class="chatbot-spotlight-tooltip__close" aria-label="Close spotlight">×</button>
+                    <button type="button" class="chatbot-spotlight-tooltip__close" aria-label=window.t("Close spotlight")>×</button>
                 </div>
             `;
 

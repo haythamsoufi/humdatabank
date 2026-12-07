@@ -12,7 +12,7 @@ from app.models import db, FormItem, SubmittedDocument
 from app.services.notification.core import notify_document_uploaded
 from app.utils.files.file_paths import public_submission_storage_entity, save_submission_document
 from app.utils.documents.submitted_document_policy import user_may_delete_or_replace_submitted_document_file
-from app.utils.files.file_scanning import scan_file_for_viruses, FileScanError
+from app.utils.files.file_scanning import scan_file_for_viruses, FileScanError, check_upload_safe
 from app.utils.database.transactions import register_post_commit
 from app.services.forms.processors._common import get_english_field_name
 from app.services.monitoring.debug import debug_manager
@@ -25,6 +25,37 @@ def storage_entity_for_submission(submission_obj, is_public_submission: bool) ->
     if is_public_submission:
         return public_submission_storage_entity(getattr(submission_obj, "country_id", None))
     return submission_obj.entity_type, submission_obj.entity_id
+
+
+def _item_exposes_public_flag(document) -> bool:
+    """True when the form item config shows the "Public Document" checkbox (SEC-3)."""
+    config = getattr(document, "config", None)
+    return bool(isinstance(config, dict) and config.get("show_public_checkbox"))
+
+
+def _template_marks_item_public(document) -> bool:
+    """True when the FormItem is marked public in template config (not from the request)."""
+    if getattr(document, "is_public", None) is True:
+        return True
+    config = getattr(document, "config", None)
+    if isinstance(config, dict):
+        if config.get("is_public") is True:
+            return True
+        privacy = config.get("privacy")
+    else:
+        privacy = getattr(document, "privacy", None)
+    if privacy is None:
+        privacy = getattr(document, "privacy", None)
+    return str(privacy or "").strip().lower() == "public"
+
+
+def _derived_field_is_public(document, *, client_flag, is_public_submission: bool) -> bool:
+    """Server-side ``SubmittedDocument.is_public`` (SEC-3). Never trust the client alone."""
+    if is_public_submission:
+        return _template_marks_item_public(document)
+    if not _item_exposes_public_flag(document):
+        return False
+    return str(client_flag or "").strip().lower() in {"1", "true"}
 
 
 class DocumentProcessorMixin:
@@ -228,8 +259,13 @@ class DocumentProcessorMixin:
                 # Parse period value (keep as string - can be "2024", "2024-2025", "Jan-Dec 2024", etc.)
                 parsed_period = year_value if year_value else None
 
-                # Parse is_public value
-                is_public_bool = is_public in ['1', 'true', 'True'] if is_public else False
+                # is_public is derived server-side (SEC-3): anonymous public forms use the
+                # FormItem template mark only; assignment uploads honour the checkbox flag.
+                is_public_bool = _derived_field_is_public(
+                    document,
+                    client_flag=is_public,
+                    is_public_submission=is_public_sub,
+                )
 
                 # Create new document (allow multiple documents per field)
                 if is_public_sub:
@@ -425,13 +461,26 @@ class DocumentProcessorMixin:
                     # Store period as string (can be "2024", "2024-2025", "Jan-Dec 2024", etc.)
                     doc_to_edit.period = period_value if period_value else None
 
-                if edit_public_key in request.form:
-                    doc_to_edit.is_public = request.form[edit_public_key] in ['1', 'true', 'True']
+                if cls._is_public_submission(assignment_entity_status):
+                    doc_to_edit.is_public = _template_marks_item_public(document)
+                elif edit_public_key in request.form and _item_exposes_public_flag(document):
+                    doc_to_edit.is_public = _derived_field_is_public(
+                        document,
+                        client_flag=request.form[edit_public_key],
+                        is_public_submission=False,
+                    )
 
                 # Handle file replacement if provided
                 if edit_file_key in request.files and request.files[edit_file_key].filename:
                     file = request.files[edit_file_key]
                     secured_filename = secure_filename(file.filename)
+
+                    # SEC-2: the replacement path must be scanned like a fresh upload, and BEFORE the
+                    # old file is deleted so a rejected upload does not destroy the existing document.
+                    scan_error = check_upload_safe(file, label=secured_filename)
+                    if scan_error:
+                        validation_errors.append(scan_error)
+                        return field_changes
 
                     from app.services.platform import storage_service as _ss
                     try:

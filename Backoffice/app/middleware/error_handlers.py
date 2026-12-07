@@ -11,6 +11,7 @@ from flask import g, render_template, request, session, current_app, url_for, re
 from flask_babel import _
 from flask_login import current_user
 from flask_wtf.csrf import CSRFError, generate_csrf
+from werkzeug.exceptions import HTTPException
 
 from app.utils.security.csp_nonce import get_style_nonce
 from app.utils.security.logging_security import redact_url
@@ -34,8 +35,42 @@ def get_request_id():
     return request_id
 
 
+MOBILE_API_PREFIX = "/api/mobile/v1"
+
+
+def _is_mobile_api_request():
+    path = request.path or ""
+    return path == MOBILE_API_PREFIX or path.startswith(MOBILE_API_PREFIX + "/")
+
+
+def _mobile_error_response(status, message, **extra):
+    """The mobile envelope (``success``/``error``/``message``/string ``error_code``) for errors raised
+    outside a view (unmatched URL, 405, 413, ``abort()``, unhandled exception, ...)."""
+    from app.utils.api.api_helpers import set_retry_after, status_error_code
+
+    body = {
+        "success": False,
+        "error": message,
+        "message": message,
+        "error_code": status_error_code(status),
+        "request_id": get_request_id(),
+    }
+    body.update(extra)
+    response = jsonify(body)
+    response.status_code = status
+    if status == 429:
+        set_retry_after(response, body.get("retry_after"))
+    return response
+
+
 def _json_error_response(status, title, message, **extra):
-    """Single JSON error envelope for every handler (detail stays server-side, keyed by request_id)."""
+    """Single JSON error envelope for every handler (detail stays server-side, keyed by request_id).
+
+    Web/admin surface: ``{success:false, error:<title>, message:<text>, error_code:<int status>, request_id}``.
+    ``/api/mobile/v1`` requests get the mobile envelope instead (string ``error_code``).
+    """
+    if _is_mobile_api_request():
+        return _mobile_error_response(status, message, **extra)
     body = {
         "success": False,
         "error": title,
@@ -301,11 +336,14 @@ def register_error_handlers(app):
 
     @app.errorhandler(429)
     def too_many_requests(error):
-        retry_after = getattr(error, "retry_after", None)
+        from app.utils.api.api_helpers import coerce_retry_after, set_retry_after
+
+        # Every 429 carries a real Retry-After (library value when present, else 60 s).
+        retry_after = coerce_retry_after(getattr(error, "retry_after", None))
         if is_json_request():
-            extra = {"retry_after": int(retry_after)} if retry_after else {}
             response = _json_error_response(
-                429, "Too Many Requests", "Too many requests. Please wait a moment and try again.", **extra,
+                429, "Too Many Requests", "Too many requests. Please wait a moment and try again.",
+                retry_after=retry_after,
             )
         else:
             response, _ = _html_error_response(
@@ -313,9 +351,7 @@ def register_error_handlers(app):
                 "Too many requests. Please wait a moment and try again.",
             )
             response = current_app.make_response((response, 429))
-        if retry_after:
-            response.headers["Retry-After"] = str(int(retry_after))
-        return response
+        return set_retry_after(response, retry_after)
 
     @app.errorhandler(500)
     def internal_error(error):
@@ -378,3 +414,26 @@ def register_error_handlers(app):
             app, error, 503, "Service Unavailable",
             "The service is temporarily unavailable due to maintenance or high load. Please try again later.",
         )
+
+    @app.errorhandler(HTTPException)
+    def other_http_exception(error):
+        """Statuses without a dedicated handler (409, 410, 415, 422, ...).
+
+        Only JSON/``/api/`` requests are rewritten into the JSON envelope (mobile requests get the
+        mobile envelope); everything else keeps werkzeug's default response. Redirects and other
+        non-error exceptions pass through untouched.
+        """
+        status = getattr(error, "code", None)
+        if not status or status < 400 or not (_is_mobile_api_request() or is_json_request()):
+            return error
+        title = getattr(error, "name", None) or "Error"
+        message = (
+            "The server could not complete the request."
+            if status >= 500
+            else "The request could not be completed."
+        )
+        response = _json_error_response(status, title, message)
+        for header, value in (error.get_headers() or []):
+            if header.lower() in ("allow", "retry-after", "www-authenticate"):
+                response.headers[header] = value
+        return response

@@ -23,6 +23,8 @@ process does not fine-tune those weights.
 
 from __future__ import annotations
 
+import hmac
+import json
 import logging
 import os
 import re
@@ -75,14 +77,77 @@ _MIN_MODEL_BYTES = 8_000_000
 # the FastAPI routing/validation/placeholder logic can be unit-tested without
 # torch/ctranslate2/transformers installed. Never set this in a real deployment.
 DISABLE_MODEL_LOAD = os.getenv("NLLB_DISABLE_MODEL_LOAD", "").strip().lower() == "true"
+# Explicit local-development opt-in to run without `NLLB_SIDECAR_API_KEY`. Without a key AND without this
+# flag every protected endpoint answers 503 (fail closed) instead of translating for anyone who can reach it.
+ALLOW_UNAUTHENTICATED = os.getenv("NLLB_ALLOW_UNAUTHENTICATED", "").strip().lower() == "true"
+# Largest accepted request body (bytes): a full batch (256 x 4000 chars, up to 3 bytes each) plus JSON overhead.
+MAX_REQUEST_BYTES = int(os.getenv("NLLB_MAX_REQUEST_BYTES", str(4 * 1024 * 1024)))
+
+class _BodyTooLarge(Exception):
+    pass
+
+
+class _BodyLimitMiddleware:
+    """Reject request bodies above `max_bytes` (413) before they are parsed, chunked uploads included."""
+
+    def __init__(self, asgi_app, max_bytes: int) -> None:
+        self.app = asgi_app
+        self.max_bytes = max_bytes
+
+    async def _reject(self, send) -> None:
+        body = json.dumps({"detail": f"Request body exceeds {self.max_bytes} bytes"}).encode()
+        await send({"type": "http.response.start", "status": 413, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declared = dict(scope.get("headers") or []).get(b"content-length")
+        if declared and declared.isdigit() and int(declared) > self.max_bytes:
+            await self._reject(send)
+            return
+
+        received = 0
+        started = False
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise _BodyTooLarge()
+            return message
+
+        async def tracking_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracking_send)
+        except _BodyTooLarge:
+            if not started:
+                await self._reject(send)
+
 
 app = FastAPI(title="IFRC NLLB sidecar", version="1.0.0")
+app.add_middleware(_BodyLimitMiddleware, max_bytes=MAX_REQUEST_BYTES)
 
 if not API_KEY and not DISABLE_MODEL_LOAD:
-    logger.warning(
-        "NLLB_SIDECAR_API_KEY is unset. /api/translate is unauthenticated. "
-        "Set a key before publishing this service beyond localhost."
-    )
+    if ALLOW_UNAUTHENTICATED:
+        logger.warning(
+            "NLLB_SIDECAR_API_KEY is unset and NLLB_ALLOW_UNAUTHENTICATED=true: /api/translate is "
+            "unauthenticated. Development only; never publish this service beyond localhost."
+        )
+    else:
+        logger.error(
+            "NLLB_SIDECAR_API_KEY is unset: /api/translate* and /languages will answer 503. Set a key, "
+            "or NLLB_ALLOW_UNAUTHENTICATED=true for local development only."
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -547,8 +612,15 @@ class TranslateOut(BaseModel):
 
 
 def _require_key(x_api_key: Optional[str]) -> None:
-    if API_KEY and x_api_key != API_KEY:
-        raise HTTPException(status_code=401, detail="Invalid API key")
+    if API_KEY:
+        supplied = (x_api_key or "").encode("utf-8")
+        # Constant-time compare so the key cannot be recovered byte by byte from response timing.
+        if not hmac.compare_digest(supplied, API_KEY.encode("utf-8")):
+            raise HTTPException(status_code=401, detail="Invalid API key")
+        return
+    if ALLOW_UNAUTHENTICATED or DISABLE_MODEL_LOAD:
+        return
+    raise HTTPException(status_code=503, detail="Sidecar API key is not configured")
 
 
 @app.get("/health")

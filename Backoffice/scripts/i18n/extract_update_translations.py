@@ -60,6 +60,12 @@ def _run(cmd: list[str], cwd: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Extract and update Flask-Babel translations.")
     parser.add_argument("--compile", action="store_true", help="Compile PO -> MO after updating")
+    parser.add_argument(
+        "--purge-obsolete",
+        action="store_true",
+        help="Drop entries whose msgid no longer exists in the sources (pybabel update --ignore-obsolete) "
+        "instead of keeping them as #~ comments",
+    )
     args = parser.parse_args()
 
     backoffice_dir = Path(__file__).resolve().parent.parent.parent
@@ -141,6 +147,8 @@ def main() -> int:
         "messages",
         "--no-fuzzy-matching",  # Disable fuzzy matching - we want exact matches only
     ]
+    if args.purge_obsolete:
+        update_cmd.append("--ignore-obsolete")
 
     # Snapshot the current POT's occurrences before extraction so we can tag
     # entries that become obsolete with their original source location.

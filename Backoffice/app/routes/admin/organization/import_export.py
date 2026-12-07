@@ -55,6 +55,7 @@ from app.utils.api.api_responses import (
     require_json_keys,
 )
 from app.utils.common.error_handling import handle_json_view_exception
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.files.safe_workbook import read_excel_safe
 from config.config import Config
 from app.forms.organization import (
@@ -225,6 +226,12 @@ def import_countries():
         file.seek(0)
         if file_size > MAX_EXCEL_SIZE_MB * 1024 * 1024:
             flash(f'File too large. Maximum size is {MAX_EXCEL_SIZE_MB}MB.', 'danger')
+            return redirect(url_for('organization.index', tab='countries'))
+
+        # SECURITY (SEC-2): malware scan before the workbook is parsed.
+        scan_error = check_upload_safe(file, label=file.filename)
+        if scan_error:
+            flash(scan_error, 'danger')
             return redirect(url_for('organization.index', tab='countries'))
 
         # SECURITY: Validate MIME type to prevent file spoofing
@@ -553,6 +560,11 @@ def import_national_societies():
             return redirect(url_for('organization.index', tab='nss'))
         if not file.filename.lower().endswith(('.xlsx', '.xls')):
             flash('Invalid file format. Please upload an Excel file (.xlsx or .xls).', 'danger')
+            return redirect(url_for('organization.index', tab='nss'))
+        # SECURITY (SEC-2): malware scan before the workbook is parsed.
+        scan_error = check_upload_safe(file, label=file.filename)
+        if scan_error:
+            flash(scan_error, 'danger')
             return redirect(url_for('organization.index', tab='nss'))
         df = read_excel_safe(file)
         required = ['Name', 'Country ISO3']

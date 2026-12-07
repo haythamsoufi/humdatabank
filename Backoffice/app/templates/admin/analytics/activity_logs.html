@@ -10,7 +10,7 @@
 
 {% block head %}
 {{ super() }}
-<style>
+<style nonce="{{ csp_nonce() }}">
     /* Custom styles specific to this page, if any, can go here.
        Aim to use Tailwind utilities primarily. */
 </style>
@@ -34,38 +34,38 @@
             <div>
                 <label for="user" class="block text-sm font-medium text-gray-700 mb-1">{{ _('User Email') }}</label>
                 <input type="text" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm p-2" id="user" name="user"
-                       value="{{ filters.user or '' }}" placeholder="Search by email">
+                       value="{{ filters.user or '' }}" placeholder="{{ _('Search by email')|forceescape }}">
             </div>
             <div>
-                <label for="activity_type" class="block text-sm font-medium text-gray-700 mb-1">Activity Type</label>
+                <label for="activity_type" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Activity Type') }}</label>
                 <select class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-2 pl-2 pr-8" id="activity_type" name="activity_type">
-                    <option value="">All Types</option>
+                    <option value="">{{ _('All Types') }}</option>
                     {% for activity_type in activity_types %}
                     <option value="{{ activity_type }}" {% if filters.activity_type == activity_type %}selected{% endif %}>{{ activity_type|title }}</option>
                     {% endfor %}
                 </select>
             </div>
             <div>
-                <label for="endpoint" class="block text-sm font-medium text-gray-700 mb-1">Endpoint</label>
+                <label for="endpoint" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Endpoint') }}</label>
                 <input type="text" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm p-2" id="endpoint" name="endpoint"
-                       value="{{ filters.endpoint or '' }}" placeholder="Search endpoint">
+                       value="{{ filters.endpoint or '' }}" placeholder="{{ _('Search endpoint')|forceescape }}">
             </div>
             <div>
-                <label for="date_from" class="block text-sm font-medium text-gray-700 mb-1">From Date</label>
+                <label for="date_from" class="block text-sm font-medium text-gray-700 mb-1">{{ _('From Date') }}</label>
                 <input type="date" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm p-2" id="date_from" name="date_from"
                        value="{{ filters.date_from or '' }}">
             </div>
             <div>
-                <label for="date_to" class="block text-sm font-medium text-gray-700 mb-1">To Date</label>
+                <label for="date_to" class="block text-sm font-medium text-gray-700 mb-1">{{ _('To Date') }}</label>
                 <input type="date" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm p-2" id="date_to" name="date_to"
                        value="{{ filters.date_to or '' }}">
             </div>
             <div class="col-span-1 sm:col-span-2 lg:col-span-3 xl:col-span-5 flex flex-col sm:flex-row gap-3 sm:items-end justify-start xl:justify-end pt-2">
                 <button type="submit" class="btn btn-primary w-full sm:w-auto">
-                    <i class="fas fa-filter mr-2"></i> Filter
+                    <i class="fas fa-filter mr-2"></i> {{ _('Filter') }}
                 </button>
                 <a href="{{ url_for('analytics.activity_logs') }}" class="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
-                    Clear Filters
+                    {{ _('Clear Filters') }}
                 </a>
             </div>
     {% endcall %}
@@ -73,7 +73,7 @@
     <div class="bg-white shadow-lg rounded-lg overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row justify-between items-start sm:items-center">
             <h5 class="text-xl font-semibold text-gray-800 mb-2 sm:mb-0">
-                <i class="fas fa-list-alt mr-2"></i> Activity Events <span class="text-sm text-gray-500 font-normal">({{ logs.total }} total)</span>
+                <i class="fas fa-list-alt mr-2" aria-hidden="true"></i> {{ _('Activity Events') }} <span class="text-sm text-gray-500 font-normal">({{ _('%(count)s total', count=logs.total) }})</span>
             </h5>
             {% if logs.pages > 0 %}
             <div class="text-sm text-gray-600">
@@ -87,13 +87,13 @@
                 <table class="min-w-full divide-y divide-gray-200">
                     <thead class="bg-gray-50">
                         <tr>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Timestamp</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Activity</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Endpoint</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IP Address</th>
-                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Response</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Timestamp') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('User') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Activity') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Description') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Endpoint') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('IP Address') }}</th>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Response') }}</th>
                         </tr>
                     </thead>
                     <tbody class="bg-white divide-y divide-gray-200">
@@ -107,7 +107,7 @@
                                 <div class="text-sm font-medium text-gray-900">{{ log.user.name or log.user.email }}</div>
                                 <div class="text-xs text-gray-500">{{ log.user.email }}</div>
                                 {% else %}
-                                <span class="text-sm text-gray-500">Unknown User</span>
+                                <span class="text-sm text-gray-500">{{ _('Unknown User') }}</span>
                                 {% endif %}
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">

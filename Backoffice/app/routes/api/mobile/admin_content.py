@@ -13,10 +13,11 @@ from app import db
 from app.utils.api.api_helpers import get_json_safe
 from app.utils.api.api_pagination import validate_pagination_params
 from app.utils.mobile.mobile_auth import mobile_auth_required
+from app.utils.security.rate_limiting import mobile_rate_limit
 from app.utils.database.sql_utils import safe_ilike_pattern
 from app.utils.mobile.mobile_responses import (
     mobile_ok, mobile_bad_request, mobile_not_found, mobile_forbidden,
-    mobile_server_error, mobile_paginated, mobile_error,
+    mobile_server_error, mobile_paginated, mobile_error, mobile_page_meta,
 )
 from app.extensions import resolve_translations_directory
 from app.routes.api.mobile import mobile_bp
@@ -1137,14 +1138,10 @@ def list_translations():
             entry['source'] = src
         items.append(entry)
 
-    total_pages = -(-total // per_page) if per_page else 0
     return mobile_ok(
         data=items,
         meta={
-            'total': total,
-            'page': page,
-            'per_page': per_page,
-            'total_pages': total_pages,
+            **mobile_page_meta(total, page, per_page),
             # Exact locale codes used for each item['translations']; clients should filter UI to this list.
             'languages': list(languages),
         },
@@ -1193,17 +1190,135 @@ def list_translation_sources():
     return mobile_ok(data={'sources': sorted(sources)})
 
 
+TRANSLATION_MSGID_MAX = 2000
+TRANSLATION_MSGSTR_MAX = 5000
+
+
+def _supported_translation_languages():
+    from flask import current_app as app
+
+    languages = app.config.get('SUPPORTED_LANGUAGES')
+    if not isinstance(languages, list) or not languages:
+        from config.config import Config
+
+        languages = list(getattr(Config, 'LANGUAGES', ['en']))
+    return [str(lang).strip().lower() for lang in languages if lang]
+
+
+def _msgid_is_known(msgid, languages):
+    """True when ``msgid`` exists in the DB catalog or any PO file (no arbitrary new strings from the app)."""
+    import os
+
+    from app.models.translation_quality import TranslationString
+
+    if TranslationString.query.filter_by(msgid=msgid).first() is not None:
+        return True
+    try:
+        import polib
+    except ImportError:
+        return False
+    translations_dir = (
+        current_app.config.get('BACKOFFICE_TRANSLATIONS_DIR') or resolve_translations_directory(current_app)
+    )
+    for lang in languages:
+        po_path = os.path.join(translations_dir, lang, 'LC_MESSAGES', 'messages.po')
+        if not os.path.exists(po_path):
+            continue
+        try:
+            if polib.pofile(po_path).find(msgid) is not None:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+@mobile_bp.route('/admin/content/translations', methods=['POST', 'PUT'])
+@mobile_auth_required(permission='admin.translations.manage')
+@mobile_rate_limit(requests_per_minute=60)
+def update_translation():
+    """Update one translation string, keyed by ``msgid`` (catalog strings have no numeric id).
+
+    Body: ``{"msgid": "<source text>", "translations": {"fr": "...", "ar": "..."}}``. Same service
+    and placeholder validation as the web editor (``/admin/translations/edit``); the source locale
+    (``en``) is never written. The response lists which languages actually changed.
+    """
+    from app.services.platform.user_analytics_service import log_admin_action
+    from app.services.translation.catalog_service import PROVENANCE_HUMAN, upsert_many
+    from app.services.translation.placeholder_validator import (
+        localized_validation_message,
+        validate_placeholders_if_present,
+    )
+
+    data = get_json_safe()
+    if not isinstance(data, dict):
+        return mobile_error('Request body must be a JSON object', 400, error_code='INVALID_JSON')
+
+    # Gettext msgids can carry significant leading/trailing whitespace: never strip.
+    msgid = data.get('msgid')
+    if not isinstance(msgid, str) or not msgid:
+        return mobile_bad_request('msgid is required')
+    if len(msgid) > TRANSLATION_MSGID_MAX:
+        return mobile_bad_request(f'msgid is too long (max {TRANSLATION_MSGID_MAX} characters)')
+
+    raw = data.get('translations')
+    if raw is None and isinstance(data.get('locale'), str) and 'msgstr' in data:
+        raw = {data['locale']: data['msgstr']}  # single-language shorthand
+    if not isinstance(raw, dict) or not raw:
+        return mobile_bad_request('translations must be a non-empty object of language -> text')
+
+    languages = _supported_translation_languages()
+    lang_to_msgstr = {}
+    for lang, msgstr in raw.items():
+        code = str(lang).strip().lower()
+        if code not in languages:
+            return mobile_bad_request(f'Unsupported language: {lang}')
+        if not isinstance(msgstr, str):
+            return mobile_bad_request(f'Translation for {code} must be a string')
+        if len(msgstr) > TRANSLATION_MSGSTR_MAX:
+            return mobile_bad_request(
+                f'Translation for {code} is too long (max {TRANSLATION_MSGSTR_MAX} characters)'
+            )
+        if code == 'en':
+            continue
+        validation = validate_placeholders_if_present(msgid, msgstr)
+        if not validation.get('valid'):
+            return mobile_bad_request(localized_validation_message(validation))
+        lang_to_msgstr[code] = msgstr
+
+    if not lang_to_msgstr:
+        return mobile_bad_request('No editable languages in request (the source language en is read-only)')
+    if not _msgid_is_known(msgid, languages):
+        return mobile_not_found('Translation string not found')
+
+    from app.utils.database.transactions import request_transaction_rollback
+
+    try:
+        updated_count, updated_langs = upsert_many(msgid, lang_to_msgstr, provenance=PROVENANCE_HUMAN)
+        if updated_count:
+            log_admin_action(
+                action_type='update_translation',
+                description=f'Updated translation ({", ".join(updated_langs)}) via mobile API',
+                target_type='translation',
+                target_id=None,
+                risk_level='low',
+            )
+        return mobile_ok(
+            message='Translation updated' if updated_count else 'No changes',
+            data={'msgid': msgid, 'updated_count': updated_count, 'updated_languages': updated_langs},
+        )
+    except Exception as e:
+        current_app.logger.error('update_translation: %s', e, exc_info=True)
+        request_transaction_rollback()
+        return mobile_server_error()
+
+
 @mobile_bp.route('/admin/content/translations/<int:translation_id>', methods=['POST'])
 @mobile_auth_required(permission='admin.translations.manage')
-def update_translation(translation_id):
-    """Update a translation entry.
-
-    PO-file based in-place updates are not yet implemented via the mobile API.
-    Use the Backoffice web UI (/admin/translations) to edit translations.
-    """
+def update_translation_by_id(translation_id):
+    """Legacy id-addressed route: catalog strings are keyed by ``msgid``, so there is nothing to look up."""
     return mobile_error(
-        'Translation updates via the mobile API are not yet implemented. '
-        'Use the Backoffice web interface to edit translations.',
-        501,
-        error_code='NOT_IMPLEMENTED',
+        'Translations are keyed by msgid. POST /admin/content/translations with '
+        '{"msgid": "...", "translations": {"<lang>": "..."}}.',
+        410,
+        error_code='USE_MSGID_ENDPOINT',
     )

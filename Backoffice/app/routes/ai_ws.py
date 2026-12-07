@@ -22,7 +22,7 @@ from flask import session
 from app.extensions import db
 from app.models.ai_chat import AIConversation, AIMessage
 from app.utils.ai.ai_request_user import bearer_identity_needs_login, resolve_ai_identity
-from app.utils.ai.ai_utils import is_form_builder_assistant_context, openai_model_supports_sampling_params
+from app.utils.ai.ai_utils import is_form_builder_assistant_context
 from app.utils.common.constants import (
     DAILY_RATE_LIMIT_WINDOW_SECONDS,
     WS_HEARTBEAT_INTERVAL_SECONDS,
@@ -54,7 +54,10 @@ from app.routes.ai import (
 logger = logging.getLogger(__name__)
 from app.services.ai.chat.dlp import screen_ai_message
 from app.services.ai.policies.access_policy import record_form_builder_authorization, set_request_policy
-from app.services.ai.policies.usage_budget import budget_exceeded_payload, check_daily_cost_budget
+from app.services.ai.policies.usage_budget import (
+    budget_exceeded_payload,
+    check_daily_cost_budget,
+)
 from app.services.ai.chat.request import (
     parse_chat_request,
     resolve_conversation_and_history,
@@ -65,8 +68,67 @@ from app.services.ai.chat.request import (
 )
 from app.services.ai.chat.fastpath import try_answer_value_question
 
-# Document RAG (answer endpoint logic, reused for WS streaming)
-from app.services.ai.documents.vector_store import AIVectorStore
+# Document RAG: the single pipeline shared with POST /api/ai/documents/answer (AI-23).
+from app.services.ai.documents.qa_service import (
+    QAConfigurationError,
+    QARequestError,
+    answer_document_question,
+    parse_qa_request,
+)
+
+DOCS_WS_DELTA_CHARS = 24
+
+
+def run_docs_ws_answer(payload: Dict[str, Any], user: Any, send: Callable[[Dict[str, Any]], None], cancelled: threading.Event) -> None:
+    """Answer one document-QA websocket request through ``qa_service`` and stream the result.
+
+    Protocol (unchanged): ``error`` for an invalid request; otherwise ``sources`` + ``delta``* +
+    ``done`` (``done`` carries ``model`` = ``none`` for "nothing found", ``error`` on failure).
+    Cost/budget accounting happens inside ``qa_service`` (every completion is billed), and client
+    failures are always the generic message - details are logged only.
+    """
+    qa_payload = dict(payload or {})
+    if not qa_payload.get("query"):
+        qa_payload["query"] = qa_payload.get("message")
+    try:
+        req = parse_qa_request(qa_payload, user)
+    except QARequestError as exc:
+        send({"type": "error", "message": str(exc)})
+        return
+    except Exception:
+        logger.exception("ai_docs_ws: could not parse document QA request")
+        send({"type": "done", "answer": GENERIC_ERROR_MESSAGE, "sources": [], "model": "error"})
+        return
+
+    try:
+        result = answer_document_question(req)
+    except QAConfigurationError as exc:
+        logger.warning("ai_docs_ws: document QA backend not configured: %s", exc)
+        send({"type": "done", "answer": "OPENAI_API_KEY not configured.", "sources": [], "model": "error"})
+        return
+    except Exception:
+        logger.exception("ai_docs_ws: document answer failed")
+        send({"type": "done", "answer": GENERIC_ERROR_MESSAGE, "sources": [], "model": "error"})
+        return
+
+    if cancelled.is_set():
+        return
+    if result.empty:
+        send({"type": "done", "answer": result.answer, "sources": [], "model": "none"})
+        return
+
+    answer_text = result.answer or ""
+    if not answer_text.strip():
+        answer_text = "I do not have enough information."
+    sources = list(result.sources or [])
+    send({"type": "sources", "sources": sources})
+    for i in range(0, len(answer_text), DOCS_WS_DELTA_CHARS):
+        if cancelled.is_set():
+            return
+        send({"type": "delta", "text": answer_text[i : i + DOCS_WS_DELTA_CHARS]})
+        time.sleep(0.005)
+    if not cancelled.is_set():
+        send({"type": "done", "answer": answer_text, "sources": sources, "model": result.model})
 
 
 class QuotaExceededError(Exception):
@@ -833,7 +895,7 @@ def register_ai_ws(app) -> None:
                     _ws_send_json(ws, reauth_error)
                     break
 
-                parsed, err_msg, _ = parse_chat_request(payload)
+                parsed, err_msg, _ = parse_chat_request(payload, identity=identity)
                 if err_msg:
                     try:
                         ws.send(json.dumps({"type": "error", "message": err_msg, "error_type": "validation"}))
@@ -1635,532 +1697,9 @@ def register_ai_ws(app) -> None:
                     _send({"type": "error", "message": "Unauthorized", "error_type": "forbidden"})
                     break
 
-                query = (payload.get("query") or payload.get("message") or "").strip()
-                if not query:
-                    _send({"type": "error", "message": "Query is required"})
-                    continue
-
-                # Params
-                try:
-                    top_k = min(int(payload.get("top_k", 5)), 20)
-                except Exception as e:
-                    logger.debug("top_k parse failed: %s", e)
-                    top_k = 5
-                try:
-                    min_score = float(payload.get("min_score", 0.35))
-                except Exception as e:
-                    logger.debug("min_score parse failed: %s", e)
-                    min_score = 0.35
-                # Default to full-document mode if the client doesn't specify.
-                # This is safer (less risk of missing context) for admin usage.
-                if "use_full_document" in payload:
-                    use_full_document = str(payload.get("use_full_document") or "").strip().lower() in {"1", "true", "yes", "on"}
-                else:
-                    use_full_document = True
-                try:
-                    max_docs = min(int(payload.get("max_docs", 3)), 5)
-                except Exception as e:
-                    logger.debug("max_docs parse failed: %s", e)
-                    max_docs = 3
-                retrieval_top_k = top_k
-                if use_full_document:
-                    retrieval_top_k = max(top_k, max_docs * 50)
-                    retrieval_top_k = min(retrieval_top_k, 200)
-                file_type = (payload.get("file_type") or "").strip() or None
-                search_mode = (payload.get("search_mode") or "hybrid").strip().lower()
-                if search_mode not in {"hybrid", "vector"}:
-                    search_mode = "hybrid"
-
-                vector_store = AIVectorStore()
-                # Reuse the same retrieval/scoring helpers as the HTTP endpoint to avoid
-                # drift between WS and REST behavior.
-                try:
-                    from app.routes.ai_documents.helpers import (
-                        _run_document_search,
-                        _score_retrieval_results,
-                        _apply_min_score,
-                        _has_country_filter,
-                        _strip_country_filters,
-                    )
-                    from app.routes.ai_documents.qa import (
-                        _select_doc_scope,
-                        _dedupe_retrieval_results,
-                        _build_contextual_snippet,
-                    )
-                except Exception as e:
-                    logger.warning("Document QA helpers unavailable: %s", e, exc_info=True)
-                    _send({"type": "done", "answer": "Document QA helpers unavailable.", "sources": [], "model": "error"})
-                    continue
-
-                # LLM planning step to improve retrieval quality (no-op if OpenAI not configured).
-                try:
-                    from app.routes.ai_documents.helpers import _plan_query_with_llm, _resolve_country_from_text
-                    plan = _plan_query_with_llm(query=query, file_type=file_type)
-                    retrieval_query = (plan.get("retrieval_query") or query).strip() or query
-                    focus_country_text = plan.get("focus_country_text")
-                    focus_country_id, focus_country_name = _resolve_country_from_text(focus_country_text)
-                except Exception as e:
-                    logger.debug("Plan parsing failed: %s", e)
-                    plan = None
-                    retrieval_query = query
-                    focus_country_id, focus_country_name = None, None
-
-                filters = {"file_type": file_type} if file_type else {}
-                if focus_country_id:
-                    filters["country_id"] = int(focus_country_id)
-                if focus_country_name:
-                    filters["country_name"] = str(focus_country_name)
-                if not filters:
-                    filters = None
-
-                from app.services.organization.authorization_service import AuthorizationService
-                user_role = (
-                    "system_manager"
-                    if AuthorizationService.is_system_manager(current_user)
-                    else "admin"
-                    if AuthorizationService.is_admin(current_user)
-                    else "focal_point"
-                    if AuthorizationService.has_role(current_user, "assignment_editor_submitter")
-                    else "user"
-                )
-                # Pass 1: planned query + planned country filter.
-                results = _run_document_search(
-                    vector_store,
-                    search_mode=search_mode,
-                    query_text=retrieval_query,
-                    top_k=retrieval_top_k,
-                    filters=filters,
-                    user_id=int(current_user.id),
-                    user_role=user_role,
-                )
-
-                # Fallback: if country-scoped retrieval returns nothing, retry globally.
-                if (not results) and _has_country_filter(filters):
-                    fallback_filters = _strip_country_filters(filters)
-                    results = _run_document_search(
-                        vector_store,
-                        search_mode=search_mode,
-                        query_text=retrieval_query,
-                        top_k=retrieval_top_k,
-                        filters=fallback_filters,
-                        user_id=int(current_user.id),
-                        user_role=user_role,
-                    )
-
-                if not results:
-                    _send({"type": "done", "answer": "No relevant documents found for this query.", "sources": [], "model": "none"})
-                    continue
-
-                scored_results = _score_retrieval_results(results, search_mode=search_mode)
-                kept = _apply_min_score(scored_results, min_score=min_score)
-                kept.sort(key=lambda r: (r.get("__rank_score") or 0), reverse=True)
-                if not use_full_document:
-                    kept = kept[:8]
-
-                if not kept:
-                    # Fallback: if we applied a country filter, retry globally before giving up.
-                    if _has_country_filter(filters):
-                        fallback_filters = _strip_country_filters(filters)
-                        results2 = _run_document_search(
-                            vector_store,
-                            search_mode=search_mode,
-                            query_text=retrieval_query,
-                            top_k=retrieval_top_k,
-                            filters=fallback_filters,
-                            user_id=int(current_user.id),
-                            user_role=user_role,
-                        )
-                        scored_results = _score_retrieval_results(results2 or [], search_mode=search_mode)
-                        kept = _apply_min_score(scored_results, min_score=min_score)
-                        kept.sort(key=lambda r: (r.get("__rank_score") or 0), reverse=True)
-                        if not use_full_document:
-                            kept = kept[:8]
-
-                    if not kept:
-                        _send({"type": "done", "answer": "No relevant documents found above the minimum score threshold.", "sources": [], "model": "none"})
-                        continue
-
-                # If query appears single-document, restrict to the intended document_id (prevents cross-country bleed like Türkiye).
-                scoped_doc_id = _select_doc_scope(retrieval_query, kept)
-                if scoped_doc_id:
-                    kept = [r for r in kept if int(r.get("document_id") or 0) == int(scoped_doc_id)]
-                    kept.sort(key=lambda r: (r.get("__rank_score") or 0), reverse=True)
-                    if not kept:
-                        _send({"type": "done", "answer": "No relevant documents found for the selected document scope.", "sources": [], "model": "none"})
-                        continue
-                kept = _dedupe_retrieval_results(kept)
-
-                if use_full_document:
-                    openai_key = current_app.config.get("OPENAI_API_KEY")
-                    if not openai_key:
-                        _send({"type": "done", "answer": "OPENAI_API_KEY not configured.", "sources": [], "model": "error"})
-                        continue
-                    try:
-                        from openai import OpenAI
-                    except Exception as e:
-                        logger.warning("OpenAI SDK not available for document QA: %s", e)
-                        _send({"type": "done", "answer": "OpenAI SDK not available.", "sources": [], "model": "error"})
-                        continue
-
-                    client = OpenAI(api_key=openai_key)
-                    model_name = current_app.config.get("OPENAI_MODEL", "gpt-5-mini")
-                    try:
-                        from app.routes.ai_documents.qa import _answer_with_full_documents
-                        answer_text, sources = _answer_with_full_documents(
-                            client=client,
-                            model_name=model_name,
-                            query=query,
-                            filtered_results=kept,
-                            max_docs=max_docs,
-                            focus_country_id=focus_country_id,
-                            focus_country_name=focus_country_name,
-                            user_id=int(current_user.id),
-                            is_admin=bool(AuthorizationService.is_admin(current_user) or AuthorizationService.is_system_manager(current_user)),
-                            file_type=file_type,
-                        )
-                    except Exception as e:
-                        _send({"type": "done", "answer": f"Failed to generate answer: {e}", "sources": [], "model": "error"})
-                        continue
-
-                    _send({"type": "sources", "sources": sources})
-                    for i in range(0, len(answer_text), 24):
-                        if cancelled.is_set():
-                            break
-                        _send({"type": "delta", "text": answer_text[i : i + 24]})
-                        time.sleep(0.005)
-                    if not cancelled.is_set():
-                        _send({"type": "done", "answer": answer_text, "sources": sources, "model": model_name})
-                    continue
-
-                sources = []
-                for idx, r in enumerate(kept, start=1):
-                    content = (r.get("content") or "").strip()
-                    sources.append(
-                        {
-                            "id": idx,
-                            "document_id": r.get("document_id"),
-                            "title": r.get("document_title"),
-                            "filename": r.get("document_filename"),
-                            "page_number": r.get("page_number"),
-                            "chunk_index": r.get("chunk_index"),
-                            "score": r.get("__filter_score"),
-                            "rank_score": r.get("__rank_score"),
-                            "similarity_score": r.get("similarity_score"),
-                            "snippet": _build_contextual_snippet(content, query, max_len=1400),
-                            "metadata": r.get("metadata") or {},
-                        }
-                    )
-
-                _send({"type": "sources", "sources": [{k: v for k, v in s.items() if k != "metadata"} for s in sources]})
-
-                # Deterministic table answer (reuse HTTP helper)
-                try:
-                    from app.routes.ai_documents.qa import _try_answer_from_table_records
-                    deterministic = _try_answer_from_table_records(query, kept)
-                except Exception as e:
-                    logger.debug("_try_answer_from_table_records failed: %s", e)
-                    deterministic = None
-
-                if deterministic:
-                    answer = deterministic + " [1]."
-                    # Stream it in small chunks for a “typing” feel
-                    for i in range(0, len(answer), 24):
-                        if cancelled.is_set():
-                            break
-                        _send({"type": "delta", "text": answer[i : i + 24]})
-                        time.sleep(0.005)
-                    if not cancelled.is_set():
-                        _send({"type": "done", "answer": answer, "sources": sources[:1], "model": "table_records"})
-                    continue
-
-                # Deterministic UPR visual answering (metadata['upr']).
-                try:
-                    from app.routes.ai_documents.qa import _try_answer_from_upr_metadata, _detect_participating_national_societies_intent
-                    upr_hit = _try_answer_from_upr_metadata(query, kept)
-                    if not upr_hit and kept:
-                        top_doc_id = (kept[0] or {}).get("document_id")
-                        if top_doc_id:
-                            extra = vector_store.keyword_search(
-                                query_text=("Participating National Societies" if _detect_participating_national_societies_intent(query) else "UPR visual block"),
-                                top_k=25,
-                                filters={"document_id": int(top_doc_id)},
-                                user_id=int(current_user.id),
-                                user_role=user_role,
-                            )
-                            upr_hit = _try_answer_from_upr_metadata(query, extra or [])
-                except Exception as e:
-                    logger.debug("_try_answer_from_upr_metadata failed: %s", e)
-                    upr_hit = None
-
-                if upr_hit:
-                    upr_answer, used = upr_hit
-                    answer = upr_answer + " [1]."
-                    try:
-                        from app.routes.ai_documents.qa import _build_contextual_snippet
-                    except Exception as e:
-                        logger.debug("_build_contextual_snippet import failed (upr): %s", e)
-                        _build_contextual_snippet = None  # type: ignore
-                    used_content = (used.get("content") or "").strip()
-                    used_source = {"id": 1,
-                                   "document_id": used.get("document_id"),
-                                   "title": used.get("document_title"),
-                                   "filename": used.get("document_filename"),
-                                   "page_number": used.get("page_number"),
-                                   "chunk_index": used.get("chunk_index"),
-                                   "score": used.get("__filter_score") if used.get("__filter_score") is not None else used.get("similarity_score") or used.get("keyword_score") or used.get("combined_score") or used.get("score"),
-                                   "rank_score": used.get("__rank_score"),
-                                   "similarity_score": used.get("similarity_score"),
-                                   "snippet": (_build_contextual_snippet(used_content, query, max_len=1400) if _build_contextual_snippet else used_content[:800]),
-                                   }
-                    for i in range(0, len(answer), 24):
-                        if cancelled.is_set():
-                            break
-                        _send({"type": "delta", "text": answer[i : i + 24]})
-                        time.sleep(0.005)
-                    if not cancelled.is_set():
-                        _send({"type": "done", "answer": answer, "sources": [used_source], "model": "upr_visual"})
-                    continue
-
-                # Deterministic Participating National Societies list extraction (Planning visuals).
-                try:
-                    from app.routes.ai_documents.qa import _try_answer_participating_national_societies
-                    pns_hit = _try_answer_participating_national_societies(query, kept)
-                    if not pns_hit and kept:
-                        top_doc_id = (kept[0] or {}).get("document_id")
-                        if top_doc_id:
-                            extra = vector_store.keyword_search(
-                                query_text="Participating National Societies",
-                                top_k=25,
-                                filters={"document_id": int(top_doc_id)},
-                                user_id=int(current_user.id),
-                                user_role=user_role,
-                            )
-                            pns_hit = _try_answer_participating_national_societies(query, extra or [])
-                except Exception as e:
-                    logger.debug("_try_answer_participating_national_societies failed: %s", e)
-                    pns_hit = None
-
-                if pns_hit:
-                    pns_answer, used = pns_hit
-                    answer = pns_answer + " [1]."
-                    try:
-                        from app.routes.ai_documents.qa import _build_contextual_snippet
-                    except Exception as e:
-                        logger.debug("_build_contextual_snippet import failed (metric): %s", e)
-                        _build_contextual_snippet = None  # type: ignore
-                    used_content = (used.get("content") or "").strip()
-                    used_source = {
-                        "id": 1,
-                        "document_id": used.get("document_id"),
-                        "title": used.get("document_title"),
-                        "filename": used.get("document_filename"),
-                        "page_number": used.get("page_number"),
-                        "chunk_index": used.get("chunk_index"),
-                        "score": used.get("__filter_score") if used.get("__filter_score") is not None else used.get("similarity_score") or used.get("keyword_score") or used.get("combined_score") or used.get("score"),
-                        "rank_score": used.get("__rank_score"),
-                        "similarity_score": used.get("similarity_score"),
-                        "snippet": (_build_contextual_snippet(used_content, query, max_len=1400) if _build_contextual_snippet else used_content[:800]),
-                    }
-                    for i in range(0, len(answer), 24):
-                        if cancelled.is_set():
-                            break
-                        _send({"type": "delta", "text": answer[i : i + 24]})
-                        time.sleep(0.005)
-                    if not cancelled.is_set():
-                        _send({"type": "done", "answer": answer, "sources": [used_source], "model": "participating_national_societies_blocks"})
-                    continue
-
-                # Deterministic KPI extraction for PDF header blocks.
-                # If initial retrieval didn't include the KPI chunk, do a targeted second-pass keyword search
-                # within the top document (helps when the KPI chunk doesn't include "Afghanistan" token).
-                try:
-                    from app.routes.ai_documents.qa import _try_answer_from_metric_blocks, _detect_metric_intent, _metric_query_text
-                    metric_intent = _detect_metric_intent(query)
-                    metric_hit = _try_answer_from_metric_blocks(query, kept)
-                    if not metric_hit and metric_intent and kept:
-                        top_doc_id = (kept[0] or {}).get("document_id")
-                        if top_doc_id:
-                            term = _metric_query_text(metric_intent)
-                            extra = vector_store.keyword_search(
-                                query_text=term,
-                                top_k=25,
-                                filters={"document_id": top_doc_id},
-                                user_id=int(current_user.id),
-                                user_role=user_role,
-                            )
-                            metric_hit = _try_answer_from_metric_blocks(query, extra or [])
-                except Exception as e:
-                    logger.debug("_try_answer_from_metric_blocks failed: %s", e)
-                    metric_hit = None
-
-                if metric_hit:
-                    metric_answer, used = metric_hit
-                    answer = metric_answer + " [1]."
-                    # Build a single correct source from the used chunk
-                    try:
-                        from app.routes.ai_documents.qa import _build_contextual_snippet
-                    except Exception as e:
-                        logger.debug("_build_contextual_snippet import failed (metric): %s", e)
-                        _build_contextual_snippet = None  # type: ignore
-                    used_content = (used.get("content") or "").strip()
-                    used_source = {
-                        "id": 1,
-                        "document_id": used.get("document_id"),
-                        "title": used.get("document_title"),
-                        "filename": used.get("document_filename"),
-                        "page_number": used.get("page_number"),
-                        "chunk_index": used.get("chunk_index"),
-                        "score": used.get("__filter_score") if used.get("__filter_score") is not None else used.get("similarity_score") or used.get("keyword_score") or used.get("combined_score") or used.get("score"),
-                        "rank_score": used.get("__rank_score"),
-                        "similarity_score": used.get("similarity_score"),
-                        "snippet": (_build_contextual_snippet(used_content, query, max_len=1400) if _build_contextual_snippet else used_content[:800]),
-                    }
-                    for i in range(0, len(answer), 24):
-                        if cancelled.is_set():
-                            break
-                        _send({"type": "delta", "text": answer[i : i + 24]})
-                        time.sleep(0.005)
-                    if not cancelled.is_set():
-                        _send({"type": "done", "answer": answer, "sources": [used_source], "model": "metric_blocks"})
-                    continue
-
-                # Deterministic People Reached extraction (e.g. "PEOPLE REACHED in Disasters and crises").
-                try:
-                    from app.routes.ai_documents.qa import (
-                        _try_answer_people_reached,
-                        _detect_people_reached_intent,
-                        _people_reached_query_text,
-                        _is_people_to_be_reached_query,
-                    )
-                    people_hit = _try_answer_people_reached(query, kept)
-                    if not people_hit and kept:
-                        top_doc_id = (kept[0] or {}).get("document_id")
-                        if top_doc_id:
-                            category = _detect_people_reached_intent(query)
-                            term = _people_reached_query_text(category, to_be=_is_people_to_be_reached_query(query)) if category else (
-                                "people to be reached" if _is_people_to_be_reached_query(query) else "people reached"
-                            )
-                            extra = vector_store.keyword_search(
-                                query_text=term,
-                                top_k=25,
-                                filters={"document_id": int(top_doc_id)},
-                                user_id=int(current_user.id),
-                                user_role=user_role,
-                            )
-                            people_hit = _try_answer_people_reached(query, extra or [])
-                except Exception as e:
-                    logger.debug("_try_answer_people_reached failed: %s", e)
-                    people_hit = None
-
-                if people_hit:
-                    people_answer, used = people_hit
-                    answer = people_answer + " [1]."
-                    try:
-                        from app.routes.ai_documents.qa import _build_contextual_snippet
-                    except Exception as e:
-                        logger.debug("_build_contextual_snippet import failed (metric): %s", e)
-                        _build_contextual_snippet = None  # type: ignore
-                    used_content = (used.get("content") or "").strip()
-                    used_source = {
-                        "id": 1,
-                        "document_id": used.get("document_id"),
-                        "title": used.get("document_title"),
-                        "filename": used.get("document_filename"),
-                        "page_number": used.get("page_number"),
-                        "chunk_index": used.get("chunk_index"),
-                        "score": used.get("__filter_score") if used.get("__filter_score") is not None else used.get("similarity_score") or used.get("keyword_score") or used.get("combined_score") or used.get("score"),
-                        "rank_score": used.get("__rank_score"),
-                        "similarity_score": used.get("similarity_score"),
-                        "snippet": (_build_contextual_snippet(used_content, query, max_len=1400) if _build_contextual_snippet else used_content[:800]),
-                    }
-                    for i in range(0, len(answer), 24):
-                        if cancelled.is_set():
-                            break
-                        _send({"type": "delta", "text": answer[i : i + 24]})
-                        time.sleep(0.005)
-                    if not cancelled.is_set():
-                        _send(
-                            {
-                                "type": "done",
-                                "answer": answer,
-                                "sources": [used_source],
-                                "model": "people_to_be_reached_blocks" if _is_people_to_be_reached_query(query) else "people_reached_blocks",
-                            }
-                        )
-                    continue
-
-                # Stream from OpenAI (true first-token streaming)
-                openai_key = current_app.config.get("OPENAI_API_KEY")
-                if not openai_key:
-                    _send({"type": "done", "answer": "OPENAI_API_KEY not configured.", "sources": sources, "model": "error"})
-                    continue
-
-                try:
-                    from openai import OpenAI
-                except Exception as e:
-                    logger.warning("OpenAI SDK not available: %s", e)
-                    _send({"type": "done", "answer": "OpenAI SDK not available.", "sources": sources, "model": "error"})
-                    continue
-
-                client = OpenAI(api_key=openai_key)
-                model_name = current_app.config.get("OPENAI_MODEL", "gpt-5-mini")
-
-                source_blocks = []
-                for s in sources:
-                    page_info = f"Page {s.get('page_number')}" if s.get("page_number") else "Page N/A"
-                    source_blocks.append(
-                        f"[{s['id']}] {s.get('title') or s.get('filename') or 'Document'} ({s.get('filename') or ''}, {page_info})\n{s.get('snippet')}"
-                    )
-                sources_text = "\n\n".join(source_blocks)
-
-                system_prompt = (
-                    "You are a document QA assistant. Answer using ONLY the sources provided. "
-                    "If the answer is not in the sources, say you do not have enough information. "
-                    "Cite sources using [1], [2], etc.\n\n"
-                    "PDF/OCR layout rule (critical):\n"
-                    "- Some sources are extracted from PDFs with column layouts. If you see a line of numbers followed by labels on the next lines, "
-                    "pair values to labels LEFT-TO-RIGHT by their column position (do not ignore the numeric line).\n\n"
-                    "Country scoping rule (critical):\n"
-                    "- If the question is about a single country, answer ONLY for that country and mention it explicitly in the first sentence.\n"
-                    "- Do NOT include facts from other countries. Do NOT cite sources you didn't use.\n\n"
-                    "Table handling rules (critical):\n"
-                    "- Do NOT infer missing values from context.\n"
-                    "- Treat empty cells as 'not provided' (do not claim an allocation).\n"
-                    "- Do NOT treat 'Funding Requirement' as 'Confirmed Funding' unless the source explicitly provides Confirmed Funding.\n"
-                    "- Only list categories/allocations that are explicitly present in the sources.\n"
-                )
-                user_prompt = f"Question: {query}\n\nSources:\n{sources_text}"
-
-                answer_accum = []
-                try:
-                    kwargs = {
-                        "model": model_name,
-                        "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
-                        "max_completion_tokens": 800,
-                        "stream": True,
-                    }
-                    if openai_model_supports_sampling_params(model_name):
-                        kwargs["temperature"] = 0.2
-
-                    stream = client.chat.completions.create(**kwargs)
-                    for event in stream:
-                        if cancelled.is_set():
-                            break
-                        try:
-                            delta = event.choices[0].delta.content
-                        except Exception as e:
-                            logger.debug("delta extraction failed: %s", e)
-                            delta = None
-                        if delta:
-                            answer_accum.append(delta)
-                            _send({"type": "delta", "text": delta})
-                    answer_text = "".join(answer_accum).strip()
-                    if not answer_text and not cancelled.is_set():
-                        answer_text = "I do not have enough information."
-                    if not cancelled.is_set():
-                        _send({"type": "done", "answer": answer_text, "sources": sources, "model": model_name})
-                except Exception as e:
-                    _send({"type": "done", "answer": f"Failed to generate answer: {e}", "sources": sources, "model": "error"})
+                # Single pipeline shared with POST /api/ai/documents/answer (AI-23); this handler only
+                # validates, calls it and streams the result over the WebSocket protocol.
+                run_docs_ws_answer(payload, current_user, _send, cancelled)
 
         finally:
             connection_closed.set()

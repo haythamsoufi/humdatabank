@@ -1,0 +1,803 @@
+{#-
+  Extraction anchor for strings the browser looks up with window.t('...') / window.tf('...', {...}).
+
+  This template is NEVER rendered or included. It exists so `pybabel extract`
+  (config/babel.cfg scans app/templates/**.html but not static JS) picks the msgids up,
+  AND it is the runtime allow-list for the browser catalog: inject_js_translations
+  (app/templating/template_context.py) inlines into layout.html ONLY the msgids listed here
+  (any length), not the whole server catalog. A msgid missing here is never sent to the browser,
+  so window.t(msgid) returns the English msgid.
+
+  Keep it in sync: tests/unit/test_templates/test_frontend_guards.py fails when JS calls window.t/window.tf
+  (or the `_t` alias, notifications `getTranslation`, or the chatbot DEFAULT_UI_STRINGS map) with a literal that is
+  missing here. Add a line per new literal, sorted. Strings containing a newline cannot be anchored - pass
+  those from the template via data-* attributes.
+-#}
+{% if false %}
+{{ _("(The item will be archived and hidden from the template)") }}
+{{ _("(The section and its items will be archived and hidden from the template)") }}
+{{ _("(empty)") }}
+{{ _("1 country") }}
+{{ _("A column code was changed. Saved data is stored under the old code:") }}
+{{ _("A local draft is available for this form. Restore it?") }}
+{{ _("AI opinions failed") }}
+{{ _("AI opinions ready") }}
+{{ _("Action recorded successfully") }}
+{{ _("Activate") }}
+{{ _("Activate Plugin?") }}
+{{ _("Add") }}
+{{ _("Add Relevance Rule") }}
+{{ _("Add Section") }}
+{{ _("Add Subsection") }}
+{{ _("Add Variable") }}
+{{ _("Add translations") }}
+{{ _("Admin Dashboard") }}
+{{ _("Age disaggregation") }}
+{{ _("All Caught Up!") }}
+{{ _("All Types") }}
+{{ _("All Units") }}
+{{ _("All columns") }}
+{{ _("All countable items are complete") }}
+{{ _("All countable items are complete.") }}
+{{ _("All indicators from the bank will be included") }}
+{{ _("Allow values over 100%") }}
+{{ _("An error occurred while dismissing failed emails.") }}
+{{ _("An error occurred while dismissing the email failure.") }}
+{{ _("An error occurred while processing emails.") }}
+{{ _("An error occurred while retrying the email.") }}
+{{ _("An error occurred while sending the campaign.") }}
+{{ _("Annual Report") }}
+{{ _("Annual Report and Audited Financial Statement uploads") }}
+{{ _("Answer Text") }}
+{{ _("ApexCharts failed to load") }}
+{{ _("ApexCharts unavailable") }}
+{{ _("Apply colour") }}
+{{ _("Approved") }}
+{{ _("Archive") }}
+{{ _("Archived Hidden") }}
+{{ _("Archived Shown") }}
+{{ _("Are you sure you want to clear the entire conversation? This action cannot be undone.") }}
+{{ _("Are you sure you want to delete") }}
+{{ _("Are you sure you want to delete this campaign? This action cannot be undone.") }}
+{{ _("Are you sure you want to delete this row?") }}
+{{ _("Are you sure you want to disable public reporting for %(count)s selected entities?") }}
+{{ _("Are you sure you want to disable public reporting for 1 selected entity?") }}
+{{ _("Are you sure you want to enable public reporting for %(count)s selected entities?") }}
+{{ _("Are you sure you want to enable public reporting for 1 selected entity?") }}
+{{ _("Are you sure you want to remove %(count)s selected entities from this assignment? This will delete their data.") }}
+{{ _("Are you sure you want to remove 1 selected entity from this assignment? This will delete their data.") }}
+{{ _("Are you sure you want to remove the row") }}
+{{ _("Are you sure?") }}
+{{ _("Ask anything") }}
+{{ _("Assignment Details") }}
+{{ _("Assignment Status") }}
+{{ _("Assignment entity status ID not found") }}
+{{ _("Assignment not found") }}
+{{ _("Assistant is typing") }}
+{{ _("Attach questionnaire files or images (PDF, Word, PNG — paste multiple screenshots)") }}
+{{ _("Attachments") }}
+{{ _("Audited Financial Statement") }}
+{{ _("Authentication error. Please refresh the page.") }}
+{{ _("Auto Translate") }}
+{{ _("AutoTranslateService not loaded") }}
+{{ _("Average") }}
+{{ _("Breakdown sum:") }}
+{{ _("CSRF token missing. Refresh the page and try again.") }}
+{{ _("CSV") }}
+{{ _("Calculated list adapters failed to load") }}
+{{ _("Calculated value:") }}
+{{ _("Calculating filtered indicators...") }}
+{{ _("Campaign not found") }}
+{{ _("Cancel") }}
+{{ _("Cancel edit") }}
+{{ _("Cancelled") }}
+{{ _("Cannot extract valid row ID") }}
+{{ _("Cannot find .matrix-container parent") }}
+{{ _("Cannot remove row: missing data-row-id attribute") }}
+{{ _("Change status: %(status)s") }}
+{{ _("Changes saved.") }}
+{{ _("Chart could not be loaded.") }}
+{{ _("Chart preview unavailable. Data points: %(count)s") }}
+{{ _("Chat on Microsoft Teams") }}
+{{ _("Chat with %(name)s on Microsoft Teams") }}
+{{ _("Checking saved data…") }}
+{{ _("Checking the clipboard…") }}
+{{ _("Choose an option:") }}
+{{ _("Choose colour") }}
+{{ _("Choose period") }}
+{{ _("Clear") }}
+{{ _("Clear Conversation?") }}
+{{ _("Clear Entities?") }}
+{{ _("Clear Search") }}
+{{ _("Clear Users?") }}
+{{ _("Clear all") }}
+{{ _("Clear all conversations?") }}
+{{ _("Clear all selected entities?") }}
+{{ _("Clear all selected users?") }}
+{{ _("Clear filter") }}
+{{ _("Clear formatting") }}
+{{ _("Clear highlights") }}
+{{ _("Clear missing-item highlights") }}
+{{ _("Click a value to copy it") }}
+{{ _("Click or drag document here to upload") }}
+{{ _("Click to collapse") }}
+{{ _("Click to expand") }}
+{{ _("Click to expand/collapse") }}
+{{ _("Clipboard is {rows}×{cols}. It doesn't match the {selRows}×{selCols} selection.") }}
+{{ _("Clipboard is {rows}×{cols}. Only {availRows}×{availCols} cells are free from here.") }}
+{{ _("Close") }}
+{{ _("Close spotlight") }}
+{{ _("Collapse group") }}
+{{ _("Collapse section") }}
+{{ _("Collapse subsection") }}
+{{ _("Column codes were changed. Saved data is stored under the old codes:") }}
+{{ _("Comment body is required") }}
+{{ _("Comment exceeds maximum length of %(max)s characters") }}
+{{ _("Compatible UPR Country Reporting workbook") }}
+{{ _("Completion Rate (%)") }}
+{{ _("Completion Rate Over Time") }}
+{{ _("Confirm") }}
+{{ _("Confirm Action") }}
+{{ _("Confirm Delete") }}
+{{ _("Confirm reassign") }}
+{{ _("Connection lost while running opinions.") }}
+{{ _("Continue") }}
+{{ _("Continue anyway?") }}
+{{ _("Copied!") }}
+{{ _("Copy") }}
+{{ _("Copy a range that matches this selection.") }}
+{{ _("Could not apply imported data for this table — please check it manually.") }}
+{{ _("Could not apply imported matrix data — the matrix control is not available on this page.") }}
+{{ _("Could not apply the imported value for this field — please check it manually.") }}
+{{ _("Could not create the template. Please try again.") }}
+{{ _("Could not delete the project.") }}
+{{ _("Could not find dropdown container for multi-select") }}
+{{ _("Could not find fieldId") }}
+{{ _("Could not find fieldId for input") }}
+{{ _("Could not find this field on the form — its imported value was not applied.") }}
+{{ _("Could not load configuration. Please try again.") }}
+{{ _("Could not load form data. Some features may be unavailable until you refresh.") }}
+{{ _("Could not load login logs.") }}
+{{ _("Could not load missing items. Please try again.") }}
+{{ _("Could not load notes.") }}
+{{ _("Could not load notification preferences. Refresh the page and try again.") }}
+{{ _("Could not load session logs.") }}
+{{ _("Could not load the assigned entities. Please try again.") }}
+{{ _("Could not load the validation summary.") }}
+{{ _("Could not map this suggestion to an editable field automatically.") }}
+{{ _("Could not mark as new field.") }}
+{{ _("Could not refresh document list. Please reload the page.") }}
+{{ _("Could not save changes before submitting: ") }}
+{{ _("Could not save the new section order.") }}
+{{ _("Could not save the note.") }}
+{{ _("Could not save the project.") }}
+{{ _("Could not submit your answer. Please try again.") }}
+{{ _("Couldn't send feedback.") }}
+{{ _("Count") }}
+{{ _("Countries from your own past reporting that no host country reported. Listed with no figures, for you to fill in.") }}
+{{ _("Country") }}
+{{ _("Create Campaign") }}
+{{ _("Create Notification") }}
+{{ _("Custom value") }}
+{{ _("Data Entry Form") }}
+{{ _("Data Quality Index") }}
+{{ _("Data Quality Index Trend") }}
+{{ _("Data sources: checked in list order — first source with data wins.") }}
+{{ _("Data sources: the most recently submitted assignment among all sources below wins.") }}
+{{ _("Deactivate") }}
+{{ _("Deactivate Plugin?") }}
+{{ _("Delete") }}
+{{ _("Delete Campaign?") }}
+{{ _("Delete Data and Remove") }}
+{{ _("Delete Entry?") }}
+{{ _("Delete Notification?") }}
+{{ _("Delete Notifications?") }}
+{{ _("Delete Version?") }}
+{{ _("Delete all conversations? This cannot be undone.") }}
+{{ _("Delete chat") }}
+{{ _("Delete comment") }}
+{{ _("Delete comment?") }}
+{{ _("Delete conversation?") }}
+{{ _("Delete this comment? This cannot be undone.") }}
+{{ _("Delete this conversation? This cannot be undone.") }}
+{{ _("Delete this notification?") }}
+{{ _("Delete this project?") }}
+{{ _("Delete this row?") }}
+{{ _("Delete thumbnail") }}
+{{ _("Deploy") }}
+{{ _("Deploy Version?") }}
+{{ _("Deploy anyway") }}
+{{ _("Deselect All") }}
+{{ _("Deselect all") }}
+{{ _("Device removed successfully.") }}
+{{ _("Device session ended successfully.") }}
+{{ _("Disaggregated Data") }}
+{{ _("Disaggregated disability") }}
+{{ _("Discard") }}
+{{ _("Discard Draft?") }}
+{{ _("Dislike") }}
+{{ _("Dismiss all failed emails without retrying?") }}
+{{ _("Dismiss notice") }}
+{{ _("Dismiss selected email failure(s) without retrying?") }}
+{{ _("Does not contain") }}
+{{ _("Done.") }}
+{{ _("Download table as Excel") }}
+{{ _("Download table as Excel spreadsheet") }}
+{{ _("Downloaded!") }}
+{{ _("Draft restored") }}
+{{ _("Draft saved") }}
+{{ _("Drag user types to configure distribution") }}
+{{ _("Due Date") }}
+{{ _("Duplicate entity") }}
+{{ _("Duplicate this variable") }}
+{{ _("Dynamic Indicators") }}
+{{ _("Edit") }}
+{{ _("Edit Campaign") }}
+{{ _("Edit Section") }}
+{{ _("Edit message") }}
+{{ _("End Device Session?") }}
+{{ _("End Session") }}
+{{ _("End Tour") }}
+{{ _("Ends with") }}
+{{ _("English label (supports [assignment_period], etc.)") }}
+{{ _("Enter custom row name...") }}
+{{ _("Enter custom value") }}
+{{ _("Enter entity ID (e.g., 61)") }}
+{{ _("Enter value...") }}
+{{ _("Entity ID must be a positive whole number (integer).") }}
+{{ _("Entity Name") }}
+{{ _("Entity Name (with hierarchy)") }}
+{{ _("Entity Type") }}
+{{ _("Entity assignment not found.") }}
+{{ _("Entity-based campaigns require email to be enabled.") }}
+{{ _("Equal to") }}
+{{ _("Error") }}
+{{ _("Error adding first row: %(error)s") }}
+{{ _("Error adding row: %(error)s") }}
+{{ _("Error calculating filtered count") }}
+{{ _("Error loading configuration") }}
+{{ _("Error loading entities. Please try again.") }}
+{{ _("Error loading hierarchy") }}
+{{ _("Error loading options") }}
+{{ _("Error loading options. Please try again.") }}
+{{ _("Error loading users. Please try again.") }}
+{{ _("Error parsing rule") }}
+{{ _("Error saving variables: ") }}
+{{ _("Error: Cannot remove row. Please refresh the page and try again.") }}
+{{ _("Error: Missing device information.") }}
+{{ _("Error: Missing device or user information.") }}
+{{ _("Excel export failed: %(status)s") }}
+{{ _("Expand section") }}
+{{ _("Expand subsection") }}
+{{ _("Export Format") }}
+{{ _("Export as CSV? (Click Confirm for CSV, Cancel for JSON)") }}
+{{ _("Export as CSV? (Click OK for CSV, Cancel for JSON)") }}
+{{ _("Export ▾") }}
+{{ _("Failed running AI opinions") }}
+{{ _("Failed to add first row: %(error)s") }}
+{{ _("Failed to add row: %(error)s") }}
+{{ _("Failed to archive notifications. Please try again.") }}
+{{ _("Failed to copy URL. Please try again.") }}
+{{ _("Failed to delete comment") }}
+{{ _("Failed to delete notifications. Please try again.") }}
+{{ _("Failed to end device session. Please try again.") }}
+{{ _("Failed to insert indicator into page") }}
+{{ _("Failed to load data quality score. Please refresh or contact support.") }}
+{{ _("Failed to load filter options") }}
+{{ _("Failed to load indicators") }}
+{{ _("Failed to load jsPDF script") }}
+{{ _("Failed to load score") }}
+{{ _("Failed to mark notifications as read. Please try again.") }}
+{{ _("Failed to mark notifications as unread. Please try again.") }}
+{{ _("Failed to open validation details.") }}
+{{ _("Failed to parse calculated-list adapters") }}
+{{ _("Failed to parse data-entry-form-config") }}
+{{ _("Failed to parse indicator HTML") }}
+{{ _("Failed to parse listFilters for") }}
+{{ _("Failed to post comment") }}
+{{ _("Failed to process action. Please try again.") }}
+{{ _("Failed to propagate container dataset to wrapper") }}
+{{ _("Failed to remove device. Please try again.") }}
+{{ _("Failed to remove entities.") }}
+{{ _("Failed to run AI opinions. Please try again.") }}
+{{ _("Failed to save section. Please try again.") }}
+{{ _("Failed to save settings") }}
+{{ _("Failed to save settings (%(status)s)") }}
+{{ _("Failed to start PDF export.") }}
+{{ _("Failed to update due date.") }}
+{{ _("Failed to update notifications. Please try again.") }}
+{{ _("Failed to update public reporting.") }}
+{{ _("Failed to update status.") }}
+{{ _("Feedback isn't available for this message.") }}
+{{ _("Field") }}
+{{ _("Field Label") }}
+{{ _("Field reference") }}
+{{ _("Fields differ") }}
+{{ _("File size must be less than 10MB.") }}
+{{ _("Fix the highlighted fields") }}
+{{ _("Focal Points") }}
+{{ _("Form Fields") }}
+{{ _("Form Sections") }}
+{{ _("Form not found") }}
+{{ _("Form submission failed: %(count)s validation issues need your attention. Please review the errors below.") }}
+{{ _("Form submission failed: please review the validation error below.") }}
+{{ _("Generate questions?") }}
+{{ _("Guided by AI Assistant") }}
+{{ _("HTTP error! status: %(status)s") }}
+{{ _("Hide Relevance Rule") }}
+{{ _("Hide Sections") }}
+{{ _("Hide legend") }}
+{{ _("Hide past assignments") }}
+{{ _("Hide score breakdown") }}
+{{ _("Hide score components") }}
+{{ _("Hide selected countries") }}
+{{ _("Hide translation preview") }}
+{{ _("High confidence") }}
+{{ _("Highlighted %(count)s missing item(s).") }}
+{{ _("Highlights cleared.") }}
+{{ _("I understand") }}
+{{ _("Image preview") }}
+{{ _("Image upload failed") }}
+{{ _("Import completed with warnings: %(count)s values saved.") }}
+{{ _("Import completed: %(count)s values saved.") }}
+{{ _("In Progress") }}
+{{ _("In good shape (%(count)s)") }}
+{{ _("Income sources") }}
+{{ _("Indicator Bank") }}
+{{ _("Indirect reach") }}
+{{ _("Information") }}
+{{ _("Insertion point not found") }}
+{{ _("Invalid JSON response") }}
+{{ _("Invalid column configuration") }}
+{{ _("Invalid import payload") }}
+{{ _("Invalid response from server") }}
+{{ _("Invalid response from server (expected JSON).") }}
+{{ _("Invalid server response.") }}
+{{ _("Invalid suggestion payload") }}
+{{ _("Is No") }}
+{{ _("Is Yes") }}
+{{ _("Is after") }}
+{{ _("Is answered") }}
+{{ _("Is before") }}
+{{ _("Is empty") }}
+{{ _("Is empty (No document uploaded)") }}
+{{ _("Is empty (no answer provided)") }}
+{{ _("Is empty (no answer)") }}
+{{ _("Is in") }}
+{{ _("Is not") }}
+{{ _("Is not empty") }}
+{{ _("Is not empty (Document uploaded)") }}
+{{ _("Is not in") }}
+{{ _("Is not uploaded") }}
+{{ _("Is on or after") }}
+{{ _("Is on or before") }}
+{{ _("Is uploaded") }}
+{{ _("Item ID") }}
+{{ _("JSON") }}
+{{ _("JSON payload helper is not available") }}
+{{ _("Keep Data and Archive Item") }}
+{{ _("Keep the data entries but archive the") }}
+{{ _("Leadership Roles") }}
+{{ _("Leaflet failed to load") }}
+{{ _("Leave empty to use platform defaults when age breakdown is allowed.") }}
+{{ _("Like") }}
+{{ _("Link anyway") }}
+{{ _("Link failed.") }}
+{{ _("Link them anyway? Check the field mapping guide before confirming.") }}
+{{ _("List columns not available") }}
+{{ _("Loading %(name)s plugin...") }}
+{{ _("Loading configuration...") }}
+{{ _("Loading notifications...") }}
+{{ _("Loading plugin field...") }}
+{{ _("Loading...") }}
+{{ _("Loading…") }}
+{{ _("Logged Out") }}
+{{ _("Lookup value") }}
+{{ _("Low confidence") }}
+{{ _("Manager email") }}
+{{ _("Manual total") }}
+{{ _("Manual total:") }}
+{{ _("Manual value") }}
+{{ _("Manually added row") }}
+{{ _("Map preview unavailable. Data points: %(count)s") }}
+{{ _("Mark as Read") }}
+{{ _("Mark as Unread") }}
+{{ _("Mark as new") }}
+{{ _("Mark as read") }}
+{{ _("Mark as unread") }}
+{{ _("Mask & send") }}
+{{ _("Matrix configuration is incomplete") }}
+{{ _("Matrix handler not available") }}
+{{ _("Matrix lookup configured. The variable will lookup values from the \"") }}
+{{ _("Max") }}
+{{ _("Max entries: %(current)s/%(max)s") }}
+{{ _("Medium confidence") }}
+{{ _("Migrate and save") }}
+{{ _("Migrate moves this data and updates the references to the new code. Without it, existing data stays under the old code and will no longer show in the form.") }}
+{{ _("Migrate saved data?") }}
+{{ _("Min") }}
+{{ _("Missing assignment id") }}
+{{ _("Missing required parameters for search") }}
+{{ _("Mobile Navigation") }}
+{{ _("Modal elements not found") }}
+{{ _("Modified value") }}
+{{ _("Move Down") }}
+{{ _("Move Up") }}
+{{ _("Needs attention") }}
+{{ _("Network error. Please check your connection and try again.") }}
+{{ _("Network error. Please refresh and try again.") }}
+{{ _("New chat") }}
+{{ _("New field") }}
+{{ _("Next Page") }}
+{{ _("Next years") }}
+{{ _("No") }}
+{{ _("No Archived Notifications") }}
+{{ _("No CSRF token found - API requests may fail") }}
+{{ _("No Notifications") }}
+{{ _("No Results Found") }}
+{{ _("No assignments") }}
+{{ _("No cell key found for input") }}
+{{ _("No changes to save") }}
+{{ _("No columns or groups found. Please add at least one column or group first.") }}
+{{ _("No comments yet.") }}
+{{ _("No conversations match your search.") }}
+{{ _("No countries selected") }}
+{{ _("No data") }}
+{{ _("No devices") }}
+{{ _("No field container provided to clearFieldValues") }}
+{{ _("No field container provided to loadSavedFieldValues") }}
+{{ _("No form found, skipping repeat sections setup") }}
+{{ _("No grouping") }}
+{{ _("No lookup_list_id found in matrix config for auto-load") }}
+{{ _("No notifications") }}
+{{ _("No notifications match") }}
+{{ _("No options found") }}
+{{ _("No other columns") }}
+{{ _("No pages to collapse/expand") }}
+{{ _("No recipients found") }}
+{{ _("No reporting period available for this template.") }}
+{{ _("No response from translation service") }}
+{{ _("No row headers found. Please add at least one row header first.") }}
+{{ _("No rule defined") }}
+{{ _("No sections to collapse/expand") }}
+{{ _("No sources listed.") }}
+{{ _("No structure defined yet") }}
+{{ _("No users found matching your search.") }}
+{{ _("No users found or all selected") }}
+{{ _("No users match the current filters.") }}
+{{ _("No value needed") }}
+{{ _("No variables defined. Click \"Add Variable\" to create one.") }}
+{{ _("No versions") }}
+{{ _("Not Found") }}
+{{ _("Not Started") }}
+{{ _("Not equal to") }}
+{{ _("Not found.") }}
+{{ _("Not matched in GO API — imported from Excel") }}
+{{ _("Not run") }}
+{{ _("Nothing to copy in this selection.") }}
+{{ _("Notification") }}
+{{ _("Numerical Count") }}
+{{ _("OK") }}
+{{ _("One or more manual row totals are lower than the breakdown sum.") }}
+{{ _("One or more matrix cells contain invalid values. Please correct the highlighted cells.") }}
+{{ _("One or more row totals do not match their breakdown sums. Correct the totals or use “Restore to calculated”.") }}
+{{ _("Only the template owner can change ownership") }}
+{{ _("Open the field mapping review page now? (Cancel to deploy anyway.)") }}
+{{ _("Open the full view to see the interactive map.") }}
+{{ _("Opening…") }}
+{{ _("Optional") }}
+{{ _("Organization network") }}
+{{ _("Organizational Structure") }}
+{{ _("Other (please specify)...") }}
+{{ _("PDF export failed. Please try again.") }}
+{{ _("PDF library could not be loaded. Please check your internet connection and try again.") }}
+{{ _("Page is inherited from the parent section.") }}
+{{ _("Page name") }}
+{{ _("Paste") }}
+{{ _("Path breakdown URL not configured") }}
+{{ _("Pending") }}
+{{ _("People reached") }}
+{{ _("Percentage field") }}
+{{ _("Percentage fields use whole percents. Enter 20 for 20%, not 0.2.") }}
+{{ _("Permanently delete all associated data entries and remove the") }}
+{{ _("Platform Page") }}
+{{ _("Please acknowledge the AI policy to continue.") }}
+{{ _("Please allow popups for this site to open the indicator proposal form in a new tab. Redirecting in the same window instead.") }}
+{{ _("Please assign at least one user type to To or CC field.") }}
+{{ _("Please check your settings and try again.") }}
+{{ _("Please correct the date range errors before submitting.") }}
+{{ _("Please correct the following errors:") }}
+{{ _("Please enter a valid number") }}
+{{ _("Please enter text to translate") }}
+{{ _("Please fill in all required lookup fields (Source Template, Source Assignment Period, and Source Form Item — or enable indicator bank matching).") }}
+{{ _("Please review and acknowledge the warnings on the left before loading.") }}
+{{ _("Please select a date.") }}
+{{ _("Please select a list first") }}
+{{ _("Please select a metadata type.") }}
+{{ _("Please select a return format for reverse lookup.") }}
+{{ _("Please select a section") }}
+{{ _("Please select a status.") }}
+{{ _("Please select a valid Excel file (.xlsx).") }}
+{{ _("Please select an Excel file to import.") }}
+{{ _("Please select at least one entity.") }}
+{{ _("Please select notifications first") }}
+{{ _("Please specify both Entity Type and Entity ID when using \"Specific Entity\" scope.") }}
+{{ _("Please try again later") }}
+{{ _("Please try again.") }}
+{{ _("Please wait for workbook validation to finish.") }}
+{{ _("Plugin Error") }}
+{{ _("Plugin configuration and rendering will be available when the plugin system is fully integrated.") }}
+{{ _("Plugin field loaded successfully") }}
+{{ _("Plugin interface not available") }}
+{{ _("Preferences saved successfully") }}
+{{ _("Prefilled Values") }}
+{{ _("Preparing query…") }}
+{{ _("Presence Bar") }}
+{{ _("Preview failed.") }}
+{{ _("Preview only. This does not change the saved text.") }}
+{{ _("Preview request failed with status %(status)s") }}
+{{ _("Previous Page") }}
+{{ _("Previous years") }}
+{{ _("Primary only") }}
+{{ _("Processing…") }}
+{{ _("Progress saved successfully!") }}
+{{ _("Project status") }}
+{{ _("Propose new indicator URL not configured") }}
+{{ _("Propose new indicator URL not configured. Please contact an administrator.") }}
+{{ _("Public Reporting") }}
+{{ _("Quality Index") }}
+{{ _("Reading your request…") }}
+{{ _("Reassign field link?") }}
+{{ _("Red highlight color for duplicates") }}
+{{ _("Reload") }}
+{{ _("Reload All Plugins?") }}
+{{ _("Reload Plugin?") }}
+{{ _("Remove") }}
+{{ _("Remove Device?") }}
+{{ _("Remove Indicator?") }}
+{{ _("Remove Page") }}
+{{ _("Remove Row?") }}
+{{ _("Remove attachment") }}
+{{ _("Remove row") }}
+{{ _("Remove this device from registry") }}
+{{ _("Render API returned no html") }}
+{{ _("Repeat Section") }}
+{{ _("Reported by host country") }}
+{{ _("Reported expenditure") }}
+{{ _("Reported income") }}
+{{ _("Reported total only") }}
+{{ _("Reported with disaggregation") }}
+{{ _("Request cancelled") }}
+{{ _("Request changes") }}
+{{ _("Request changes?") }}
+{{ _("Request failed.") }}
+{{ _("Request timed out. Please try again.") }}
+{{ _("Request was rejected. Refresh the page and try again.") }}
+{{ _("Required elements not found for indicator selection") }}
+{{ _("Requires Revision") }}
+{{ _("Reset to empty (no previous value)") }}
+{{ _("Responses to automatic data checks") }}
+{{ _("Restore") }}
+{{ _("Restore Draft?") }}
+{{ _("Restore to calculated") }}
+{{ _("Retry") }}
+{{ _("Review before loading") }}
+{{ _("Review field mapping first?") }}
+{{ _("Review mapping") }}
+{{ _("Running AI opinions...") }}
+{{ _("Running…") }}
+{{ _("Same period name") }}
+{{ _("Save") }}
+{{ _("Save Button") }}
+{{ _("Save Changes") }}
+{{ _("Save Excel") }}
+{{ _("Save PNG") }}
+{{ _("Save SVG") }}
+{{ _("Save as Campaign") }}
+{{ _("Save failed") }}
+{{ _("Save failed (%(status)s). Refresh the page and try again, or contact support if it persists.") }}
+{{ _("Save response had no completion_rate; refetching header") }}
+{{ _("Save was rejected (403). Refresh the page and try again. If the problem continues, your session or security token may have expired.") }}
+{{ _("Save without migrating") }}
+{{ _("Saved") }}
+{{ _("Saving status") }}
+{{ _("Saving your latest changes…") }}
+{{ _("Saving...") }}
+{{ _("Saving…") }}
+{{ _("Search and select a row to add...") }}
+{{ _("Search and select assignments...") }}
+{{ _("Search and select countries...") }}
+{{ _("Search and select templates...") }}
+{{ _("Search countries") }}
+{{ _("Search items...") }}
+{{ _("Search users...") }}
+{{ _("Section Navigation Pane") }}
+{{ _("Section name") }}
+{{ _("Security error. Please refresh the page.") }}
+{{ _("Security token missing. Please refresh the page and try again.") }}
+{{ _("Select All") }}
+{{ _("Select Column...") }}
+{{ _("Select Condition...") }}
+{{ _("Select Field") }}
+{{ _("Select Indicator...") }}
+{{ _("Select Item...") }}
+{{ _("Select Option...") }}
+{{ _("Select Variable...") }}
+{{ _("Select a matrix item...") }}
+{{ _("Select a published field or section first.") }}
+{{ _("Select a section...") }}
+{{ _("Select a value in the column header to enable this cell") }}
+{{ _("Select all") }}
+{{ _("Select at least one entity type above") }}
+{{ _("Select column...") }}
+{{ _("Select columns") }}
+{{ _("Select countries") }}
+{{ _("Select field...") }}
+{{ _("Select form item...") }}
+{{ _("Select items...") }}
+{{ _("Select options...") }}
+{{ _("Select owner...") }}
+{{ _("Select template first") }}
+{{ _("Select users who should have access to this template") }}
+{{ _("Select value source") }}
+{{ _("Select values...") }}
+{{ _("Select year") }}
+{{ _("Select...") }}
+{{ _("Send") }}
+{{ _("Send feedback") }}
+{{ _("Send to focal points?") }}
+{{ _("Sensitive information detected") }}
+{{ _("Sent for Review") }}
+{{ _("Separate values with commas") }}
+{{ _("Server error") }}
+{{ _("Server is temporarily unavailable. Please try again in a moment.") }}
+{{ _("Session expired (401)") }}
+{{ _("Sex disaggregation") }}
+{{ _("Shared Access") }}
+{{ _("Show Sections") }}
+{{ _("Show data labels") }}
+{{ _("Show data labels on chart") }}
+{{ _("Show me what I missed") }}
+{{ _("Show more rows") }}
+{{ _("Show more rows (%(count)s)") }}
+{{ _("Show past assignments") }}
+{{ _("Show score breakdown") }}
+{{ _("Show score components") }}
+{{ _("Show selected countries") }}
+{{ _("Show translation preview") }}
+{{ _("Sign in") }}
+{{ _("Skip") }}
+{{ _("Some entity changes could not be saved. Please try again.") }}
+{{ _("Some tabs could not be translated: %(tabs)s") }}
+{{ _("Sources") }}
+{{ _("Specific period") }}
+{{ _("Start period cannot be later than end period.") }}
+{{ _("Start year cannot be later than end year.") }}
+{{ _("Starts with") }}
+{{ _("Static value") }}
+{{ _("Steps in progress") }}
+{{ _("Stop") }}
+{{ _("Stop this job? Entities not yet processed will not be notified.") }}
+{{ _("Submit") }}
+{{ _("Submit Button") }}
+{{ _("Submit Form?") }}
+{{ _("Submitted") }}
+{{ _("Submitted value") }}
+{{ _("Submitting form…") }}
+{{ _("Submitting...") }}
+{{ _("Submitting…") }}
+{{ _("Success") }}
+{{ _("Suggestion applied in the form. Save if you want to keep it.") }}
+{{ _("Sum") }}
+{{ _("System Managers") }}
+{{ _("Tell us what was wrong or what to change") }}
+{{ _("Template Access Management") }}
+{{ _("Template ID") }}
+{{ _("Template ID not found") }}
+{{ _("Template Name") }}
+{{ _("Template Owner") }}
+{{ _("Template Variables") }}
+{{ _("Template fetch returned empty HTML") }}
+{{ _("Template injection did not produce expected DOM structure") }}
+{{ _("Template missing") }}
+{{ _("Template name is required.") }}
+{{ _("Template variables not available for auto-load after waiting") }}
+{{ _("Thanks, feedback received.") }}
+{{ _("The clipboard could not be read. Copy a range here first.") }}
+{{ _("This") }}
+{{ _("This column requires a whole number. Please correct the decimal value.") }}
+{{ _("This field is required") }}
+{{ _("This field is required. Please enter at least one value.") }}
+{{ _("This guide does not have an interactive tour available yet.") }}
+{{ _("This is a preview-only placeholder. Dynamic indicators are persisted only on real assignments.") }}
+{{ _("This item") }}
+{{ _("This matrix can't be edited.") }}
+{{ _("This saved value no longer matches the filters for this column.") }}
+{{ _("This template") }}
+{{ _("This value does not meet the validation requirements") }}
+{{ _("This will be saved as {entered}%. If you meant {suggested}%, enter {suggested}.") }}
+{{ _("This workbook failed validation. Choose a compatible file before loading.") }}
+{{ _("Total mismatch") }}
+{{ _("Translated!") }}
+{{ _("Translating…") }}
+{{ _("Translation Failed") }}
+{{ _("Translation failed: %(error)s") }}
+{{ _("Translation is unavailable right now.") }}
+{{ _("Try adjusting your search terms.") }}
+{{ _("Type to search and add a country") }}
+{{ _("Unable to Load Notifications") }}
+{{ _("Unable to export: Invalid assignment ID. Please refresh the page and try again.") }}
+{{ _("Unable to load notifications") }}
+{{ _("Uninstall") }}
+{{ _("Uninstall Plugin?") }}
+{{ _("Unknown Owner") }}
+{{ _("Unknown User") }}
+{{ _("Unknown error") }}
+{{ _("Update Campaign") }}
+{{ _("Upload a file") }}
+{{ _("Upload failed") }}
+{{ _("User Analytics") }}
+{{ _("Validating fields…") }}
+{{ _("Validating workbook…") }}
+{{ _("Validation did not finish. Open the summary again to continue.") }}
+{{ _("Validation questions") }}
+{{ _("Value cannot be negative") }}
+{{ _("Value to use if lookup returns blank/not found") }}
+{{ _("Values above 100% are not allowed for this field. Please enter a value between 0 and 100.") }}
+{{ _("Variables saved successfully") }}
+{{ _("Version ID is required. Please refresh the page and try again.") }}
+{{ _("View") }}
+{{ _("Viewed") }}
+{{ _("Warning") }}
+{{ _("Washington Group questions") }}
+{{ _("Website URL not configured. Please contact an administrator.") }}
+{{ _("Website base URL not configured") }}
+{{ _("What should we improve or correct?") }}
+{{ _("Whether sections were submitted before the cutoff") }}
+{{ _("Workbook cannot be imported") }}
+{{ _("Workflow lookup failed (bad response)") }}
+{{ _("World GeoJSON unavailable") }}
+{{ _("World Map") }}
+{{ _("Yellow highlight color for prefilled values") }}
+{{ _("Yes") }}
+{{ _("You are offline. Draft saved locally.") }}
+{{ _("You are offline. Draft saved; submit when online.") }}
+{{ _("You are offline. Working in offline mode; drafts are saved locally.") }}
+{{ _("You are offline. You can keep working; drafts will be saved locally.") }}
+{{ _("You can start the tour anytime by clicking here!") }}
+{{ _("You can still load this workbook into the form.") }}
+{{ _("You have no unread notifications. Great job staying on top of things!") }}
+{{ _("You have specified a matrix column name, but the selected form item is not a matrix type.") }}
+{{ _("You haven't archived any notifications yet.") }}
+{{ _("You will receive a daily digest email at %(time)s.") }}
+{{ _("You will receive a weekly digest email every %(day)s at %(time)s.") }}
+{{ _("You're all caught up!") }}
+{{ _("Your message appears to include sensitive information. We can mask it before sending, or you can cancel and edit your message:") }}
+{{ _("Your message includes sensitive information that cannot be sent to the AI assistant. Remove it and send your message again:") }}
+{{ _("Your past countries") }}
+{{ _("Your session has expired. Your data has been saved as a draft locally — it will be offered for restore after you log in again.") }}
+{{ _("Your session may expire soon due to inactivity. Save your work to stay signed in.") }}
+{{ _("Your value:") }}
+{{ _("a country") }}
+{{ _("assignment(s)") }}
+{{ _("cannot exceed 100%.") }}
+{{ _("cell(s) already have a value under the new code and will be left as they are.") }}
+{{ _("countries") }}
+{{ _("from the template.") }}
+{{ _("has") }}
+{{ _("in") }}
+{{ _("is required") }}
+{{ _("is required in entry") }}
+{{ _("items selected") }}
+{{ _("may have associated data.") }}
+{{ _("must be a valid number.") }}
+{{ _("notification(s)?") }}
+{{ _("requires at least one entry") }}
+{{ _("saved cell(s)") }}
+{{ _("saved data entries.") }}
+{{ _("submission(s) cannot be matched to a variable value and will be skipped.") }}
+{{ _("template variable(s) that look up this column") }}
+{{ _("total") }}
+{{ _("user") }}
+{{ _("validation failed") }}
+{% endif %}

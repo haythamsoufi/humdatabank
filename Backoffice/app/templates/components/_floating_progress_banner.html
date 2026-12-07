@@ -2,11 +2,11 @@
 
    Centralize markup so pages only pass IDs and button config.
 
-   NOTE: Use inline colors so Tailwind purge cannot remove bg utilities like bg-black/90
-   (we intentionally keep colors in `style=`).
+   Colors/z-index are Tailwind utilities written literally in this file (the scanner reads templates, so
+   no safelist is needed). Only `width` (a macro parameter) stays inline.
 
    z-index must exceed AG Grid column-visibility UI (.ag-column-visibility-button-container z-index 100;
-   panel/backdrop up to 10001) and sit above normal page chrome; inline z-index avoids Tailwind purge issues.
+   panel/backdrop up to 10001) and sit above normal page chrome: z-[11050].
 #}
 
 {% macro floating_progress_banner(
@@ -17,14 +17,14 @@
     bar_id,
     spinner_id=None,
     spinner_classes='mt-0 animate-spin rounded-full h-3.5 w-3.5 flex-shrink-0',
-    spinner_style='border-bottom: 2px solid rgba(255,255,255,0.85);',
+    spinner_style='',
     title_default='Processing...',
     detail_default='Preparing...',
     percent_default='0%',
     percent_classes='text-xs font-medium tabular-nums flex-shrink-0',
-    percent_style='color: rgba(255,255,255,0.85);',
+    percent_style='',
     detail_classes='text-xs truncate',
-    detail_style='color: rgba(255,255,255,0.75);',
+    detail_style='',
     show_percent=True,
     show_progress=True,
     cancel_wrap_id=None,
@@ -42,8 +42,8 @@
     width='22rem'
 ) -%}
 <div id="{{ banner_id }}"
-     class="floating-progress-banner hidden fixed top-4 right-4 max-w-[calc(100vw-2rem)] rounded-lg shadow-xl"
-     style="z-index: 11050; width: {{ width }}; background: rgba(0,0,0,0.92); color: #ffffff; border: 1px solid rgba(255,255,255,0.10);"
+     class="floating-progress-banner hidden fixed top-4 right-4 z-[11050] max-w-[calc(100vw-2rem)] rounded-lg shadow-xl bg-black/90 text-white border border-white/10"
+     style="width: {{ width }};"
      role="status"
      aria-live="polite">
     <div class="px-3 py-2">
@@ -51,40 +51,38 @@
             <div class="flex items-start gap-2 min-w-0">
                 {% if spinner_id %}
                 <div id="{{ spinner_id }}"
-                     class="floating-progress-banner-spinner {{ spinner_classes }}"
-                     style="{{ spinner_style }}"></div>
+                     class="floating-progress-banner-spinner {{ spinner_classes }} border-b-2 border-white/90"
+                     {% if spinner_style %}style="{{ spinner_style }}"{% endif %}></div>
                 {% else %}
-                <div class="floating-progress-banner-spinner {{ spinner_classes }}"
-                     style="{{ spinner_style }}"></div>
+                <div class="floating-progress-banner-spinner {{ spinner_classes }} border-b-2 border-white/90"
+                     {% if spinner_style %}style="{{ spinner_style }}"{% endif %}></div>
                 {% endif %}
                 <div class="min-w-0 leading-tight">
                     <p class="text-sm font-semibold truncate leading-snug" id="{{ title_id }}">{{ title_default }}</p>
                     {% if overall_id %}
-                    <p class="text-[11px] font-medium tabular-nums leading-none mt-0.5 empty:hidden" style="color: rgba(255,255,255,0.82);" id="{{ overall_id }}"></p>
+                    <p class="text-[11px] font-medium tabular-nums leading-none mt-0.5 empty:hidden text-white/80" id="{{ overall_id }}"></p>
                     {% endif %}
-                    <p class="{{ detail_classes }}{% if overall_id %} hidden{% endif %}" style="{{ detail_style }}" id="{{ detail_id }}">{{ detail_default }}</p>
+                    <p class="{{ detail_classes }} text-white/75{% if overall_id %} hidden{% endif %}"{% if detail_style %} style="{{ detail_style }}"{% endif %} id="{{ detail_id }}">{{ detail_default }}</p>
                 </div>
             </div>
             <div class="floating-progress-banner-header-actions flex items-center gap-1.5 flex-shrink-0">
                 {% if show_percent %}
-                <div class="{{ percent_classes }}" style="{{ percent_style }}" id="{{ percent_id }}">{{ percent_default }}</div>
+                <div class="{{ percent_classes }} text-white/90"{% if percent_style %} style="{{ percent_style }}"{% endif %} id="{{ percent_id }}">{{ percent_default }}</div>
                 {% endif %}
                 {% if minimize_button_id and restore_button_id %}
                 <button type="button"
                         id="{{ minimize_button_id }}"
-                        class="floating-progress-banner-minimize-btn inline-flex items-center justify-center rounded border-0 bg-transparent p-0 leading-none transition-colors"
-                        style="color: rgba(255,255,255,0.72); width: 1.125rem; height: 1.125rem;"
+                        class="floating-progress-banner-minimize-btn inline-flex items-center justify-center rounded border-0 bg-transparent p-0 leading-none transition-colors text-white/70 w-[1.125rem] h-[1.125rem]"
                         aria-label="{{ minimize_button_aria_label or 'Minimize' }}"
                         title="{{ minimize_button_title or minimize_button_aria_label or 'Minimize' }}">
-                    <i class="fas fa-minus" style="font-size: 0.65rem;" aria-hidden="true"></i>
+                    <i class="fas fa-minus text-[0.65rem]" aria-hidden="true"></i>
                 </button>
                 <button type="button"
                         id="{{ restore_button_id }}"
-                        class="floating-progress-banner-restore-btn hidden inline-flex items-center justify-center rounded border-0 bg-transparent p-0 leading-none transition-colors"
-                        style="color: rgba(255,255,255,0.72); width: 1.125rem; height: 1.125rem;"
+                        class="floating-progress-banner-restore-btn hidden inline-flex items-center justify-center rounded border-0 bg-transparent p-0 leading-none transition-colors text-white/70 w-[1.125rem] h-[1.125rem]"
                         aria-label="{{ restore_button_aria_label or 'Restore' }}"
                         title="{{ restore_button_aria_label or 'Restore' }}">
-                    <i class="fas fa-expand-alt" style="font-size: 0.65rem;" aria-hidden="true"></i>
+                    <i class="fas fa-expand-alt text-[0.65rem]" aria-hidden="true"></i>
                 </button>
                 {% endif %}
             </div>
@@ -92,8 +90,8 @@
 
         <div class="floating-progress-banner-body">
         {% if show_progress %}
-        <div class="floating-progress-banner-progress mt-1.5 w-full rounded-full h-1" style="background: rgba(255,255,255,0.18);">
-            <div id="{{ bar_id }}" class="h-1 rounded-full transition-all duration-300" style="width: 0%; background: rgba(255,255,255,0.95);"></div>
+        <div class="floating-progress-banner-progress mt-1.5 w-full rounded-full h-1 bg-white/20">
+            <div id="{{ bar_id }}" class="h-1 rounded-full transition-all duration-300 w-0 bg-white/95"></div>
         </div>
         {% endif %}
 
@@ -103,8 +101,7 @@
                 {% if doc_list_id %}
                 <button type="button"
                         id="{{ doc_list_id }}Toggle"
-                        class="ai-docs-progress-doc-toggle hidden text-[11px] font-medium text-left rounded px-0 py-0 transition-colors leading-tight min-w-0"
-                        style="color: rgba(255,255,255,0.78);"
+                        class="ai-docs-progress-doc-toggle hidden text-[11px] font-medium text-left rounded px-0 py-0 transition-colors leading-tight min-w-0 text-white/80"
                         aria-expanded="false"
                         aria-controls="{{ doc_list_id }}"></button>
                 {% else %}
@@ -114,8 +111,7 @@
                 <div id="{{ cancel_wrap_id }}" class="hidden flex-shrink-0">
                     <button type="button"
                             id="{{ cancel_button_id }}"
-                            class="processing-status-cancel-btn text-[11px] font-medium px-2 py-0.5 rounded border transition-colors leading-tight"
-                            style="color: rgba(255,255,255,0.9); border-color: rgba(255,255,255,0.4); background: transparent;"
+                            class="processing-status-cancel-btn text-[11px] font-medium px-2 py-0.5 rounded border transition-colors leading-tight text-white/90 border-white/40 bg-transparent"
                             aria-label="{{ cancel_button_aria_label or cancel_button_label or 'Cancel' }}">{{ cancel_button_label or 'Cancel' }}</button>
                 </div>
                 {% endif %}
@@ -132,7 +128,7 @@
             <button type="button"
                     id="{{ b.id }}"
                     class="{{ b.classes }}"
-                    style="{{ b.style }}"
+                    {% if b.style %}style="{{ b.style }}"{% endif %}
                     aria-label="{{ b.aria_label }}">{{ b.label }}</button>
             {% endfor %}
         </div>

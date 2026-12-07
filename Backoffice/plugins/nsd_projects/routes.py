@@ -25,6 +25,7 @@ from app.utils.forms.advanced_validation import validate_upload_extension_and_mi
 from app.utils.api.api_helpers import get_json_safe
 from app.utils.api.api_responses import json_bad_request, json_ok
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS
+from app.utils.files.file_scanning import check_upload_safe
 
 from plugins.nsd_projects import bp
 from plugins.nsd_projects.plugin import NSD_ADMIN_PERMISSION
@@ -215,6 +216,9 @@ def upload():
     valid, error_msg, _ext = validate_upload_extension_and_mime(f, EXCEL_EXTENSIONS)
     if not valid:
         return json_bad_request(error_msg or 'Invalid file type')
+    scan_error = check_upload_safe(f, label=f.filename)  # fails closed outside DEBUG (SEC-2)
+    if scan_error:
+        return json_bad_request(scan_error)
     data = f.read()
     if len(data) > MAX_UPLOAD_BYTES:
         return json_bad_request('File too large (max 40 MB)')

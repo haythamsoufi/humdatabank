@@ -15,6 +15,7 @@ from app.models import Country, FormItem, FormTemplate
 from app.models.validation import ValidationQuestion
 from app.services.data_quality.helpers import form_item_label
 from app.utils.files.file_parsing import parse_csv_or_excel_to_rows
+from app.utils.api.api_errors import ClientInputError
 from sqlalchemy.orm import joinedload
 from .question_lifecycle import (
     apply_answer_outcome,
@@ -282,15 +283,15 @@ def apply_manual_question_update(
     """Apply admin edits to a validation question from the UI or API."""
     cleaned_question = (question_text or "").strip()
     if not cleaned_question:
-        raise ValueError("question_text is required")
+        raise ClientInputError("question_text is required")
 
     normalized_status = (status or "").strip().lower()
     if normalized_status not in VALID_STATUSES:
-        raise ValueError(f"Invalid status '{status}'.")
+        raise ClientInputError(f"Invalid status '{status}'.")
 
     normalized_severity = (severity or "").strip().lower()
     if normalized_severity not in VALID_SEVERITIES:
-        raise ValueError(f"Invalid severity '{severity}'.")
+        raise ClientInputError(f"Invalid severity '{severity}'.")
 
     cleaned_answer = (answer_text or "").strip()
     question.question_text = cleaned_question
@@ -299,7 +300,7 @@ def apply_manual_question_update(
 
     if normalized_status == "answered":
         if not cleaned_answer:
-            raise ValueError("answer_text is required when status is answered")
+            raise ClientInputError("answer_text is required when status is answered")
         question.status = "answered"
         question.answer_text = cleaned_answer
         if not question.answered_at:
@@ -322,7 +323,7 @@ def apply_manual_question_update(
     if normalized_status != "open":
         apply_answer_outcome(question, answer_outcome)
     elif answer_outcome:
-        raise ValueError("answer_outcome cannot be set while status is open")
+        raise ClientInputError("answer_outcome cannot be set while status is open")
 
 
 def import_question_updates(

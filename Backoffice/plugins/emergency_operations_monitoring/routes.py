@@ -14,6 +14,7 @@ from app.extensions import db
 from app.models import AIJob
 from app.plugins.plugin_utils import PLUGIN_MANAGE_PERMISSION, settings_plugin_info
 from app.routes.admin.shared import admin_permission_required_any, permission_required_any
+from app.utils.files.file_scanning import check_upload_safe
 from plugins.emergency_operations_monitoring.access import current_actor, operations_for
 from plugins.emergency_operations_monitoring.config_store import (
     ai_enabled,
@@ -974,6 +975,8 @@ def excel_route(operation_id: int):
         flash(_("Choose an Excel workbook."), "warning")
     elif not upload.filename.lower().endswith(".xlsx"):
         flash(_("Use an .xlsx workbook with an Activities sheet."), "warning")
+    elif (scan_error := check_upload_safe(upload, label=upload.filename)):  # fails closed outside DEBUG (SEC-2)
+        flash(scan_error, "warning")
     else:
         raw = upload.read(5 * 1024 * 1024 + 1)
         if len(raw) > 5 * 1024 * 1024:
@@ -1375,6 +1378,9 @@ def draft_docx_import_route(operation_id: int, draft_id: int):
         return _json_error("Choose a Word document.")
     if not upload.filename.lower().endswith(".docx"):
         return _json_error("Use a Word document saved as .docx.")
+    scan_error = check_upload_safe(upload, label=upload.filename)  # fails closed outside DEBUG (SEC-2)
+    if scan_error:
+        return _json_error(scan_error)
     raw = upload.read(5 * 1024 * 1024 + 1)
     try:
         result = analyze_docx(raw, draft, operation)

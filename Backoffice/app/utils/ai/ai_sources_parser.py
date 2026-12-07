@@ -12,8 +12,12 @@ import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from app.utils.ai.ai_citation_parser import (
+    _norm_title,
     build_sources_array,
     extract_markdown_source_links,
+    is_safe_source_url,
+    retrieved_document_ids,
+    sanitize_source_url,
 )
 
 _SOURCES_SECTION_RE = re.compile(
@@ -501,7 +505,63 @@ def merge_structured_sources(
     if not merged:
         _extend(parse_plain_source_lines(answer))
 
-    return merged
+    return _apply_source_trust_policy(merged, retrieved_chunks=retrieved_chunks, steps=steps)
+
+
+def _document_ids_from_steps(steps: Optional[List[Dict[str, Any]]]) -> set:
+    """document_id values found in tool observations (what the agent really retrieved)."""
+    ids: set = set()
+
+    def _walk(node: Any, depth: int = 0) -> None:
+        if depth > 4:
+            return
+        if isinstance(node, dict):
+            doc_id = node.get("document_id")
+            if doc_id is not None and not isinstance(doc_id, bool):
+                try:
+                    ids.add(str(int(doc_id)))
+                except (TypeError, ValueError):
+                    pass
+            for key in ("result", "results", "documents", "chunks"):
+                if key in node:
+                    _walk(node[key], depth + 1)
+        elif isinstance(node, list):
+            for child in node[:200]:
+                _walk(child, depth + 1)
+
+    for step in steps or []:
+        if isinstance(step, dict):
+            _walk(step.get("observation"))
+    return ids
+
+
+def _apply_source_trust_policy(
+    items: List[Dict[str, Any]],
+    *,
+    retrieved_chunks: Optional[List[Dict[str, Any]]],
+    steps: Optional[List[Dict[str, Any]]],
+) -> List[Dict[str, Any]]:
+    """AI-3: a source URL survives only as the canonical download link of a document that was
+    actually retrieved this turn (chunks or tool steps). Model-authored URLs - absolute,
+    ``//host``, other paths, or ids that were never retrieved - are dropped. Each item gets
+    ``verified`` (True when backed by a tool result / retrieved document)."""
+    chunks = [c for c in (retrieved_chunks or []) if isinstance(c, dict)]
+    allowed_ids = retrieved_document_ids(chunks) | _document_ids_from_steps(steps)
+    chunk_titles = {t for t in (_norm_title(c.get("document_title")) for c in chunks) if t}
+    for item in items:
+        raw_url = item.get("url")
+        safe_url = sanitize_source_url(raw_url, allowed_ids) if raw_url else None
+        if raw_url and not safe_url:
+            item["url"] = None
+        elif safe_url:
+            item["url"] = safe_url
+            item["document_id"] = int(safe_url.split("/")[4])
+        item["verified"] = bool(
+            item.get("kind") == "databank"
+            or safe_url
+            or _norm_title(item.get("title")) in chunk_titles
+        )
+    return items
 
 
 def render_sources_body_html(sources: List[Dict[str, Any]]) -> str:
@@ -519,7 +579,8 @@ def render_sources_body_html(sources: List[Dict[str, Any]]) -> str:
             continue
         title = escape(item["title"])
         detail = escape(item["detail"]) if item.get("detail") else ""
-        url = item.get("url")
+        # Render only canonical document download links (never //host, absolute or other paths).
+        url = item.get("url") if is_safe_source_url(item.get("url")) else None
         page = item.get("page")
         kind = escape(item.get("kind") or "other")
         attrs = [
@@ -534,7 +595,7 @@ def render_sources_body_html(sources: List[Dict[str, Any]]) -> str:
             attrs.append(f'data-source-page="{escape(page)}"')
 
         # Human-readable row content
-        if url and str(url).startswith("/"):
+        if url:
             label = title
             if page is not None and page != "":
                 label = f"{title} — page {escape(page)}"

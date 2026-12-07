@@ -467,7 +467,7 @@ html[dir="rtl"] .fb-access-btn__chevron {
 /* -------------------------------------------------------------------------- */
 #form-builder-ui .fb-section-type-icon--standard { color: #6b7280; }
 #form-builder-ui .fb-section-type-icon--dynamic { color: #4f46e5; }
-#form-builder-ui .fb-section-type-icon--repeat { color: #16a34a; }
+#form-builder-ui .fb-section-type-icon--repeat { color: #15803d; }
 #form-builder-ui .fb-section-type-icon--discussion { color: #0284c7; }
 
 #form-builder-ui .fb-actions {
@@ -991,18 +991,12 @@ html[dir="rtl"] #item-modal .item-modal-header-actions {
     box-sizing: border-box;
 }
 
-/* Translation-modal editors (BlankTranslationEditor) — height constraints are
-   set here in CSS (not via Tailwind JIT classes) so they survive the purge step. */
-.blank-trans-editor {
-    min-height: 3.5rem;
-    max-height: 8rem;
-    overflow-y: auto;
-}
-
+/* Translation-modal editors (BlankTranslationEditor): height constraints are Tailwind utilities
+   in items/blank.js (static/js is scanned, so they are never purged). */
 .blank-body-editor:focus {
     outline: none;
-    box-shadow: 0 0 0 1px #16a34a;
-    border-color: #16a34a;
+    box-shadow: 0 0 0 1px var(--btn-success, #15803d);
+    border-color: var(--btn-success, #15803d);
 }
 
 /* ── Image item modal ── */

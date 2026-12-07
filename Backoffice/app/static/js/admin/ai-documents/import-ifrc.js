@@ -267,7 +267,7 @@ export async function loadIfrcCountries(appealsTypeIds, options) {
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
             });
-            if (!response.ok) throw new Error('HTTP error! status: ' + response.status);
+            if (!response.ok) throw new Error(window.tf('HTTP error! status: %(status)s', { status: response.status }));
             const countriesData = await response.json();
             if (Array.isArray(countriesData)) countries = countriesData;
             else if (countriesData && Array.isArray(countriesData.countries)) countries = countriesData.countries;

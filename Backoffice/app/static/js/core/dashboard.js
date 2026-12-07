@@ -1,4 +1,4 @@
-function getSecureConfirmMessage(key, fallback = 'Are you sure?') {
+function getSecureConfirmMessage(key, fallback = window.t('Are you sure?')) {
     try {
         if (typeof confirmMessages === 'object' && confirmMessages !== null) {
             const message = confirmMessages[key];
@@ -243,7 +243,7 @@ function renderCompletionRateChart() {
     const data = {
         labels: ['Period 1', 'Period 2', 'Period 3', 'Period 4', 'Period 5'], // Example periods
         datasets: [{
-            label: 'Completion Rate (%)',
+            label: window.t('Completion Rate (%)'),
             data: [65, 72, 78, 85, 90], // Example completion rates
             borderColor: 'rgb(59, 130, 246)', // Blue color
             tension: 0.1,
@@ -260,7 +260,7 @@ function renderCompletionRateChart() {
             plugins: {
                 title: {
                     display: true,
-                    text: getSecureConfirmMessage('completionRateOverTime', 'Completion Rate Over Time')
+                    text: getSecureConfirmMessage('completionRateOverTime', window.t('Completion Rate Over Time'))
                 },
                 legend: {
                     display: false // Hide legend if only one dataset
@@ -294,7 +294,7 @@ function renderDataQualityChart() {
     const data = {
         labels: ['Period 1', 'Period 2', 'Period 3', 'Period 4', 'Period 5'], // Example periods
         datasets: [{
-            label: getSecureConfirmMessage('dataQualityIndex', 'Data Quality Index'),
+            label: getSecureConfirmMessage('dataQualityIndex', window.t('Data Quality Index')),
             data: [7.5, 8.0, 8.5, 8.8, 9.1], // Example quality scores (out of 10)
             backgroundColor: dqColors.solidSoft,
             borderColor: dqColors.solidStrong,
@@ -311,7 +311,7 @@ function renderDataQualityChart() {
             plugins: {
                 title: {
                     display: true,
-                    text: getSecureConfirmMessage('dataQualityIndexTrend', 'Data Quality Index Trend')
+                    text: getSecureConfirmMessage('dataQualityIndexTrend', window.t('Data Quality Index Trend'))
                 },
                  legend: {
                     display: false // Hide legend if only one dataset
@@ -323,7 +323,7 @@ function renderDataQualityChart() {
                     max: 10, // Assuming index is out of 10
                      title: {
                         display: true,
-                        text: getSecureConfirmMessage('qualityIndex', 'Quality Index')
+                        text: getSecureConfirmMessage('qualityIndex', window.t('Quality Index'))
                     }
                 }
             }
@@ -403,8 +403,8 @@ function updateDataQualityDetailsToggleButton(expanded) {
     btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     btn.classList.toggle('is-expanded', expanded);
     const actionLabel = expanded
-        ? getSecureConfirmMessage('pillarBreakdownCollapse', 'Hide score breakdown')
-        : getSecureConfirmMessage('pillarBreakdownExpand', 'Show score breakdown');
+        ? getSecureConfirmMessage('pillarBreakdownCollapse', window.t('Hide score breakdown'))
+        : getSecureConfirmMessage('pillarBreakdownExpand', window.t('Show score breakdown'));
     btn.setAttribute('aria-label', actionLabel);
 }
 
@@ -491,8 +491,8 @@ function dataQualityComponentListId(pillarKey, subPillarKey) {
 
 function updateDataQualitySubPillarToggleLabel(btn, expanded) {
     const label = expanded
-        ? getSecureConfirmMessage('subPillarComponentsCollapse', 'Hide score components')
-        : getSecureConfirmMessage('subPillarComponentsExpand', 'Show score components');
+        ? getSecureConfirmMessage('subPillarComponentsCollapse', window.t('Hide score components'))
+        : getSecureConfirmMessage('subPillarComponentsExpand', window.t('Show score components'));
     btn.setAttribute('aria-label', label);
 }
 
@@ -558,17 +558,17 @@ function bindDataQualitySubPillarComponentToggles() {
 function getDataQualitySubPillarMeta() {
     return {
         documents: [
-            { key: 'annual_report', label: getSecureConfirmMessage('subAnnualReport', 'Annual Report'), format: 'binary' },
-            { key: 'audited_financial_statement', label: getSecureConfirmMessage('subAuditedFinancial', 'Audited Financial Statement'), format: 'binary' }
+            { key: 'annual_report', label: getSecureConfirmMessage('subAnnualReport', window.t('Annual Report')), format: 'binary' },
+            { key: 'audited_financial_statement', label: getSecureConfirmMessage('subAuditedFinancial', window.t('Audited Financial Statement')), format: 'binary' }
         ],
         reporting: [
             { key: 'governance_structure', label: getSecureConfirmMessage('subGovernance', 'Governance & structure'), format: 'fraction' },
             { key: 'finance_partnership', label: getSecureConfirmMessage('subFinance', 'Finance & partnership'), format: 'fraction' },
-            { key: 'people_reached', label: getSecureConfirmMessage('subPeopleReached', 'People reached'), format: 'fraction' }
+            { key: 'people_reached', label: getSecureConfirmMessage('subPeopleReached', window.t('People reached')), format: 'fraction' }
         ],
         disaggregation: [
-            { key: 'sex', label: getSecureConfirmMessage('subSex', 'Sex disaggregation'), format: 'fraction' },
-            { key: 'age', label: getSecureConfirmMessage('subAge', 'Age disaggregation'), format: 'fraction' },
+            { key: 'sex', label: getSecureConfirmMessage('subSex', window.t('Sex disaggregation')), format: 'fraction' },
+            { key: 'age', label: getSecureConfirmMessage('subAge', window.t('Age disaggregation')), format: 'fraction' },
             { key: 'disability', label: getSecureConfirmMessage('subDisability', 'Disability'), format: 'fraction' }
         ]
     };
@@ -578,15 +578,15 @@ function getDataQualityComponentMeta() {
     return {
         reporting: {
             finance_partnership: [
-                { key: 'reported_income', label: getSecureConfirmMessage('subReportedIncome', 'Reported income'), weight: 35, format: 'binary' },
-                { key: 'reported_expenditure', label: getSecureConfirmMessage('subReportedExpenditure', 'Reported expenditure'), weight: 35, format: 'binary' },
-                { key: 'income_sources', label: getSecureConfirmMessage('subIncomeSources', 'Income sources'), weight: 30, format: 'fraction' }
+                { key: 'reported_income', label: getSecureConfirmMessage('subReportedIncome', window.t('Reported income')), weight: 35, format: 'binary' },
+                { key: 'reported_expenditure', label: getSecureConfirmMessage('subReportedExpenditure', window.t('Reported expenditure')), weight: 35, format: 'binary' },
+                { key: 'income_sources', label: getSecureConfirmMessage('subIncomeSources', window.t('Income sources')), weight: 30, format: 'fraction' }
             ]
         },
         disaggregation: {
             disability: [
-                { key: 'disaggregated_disability', label: getSecureConfirmMessage('subDisaggregatedDisability', 'Disaggregated disability'), weight: 80, format: 'fraction' },
-                { key: 'washington_group_questions', label: getSecureConfirmMessage('subWashingtonGroup', 'Washington Group questions'), weight: 20, format: 'fraction' }
+                { key: 'disaggregated_disability', label: getSecureConfirmMessage('subDisaggregatedDisability', window.t('Disaggregated disability')), weight: 80, format: 'fraction' },
+                { key: 'washington_group_questions', label: getSecureConfirmMessage('subWashingtonGroup', window.t('Washington Group questions')), weight: 20, format: 'fraction' }
             ]
         }
     };
@@ -684,8 +684,8 @@ function renderDataQualitySubPillarLabel(item, pillarKey, hasComponents) {
     const listId = dataQualityComponentListId(pillarKey, item.key);
     const expanded = isDataQualityComponentExpanded(pillarKey, item.key);
     const actionLabel = expanded
-        ? getSecureConfirmMessage('subPillarComponentsCollapse', 'Hide score components')
-        : getSecureConfirmMessage('subPillarComponentsExpand', 'Show score components');
+        ? getSecureConfirmMessage('subPillarComponentsCollapse', window.t('Hide score components'))
+        : getSecureConfirmMessage('subPillarComponentsExpand', window.t('Show score components'));
 
     return `
         <button type="button"
@@ -838,7 +838,7 @@ function getDataQualityPillarMeta() {
             icon: 'fa-file-alt',
             color: colors.documents.color,
             bg: colors.documents.bg,
-            description: getSecureConfirmMessage('pillarDocumentsDesc', 'Annual Report and Audited Financial Statement uploads')
+            description: getSecureConfirmMessage('pillarDocumentsDesc', window.t('Annual Report and Audited Financial Statement uploads'))
         },
         reporting: {
             label: getSecureConfirmMessage('pillarReporting', 'Reporting'),
@@ -862,15 +862,15 @@ function getDataQualityPillarMeta() {
             icon: 'fa-clock',
             color: colors.timeliness.color,
             bg: colors.timeliness.bg,
-            description: getSecureConfirmMessage('pillarTimelinessDesc', 'Whether sections were submitted before the cutoff')
+            description: getSecureConfirmMessage('pillarTimelinessDesc', window.t('Whether sections were submitted before the cutoff'))
         },
         validation_questions: {
-            label: getSecureConfirmMessage('pillarValidationQuestions', 'Validation questions'),
+            label: getSecureConfirmMessage('pillarValidationQuestions', window.t('Validation questions')),
             weight: 10,
             icon: 'fa-check-circle',
             color: colors.validation_questions.color,
             bg: colors.validation_questions.bg,
-            description: getSecureConfirmMessage('pillarValidationDesc', 'Responses to automatic data checks')
+            description: getSecureConfirmMessage('pillarValidationDesc', window.t('Responses to automatic data checks'))
         }
     };
 }
@@ -898,7 +898,7 @@ function buildDataQualityTrendDatasets(trend, mode, pillarMeta) {
     }
 
     return [{
-        label: getSecureConfirmMessage('dataQualityIndex', 'Data Quality Index'),
+        label: getSecureConfirmMessage('dataQualityIndex', window.t('Data Quality Index')),
         data: trend.map((entry) => formatDataQualityOverallPct(entry.overall_pct)),
         borderColor: getDashboardDqAccentColors().solid,
         backgroundColor: getDashboardDqAccentColors().fillSoft,
@@ -1122,7 +1122,7 @@ async function loadDataQualityScore(templateId, period, entityType, entityId) {
 
     if (!templateId || !period || !entityType || entityId == null || entityId === '') {
         if (panelContent) {
-            panelContent.innerHTML = '<p class="text-gray-500 text-sm py-6 text-center">' + window.t('No reporting period available for this template.') + '</p>';
+            panelContent.innerHTML = '<p class="text-gray-500 text-sm py-6 text-center">' + window.escapeHtml(window.t('No reporting period available for this template.')) + '</p>';
         }
         return;
     }
@@ -1147,7 +1147,7 @@ async function loadDataQualityScore(templateId, period, entityType, entityId) {
             const text = await resp.text();
             console.error('Data quality API returned non-JSON response', resp.status, text.slice(0, 200));
             if (panelContent) {
-                panelContent.innerHTML = '<p class="text-red-600 text-sm">' + window.t('Failed to load data quality score. Please refresh or contact support.') + '</p>';
+                panelContent.innerHTML = '<p class="text-red-600 text-sm">' + window.escapeHtml(window.t('Failed to load data quality score. Please refresh or contact support.')) + '</p>';
             }
             return;
         }
@@ -1159,7 +1159,7 @@ async function loadDataQualityScore(templateId, period, entityType, entityId) {
     } catch (err) {
         console.error('Data quality fetch failed', err);
         if (panelContent) {
-            panelContent.innerHTML = '<p class="text-red-600 text-sm">' + window.t('Failed to load data quality score. Please refresh or contact support.') + '</p>';
+            panelContent.innerHTML = '<p class="text-red-600 text-sm">' + window.escapeHtml(window.t('Failed to load data quality score. Please refresh or contact support.')) + '</p>';
         }
     }
 }
@@ -1300,8 +1300,8 @@ document.addEventListener('DOMContentLoaded', function() {
             // Update microcopy (optional elements)
             if (approvedAssignmentsHint) {
                 approvedAssignmentsHint.textContent = isExpanded
-                    ? getSecureConfirmMessage('clickToCollapse', 'Click to collapse')
-                    : getSecureConfirmMessage('clickToExpand', 'Click to expand');
+                    ? getSecureConfirmMessage('clickToCollapse', window.t('Click to collapse'))
+                    : getSecureConfirmMessage('clickToExpand', window.t('Click to expand'));
             }
             if (approvedAssignmentsToggleText) {
                 approvedAssignmentsToggleText.textContent = isExpanded
@@ -1309,8 +1309,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     : getSecureConfirmMessage('show', 'Show');
             }
             toggleApprovedAssignmentsButton.title = isExpanded
-                ? getSecureConfirmMessage('hidePastAssignments', 'Hide past assignments')
-                : getSecureConfirmMessage('showPastAssignments', 'Show past assignments');
+                ? getSecureConfirmMessage('hidePastAssignments', window.t('Hide past assignments'))
+                : getSecureConfirmMessage('showPastAssignments', window.t('Show past assignments'));
         }
 
         function toggleApprovedAssignments() {

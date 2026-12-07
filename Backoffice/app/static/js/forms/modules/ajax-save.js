@@ -15,7 +15,7 @@ let form = null;
 let fabSaveButton = null;
 let fabMenu = null;
 let mobileNavToggle = null;
-let _savingFlashHandle = null; // handle returned by FlashMessages.show() for the "Saving…" toast
+let _savingFlashHandle = null; // handle returned by FlashMessages.show() for the window.t("Saving…") toast
 let _saveKeyboardHandler = null;
 
 /**
@@ -152,13 +152,13 @@ async function handleSessionExpired() {
         'warning',
     );
     setTimeout(() => { window.location.href = loginUrl; }, 4000);
-    throw new Error('Session expired (401)');
+    throw new Error(window.t('Session expired (401)'));
 }
 
 async function saveFormOnce(options = {}) {
     if (!form) {
         debugLog(MODULE_NAME, '❌ Form not found');
-        throw new Error('Form not found');
+        throw new Error(window.t('Form not found'));
     }
 
     const buttonStateOpt = (options && Object.prototype.hasOwnProperty.call(options, 'buttonState')) ? options.buttonState : undefined;
@@ -366,7 +366,7 @@ async function saveFormOnce(options = {}) {
             }
             applyEntryFormProgress(result);
             if (coerceCompletionRate(result?.completion_rate ?? result?.data?.completion_rate) === null) {
-                debugLog(MODULE_NAME, 'Save response had no completion_rate; refetching header');
+                debugLog(MODULE_NAME, window.t('Save response had no completion_rate; refetching header'));
                 const aesId = document.getElementById('completion-gap-btn')?.dataset?.aesId;
                 if (aesId) {
                     refreshVisibleCompletionRate(aesId).catch(() => { /* ignore */ });

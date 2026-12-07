@@ -3,9 +3,9 @@ OpenAPI 3.0 specification for the Backoffice ``/api/v1`` API.
 
 The path list is generated from the live Flask url map (see ``route_spec``).
 Overlays add query parameters and response schemas that the route scan cannot
-see. Mobile (``/api/mobile/v1``) and the legacy Indicator Bank compatibility
-routes (``/Indicator``, ``/Sector``, ...) are separate surfaces and are not
-part of this document.
+see. Mobile (``/api/mobile/v1``) has its own document
+(``app.swagger.mobile_openapi_spec``); the legacy Indicator Bank compatibility
+routes (``/Indicator``, ``/Sector``, ...) are not part of either document.
 """
 from __future__ import annotations
 
@@ -13,6 +13,44 @@ import os
 
 from app.swagger.overlays import operation_overlays
 from app.swagger.route_spec import build_paths, tag_definitions
+
+# Shared by ``mobile_openapi_spec`` (imported by name). Keep the three envelope names
+# and versioning header names here so both documents stay aligned.
+RESPONSE_ENVELOPES_NOTE = (
+    "Three JSON envelopes: `api_error()` (integration errors), `json_ok()` (integration success), "
+    "and `mobile_responses` (`success` plus `data`/`meta` or `error`/`message`/`error_code`)."
+)
+VERSIONING_NOTE = (
+    "Every response includes an `API-Version` header. When a version is retiring, `Deprecation`, "
+    "`Sunset`, and `Link` are also set. Every operation can return 429 with a `Retry-After` header "
+    "(and `retry_after` in the body)."
+)
+
+
+def with_shared_headers(components: dict) -> dict:
+    """Document the versioning and 429 headers shared by both OpenAPI documents."""
+    headers = components.setdefault("headers", {})
+    headers.setdefault("ApiVersion", {
+        "description": "API version that produced this response (`API-Version` header).",
+        "schema": {"type": "string", "example": "1"},
+    })
+    headers.setdefault("Deprecation", {
+        "description": "Present when this API version is deprecated (`Deprecation` header).",
+        "schema": {"type": "boolean", "example": True},
+    })
+    headers.setdefault("Sunset", {
+        "description": "HTTP-date when this API version will be removed (`Sunset` header).",
+        "schema": {"type": "string"},
+    })
+    headers.setdefault("Link", {
+        "description": "Link to a successor API version when this one is deprecated.",
+        "schema": {"type": "string"},
+    })
+    headers.setdefault("RetryAfter", {
+        "description": "Seconds to wait before retrying (`Retry-After` header, typically on 429).",
+        "schema": {"type": "integer", "minimum": 1, "example": 60},
+    })
+    return components
 
 
 def _org_name() -> str:
@@ -67,7 +105,7 @@ def _servers() -> list:
 
 
 def _components() -> dict:
-    return {
+    components = {
         "securitySchemes": {
             "BearerAuth": {
                 "type": "http",
@@ -91,20 +129,41 @@ def _components() -> dict:
         "schemas": {
             "Error": {
                 "type": "object",
-                "description": "Error body from api_error(). `success` is not part of this payload.",
+                "description": (
+                    "Error body. Routes that call api_error() send `error`, `error_id`, `error_code` and "
+                    "`request_id`. Errors raised outside a view (unmatched URL, 405, 413, unhandled exception) "
+                    "come from the global handlers and add `success: false` and `message`; there `error_code` "
+                    "may be the HTTP status as an integer. A 429 also sets a `Retry-After` header and "
+                    "repeats it as `retry_after` in the body."
+                ),
                 "properties": {
+                    "success": {"type": "boolean", "example": False},
                     "error": {"type": "string", "example": "Could not fetch indicator bank data"},
+                    "message": {"type": "string", "description": "Same text as `error` (global handlers only)."},
                     "error_id": {
                         "type": "string",
                         "format": "uuid",
                         "example": "123e4567-e89b-12d3-a456-426614174000",
+                    },
+                    "error_code": {
+                        "oneOf": [{"type": "string"}, {"type": "integer"}],
+                        "example": "BAD_REQUEST",
+                        "description": "Machine-readable code. A string from api_error(); the HTTP status integer from some global handlers.",
+                    },
+                    "request_id": {
+                        "type": "string",
+                        "description": "Correlation id; same value as the `X-Request-ID` response header.",
+                    },
+                    "retry_after": {
+                        "type": "integer",
+                        "description": "Seconds to wait. Present on 429; mirrors the `Retry-After` header.",
                     },
                     "debug": {
                         "type": "string",
                         "description": "Present only when the server is in debug mode.",
                     },
                 },
-                "required": ["error", "error_id"],
+                "required": ["error"],
             },
             "Country": {
                 "type": "object",
@@ -219,10 +278,29 @@ def _components() -> dict:
                 "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}},
             },
             "ServerError": {
-                "description": "Internal server error. `error_id` correlates with the server log.",
+                "description": "Internal server error. `error_id` / `request_id` correlate with the server log.",
                 "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}},
             },
+            "TooManyRequests": too_many_requests("#/components/schemas/Error"),
         },
+    }
+    return with_shared_headers(components)
+
+
+def too_many_requests(schema_ref: str) -> dict:
+    """The 429 response shared by both specs: JSON body plus a real ``Retry-After`` header."""
+    return {
+        "description": (
+            "Rate limit exceeded. Wait `Retry-After` seconds (header, whole seconds; also `retry_after` in the "
+            "body) before retrying. Applies to API-key, public and mobile routes."
+        ),
+        "headers": {
+            "Retry-After": {
+                "description": "Seconds to wait before the next request.",
+                "schema": {"type": "integer", "minimum": 1, "example": 60},
+            },
+        },
+        "content": {"application/json": {"schema": {"$ref": schema_ref}}},
     }
 
 
@@ -255,8 +333,11 @@ def get_openapi_spec() -> dict:
                 "Click Authorize and paste a key. Swagger sends `Authorization: Bearer` or `X-API-Key`. "
                 "Public routes can be tried with no key. "
                 "A route that accepts only a logged-in session cannot be called with an API key. "
-                "Session helpers, the form editor, browser error reports, the mobile API (`/api/mobile/v1`), "
-                "and the legacy Indicator Bank routes (`/Indicator`, `/Sector`, `/Subsector`) are separate and are not listed here."
+                "Every operation can return 429 with a `Retry-After` header. "
+                f"{RESPONSE_ENVELOPES_NOTE} {VERSIONING_NOTE} "
+                "Session helpers, the form editor, and browser error reports are not listed here. "
+                "The mobile API (`/api/mobile/v1`) has its own document at `/api-docs/mobile/openapi.json`. "
+                "The legacy Indicator Bank routes (`/Indicator`, `/Sector`, `/Subsector`) are separate and are not listed here."
             ),
             "version": "1.0.0",
             "contact": _contact(org_name),

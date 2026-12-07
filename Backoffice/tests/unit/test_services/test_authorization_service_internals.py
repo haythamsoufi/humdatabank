@@ -134,7 +134,7 @@ class TestAssignmentInternalHelpers:
             with patch.object(
                 AuthorizationService,
                 'has_rbac_permission',
-                side_effect=lambda _user, code, **kwargs: code != 'assignment.enter',
+                side_effect=lambda _user, code, **kwargs: code not in ('assignment.enter', 'admin.assignments.edit'),
             ):
                 assert AuthorizationService.can_edit_assignment(aes, user) is False
 

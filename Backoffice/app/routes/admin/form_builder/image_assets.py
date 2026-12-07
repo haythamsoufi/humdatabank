@@ -8,6 +8,7 @@ from flask_login import current_user
 from app.routes.admin.shared import permission_required
 from app.services.platform import storage_service as storage
 from app.utils.api.api_responses import json_bad_request, json_ok, json_server_error
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.templates.template_image_assets import (
     TEMPLATE_ASSETS,
     upload_template_image,
@@ -48,6 +49,13 @@ def upload_template_image_asset(template_id):
 
     FormTemplate.query.get_or_404(template_id)
     FormTemplateVersion.query.filter_by(id=version_id, template_id=template_id).first_or_404()
+
+    # SEC-2: malware scan before the image is validated/stored (missing file keeps the
+    # existing "no file" error from upload_template_image).
+    if file is not None and (file.filename or "").strip():
+        scan_error = check_upload_safe(file, label=file.filename)
+        if scan_error:
+            return json_bad_request(scan_error, success=False)
 
     try:
         meta = upload_template_image(

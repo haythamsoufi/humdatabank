@@ -4,6 +4,9 @@
 # `sshd -o` overrides, which take precedence over this file.
 #
 # Azure requires: port 2222, root login, and (for Portal/`az webapp ssh`) password auth.
+# SEC-16: this file is key-only by default (PermitRootLogin prohibit-password, no passwords).
+# docker/start-ssh.sh re-enables root password auth with `-o` ONLY when SSH_AUTH_MODE=platform.
+# This file is only copied into the SSH image variant (--build-arg ENABLE_SSH_SERVER=true).
 # Reference: https://learn.microsoft.com/azure/app-service/configure-linux-open-ssh-session
 
 Port 2222
@@ -20,8 +23,8 @@ MaxStartups 3:50:10
 StrictModes yes
 
 AllowUsers root
-PermitRootLogin yes
-PasswordAuthentication yes
+PermitRootLogin prohibit-password
+PasswordAuthentication no
 PubkeyAuthentication yes
 AuthorizedKeysFile .ssh/authorized_keys
 KbdInteractiveAuthentication no

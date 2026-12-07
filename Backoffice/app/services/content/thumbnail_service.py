@@ -6,9 +6,12 @@ picture, then a text cover. YouTube resources use the public preview image.
 
 from __future__ import annotations
 
+import http.client
 import io
 import os
 import re
+import socket
+import urllib.parse
 import zipfile
 from contextlib import suppress
 from typing import Optional
@@ -23,7 +26,73 @@ _OFFICE_MEDIA = ("word/media/", "ppt/media/", "xl/media/")
 _YOUTUBE_IMAGE_HOSTS = ("img.youtube.com", "i.ytimg.com")
 _YOUTUBE_PAGE_HOSTS = ("www.youtube.com", "youtube.com")
 _MIN_EMBEDDED_EDGE = 120
+_MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
+_MAX_REDIRECTS = 3
+_REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS connection that dials a pre-validated IP but still verifies the certificate for ``host``."""
+
+    def __init__(self, host: str, *, pinned_ip: str, **kwargs):
+        super().__init__(host, **kwargs)
+        self._pinned_ip = pinned_ip
+
+    def connect(self):
+        sock = socket.create_connection((self._pinned_ip, self.port), self.timeout, self.source_address)
+        # SNI + hostname verification use the original host name, not the pinned address.
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+def fetch_https_pinned(
+    url: str,
+    *,
+    allowed_hosts: Optional[tuple] = None,
+    max_bytes: int = _MAX_DOWNLOAD_BYTES,
+    max_redirects: int = _MAX_REDIRECTS,
+    timeout: float = 30,
+) -> bytes:
+    """Fetch ``url`` with SSRF protection; raises ``ValueError`` when a hop is rejected or fails."""
+    from app.utils.http.outbound_url import validate_outbound_url
+
+    current = url
+    for _ in range(max_redirects + 1):
+        parts = urllib.parse.urlsplit(current)
+        current = urllib.parse.urlunsplit((
+            parts.scheme,
+            parts.netloc,
+            urllib.parse.quote(parts.path, safe="/%"),
+            parts.query,
+            "",
+        ))
+        parts = urllib.parse.urlsplit(current)
+        result = validate_outbound_url(
+            current, allowed_hosts=list(allowed_hosts or ()), allowed_ports=(443,), resolve_dns=True
+        )
+        if not result.ok:
+            raise ValueError(result.reason or "URL is not allowed")
+        if not result.resolved_ips:
+            raise ValueError("URL host could not be resolved")
+
+        conn = _PinnedHTTPSConnection(
+            parts.hostname, port=parts.port or 443, pinned_ip=str(result.resolved_ips[0]), timeout=timeout
+        )
+        try:
+            target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+            conn.request("GET", target, headers={"User-Agent": "HumanitarianDatabank-thumbnail/1.0"})
+            response = conn.getresponse()
+            if response.status in _REDIRECT_STATUSES:
+                location = (response.getheader("Location") or "").strip()
+                if not location:
+                    raise ValueError("Redirect response missing Location header")
+                current = urllib.parse.urljoin(current, location)
+                continue
+            if response.status != 200:
+                raise ValueError(f"Upstream HTTP {response.status}")
+            return response.read(max_bytes)
+        finally:
+            conn.close()
+    raise ValueError("Too many redirects")
 
 class ThumbnailService:
     """Generate and delete PDF thumbnails stored via the platform storage service."""
@@ -344,27 +413,14 @@ class ThumbnailService:
 
     @staticmethod
     def _download_https(url: str, *, allowed_hosts: Optional[tuple] = None) -> bytes:
-        import urllib.parse
-        import urllib.request
+        """GET ``url`` (https, port 443, host on ``allowed_hosts``) and return up to 8 MiB.
 
-        from app.utils.http.outbound_url import validate_outbound_url
-
-        parts = urllib.parse.urlsplit(url)
-        url = urllib.parse.urlunsplit((
-            parts.scheme,
-            parts.netloc,
-            urllib.parse.quote(parts.path, safe="/"),
-            parts.query,
-            parts.fragment,
-        ))
-        hosts = list(allowed_hosts or ())
-        result = validate_outbound_url(url, allowed_hosts=hosts, allowed_ports=(443,), resolve_dns=True)
-        if not result.ok:
-            raise ValueError(result.reason or "URL is not allowed")
-        request = urllib.request.Request(url, headers={"User-Agent": "HumanitarianDatabank-thumbnail/1.0"})
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - host was just validated
-            return response.read(8 * 1024 * 1024)
-
+        Every hop is validated with the shared outbound policy (``validate_outbound_url``: scheme,
+        host allow-list, no private/metadata addresses), the connection is pinned to the IP that was
+        validated (no second DNS lookup, so a rebinding resolver cannot swap in an internal address),
+        and redirects are followed manually with the same checks at each hop.
+        """
+        return fetch_https_pinned(url, allowed_hosts=allowed_hosts, max_bytes=_MAX_DOWNLOAD_BYTES)
     @staticmethod
     def _largest_embedded_image(data: bytes) -> Optional[bytes]:
         try:

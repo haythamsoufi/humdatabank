@@ -76,6 +76,8 @@ def download_resource_file(resource_id, language):
             response.headers['Access-Control-Allow-Origin'] = request_origin
             response.headers['Vary'] = 'Origin'
         else:
+            # Public, unauthenticated document (pdf.js / Power BI embeds). ``*`` is only safe because
+            # this route never sends Access-Control-Allow-Credentials and sets no cookies.
             response.headers['Access-Control-Allow-Origin'] = '*'
         response.headers['Access-Control-Allow-Headers'] = 'Range'
         response.headers['Access-Control-Expose-Headers'] = 'Accept-Ranges, Content-Encoding, Content-Length, Content-Range'
@@ -385,7 +387,7 @@ def health_check():
                 # Simple database connectivity check with timeout
                 # Use a very simple query that should complete quickly
                 db.session.execute(text('SELECT 1'))
-                db.session.flush()  # Ensure transaction is committed
+                # Read-only probe: nothing to flush/commit (the scoped session is removed at request teardown).
                 health_status["database"] = "connected"
             except Exception as db_error:
                 # Log but don't fail the health check unless critical
@@ -393,6 +395,9 @@ def health_check():
                 health_status["database"] = "error"
                 # Only mark as degraded, not unhealthy, to avoid cascading failures
                 health_status["status"] = "degraded"
+                # OPS-5: opt in to a non-200 on DB failure (prefer /health/ready for probes).
+                if str(os.environ.get('HEALTH_FAIL_ON_DB_ERROR', 'false')).strip().lower() == 'true':
+                    health_status["status"] = "unhealthy"
 
         status_code = 200 if health_status["status"] in ["healthy", "degraded"] else 503
         return jsonify(health_status), status_code
@@ -400,8 +405,30 @@ def health_check():
     except Exception as e:
         # Log the error but still return a response
         current_app.logger.error(f"Health check failed: {e}", exc_info=True)
-        try:
-            ts = utcnow().isoformat()
-        except Exception:
-            ts = datetime.utcnow().isoformat()
+        ts = utcnow().isoformat()
         return json_error(GENERIC_ERROR_MESSAGE, 503, health_status="unhealthy", timestamp=ts)
+
+
+@bp.route("/health/live", methods=["GET", "HEAD"])
+def health_live():
+    """Liveness probe: process is up and serving. No DB/Redis I/O (OPS-5)."""
+    from app.services.monitoring.health import liveness_payload
+
+    return jsonify(liveness_payload(current_app)), 200
+
+
+@bp.route("/health/ready", methods=["GET", "HEAD"])
+def health_ready():
+    """Readiness probe: DB (and Redis when configured) must answer; 503 otherwise (OPS-5).
+
+    Reports ``git_sha`` so a deploy smoke test can confirm the new image is the one serving.
+    """
+    from app.services.monitoring.health import readiness_report
+
+    report = readiness_report(current_app, db.session)
+    if not report["ok"]:
+        current_app.logger.warning("Readiness check failed: %s", report["checks"])
+    body = {k: v for k, v in report.items() if k != "ok"}
+    body["timestamp"] = utcnow().isoformat()
+    body["service"] = "backoffice-databank"
+    return jsonify(body), (200 if report["ok"] else 503)

@@ -1932,7 +1932,6 @@ class TestEntryFormEdgeCases:
                 @property
                 def is_document_field(self):
                     return self.item_type == 'document_field'
-                    self.item_type = 'document_field' if is_document else 'question'
 
             fields = [
                 MockField(1, required=True, is_document=True),

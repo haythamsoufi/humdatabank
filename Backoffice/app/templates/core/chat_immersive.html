@@ -195,7 +195,7 @@
                                 <p class="chat-immersive-welcome-title">
                                     {{ CHATBOT_NAME if CHATBOT_NAME else title }}
                                     {% if user_is_explicit_beta_tester(current_user) %}
-                                    <span class="chat-beta-badge chat-beta-badge--welcome">Beta</span>
+                                    <span class="chat-beta-badge chat-beta-badge--welcome">{{ _('Beta') }}</span>
                                     {% endif %}
                                 </p>
                                 <p class="chat-immersive-welcome-text">

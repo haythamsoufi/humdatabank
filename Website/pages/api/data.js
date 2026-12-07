@@ -3,19 +3,23 @@
 
 import { getDataFromStore, getFormItemsFromStore, getCountriesFromStore } from '../../lib/dataStore';
 import { FDRS_TEMPLATE_ID } from '../../lib/constants';
+import { backofficeAuthHeaders, peekBackofficeApiKey } from '../../lib/serverApiKey';
+import { withRateLimit } from '../../lib/serverRateLimit';
 import {
   adaptFlatDataPayload,
   collectFormItems,
+  collectPaginatedData,
+  DATA_PAGE_SIZE,
   collectPublishedFdrsRows,
   publishedFdrsSearchParams,
   shouldUsePublishedFdrsFeed,
 } from '../../lib/apiContract.mjs';
 
 const BACKOFFICE_URL = process.env.NEXT_PUBLIC_API_URL || process.env.INTERNAL_API_URL || 'http://localhost:5000';
-const API_KEY = (process.env.NEXT_PUBLIC_API_KEY || 'databank2026').replace(/^Bearer\s+/i, '').trim();
 
+// Server-only key (BACKOFFICE_API_KEY), no fallback: a missing key throws on the first Backoffice call.
 function authHeaders() {
-  return { Accept: 'application/json', Authorization: `Bearer ${API_KEY}` };
+  return backofficeAuthHeaders();
 }
 
 async function fetchTemplateFormItems(templateId) {
@@ -33,8 +37,9 @@ async function fetchTemplateFormItems(templateId) {
 async function fetchFromBackoffice(reqQuery, filters, perPage) {
   const params = new URLSearchParams();
   params.set('template_id', String(filters.template_id || FDRS_TEMPLATE_ID));
-  params.set('disagg', reqQuery.disagg === 'false' ? 'false' : 'true');
-  params.set('per_page', String(perPage));
+  // `disagg` is not a /api/v1/data parameter (rows always carry disaggregation_data), so it is not sent.
+  const pageSize = Math.min(perPage, DATA_PAGE_SIZE);
+  params.set('per_page', String(pageSize));
   if (reqQuery.related) params.set('related', String(reqQuery.related));
   if (filters.period_name) params.set('period_name', filters.period_name);
   if (filters.indicator_bank_id) params.set('indicator_bank_id', String(filters.indicator_bank_id));
@@ -84,18 +89,31 @@ async function fetchFromBackoffice(reqQuery, filters, perPage) {
     }
   }
 
-  const url = `${BACKOFFICE_URL}/api/v1/data?${params.toString()}`;
-  const response = await fetch(url, {
-    headers: authHeaders(),
-    signal: AbortSignal.timeout(60000),
-  });
-  if (!response.ok) {
-    return null;
+  const fetchPage = async (page, size) => {
+    const pageParams = new URLSearchParams(params);
+    pageParams.set('page', String(page));
+    pageParams.set('per_page', String(size));
+    const response = await fetch(`${BACKOFFICE_URL}/api/v1/data?${pageParams.toString()}`, {
+      headers: authHeaders(),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) {
+      throw new Error(`/api/v1/data HTTP ${response.status}`);
+    }
+    return response.json();
+  };
+
+  // An explicit ?page= is a single-page request from the caller; otherwise follow total_pages and
+  // fail loudly (throw) on truncation instead of returning a partial dataset.
+  if (reqQuery.page) {
+    return adaptFlatDataPayload(await fetchPage(Number(reqQuery.page) || 1, pageSize));
   }
-  return adaptFlatDataPayload(await response.json());
+  return adaptFlatDataPayload(
+    await collectPaginatedData(fetchPage, { perPage: pageSize, label: '/api/v1/data' }),
+  );
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -112,7 +130,7 @@ export default async function handler(req, res) {
     Object.keys(filters).forEach(key => filters[key] === undefined && delete filters[key]);
 
     const returnFullResponse = req.query.returnFullResponse === 'true' || req.query.related === 'all';
-    const perPage = Math.min(parseInt(req.query.per_page || req.query.perPage, 10) || 100000, 100000);
+    const perPage = Math.min(parseInt(req.query.per_page || req.query.perPage, 10) || DATA_PAGE_SIZE, DATA_PAGE_SIZE);
     const storeOnly = req.query.storeOnly === 'true' || req.query.storeOnly === '1';
     const forceApi = req.query.forceApi === 'true' || req.query.forceApi === '1';
 
@@ -140,7 +158,7 @@ export default async function handler(req, res) {
 
     const needsBackoffice =
       BACKOFFICE_URL &&
-      API_KEY &&
+      peekBackofficeApiKey() &&
       !storeOnly &&
       (forceApi || data.length === 0 || (returnFullResponse && formItems.length === 0));
 
@@ -166,7 +184,8 @@ export default async function handler(req, res) {
           console.log(`[api/data] Backoffice returned ${data.length} items`);
         }
       } catch (proxyError) {
-        console.warn('[api/data] Backoffice proxy failed:', proxyError?.message);
+        // Includes truncation / incomplete-page errors from collectPaginatedData: never serve partial data as complete.
+        console.error('[api/data] Backoffice fetch failed:', proxyError?.message);
       }
     }
 
@@ -187,3 +206,5 @@ export default async function handler(req, res) {
     res.status(500).json({ error: error.message });
   }
 }
+
+export default withRateLimit(handler, 'api-data');

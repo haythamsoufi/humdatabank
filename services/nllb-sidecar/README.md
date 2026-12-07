@@ -110,7 +110,9 @@ Plain codes use one written form. Pass a script tag when you need the other one:
 | `NLLB_CT2_BATCH_SIZE` | `16` | Segments per CTranslate2 call. |
 | `NLLB_MAX_BATCH_ITEMS` | `256` | Rejects (`413`) larger `/api/translate/batch` bodies. |
 | `NLLB_MAX_INPUT_CHARS` | `4000` | Rejects (`422`) inputs longer than this. |
-| `NLLB_SIDECAR_API_KEY` | _(unset)_ | If set, `/api/translate*` and `/languages` require header `x-api-key`. Unset logs a warning. |
+| `NLLB_SIDECAR_API_KEY` | _(unset)_ | **Required.** `/api/translate*` and `/languages` require header `x-api-key` (compared in constant time). Unset and without `NLLB_ALLOW_UNAUTHENTICATED`, these endpoints answer `503`. |
+| `NLLB_ALLOW_UNAUTHENTICATED` | `false` | Local development only: serve without an API key. Never set on a published service. |
+| `NLLB_MAX_REQUEST_BYTES` | `4194304` | Rejects (`413`) request bodies larger than this before they are parsed. |
 | `NLLB_DISABLE_MODEL_LOAD` | `false` | Test-only: skip model download/load entirely (routes still work, always `503`). |
 
 ## Testing without the full model

@@ -2,6 +2,7 @@ from app.utils.database.transactions import request_transaction_rollback
 from contextlib import suppress
 from app.utils.common.datetime_helpers import utcnow
 from app.utils.database.sql_utils import ilike_contains, like_contains
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.files.safe_workbook import read_excel_safe
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS
@@ -37,6 +38,7 @@ from sqlalchemy.orm import joinedload
 from app.forms.system import IndicatorBankForm, CommonWordForm
 from app.routes.admin.shared import permission_required, user_has_permission
 from app.utils.http.request_utils import get_json_or_form, is_json_request, get_request_data
+from app.utils.http.pagination_params import clamp_int
 from sqlalchemy import func, or_, cast, String
 from app.services.indicators.neural_map import build_embedding_scatter, probe_query_embedding
 from openpyxl import Workbook
@@ -429,15 +431,16 @@ def sync_indicator_bank_remote():
     """Trigger background sync from the external IFRC Indicator Bank platform."""
     from app.services.indicators.remote_sync_service import start_remote_sync, get_remote_sync_state
 
-    api_key = os.getenv("IFRC_INDICATORBANK_API_KEY", "").strip()
-    api_url = os.getenv("IFRC_INDICATORBANK_API_URL", "https://ifrc-indicatorbank.azurewebsites.net/api/indicator").strip()
+    api_key = str(current_app.config.get("IFRC_INDICATORBANK_API_KEY") or os.getenv("IFRC_INDICATORBANK_API_KEY") or "").strip()
+    api_url = str(
+        current_app.config.get("IFRC_INDICATORBANK_API_URL")
+        or os.getenv("IFRC_INDICATORBANK_API_URL")
+        or "https://ifrc-indicatorbank.azurewebsites.net/api/indicator"
+    ).strip()
     data = get_json_or_form()
     limit_raw = data.get("limit") or request.form.get("limit")
-    try:
-        limit = int(limit_raw) if limit_raw not in (None, "", "null") else None
-    except Exception as e:
-        current_app.logger.debug("indicator bank sync limit parse failed: %s", e)
-        limit = None
+    # Unparseable / non-positive limit -> no limit (full sync); never raises on junk input.
+    limit = clamp_int(limit_raw, 0, minimum=0, maximum=100000) or None
 
     ok, msg = start_remote_sync(current_app._get_current_object(), api_url=api_url, api_key=api_key, limit=limit)
     return (json_ok(success=bool(ok), message=msg, state=get_remote_sync_state())
@@ -1552,6 +1555,12 @@ def import_common_words():
         valid, error_msg, ext = validate_upload_extension_and_mime(file, EXCEL_EXTENSIONS)
         if not valid:
             flash(error_msg or 'Invalid file format. Please upload an Excel file (.xlsx or .xls).', 'danger')
+            return redirect(url_for('system_admin.manage_common_words'))
+
+        # SEC-2: malware scan before the workbook is parsed.
+        scan_error = check_upload_safe(file, label=file.filename)
+        if scan_error:
+            flash(scan_error, 'danger')
             return redirect(url_for('system_admin.manage_common_words'))
 
         df = read_excel_safe(file)

@@ -30,7 +30,7 @@ class PasswordResetToken(db.Model):
     token_hash = db.Column(db.String(128), nullable=False, unique=True, index=True)
 
     # User who requested the reset
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
     user_email = db.Column(db.String(120), nullable=False, index=True)
 
     # Status

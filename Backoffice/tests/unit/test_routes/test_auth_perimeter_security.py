@@ -31,8 +31,16 @@ def b2c(app):
 
 
 def _state_claims(app, location):
+    """Server-side record behind the opaque ``state`` (it is no longer a JWT carrying claims)."""
+    from app.utils.auth.auth_state import NS_B2C_STATE, decode_value, get_auth_state
+    from app.utils.auth.b2c_state import _store_key
+
     state = parse_qs(urlparse(location).query)["state"][0]
-    return jwt.decode(state, app.config["SECRET_KEY"], algorithms=["HS256"])
+    assert state.count(".") == 0, "state must be opaque, not a JWT"
+    with app.app_context():
+        record = decode_value(get_auth_state().pop(NS_B2C_STATE, _store_key(state)))
+    assert isinstance(record, dict)
+    return record
 
 
 @pytest.mark.integration

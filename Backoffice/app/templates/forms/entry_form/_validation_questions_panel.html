@@ -1,5 +1,7 @@
 {% if open_validation_questions %}
-<div id="validation-questions-banner" class="bg-amber-50 border-l-4 border-amber-500 text-amber-900 p-4 mb-6 rounded-r-lg" role="alert">
+<div id="validation-questions-banner" class="bg-amber-50 border-l-4 border-amber-500 text-amber-900 p-4 mb-6 rounded-r-lg" role="alert"
+     data-msg-submitting="{{ _('Submitting…')|forceescape }}"
+     data-msg-error="{{ _('Could not submit your answer. Please try again.')|forceescape }}">
     <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div class="min-w-0">
             <p class="font-semibold">{{ _('Validation questions require your attention') }} ({{ open_validation_questions|length }})</p>

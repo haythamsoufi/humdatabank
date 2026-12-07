@@ -3,12 +3,12 @@
 
 from contextlib import suppress
 
-from flask import request, current_app, session
+from flask import request, current_app, session, g
 from flask_login import current_user, login_user, logout_user
 
 from app import db
 from app.utils.api.api_helpers import get_json_safe
-from app.utils.mobile.mobile_auth import mobile_auth_required
+from app.utils.mobile.mobile_auth import mobile_auth_required, mobile_public
 from app.utils.mobile.mobile_responses import (
     mobile_ok, mobile_error, mobile_bad_request,
     mobile_auth_error, mobile_forbidden, mobile_server_error,
@@ -61,8 +61,24 @@ def _store_unavailable():
     )
 
 
+def _user_is_privileged(user) -> bool:
+    """Admins / system managers: exempt from the global per-email lockout ceiling.
+
+    Defined on this module so tests can patch it. Same rules as ``app.routes.auth``.
+    """
+    if user is None:
+        return False
+    try:
+        from app.services.organization.authorization_service import AuthorizationService
+        return bool(AuthorizationService.is_admin(user) or AuthorizationService.is_system_manager(user))
+    except Exception:
+        current_app.logger.debug("privileged check failed; treating as unprivileged", exc_info=True)
+        return False
+
+
 @mobile_bp.route('/auth/token', methods=['POST'])
 @auth_rate_limit()
+@mobile_public
 def issue_tokens():
     """Issue JWT access + refresh tokens for mobile clients."""
     import uuid as _uuid
@@ -81,11 +97,11 @@ def issue_tokens():
     if not email or not password:
         return mobile_bad_request('Email and password are required.')
 
-    if is_login_locked_out(email):
+    user = UserService.get_by_email(email)
+    if is_login_locked_out(email, privileged=_user_is_privileged(user)):
         log_login_attempt(email, success=False, failure_reason='account_locked')
         return mobile_error('Too many failed login attempts. Please try again later.', 429, 'ACCOUNT_LOCKED')
 
-    user = UserService.get_by_email(email)
     if user is None:
         burn_password_check(password)
         _record_failed_login(email, 'user_not_found')
@@ -119,6 +135,7 @@ def issue_tokens():
 
 @mobile_bp.route('/auth/refresh', methods=['POST'])
 @mobile_rate_limit(requests_per_minute=10, shared=True)
+@mobile_public
 def refresh_token():
     """Rotate a refresh token: the presented token is consumed, a new pair is issued.
 
@@ -206,6 +223,7 @@ def refresh_token():
 
 @mobile_bp.route('/auth/oauth/exchange', methods=['POST'])
 @mobile_rate_limit(requests_per_minute=10, shared=True)
+@mobile_public
 def exchange_oauth_code():
     """Redeem the single-use code from the ``humdatabank://oauth-success`` deep link.
 
@@ -289,6 +307,7 @@ def session_check():
 
 
 @mobile_bp.route('/auth/logout', methods=['POST'])
+@mobile_public
 def mobile_logout():
     """Logout: blacklist the JWT session and clear the Flask session.
 
@@ -401,6 +420,10 @@ def mobile_change_password():
 
     if not current_password or not new_password:
         return mobile_bad_request('current_password and new_password are required.')
+    if not isinstance(current_password, str) or not isinstance(new_password, str):
+        return mobile_bad_request('current_password and new_password must be strings.')
+    if len(current_password) > 256 or len(new_password) > 256:
+        return mobile_bad_request('Password is too long (max 256 characters).')
 
     if not current_user.check_password(current_password):
         return mobile_auth_error('Current password is incorrect.')
@@ -424,6 +447,21 @@ def mobile_change_password():
             description=f'User {current_user.email} changed password via mobile API',
             context_data={'user_id': current_user.id},
         )
+        # SEC-11: a password change ends every other web session / mobile token family. The
+        # session performing the change (the current token's sid) keeps working.
+        try:
+            from app.services.platform.user_analytics_service import revoke_all_user_sessions
+            revoke_all_user_sessions(
+                current_user.id,
+                'password_changed',
+                keep_session_id=getattr(g, '_mobile_jwt_sid', None),
+            )
+        except Exception:
+            current_app.logger.error(
+                "Failed to revoke sessions after mobile password change for user %s",
+                current_user.id,
+                exc_info=True,
+            )
         return mobile_ok(message='Password changed successfully.', requires_reauth=True)
     except Exception as e:
         current_app.logger.error("Password change failed: %s", e, exc_info=True)
@@ -466,16 +504,15 @@ def mobile_profile():
 @mobile_auth_required
 def mobile_update_profile():
     """Update the current user's profile."""
+    from app.services.platform.profile_update_service import ProfileValidationError, apply_profile_update
+
     data = get_json_safe()
 
-    if 'name' in data:
-        current_user.name = data['name'] or None
-    if 'title' in data:
-        current_user.title = data['title'] or None
-    if 'chatbot_enabled' in data:
-        current_user.chatbot_enabled = bool(data['chatbot_enabled'])
-    if 'profile_color' in data:
-        current_user.profile_color = data['profile_color'] or '#3B82F6'
+    # Same validation + length caps as PUT /api/v1/user/profile (shared service).
+    try:
+        apply_profile_update(current_user, data)
+    except ProfileValidationError as exc:
+        return mobile_bad_request(str(exc))
 
     try:
         db.session.flush()

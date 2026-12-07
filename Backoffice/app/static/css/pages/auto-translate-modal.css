@@ -1,0 +1,315 @@
+/* Moved from an inline <style> in components/auto_translate_modal.html (FE-15/FE-17): cached, nonce-free. */
+.language-checkbox-label.opacity-50 {
+    opacity: 0.5;
+    cursor: not-allowed !important;
+    background-color: #f9fafb !important;
+}
+.language-checkbox-label.opacity-50:hover {
+    background-color: #f9fafb !important;
+}
+.language-checkbox:disabled {
+    cursor: not-allowed;
+}
+/* .btn:disabled state is handled globally in components.css */
+#translation-service-select option:disabled,
+#translation-service-select option[disabled] {
+    color: #9ca3af;
+    font-style: italic;
+}
+/* Header actions: icons only — vertically centred in header, FA for consistent weight */
+.autotrans-header-actions {
+    position: absolute;
+    top: 50%;
+    right: 1.25rem;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+.autotrans-header-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent !important;
+    color: #4b5563;
+    cursor: pointer;
+    transition: color 0.15s ease;
+    -webkit-appearance: none;
+    appearance: none;
+}
+.autotrans-header-action-btn i {
+    font-size: 1rem;
+    line-height: 1;
+    width: 1.0625rem;
+    text-align: center;
+    display: inline-block;
+}
+.autotrans-header-action-btn:focus {
+    outline: none;
+}
+.autotrans-header-action-btn:focus-visible {
+    outline: 2px solid var(--btn-primary, #0d9488);
+    outline-offset: 2px;
+}
+.autotrans-header-action-btn--minimize:hover {
+    color: var(--btn-primary, #0d9488);
+}
+.autotrans-header-action-btn--close:hover {
+    color: var(--btn-danger, #dc2626);
+}
+/* Modal header (readable size; buttons anchored top-right) */
+#auto-translate-modal-header {
+    position: relative;   /* anchors the absolute button group */
+    cursor: grab;
+    user-select: none;
+    padding: 0.875rem 1.25rem;
+    border-bottom: 1px solid #e5e7eb;
+}
+#auto-translate-modal-header .autotrans-modal-header-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #1f2937;
+    line-height: 1.3;
+    margin: 0;
+}
+#auto-translate-modal-header .autotrans-modal-header-desc {
+    font-size: 0.8125rem;
+    color: #6b7280;
+    line-height: 1.4;
+    margin: 0.35rem 0 0 0;
+}
+#auto-translate-modal-header .autotrans-header-action-btn {
+    cursor: pointer !important;
+}
+/* Mini-banner — positioned via CSS so no Tailwind recompile needed */
+#auto-translate-mini-banner {
+    position: fixed;
+    bottom: 1.25rem;
+    left: 1.25rem;
+    z-index: 9999;
+    width: 300px;
+}
+#auto-translate-mini-banner .mini-inner {
+    background: #fff;
+    border-radius: 0.5rem;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.18);
+    border: 1px solid #e5e7eb;
+    overflow: hidden;
+}
+#auto-translate-mini-banner .mini-header {
+    background: #4f46e5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 1rem;
+    gap: 0.5rem;
+}
+#auto-translate-mini-banner .mini-header-left {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+#auto-translate-mini-banner .mini-header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+#auto-translate-mini-banner .mini-title {
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#mini-banner-percent {
+    color: #c7d2fe;
+    font-size: 0.75rem;
+    font-family: monospace;
+}
+#auto-translate-mini-banner .mini-track {
+    background: #e0e7ff;
+    height: 3px;
+}
+#mini-banner-progress-bar {
+    background: #6366f1;
+    height: 3px;
+    transition: width 0.3s ease;
+    width: 0%;
+}
+#auto-translate-mini-banner .mini-footer {
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.4rem 1rem;
+}
+#mini-banner-status {
+    font-size: 0.75rem;
+    color: #4b5563;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#mini-banner-counts {
+    font-size: 0.75rem;
+    color: #9ca3af;
+    font-family: monospace;
+    flex-shrink: 0;
+    margin-left: 0.5rem;
+}
+#restore-auto-translate-modal-btn {
+    color: #c7d2fe !important;
+}
+#restore-auto-translate-modal-btn:hover {
+    color: #fff !important;
+}
+
+/* ── Modal body density: comfortable (between original huge and over-tight) ─ */
+#auto-translate-modal-panel.autotrans-compact {
+    max-width: min(96vw, 42rem);
+}
+#auto-translate-modal-panel.autotrans-compact #confirmation-section,
+#auto-translate-modal-panel.autotrans-compact #progress-section {
+    padding: 1rem 1.25rem;
+}
+#auto-translate-modal-panel.autotrans-compact #auto-translate-modal-footer {
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid #e5e7eb;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-summary-box {
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-summary-box h4 {
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-summary-box .fas {
+    font-size: 1rem;
+    margin-top: 0.15rem;
+    margin-right: 0.625rem;
+}
+#auto-translate-modal-panel.autotrans-compact #translation-summary {
+    font-size: 0.875rem;
+    margin-top: 0.5rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-stack > * + * {
+    margin-top: 0.75rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-card {
+    padding: 0.75rem 1rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-lang-block > .autotrans-card-head {
+    margin-bottom: 0.5rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-card-head .fas {
+    font-size: 0.9375rem;
+    margin-right: 0.625rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-card-head span.font-medium {
+    font-size: 0.875rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-lang-grid {
+    gap: 0.5rem;
+}
+#auto-translate-modal-panel.autotrans-compact .language-checkbox-label {
+    padding: 0.45rem 0.5rem;
+}
+#auto-translate-modal-panel.autotrans-compact .language-checkbox-label img {
+    width: 1.125rem !important;
+    height: 1.125rem !important;
+    margin-right: 0.45rem;
+}
+#auto-translate-modal-panel.autotrans-compact .language-checkbox-label .font-medium {
+    font-size: 0.875rem;
+}
+#auto-translate-modal-panel.autotrans-compact #translation-service-select {
+    font-size: 0.875rem;
+    padding: 0.25rem 1.75rem 0.25rem 0.5rem;
+    max-width: 16rem;
+}
+#auto-translate-modal-panel.autotrans-compact #estimated-time {
+    font-size: 0.875rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-row-hint {
+    font-size: 0.75rem;
+    max-width: none;
+    line-height: 1.35;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-service-row {
+    flex-wrap: wrap;
+    gap: 0.35rem 0.5rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-overwrite-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-overwrite-row .autotrans-row-hint {
+    max-width: none;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-progress-head {
+    margin-bottom: 0.75rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-progress-head h4 {
+    font-size: 0.9375rem;
+}
+#auto-translate-modal-panel.autotrans-compact #progress-text {
+    font-size: 0.875rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-progress-track {
+    height: 0.5rem;
+    border-radius: 9999px;
+}
+#auto-translate-modal-panel.autotrans-compact #progress-bar {
+    height: 0.5rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-stat-grid {
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-stat-card {
+    padding: 0.65rem 0.75rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-stat-card .font-medium {
+    font-size: 0.875rem;
+}
+#auto-translate-modal-panel.autotrans-compact #success-count,
+#auto-translate-modal-panel.autotrans-compact #error-count {
+    font-size: 1.5rem;
+    line-height: 1.2;
+}
+#auto-translate-modal-panel.autotrans-compact #error-details {
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.75rem;
+}
+#auto-translate-modal-panel.autotrans-compact #error-details h5 {
+    font-size: 0.875rem;
+    margin-bottom: 0.5rem;
+}
+#auto-translate-modal-panel.autotrans-compact #error-list {
+    font-size: 0.875rem;
+    max-height: 10rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-log-wrap {
+    padding: 0.75rem 1rem;
+}
+#auto-translate-modal-panel.autotrans-compact .autotrans-log-wrap h5 {
+    font-size: 0.875rem;
+    margin-bottom: 0.5rem;
+}
+#auto-translate-modal-panel.autotrans-compact #translation-log {
+    font-size: 0.8125rem;
+    max-height: 6.5rem;
+    padding: 0.5rem 0.65rem;
+}

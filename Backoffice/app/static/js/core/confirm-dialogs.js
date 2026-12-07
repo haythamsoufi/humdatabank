@@ -72,6 +72,8 @@ function getConfirmDialogOptions(submitter, formOrElement) {
 // identity function so dialogs still render correctly on pages without layout.
 const _t = (typeof window.t === 'function') ? window.t : (k) => k;
 
+let modalShellSeq = 0;
+
 const LOADING_HTML = '<i class="fas fa-spinner fa-spin mr-2"></i>';
 
 function setConfirmButtonLoading(btn, loading, originalText) {
@@ -111,6 +113,11 @@ function createModalShell(title, options = {}) {
     modal.className = 'fixed inset-0 flex items-center justify-center p-4 hd-modal-overlay';
     modal.style.zIndex = String(zIndex);
     modal.style.display = 'flex';
+    // Dialog semantics; ModalUtils (lib/modal-utils.js) then traps focus, inerts the page and restores the opener.
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    const titleId = 'hd-modal-title-' + (++modalShellSeq);
+    modal.setAttribute('aria-labelledby', titleId);
 
     const backdrop = document.createElement('div');
     backdrop.className = 'absolute inset-0 modal-backdrop transition-opacity';
@@ -143,6 +150,7 @@ function createModalShell(title, options = {}) {
     titleContainer.className = 'ml-3';
     const heading = document.createElement('h3');
     heading.className = 'text-lg font-medium text-gray-900';
+    heading.id = titleId;
     heading.textContent = title;
     titleContainer.appendChild(heading);
 
@@ -170,6 +178,10 @@ function createModalShell(title, options = {}) {
 
     const handleEscape = (e) => {
         if (e.key === 'Escape') {
+            // Stacked dialogs: only the top-most one reacts to Escape.
+            const top = window.ModalUtils && typeof window.ModalUtils.getTopModal === 'function'
+                ? window.ModalUtils.getTopModal() : null;
+            if (top && top !== modal) return;
             closeModal();
             if (options.onCancel) options.onCancel();
         }
@@ -291,6 +303,21 @@ function _showConfirmationWithButtons(message, onConfirm, onCancel, confirmText,
 function showConfirmation(message, onConfirm, onCancel = null, confirmText = _t('Confirm'), cancelText = _t('Cancel'), title = _t('Confirm Action')) {
     _showConfirmationWithButtons(message, onConfirm, onCancel, confirmText, cancelText, title, 'warning',
         'btn btn-success', false);
+}
+
+/**
+ * Promise wrapper around showConfirmation (replaces native confirm()).
+ * Resolves true when the user confirms, false on Cancel / Escape / backdrop.
+ * @param {string} message
+ * @param {string} [confirmText]
+ * @param {string} [cancelText]
+ * @param {string} [title]
+ * @returns {Promise<boolean>}
+ */
+function confirmAsync(message, confirmText, cancelText, title) {
+    return new Promise((resolve) => {
+        showConfirmation(message, () => resolve(true), () => resolve(false), confirmText, cancelText, title);
+    });
 }
 
 /**
@@ -567,6 +594,7 @@ function showAlert(message, type = 'info', title = null, onClose = null) {
 // Make functions globally available
 window.createModalShell = createModalShell;
 window.showConfirmation = showConfirmation;
+window.confirmAsync = confirmAsync;
 window.showSubmitConfirmation = showSubmitConfirmation;
 window.showDangerConfirmation = showDangerConfirmation;
 window.showDeleteDataConfirmation = showDeleteDataConfirmation;

@@ -1159,7 +1159,7 @@ export function initDocumentUpload() {
       .then((response) => {
         if (response.redirected || !response.ok) {
           if (window.showAlert) {
-            window.showAlert('Could not refresh document list. Please reload the page.', 'warning');
+            window.showAlert(window.t('Could not refresh document list. Please reload the page.'), 'warning');
           }
           return null;
         }
@@ -1169,7 +1169,7 @@ export function initDocumentUpload() {
         if (!html) return null;
         if (html.trimStart().startsWith('<!DOCTYPE') && !html.includes('document-upload-btn')) {
           if (window.showAlert) {
-            window.showAlert('Could not refresh document list. Please reload the page.', 'warning');
+            window.showAlert(window.t('Could not refresh document list. Please reload the page.'), 'warning');
           }
           return null;
         }
@@ -1415,9 +1415,9 @@ export function initDocumentUpload() {
     const onCancel = () => { /* no-op */ };
 
     if (window.showDangerConfirmation) {
-      window.showDangerConfirmation(confirmMessage, onConfirm, onCancel, 'Delete', 'Cancel', 'Confirm Delete');
+      window.showDangerConfirmation(confirmMessage, onConfirm, onCancel, 'Delete', 'Cancel', window.t('Confirm Delete'));
     } else if (window.showConfirmation) {
-      window.showConfirmation(confirmMessage, onConfirm, onCancel, 'Delete', 'Cancel', 'Confirm Delete');
+      window.showConfirmation(confirmMessage, onConfirm, onCancel, 'Delete', 'Cancel', window.t('Confirm Delete'));
     } else {
       // Should not happen (confirm-dialogs.js loaded globally), but never use native confirm
       cwarn('Confirmation dialog not available:', confirmMessage);
@@ -1453,7 +1453,7 @@ export function initDocumentUpload() {
   })) || { openModal: () => modal.classList.remove('hidden'), closeModal: () => modal.classList.add('hidden') };
 
   const filePrompt = document.getElementById('modal-file-prompt');
-  const originalText = filePrompt ? filePrompt.textContent : 'Click or drag document here to upload';
+  const originalText = filePrompt ? filePrompt.textContent : window.t('Click or drag document here to upload');
   if (filePrompt) filePrompt.dataset.originalText = originalText;
 
   let editingFilename = null;

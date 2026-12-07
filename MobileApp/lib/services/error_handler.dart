@@ -5,6 +5,7 @@ import 'api_service.dart';
 import 'auth_error_handler.dart';
 import '../utils/debug_logger.dart';
 import '../config/app_config.dart';
+import '../utils/mobile_api_json.dart';
 
 // Sentry import - make it optional to avoid breaking if package not installed
 // ignore: avoid_relative_lib_imports
@@ -152,6 +153,45 @@ class ValidationError extends AppError {
 
   @override
   bool get isRetryable => false;
+}
+
+/// Rate limited (HTTP 429): the server said how long to wait via `Retry-After`
+/// (header first, then the body's `retry_after`, then a short default).
+class RateLimitError extends AppError {
+  /// Longest wait an automatic retry will sit out; a longer hint is shown to
+  /// the user instead (the indicator-suggestion cap, for example, is an hour).
+  static const Duration maxAutoRetryWait = Duration(seconds: 30);
+
+  final Duration retryAfter;
+
+  RateLimitError({
+    required super.message,
+    super.userMessage,
+    super.context,
+    super.originalError,
+    super.stackTrace,
+    required this.retryAfter,
+  });
+
+  @override
+  String getUserMessage() {
+    if (userMessage != null) return userMessage!;
+    return 'Too many requests. Please try again in ${_describe(retryAfter)}.';
+  }
+
+  @override
+  List<String> getActionableSteps() => [
+        'Wait ${_describe(retryAfter)} before trying again',
+      ];
+
+  @override
+  bool get isRetryable => retryAfter <= maxAutoRetryWait;
+
+  static String _describe(Duration wait) {
+    if (wait.inMinutes >= 2) return '${wait.inMinutes} minutes';
+    final seconds = wait.inSeconds < 1 ? 1 : wait.inSeconds;
+    return seconds == 1 ? '1 second' : '$seconds seconds';
+  }
 }
 
 /// Server errors (500, 502, 503, etc.)
@@ -350,6 +390,26 @@ class ErrorHandler {
       );
     }
 
+    if (statusCode == 429) {
+      Object? decodedBody;
+      try {
+        decodedBody = jsonDecode(response.body);
+      } catch (_) {
+        decodedBody = null;
+      }
+      final seconds = mobileRetryAfterSeconds(
+        decodedBody,
+        retryAfterHeader: response.headers['retry-after'],
+      );
+      return RateLimitError(
+        message: 'HTTP 429: ${response.reasonPhrase ?? 'Too Many Requests'}',
+        context: context,
+        originalError: originalError,
+        stackTrace: stackTrace,
+        retryAfter: Duration(seconds: seconds),
+      );
+    }
+
     if (statusCode == 400 || statusCode == 422) {
       // Try to parse validation errors
       Map<String, String>? fieldErrors;
@@ -448,7 +508,9 @@ class ErrorHandler {
           attempts++;
           DebugLogger.logError(
               '${context ?? "API"} error (attempt $attempts/${maxRetries + 1}): ${error.getUserMessage()}. Retrying...');
-          await Future.delayed(retryDelay);
+          // A 429 tells us how long to wait; honour it instead of the fixed delay.
+          await Future.delayed(
+              error is RateLimitError ? error.retryAfter : retryDelay);
           continue;
         }
 

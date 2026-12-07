@@ -48,7 +48,7 @@
         button.addEventListener('click', async function () {
             const deviceId = this.getAttribute('data-device-id');
             if (!deviceId) {
-                if (window.showAlert) window.showAlert('Error: Missing device information.', 'error');
+                if (window.showAlert) window.showAlert(window.t('Error: Missing device information.'), 'error');
                 return;
             }
 
@@ -91,13 +91,13 @@
                     btn.disabled = false;
                     btn.innerHTML = originalContent;
                     if (window.showAlert) {
-                        window.showAlert('Error: ' + (error.message || 'Failed to remove device. Please try again.'), 'error');
+                        window.showAlert('Error: ' + (error.message || window.t('Failed to remove device. Please try again.')), 'error');
                     }
                 }
             };
 
             if (window.showDangerConfirmation) {
-                window.showDangerConfirmation(msg, () => { void doRemove(); }, null, 'Remove', 'Cancel', 'Remove Device?');
+                window.showDangerConfirmation(msg, () => { void doRemove(); }, null, 'Remove', 'Cancel', window.t('Remove Device?'));
             } else if (window.confirm(msg)) {
                 void doRemove();
             }
@@ -110,7 +110,7 @@
         button.addEventListener('click', async function () {
             const deviceId = this.getAttribute('data-device-id');
             if (!deviceId) {
-                if (window.showAlert) window.showAlert('Error: Missing device information.', 'error');
+                if (window.showAlert) window.showAlert(window.t('Error: Missing device information.'), 'error');
                 return;
             }
 
@@ -165,7 +165,7 @@
                                     <button type="button"
                                             class="remove-device-btn inline-flex items-center px-3 py-1.5 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                             data-device-id="${escAttr(deviceIdAttr)}"
-                                            title="Remove this device from registry">
+                                            title=window.t("Remove this device from registry")>
                                         <i class="fas fa-trash mr-1.5"></i>
                                         Remove
                                     </button>
@@ -188,13 +188,13 @@
                     btn.disabled = false;
                     btn.innerHTML = originalContent;
                     if (window.showAlert) {
-                        window.showAlert('Error: ' + (error.message || 'Failed to end device session. Please try again.'), 'error');
+                        window.showAlert('Error: ' + (error.message || window.t('Failed to end device session. Please try again.')), 'error');
                     }
                 }
             };
 
             if (window.showConfirmation) {
-                window.showConfirmation(msg, () => { void doKickout(); }, null, 'End Session', 'Cancel', 'End Device Session?');
+                window.showConfirmation(msg, () => { void doKickout(); }, null, window.t('End Session'), 'Cancel', window.t('End Device Session?'));
             } else {
                 void doKickout();
             }

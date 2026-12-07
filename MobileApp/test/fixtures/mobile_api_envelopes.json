@@ -1,0 +1,175 @@
+{
+  "$comment": "Shared contract fixtures for the /api/mobile/v1 envelopes. Consumed by Backoffice/tests/api/test_api_contracts.py (producer cases must match the real mobile_responses helpers byte-for-byte) and by MobileApp/test/utils/mobile_api_contract_test.dart (parser cases). Change the envelope on one side and one of the two tests fails.",
+  "cases": [
+    {
+      "name": "error_envelope",
+      "status": 400,
+      "headers": {},
+      "body": {
+        "success": false,
+        "error": "Invalid input.",
+        "message": "Invalid input.",
+        "error_code": "BAD_REQUEST"
+      },
+      "producer": {
+        "fn": "mobile_error",
+        "args": ["Invalid input.", 400],
+        "kwargs": {"error_code": "BAD_REQUEST"}
+      },
+      "expect": {"error_message": "Invalid input.", "error_code": "BAD_REQUEST"}
+    },
+    {
+      "name": "error_envelope_default_code",
+      "status": 404,
+      "headers": {},
+      "body": {
+        "success": false,
+        "error": "Not found.",
+        "message": "Not found.",
+        "error_code": "NOT_FOUND"
+      },
+      "producer": {"fn": "mobile_not_found", "args": ["Not found."], "kwargs": {}},
+      "expect": {"error_message": "Not found.", "error_code": "NOT_FOUND"}
+    },
+    {
+      "name": "rate_limited_with_header_and_body",
+      "status": 429,
+      "headers": {"retry-after": "45"},
+      "body": {
+        "success": false,
+        "error": "Too many requests.",
+        "message": "Too many requests.",
+        "error_code": "RATE_LIMIT_EXCEEDED",
+        "retry_after": 45
+      },
+      "producer": {
+        "fn": "mobile_error",
+        "args": ["Too many requests.", 429],
+        "kwargs": {"error_code": "RATE_LIMIT_EXCEEDED", "retry_after": 45}
+      },
+      "expect": {
+        "error_message": "Too many requests.",
+        "error_code": "RATE_LIMIT_EXCEEDED",
+        "retry_after_seconds": 45
+      }
+    },
+    {
+      "name": "rate_limited_header_wins_over_body",
+      "status": 429,
+      "headers": {"retry-after": "30"},
+      "body": {
+        "success": false,
+        "error": "Too many requests.",
+        "message": "Too many requests.",
+        "error_code": "RATE_LIMIT_EXCEEDED",
+        "retry_after": 600
+      },
+      "producer": null,
+      "expect": {
+        "error_message": "Too many requests.",
+        "error_code": "RATE_LIMIT_EXCEEDED",
+        "retry_after_seconds": 30
+      }
+    },
+    {
+      "name": "rate_limited_body_only",
+      "status": 429,
+      "headers": {},
+      "body": {
+        "success": false,
+        "error": "Slow down.",
+        "message": "Slow down.",
+        "error_code": "RATE_LIMIT_EXCEEDED",
+        "retry_after": 120
+      },
+      "producer": null,
+      "expect": {
+        "error_message": "Slow down.",
+        "error_code": "RATE_LIMIT_EXCEEDED",
+        "retry_after_seconds": 120
+      }
+    },
+    {
+      "name": "rate_limited_no_hint_uses_short_default",
+      "status": 429,
+      "headers": {},
+      "body": {
+        "success": false,
+        "error": "Slow down.",
+        "message": "Slow down.",
+        "error_code": "RATE_LIMIT_EXCEEDED"
+      },
+      "producer": null,
+      "expect": {
+        "error_message": "Slow down.",
+        "error_code": "RATE_LIMIT_EXCEEDED",
+        "retry_after_seconds": 60
+      }
+    },
+    {
+      "name": "legacy_error_only",
+      "status": 400,
+      "headers": {},
+      "body": {"success": false, "error": "Only the error key."},
+      "producer": null,
+      "expect": {"error_message": "Only the error key.", "error_code": null}
+    },
+    {
+      "name": "legacy_message_only",
+      "status": 400,
+      "headers": {},
+      "body": {"success": false, "message": "Only the message key."},
+      "producer": null,
+      "expect": {"error_message": "Only the message key.", "error_code": null}
+    },
+    {
+      "name": "global_handler_title_plus_detail_with_integer_code",
+      "status": 404,
+      "headers": {},
+      "body": {
+        "success": false,
+        "error": "Not Found",
+        "message": "The requested resource was not found.",
+        "error_code": 404,
+        "request_id": "req-1"
+      },
+      "producer": null,
+      "expect": {
+        "error_message": "The requested resource was not found.",
+        "error_code": "404"
+      }
+    },
+    {
+      "name": "blank_texts_fall_through",
+      "status": 500,
+      "headers": {},
+      "body": {"success": false, "error": "  ", "message": "", "detail": "Detail text."},
+      "producer": null,
+      "expect": {"error_message": "Detail text.", "error_code": null}
+    },
+    {
+      "name": "success_envelope",
+      "status": 200,
+      "headers": {},
+      "body": {"success": true, "data": {"id": 7}},
+      "producer": {"fn": "mobile_ok", "args": [], "kwargs": {"data": {"id": 7}}},
+      "expect": {"success": true}
+    },
+    {
+      "name": "paginated_envelope",
+      "status": 200,
+      "headers": {},
+      "body": {
+        "success": true,
+        "data": [{"id": 1}, {"id": 2}],
+        "meta": {"total": 42, "page": 2, "per_page": 20, "total_pages": 3}
+      },
+      "producer": {
+        "fn": "mobile_paginated",
+        "args": [[{"id": 1}, {"id": 2}], 42, 2, 20],
+        "kwargs": {}
+      },
+      "expect": {"success": true, "total_pages": 3}
+    }
+  ]
+}

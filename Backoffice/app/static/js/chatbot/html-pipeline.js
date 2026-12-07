@@ -19,6 +19,8 @@ export const HtmlPipelineMixin = {
             const href = String(rawHref == null ? '' : rawHref).trim();
             if (!href) return null;
             if (href.startsWith('#')) return href;
+            // "//host" and "/\host" are protocol-relative (cross-origin) in browsers, not same-origin paths.
+            if (href.startsWith('//') || href.startsWith('/\\')) return null;
             if (href.startsWith('/')) return href;
             const url = new URL(href, window.location.href);
             if (!window.location || !window.location.origin) return null;
@@ -27,6 +29,18 @@ export const HtmlPipelineMixin = {
         } catch (_) {
             return null;
         }
+    },
+
+    /**
+     * Source chips may only link to the server's document download endpoint (AI-3).
+     * Model-authored sources never get external, protocol-relative or arbitrary-path links.
+     */
+    _safeSourceUrl(rawHref) {
+        const raw = String(rawHref == null ? '' : rawHref);
+        if (/[\u0000-\u001F]/.test(raw)) return null;
+        const safe = this._safeSameOriginUrl(raw);
+        if (!safe) return null;
+        return /^\/api\/ai\/documents\/\d+\/download(?:[?#][^\s]*)?$/.test(safe) ? safe : null;
     },
 
     /**
@@ -237,7 +251,7 @@ export const HtmlPipelineMixin = {
         const link = raw.match(/\[([^\]]*)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/);
         if (link) {
             title = (link[1] || '').trim() || raw;
-            const safe = this._safeSameOriginUrl(link[2]);
+            const safe = this._safeSourceUrl(link[2]);
             url = safe || '';
             detail = raw.slice(link.index + link[0].length).replace(/^[\s:—–-]+/, '').trim();
         }
@@ -497,14 +511,14 @@ export const HtmlPipelineMixin = {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'chat-ai-table-copy-btn';
-            btn.setAttribute('aria-label', 'Download table as Excel');
-            btn.title = 'Download table as Excel spreadsheet';
+            btn.setAttribute('aria-label', window.t('Download table as Excel'));
+            btn.title = window.t('Download table as Excel spreadsheet');
             btn.innerHTML = '<i class="fas fa-file-excel" aria-hidden="true"></i><span>Download Excel</span>';
             btn.addEventListener('click', async () => {
                 await this._downloadTableAsExcel(table);
                 const span = btn.querySelector('span');
                 const orig = span ? span.textContent : '';
-                if (span) span.textContent = 'Downloaded!';
+                if (span) span.textContent = window.t('Downloaded!');
                 btn.classList.add('chat-ai-table-copy-done');
                 setTimeout(() => {
                     if (span) span.textContent = orig;
@@ -535,7 +549,7 @@ export const HtmlPipelineMixin = {
             expandTr.className = 'chat-ai-table-expand-row';
             expandTr.setAttribute('role', 'button');
             expandTr.setAttribute('tabIndex', '0');
-            expandTr.setAttribute('aria-label', 'Show more rows');
+            expandTr.setAttribute('aria-label', window.t('Show more rows'));
             const expandTd = document.createElement('td');
             expandTd.colSpan = colCount;
             expandTd.innerHTML = '<span class="chat-ai-table-expand-label">Show ' + (trs.length - DEFAULT_VISIBLE_ROWS) + ' more rows</span> <i class="fas fa-chevron-down chat-ai-table-expand-icon" aria-hidden="true"></i>';
@@ -637,7 +651,7 @@ export const HtmlPipelineMixin = {
                 const title = String(raw.title || '').trim();
                 if (!title) return '';
                 const detail = String(raw.detail || raw.excerpt || '').trim();
-                const url = String(raw.url || '').trim();
+                const url = this._safeSourceUrl(String(raw.url || '').trim()) || '';
                 const page = raw.page != null && raw.page !== '' ? String(raw.page) : '';
                 const kind = String(raw.kind || raw.type || 'other').trim() || 'other';
                 const attrs = [
@@ -650,7 +664,7 @@ export const HtmlPipelineMixin = {
                 let inner = escapeText(title);
                 if (page) inner += ` — page ${escapeText(page)}`;
                 if (detail) inner += `: ${escapeText(detail)}`;
-                if (url && url.startsWith('/')) {
+                if (url) {
                     inner = `<a href="${escapeAttr(url)}" class="text-blue-600 hover:text-blue-800 underline" target="_blank" rel="noopener">${escapeText(title)}${page ? ` — page ${escapeText(page)}` : ''}</a>${detail ? `: ${escapeText(detail)}` : ''}`;
                 }
                 return `<li ${attrs.join(' ')}>${inner}</li>`;
@@ -692,7 +706,7 @@ export const HtmlPipelineMixin = {
             const pageRaw = (row.getAttribute('data-source-page') || '').trim();
             let url = null;
             if (urlRaw) {
-                url = this._safeSameOriginUrl(urlRaw) || (/^https?:\/\//i.test(urlRaw) ? urlRaw : null);
+                url = this._safeSourceUrl(urlRaw);
             }
             let page = null;
             if (pageRaw) {
@@ -726,7 +740,7 @@ export const HtmlPipelineMixin = {
             }
             let safeUrl = null;
             if (url) {
-                safeUrl = this._safeSameOriginUrl(url) || (/^https?:\/\//i.test(url) ? url : null);
+                safeUrl = this._safeSourceUrl(url);
             }
             items.push({ title, page: null, url: safeUrl, excerpt: null });
         };

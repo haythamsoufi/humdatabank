@@ -181,7 +181,7 @@ export function initValidationSummaryBanner() {
     const showError = (message) => {
         stopLoadingAnimation();
         banner.classList.remove('hidden');
-        if (headlineEl) headlineEl.textContent = message || labelFor(banner, 'error', 'Could not load the validation summary.');
+        if (headlineEl) headlineEl.textContent = message || labelFor(banner, 'error', window.t('Could not load the validation summary.'));
         if (countsEl) countsEl.replaceChildren();
         if (figuresEl) {
             figuresEl.replaceChildren();
@@ -212,7 +212,7 @@ export function initValidationSummaryBanner() {
             countChip(labelFor(banner, 'discrepancy', 'Discrepancy'), counts.discrepancy, 'discrepancy'),
             countChip(labelFor(banner, 'uncertain', 'Uncertain'), counts.uncertain, 'uncertain'),
             countChip(labelFor(banner, 'failed', 'Failed'), counts.failed, 'failed'),
-            countChip(labelFor(banner, 'not-run', 'Not run'), counts.missing, 'missing'),
+            countChip(labelFor(banner, 'not-run', window.t('Not run')), counts.missing, 'missing'),
         ].join('');
     };
 
@@ -252,7 +252,7 @@ export function initValidationSummaryBanner() {
             const issues = Array.isArray(payload.issues) ? payload.issues : [];
             if (issuesHeading) {
                 if (issues.length) {
-                    issuesHeading.textContent = labelFor(banner, 'whats-not', 'Needs attention');
+                    issuesHeading.textContent = labelFor(banner, 'whats-not', window.t('Needs attention'));
                     issuesHeading.classList.remove('hidden');
                 } else {
                     issuesHeading.classList.add('hidden');
@@ -366,7 +366,7 @@ export function initValidationSummaryBanner() {
         const aesNode = document.querySelector('[data-aes-id]');
         const aesId = aesNode ? aesNode.getAttribute('data-aes-id') : null;
         if (!aesId) {
-            showError(labelFor(banner, 'error', 'Could not load the validation summary.'));
+            showError(labelFor(banner, 'error', window.t('Could not load the validation summary.')));
             return;
         }
 
@@ -375,7 +375,7 @@ export function initValidationSummaryBanner() {
         startLoadingAnimation();
         banner.classList.remove('hidden');
         holdPhrase = true;
-        onRealStage(labelFor(banner, 'validating-start', 'Validating fields…'));
+        onRealStage(labelFor(banner, 'validating-start', window.t('Validating fields…')));
 
         const hidden = collectHiddenIds('focalDataEntryForm');
         const params = new URLSearchParams();
@@ -445,7 +445,7 @@ export function initValidationSummaryBanner() {
                 .catch((err) => {
                     if (aborted) return;
                     debugWarn(MODULE_NAME, 'overview fetch failed', err);
-                    showError(labelFor(banner, 'error', 'Could not load the validation summary.'));
+                    showError(labelFor(banner, 'error', window.t('Could not load the validation summary.')));
                 })
                 .finally(() => {
                     if (!aborted) finish();
@@ -565,7 +565,7 @@ export function initValidationSummaryBanner() {
                 loadOverview();
                 return;
             }
-            showError(labelFor(banner, 'interrupted', 'Validation did not finish. Open the summary again to continue.'));
+            showError(labelFor(banner, 'interrupted', window.t('Validation did not finish. Open the summary again to continue.')));
             finish();
         });
     });

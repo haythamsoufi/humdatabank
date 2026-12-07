@@ -176,31 +176,60 @@ class TestSetLanguage:
 # ---------------------------------------------------------------------------
 
 class TestReloadTranslations:
-    def test_debug_mode_reloads(self, client, app):
+    """/reload-translations needs a login AND admin.translations.manage, whatever DEBUG says."""
+
+    @pytest.fixture
+    def translations_permitted(self):
+        with patch("app.routes.admin.shared.user_has_permission", return_value=True) as perm:
+            yield perm
+
+    def test_anonymous_is_sent_to_login_even_in_debug(self, client, app):
+        app.config["DEBUG"] = True
+        try:
+            with patch("flask_babel.refresh") as refresh:
+                resp = client.get("/reload-translations")
+            assert resp.status_code in (301, 302, 303, 307, 308, 401)
+            assert "/login" in (resp.headers.get("Location") or "/login")
+            refresh.assert_not_called()
+        finally:
+            app.config["DEBUG"] = False
+
+    def test_logged_in_without_permission_is_refused(self, logged_in_client, app):
+        app.config["DEBUG"] = True
+        try:
+            with patch("app.routes.admin.shared.user_has_permission", return_value=False), \
+                 patch("flask_babel.refresh") as refresh:
+                resp = logged_in_client.get("/reload-translations")
+            assert resp.status_code == 302
+            refresh.assert_not_called()
+        finally:
+            app.config["DEBUG"] = False
+
+    def test_debug_mode_reloads(self, logged_in_client, app, translations_permitted):
         app.config["DEBUG"] = True
         try:
             with patch("app.utils.http.redirect_utils.is_safe_redirect_url", return_value=False), \
                  patch("flask_babel.refresh"), \
                  patch("app.extensions.ensure_translation_mo_files"):
-                resp = client.get("/reload-translations")
+                resp = logged_in_client.get("/reload-translations")
             assert resp.status_code == 302
         finally:
             app.config["DEBUG"] = False
 
-    def test_non_debug_mode_shows_warning(self, client, app):
+    def test_non_debug_mode_shows_warning(self, logged_in_client, app, translations_permitted):
         app.config["DEBUG"] = False
         with patch("app.utils.http.redirect_utils.is_safe_redirect_url", return_value=False):
-            resp = client.get("/reload-translations")
+            resp = logged_in_client.get("/reload-translations")
         assert resp.status_code == 302
 
-    def test_debug_with_safe_referrer(self, client, app):
+    def test_debug_with_safe_referrer(self, logged_in_client, app, translations_permitted):
         app.config["DEBUG"] = True
         try:
             with patch("app.utils.http.redirect_utils.is_safe_redirect_url", return_value=True), \
                  patch("app.utils.http.redirect_utils.get_safe_redirect_url", return_value="/prev"), \
                  patch("flask_babel.refresh"), \
                  patch("app.extensions.ensure_translation_mo_files"):
-                resp = client.get(
+                resp = logged_in_client.get(
                     "/reload-translations",
                     headers={"Referer": "http://localhost/prev"},
                 )
@@ -208,24 +237,24 @@ class TestReloadTranslations:
         finally:
             app.config["DEBUG"] = False
 
-    def test_debug_ensure_mo_exception_handled(self, client, app):
+    def test_debug_ensure_mo_exception_handled(self, logged_in_client, app, translations_permitted):
         app.config["DEBUG"] = True
         try:
             with patch("app.utils.http.redirect_utils.is_safe_redirect_url", return_value=False), \
                  patch("flask_babel.refresh"), \
                  patch("app.extensions.ensure_translation_mo_files", side_effect=Exception("fail")):
-                resp = client.get("/reload-translations")
+                resp = logged_in_client.get("/reload-translations")
             assert resp.status_code == 302
         finally:
             app.config["DEBUG"] = False
 
-    def test_debug_missing_translations_dir(self, client, app):
+    def test_debug_missing_translations_dir(self, logged_in_client, app, translations_permitted):
         app.config["DEBUG"] = True
         app.config.pop("BACKOFFICE_TRANSLATIONS_DIR", None)
         try:
             with patch("app.utils.http.redirect_utils.is_safe_redirect_url", return_value=False), \
                  patch("flask_babel.refresh"):
-                resp = client.get("/reload-translations")
+                resp = logged_in_client.get("/reload-translations")
             assert resp.status_code == 302
         finally:
             app.config["DEBUG"] = False

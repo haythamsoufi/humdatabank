@@ -166,28 +166,102 @@ def strip_raw_outputs(trace_dict: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def purge_expired_trace_content(*, dry_run: bool = False, batch_size: int = 500) -> Dict[str, int]:
-    """Scrub old trace/tool-usage content while keeping the analytics columns (cost, status, timings)."""
+def run_batched_purge(
+    process_batch,
+    *,
+    batch_size: int,
+    max_batches: int,
+    max_seconds: float,
+    clock=None,
+) -> Dict[str, Any]:
+    """Call ``process_batch()`` repeatedly until the backlog is drained or a cap is hit.
+
+    ``process_batch`` handles at most ``batch_size`` rows and returns how many it processed. The
+    loop stops when a batch comes back smaller than ``batch_size`` (drained), after
+    ``max_batches`` iterations, or once ``max_seconds`` elapsed - whichever is first - so a large
+    backlog can never turn one scheduler tick into an unbounded job.
+
+    Returns ``{"processed", "batches", "drained"}``; ``drained`` is False when a cap stopped the loop
+    while the last batch was still full (a backlog likely remains).
+    """
+    import time as _time
+
+    now = clock or _time.monotonic
+    started = now()
+    processed = 0
+    batches = 0
+    drained = False
+    while batches < max(1, int(max_batches)):
+        n = int(process_batch() or 0)
+        batches += 1
+        processed += n
+        if n < batch_size:
+            drained = True
+            break
+        if (now() - started) >= float(max_seconds):
+            break
+    return {"processed": processed, "batches": batches, "drained": drained}
+
+
+def purge_expired_trace_content(
+    *,
+    dry_run: bool = False,
+    batch_size: int = 500,
+    max_batches: int = 200,
+    max_seconds: float = 120.0,
+) -> Dict[str, int]:
+    """Scrub old trace/tool-usage content while keeping the analytics columns (cost, status, timings).
+
+    Work is done in committed batches of ``batch_size`` and repeated until fewer than ``batch_size``
+    rows remain (AI-11): a single batch per run used to leave a permanent backlog whenever more than
+    ``batch_size`` rows expired between runs. ``max_batches`` / ``max_seconds`` bound one run; when a
+    cap stops the loop early a WARNING with the remaining backlog is logged and the next run continues.
+    """
     from app.extensions import db
     from app.models import AIReasoningTrace, AIToolUsage
     from app.utils.common.datetime_helpers import utcnow
 
-    stats = {"traces_scrubbed": 0, "tool_usage_scrubbed": 0}
+    batch_size = max(1, int(batch_size))
+    stats = {"traces_scrubbed": 0, "tool_usage_scrubbed": 0, "batches": 0, "backlog": 0}
     now = utcnow()
+    import time as _time
+
+    deadline = _time.monotonic() + float(max_seconds)
+
+    def _remaining_seconds() -> float:
+        return max(0.0, deadline - _time.monotonic())
 
     trace_days = _days("AI_TRACE_RETENTION_DAYS", 90)
-    if trace_days > 0:
-        cutoff = now - timedelta(days=trace_days)
-        rows = (
-            db.session.query(AIReasoningTrace)
-            .filter(AIReasoningTrace.created_at < cutoff, AIReasoningTrace.query != PURGED_TEXT)
-            .limit(max(1, int(batch_size)))
-            .all()
+    trace_cutoff = now - timedelta(days=trace_days) if trace_days > 0 else None
+    usage_days = _days("AI_TOOL_USAGE_PAYLOAD_RETENTION_DAYS", 30)
+    usage_cutoff = now - timedelta(days=usage_days) if usage_days > 0 else None
+
+    def _trace_query():
+        return db.session.query(AIReasoningTrace).filter(
+            AIReasoningTrace.created_at < trace_cutoff, AIReasoningTrace.query != PURGED_TEXT
         )
+
+    def _usage_query():
+        return db.session.query(AIToolUsage).filter(
+            AIToolUsage.created_at < usage_cutoff,
+            or_(
+                AIToolUsage.tool_input.isnot(None),
+                AIToolUsage.tool_output.isnot(None),
+                AIToolUsage.error_message.isnot(None),
+            ),
+        )
+
+    if dry_run:
+        # Report only: nothing changes, so looping would never terminate - count instead.
+        if trace_cutoff is not None:
+            stats["traces_scrubbed"] = _trace_query().count()
+        if usage_cutoff is not None:
+            stats["tool_usage_scrubbed"] = _usage_query().count()
+        return stats
+
+    def _trace_batch() -> int:
+        rows = _trace_query().order_by(AIReasoningTrace.id).limit(batch_size).all()
         for trace in rows:
-            stats["traces_scrubbed"] += 1
-            if dry_run:
-                continue
             trace.query = PURGED_TEXT
             trace.original_query = None
             trace.final_answer = None
@@ -196,30 +270,61 @@ def purge_expired_trace_content(*, dry_run: bool = False, batch_size: int = 500)
             trace.progress_steps = None
             trace.error_message = None
             trace.llm_quality_reasoning = None
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
+        return len(rows)
 
-    usage_days = _days("AI_TOOL_USAGE_PAYLOAD_RETENTION_DAYS", 30)
-    if usage_days > 0:
-        cutoff = now - timedelta(days=usage_days)
-        q = db.session.query(AIToolUsage).filter(
-            AIToolUsage.created_at < cutoff,
-            or_(
-                AIToolUsage.tool_input.isnot(None),
-                AIToolUsage.tool_output.isnot(None),
-                AIToolUsage.error_message.isnot(None),
-            ),
-        )
-        stats["tool_usage_scrubbed"] = q.count()
-        if not dry_run and stats["tool_usage_scrubbed"]:
-            q.update(
+    def _usage_batch() -> int:
+        ids = [r[0] for r in _usage_query().with_entities(AIToolUsage.id).order_by(AIToolUsage.id).limit(batch_size).all()]
+        if not ids:
+            return 0
+        try:
+            db.session.query(AIToolUsage).filter(AIToolUsage.id.in_(ids)).update(
                 {AIToolUsage.tool_input: null(), AIToolUsage.tool_output: null(), AIToolUsage.error_message: None},
                 synchronize_session=False,
             )
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
+        return len(ids)
 
-    if dry_run:
-        return stats
+    if trace_cutoff is not None:
+        result = run_batched_purge(
+            _trace_batch, batch_size=batch_size, max_batches=max_batches, max_seconds=_remaining_seconds()
+        )
+        stats["traces_scrubbed"] = result["processed"]
+        stats["batches"] += result["batches"]
+    if usage_cutoff is not None:
+        result = run_batched_purge(
+            _usage_batch, batch_size=batch_size, max_batches=max_batches, max_seconds=_remaining_seconds()
+        )
+        stats["tool_usage_scrubbed"] = result["processed"]
+        stats["batches"] += result["batches"]
+
+    # Backlog line: cheap COUNTs only when a cap may have stopped us early.
     try:
-        db.session.commit()
-    except Exception:
+        backlog = 0
+        if trace_cutoff is not None:
+            backlog += _trace_query().count()
+        if usage_cutoff is not None:
+            backlog += _usage_query().count()
+        stats["backlog"] = backlog
+        if backlog:
+            logger.warning(
+                "AI trace purge stopped with a backlog: remaining=%s scrubbed_traces=%s scrubbed_tool_usage=%s "
+                "batches=%s (will continue on the next run)",
+                backlog, stats["traces_scrubbed"], stats["tool_usage_scrubbed"], stats["batches"],
+            )
+        else:
+            logger.info(
+                "AI trace purge complete: traces=%s tool_usage=%s batches=%s",
+                stats["traces_scrubbed"], stats["tool_usage_scrubbed"], stats["batches"],
+            )
+    except Exception as exc:  # the purge itself succeeded; the report must never fail the job
         db.session.rollback()
-        raise
+        logger.debug("trace purge backlog count failed: %s", exc)
     return stats

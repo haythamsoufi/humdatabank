@@ -34,7 +34,9 @@
   {%- endif -%}
 {%- endmacro %}
 
-{# Chart + row accents (inline styles — avoids Tailwind remap/purge issues on dynamic classes) #}
+{# Chart + row accents. device_dist_series_rgba feeds Chart.js; the *_classes lists below are the same colors as
+   arbitrary-value utilities. Literal class names in this file are picked up by the Tailwind scanner (no safelist needed).
+   Only the data-driven bar width stays inline (a percentage cannot be a utility). #}
 {% set device_dist_series_rgba = [
   'rgba(59, 130, 246, 0.88)',
   'rgba(16, 185, 129, 0.88)',
@@ -43,6 +45,24 @@
   'rgba(168, 85, 247, 0.88)',
   'rgba(100, 116, 139, 0.88)',
   'rgba(236, 72, 153, 0.88)',
+] %}
+{% set device_dist_border_classes = [
+  'border-l-[rgba(59,130,246,0.88)]',
+  'border-l-[rgba(16,185,129,0.88)]',
+  'border-l-[rgba(245,158,11,0.88)]',
+  'border-l-[rgba(239,68,68,0.88)]',
+  'border-l-[rgba(168,85,247,0.88)]',
+  'border-l-[rgba(100,116,139,0.88)]',
+  'border-l-[rgba(236,72,153,0.88)]',
+] %}
+{% set device_dist_bg_classes = [
+  'bg-[rgba(59,130,246,0.88)]',
+  'bg-[rgba(16,185,129,0.88)]',
+  'bg-[rgba(245,158,11,0.88)]',
+  'bg-[rgba(239,68,68,0.88)]',
+  'bg-[rgba(168,85,247,0.88)]',
+  'bg-[rgba(100,116,139,0.88)]',
+  'bg-[rgba(236,72,153,0.88)]',
 ] %}
 
     {{ page_header(
@@ -296,8 +316,7 @@
                 <div class="lg:col-span-3 space-y-2.5 min-w-0">
                     {% for row in device_dist_rows %}
                     {% set bi = loop.index0 % (device_dist_series_rgba|length) %}
-                    <div class="flex items-stretch gap-3 p-3 bg-gray-50 border border-gray-200"
-                         style="border-left: 4px solid {{ device_dist_series_rgba[bi] }}">
+                    <div class="flex items-stretch gap-3 p-3 bg-gray-50 border border-gray-200 border-l-4 {{ device_dist_border_classes[bi] }}">
                         <div class="flex-shrink-0 w-10 flex items-center justify-center bg-white border border-gray-200 text-lg leading-none" aria-hidden="true">
                             {{ device_dist_icon(row.device) }}
                         </div>
@@ -310,8 +329,8 @@
                                 </span>
                             </div>
                             <div class="h-2 w-full bg-gray-200 overflow-hidden border border-gray-100">
-                                <div class="h-full max-w-full"
-                                     style="width: {{ row.pct }}%; background-color: {{ device_dist_series_rgba[bi] }};"></div>
+                                <div class="h-full max-w-full {{ device_dist_bg_classes[bi] }}"
+                                     style="width: {{ row.pct }}%;"></div>
                             </div>
                         </div>
                     </div>

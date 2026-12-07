@@ -259,4 +259,4 @@ For a summary of acceptable use and safeguards, see the [AI Use Policy](ai-use-p
 ## Related
 
 - [AI Use Policy](ai-use-policy.md) — Acceptable use, data handling, and responsibilities
-- [Data handling and privacy](data-handling-and-privacy.md) — Basic guidance on handling and sharing data safely
+- [Data handling and privacy](../../data-reporting/data-handling-and-privacy.md) — Basic guidance on handling and sharing data safely

@@ -41,7 +41,7 @@ def _should_track() -> bool:
     if is_static_asset_request():
         return False
     path = (request.path or '').lower()
-    if path in {'/health', '/favicon.ico'}:
+    if path in {'/health', '/health/live', '/health/ready', '/favicon.ico'}:
         return False
     return not _is_long_lived_connection_request()
 

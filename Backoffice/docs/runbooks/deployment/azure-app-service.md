@@ -11,7 +11,7 @@ Practical guide for deploying and operating the Flask Backoffice on Azure App Se
 | Python runtime | Must match the version in App Service configuration (check `python --version` locally vs. Azure runtime) |
 | `DATABASE_URL` | **PostgreSQL is required for all environments** — development, staging, production, and testing. The application uses `JSONB`, `pgvector`, and FTS GIN indexes that are incompatible with SQLite. pgvector is also required for AI RAG — see [AI configuration](../../setup/ai-configuration.md). |
 | `FLASK_APP` | Set to `run.py` (repo convention) |
-| `SECRET_KEY` | Must be a long random string; stable across restarts and slots (slot-sticky setting) |
+| `SECRET_KEY` | Must be a long random string; stable across restarts and redeploys. Set it per app (never share staging's key with production) or via a Key Vault reference |
 | `REDIS_URL` | Optional but recommended for multi-worker deployments (rate limiting, session sharing) |
 | AI keys | `OPENAI_API_KEY`, optionally `GEMINI_API_KEY` or Azure OpenAI credentials — see [AI configuration](../../setup/ai-configuration.md) |
 
@@ -21,24 +21,27 @@ Practical guide for deploying and operating the Flask Backoffice on Azure App Se
 
 Configure these in Azure Portal → App Service → Configuration → Application settings.
 
-### Slot-sticky settings (must NOT be swapped between slots)
+### Staging and production are separate apps (not slots)
 
-Mark these as **deployment slot settings** in Azure so they stay on their respective slot during a slot swap:
+The GitHub workflows deploy two **separate App Services** - `ifrc-databank-staging-2` (staging) and
+`ifrc-databank-app` (production) - each with its own app settings, database, Redis and storage. **Deployment
+slots are not used**, so there is no slot swap and no sticky/non-sticky classification: every setting lives on
+exactly one app and must be set on each environment explicitly.
 
-- `DATABASE_URL` — each slot should point at its own DB (or staging and prod share? — align with your environment strategy)
-- `SECRET_KEY` — if different per slot
-- `REDIS_URL` — if slots have separate Redis instances
-- Provider API keys (`OPENAI_API_KEY`, etc.) — if staging uses a different key/quota
+Per-environment values that must differ between the two apps (and must never be copied from one to the other):
 
-### Non-sticky settings (swap with slot)
+- `DATABASE_URL` - each environment points at its own PostgreSQL database
+- `SECRET_KEY` - different per environment
+- `REDIS_URL` - separate Redis instances
+- Provider API keys (`OPENAI_API_KEY`, etc.) - staging usually uses a different key/quota
+- `STATIC_CDN_URL` - staging uses the `static-staging` blob container, production uses `static`
 
-These carry the app's code-coupled configuration and should travel with the slot swap:
-- `FLASK_APP=run.py`
-- `AI_AGENT_ENABLED`
-- `AI_EMBEDDING_PROVIDER`
-- Feature flags and non-secret config
+Code-coupled settings (`FLASK_APP`, `AI_AGENT_ENABLED`, `AI_EMBEDDING_PROVIDER`, feature flags) should be kept
+identical so staging is a faithful rehearsal for production - compare them with `az webapp config appsettings list`
+before a release. Prefer [Key Vault references](https://learn.microsoft.com/azure/app-service/app-service-key-vault-references)
+(`@Microsoft.KeyVault(SecretUri=...)`) for secrets instead of plain values.
 
-> Misclassifying a secret as non-sticky is a common cause of production incidents after slot swaps — double-check after every swap.
+> If deployment slots are introduced later, re-add a sticky-settings section; until then do not follow any slot-swap instructions found in older docs.
 
 ---
 
@@ -50,7 +53,7 @@ Azure App Service needs to know how to start the Flask app. Ensure the startup c
 gunicorn --config=config/gunicorn.conf.py run:app
 ```
 
-The repository `Procfile` uses the same command (`web: gunicorn --config config/gunicorn.conf.py run:app`), and the Docker image defaults to `FLASK_CONFIG=production`; local development must opt in with `FLASK_CONFIG=development`.
+The Docker image's `entrypoint.sh` already starts Gunicorn with this command and the image defaults to `FLASK_CONFIG=production`; local development must opt in with `FLASK_CONFIG=development`. The repository `Procfile` / `.deployment` / `startup.sh` belong to the legacy code-based (Oryx/ZIP) deployment and are not used by the container - they are marked LEGACY.
 
 Or inline (override specific settings via env vars listed in §3a):
 ```bash
@@ -76,10 +79,10 @@ Set these in Azure Portal → App Service → Configuration → Application sett
 | `DB_CONNECT_TIMEOUT` | `10` | Aborts stalled PostgreSQL TCP handshakes (e.g. private-endpoint cold start) |
 | `SQLALCHEMY_POOL_TIMEOUT` | `15` (config default) | Max wait for a free pool connection. Must stay **well below the App Gateway's ~30s**; a longer value (the old template said `60`) keeps the thread blocked after the client already received 502/504, so light polls such as `/notifications/api/count` queue behind it. Pool wait + query time must fit in ~30s |
 | `DB_TCP_USER_TIMEOUT_MS` | `20000` (config default; `0` disables) | Drops a black-holed DB socket in seconds (with TCP keepalives, also set by default). Without it `pool_pre_ping`'s `SELECT 1` on a dead connection can block a request thread for minutes |
-| `WEBSITES_CONTAINER_START_TIME_LIMIT` | `230` | Azure waits up to this many seconds for the container to pass the startup/warmup probe. Entrypoint (translations + migrations + tour JSON + Gunicorn) needs **~45s** before `/health` returns 200; without this setting prod saw `ContainerStartupFailure` ~7s after a health-check config change (2026-07-30). Use `230` (platform default ceiling) or higher if startup still races |
-| `WEBSITE_HEALTHCHECK_PATH` | `/health` | App Service health probe path (Monitoring → Health check). Lightweight route in `app/routes/public.py` — no DB check by default (`HEALTH_CHECK_DB=false`). Do **not** enable until `WEBSITES_CONTAINER_START_TIME_LIMIT` comfortably exceeds cold-start duration |
+| `WEBSITES_CONTAINER_START_TIME_LIMIT` | `230` | Azure waits up to this many seconds for the container to pass the startup/warmup probe. Entrypoint (translations + migrations + tour JSON + Gunicorn) needs **~45s** before `/health/live` returns 200; without this setting prod saw `ContainerStartupFailure` ~7s after a health-check config change (2026-07-30). Use `230` (platform default ceiling) or higher if startup still races |
+| `WEBSITE_HEALTHCHECK_PATH` | `/health/live` | App Service health probe path (Monitoring → Health check). Use the **liveness** route: it does no I/O, so a database or Redis outage does not make Azure recycle every instance. `/health/ready` (DB + Redis, returns **503** when a dependency is down) is for the deploy smoke test and external monitors, not for the instance probe. `/health` remains for backward compatibility (no DB check by default; `HEALTH_CHECK_DB`, and `HEALTH_FAIL_ON_DB_ERROR=true` makes it return 503). Do **not** enable until `WEBSITES_CONTAINER_START_TIME_LIMIT` comfortably exceeds cold-start duration |
 | `WEBSITE_HEALTHCHECK_MAXPINGFAILURES` | `10` | Consecutive probe failures before Azure replaces the instance |
-| `ENABLE_SSH` | unset | Starts the container's OpenSSH daemon (port 2222, reachable only through the Kudu/SCM tunnel). Off by default; set temporarily for break-glass access and mark slot-specific. See [Container SSH access](../operations/container-ssh-access.md) |
+| `ENABLE_SSH` | unset | Starts the container's OpenSSH daemon (port 2222, reachable only through the Kudu/SCM tunnel). **Only works on an image built with `ENABLE_SSH_SERVER=true`** - the default image has no sshd and runs as a non-root user. Off by default; set temporarily for break-glass access. See [Container SSH access](../operations/container-ssh-access.md) |
 | `REDIS_URL` | `rediss://<host>:6380/0` | Cross-worker coordination (not sessions). **SKU:** [Azure Managed Redis Balanced B0 — West Europe](redis-provisioning.md). |
 
 > **Redis SKU:** [Redis provisioning](redis-provisioning.md) — **Azure Managed Redis Balanced B0** (~CHF 11/mo staging single-node, ~CHF 22/mo prod two-node HA in West Europe).
@@ -99,7 +102,7 @@ If traffic passes through Application Gateway or Front Door before reaching App 
 
 The P&B Progress tab generates multilingual HTML, PDF, Word, and figure packages via a background build (Quarto + WeasyPrint/CairoSVG). **No extra App Service settings are required** — defaults are baked into [`entrypoint.sh`](../../../entrypoint.sh) and [`plugins/ifrc/pb_progress/service.py`](../../../plugins/ifrc/pb_progress/service.py):
 
-- On Linux container start, `entrypoint.sh` ensures Quarto 1.6.42 under `/home/site/quarto` when missing (persists on the worker volume across container recycles). Report rendering uses WeasyPrint and cairosvg (Cairo/Pango libraries are in the Docker image).
+- Quarto (pinned `QUARTO_VERSION`, sha256-verified through the `QUARTO_SHA256` build arg / repository variable) is **baked into the image** at `/opt/quarto`; nothing is downloaded at container start any more (`entrypoint.sh` only checks the binary exists). Report rendering uses WeasyPrint and cairosvg (Cairo/Pango libraries are in the Docker image). The container runs as the non-root user `app` (uid 10001): files under `/data/uploads` and `/app/instance` must be writable by that uid.
 - On Azure (`azure_blob` storage), the build uses `PB_BUILD_WORKERS=2` (section-level parallelism in pre_render, parallel Word/PDF when appropriate) to balance App Service memory limits. Local dev defaults to `min(4, cpu_count)` with the same parallel Word/PDF behaviour. Set Flask config `PB_BUILD_WORKERS=1` to force fully sequential builds for debugging.
 - Build subprocess uses report year `2026` and blob-persisted outputs under `pb_progress/`.
 
@@ -109,14 +112,14 @@ Report generation is CPU- and memory-intensive; expect **5–15 minutes** per fu
 
 ## 3d. Container image tags and continuous deployment
 
-Production and staging must **not** share the same mutable ACR tag (for example both pointing at `v1.7`). The GitHub workflow **Deploy to Webapp** and `azure-webapp/azure_webapp_deploy.ps1` push environment-scoped tags:
+Production and staging must **not** share the same mutable ACR tag (for example both pointing at `v1.7`). The GitHub workflow **Deploy to Webapp** and the break-glass script `azure-webapp/azure_webapp_deploy.ps1` (see [`azure-webapp/README.md`](../../../../azure-webapp/README.md)) push environment-scoped tags:
 
 | Environment | ACR tag | App Service |
 |-------------|---------|-------------|
 | Staging | `ifrcimage.azurecr.io/databank_backend:staging` | `ifrc-databank-staging-2` |
 | Production | `ifrcimage.azurecr.io/databank_backend:production` | `ifrc-databank-app` |
 
-Each build also pushes an immutable tag `ifrcimage.azurecr.io/databank_backend:<git-sha>` for traceability.
+Each build also pushes an immutable tag `ifrcimage.azurecr.io/databank_backend:<git-sha>`, and **the deploy step points the App Service at that immutable tag** (not at the mutable `staging` / `production` tag), so the running image is always traceable and a rollback is just "deploy the previous `<git-sha>`". Images built with `enable_ssh_server` are tagged `<git-sha>-ssh` and never move the mutable tag.
 
 **`DOCKER_ENABLE_CI` on production must be `false`.** When it is `true`, Azure registers an ACR webhook and auto-pulls whenever the configured tag is pushed. If staging and production both used the same tag, a staging deploy would update production without an explicit production workflow run.
 
@@ -133,33 +136,32 @@ After merging the workflow change, run **Deploy to Webapp → Production** once 
 
 ## 4. Deploy Sequence
 
-For every deployment that may include schema changes:
+Deploys are driven by **Actions -> Deploy to Webapp** ([`deploy-to-webapp.yml`](../../../../.github/workflows/deploy-to-webapp.yml) /
+[`deploy-to-webapp-target.yml`](../../../../.github/workflows/deploy-to-webapp-target.yml)). Staging and production are separate apps;
+the safe order is **staging first, verify, then production**.
 
 ```
-1. Confirm single migration head:
-   python -m flask db heads        → must be ONE head
+1. Merge to main and wait for "Backoffice CI gate" to be green on the exact commit
+   (the deploy workflow refuses to continue otherwise; Production only deploys from main).
+   Confirm a single migration head locally if migrations changed:
+   python -m flask db heads        → must be ONE head   (CI also checks this)
 
-2. Deploy code to staging slot (not production yet)
+2. Run "Deploy to Webapp" -> environment = Staging.
+   - verify -> build image (:<sha>) -> deploy -> upload static assets -> restart
+   - the smoke job polls <STAGING_BASE_URL>/health/ready until it reports the new git_sha
+   - migrations run automatically at container start (entrypoint.sh: flask db upgrade)
 
-3. On staging slot, apply migrations:
-   python -m flask db upgrade
+3. Run the manual smoke checklist on staging (see §6).
 
-4. Run staging smoke tests (see §6)
+4. Run "Deploy to Webapp" -> environment = Production (same commit).
 
-5. Swap staging → production:
-   az webapp deployment slot swap \
-     --name <webapp-name> \
-     --resource-group <rg-name> \
-     --slot staging \
-     --target-slot production
-
-6. Verify production (see §6)
-
-7. Monitor logs for 10+ minutes:
-   az webapp log tail --name <webapp-name> --resource-group <rg-name>
+5. Verify production (§6) and monitor logs for 10+ minutes:
+   az webapp log tail --name ifrc-databank-app --resource-group ifrcpunifiedplanning-rg001
 ```
 
-**If the deployment includes only code changes (no migrations):** Steps 1 and 3 can be skipped, but it is still good practice to confirm `db heads`.
+The deploy job summary records the **previous image** and the new immutable tag - keep that for rollback (§7).
+
+**If the deployment includes only code changes (no migrations):** the flow is identical; migrations are a no-op.
 
 ---
 
@@ -189,6 +191,7 @@ azure_webapp_tools.bat prod security-event --list --unresolved --severity high
 Run after every deployment to staging and production:
 
 ```
+[ ] Readiness: GET /health/ready → 200 with {"status": "ready", "git_sha": "<deployed sha>"} (the deploy workflow checks this automatically)
 [ ] Anonymous: root URL / health landing → HTTP 200
 [ ] Authenticated: login as System Manager → admin dashboard loads
 [ ] Form: load an entry form for a known assignment → no JS errors
@@ -200,32 +203,35 @@ Run after every deployment to staging and production:
 
 ---
 
-## 7. Deployment Slots (Staging / Production)
+## 7. Environments and Rollback
 
-### Slot strategy
+### Environment strategy
 
-| Slot | Purpose |
-|------|---------|
-| `production` | Live environment — users access this |
-| `staging` | Pre-swap validation — matches production infrastructure |
+| Environment | App Service | ACR mutable tag | Purpose |
+|-------------|-------------|-----------------|---------|
+| Staging | `ifrc-databank-staging-2` | `:staging` | Pre-production validation |
+| Production | `ifrc-databank-app` | `:production` | Live environment - users access this |
 
-**Always deploy to staging first, verify, then swap.** Never deploy directly to production unless it is an emergency hotfix with confirmed minimal risk.
+**Always deploy to Staging first, verify, then deploy Production.** Never deploy directly to production unless it is an emergency hotfix with confirmed minimal risk. (Deployment slots are not used - older versions of this document described slot swaps; that never matched the workflows.)
 
-### After a swap
+### Rollback = redeploy the previous immutable image
 
-1. Check **sticky settings** (`DATABASE_URL`, `SECRET_KEY`, provider keys) are correct for production — verify in Azure Portal.
-2. Run the smoke test checklist.
-3. Keep the previous production slot warm for at least 30 minutes in case a rollback swap is needed.
+Every deploy points the app at `ifrcimage.azurecr.io/databank_backend:<git-sha>`, and every `<git-sha>` image stays in ACR. To roll back:
 
-### Rollback
+1. Find the previous good commit SHA: the **Record the currently deployed image** step in the previous deploy's job summary shows it (`DOCKER|ifrcimage.azurecr.io/databank_backend:<sha>`), or `git log` / the Actions run history.
+2. Run **Actions -> Deploy to Webapp**, choose the environment, and set **`rollback_to_sha`** to that full 40-character SHA. The build is skipped, the app is repointed at the existing image, and the smoke job confirms `/health/ready` reports that SHA.
+3. Run the smoke checklist (§6).
+
+Without GitHub (break-glass), repoint the container directly:
 
 ```bash
-az webapp deployment slot swap \
+az webapp config container set \
   --name <webapp-name> --resource-group <rg-name> \
-  --slot production --target-slot staging
+  --container-image-name ifrcimage.azurecr.io/databank_backend:<previous-sha>
+az webapp restart --name <webapp-name> --resource-group <rg-name>
 ```
 
-This swaps back to the previous code. **Note:** If migrations ran against the production DB, a slot swap does not revert the schema — the previous code must be forward-compatible with the applied migrations, or you restore from a DB snapshot.
+**Schema caveat:** a rollback does not revert the database. If migrations ran against the production DB, the previous image must be forward-compatible with the applied migrations, or you restore from a DB snapshot (see [Backup & restore](../data/backup-and-restore.md)). Static assets are uploaded from the ref the workflow runs on - run the rollback workflow from the ref that matches the image you are restoring so the blob `static` files match.
 
 ---
 
@@ -260,10 +266,11 @@ Full sequence, RTO guidance, and verification checklist: **[Backup & restore](..
 
 | Scenario | Action |
 |----------|--------|
-| Bad code, no migration | Slot swap back (§7) |
-| Bad code, migration already applied | Restore DB from snapshot; slot swap back |
+| Bad code, no migration | Redeploy the previous `<git-sha>` via `rollback_to_sha` (§7) |
+| Bad code, migration already applied | Restore DB from snapshot, then redeploy the previous `<git-sha>` |
 | Bad config change | Revert the changed setting in App Service configuration |
 | Bad migration only (code OK) | Restore DB from snapshot; re-deploy old migration set |
+| New build never becomes ready (smoke job red) | Roll back as above; inspect `az webapp log tail` and `/health/ready` for which dependency failed |
 
 > **Never run `flask db downgrade` in production** without a written recovery plan and a confirmed DB snapshot. Prefer forward-fix migrations or snapshot restore.
 

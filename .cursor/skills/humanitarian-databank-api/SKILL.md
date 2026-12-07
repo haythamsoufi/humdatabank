@@ -11,7 +11,7 @@ description: >-
 
 **Mode:** User runs curl (or browser) → pastes JSON → you analyze.  
 **Or:** use the **IFRC Network Databank** MCP connector when enabled (live fetch).  
-Full schemas: [reference.md](reference.md). Custom GPT parity: [`Backoffice/docs/public/custom-gpt/`](../../Backoffice/docs/public/custom-gpt/README.md).
+Full schemas: [reference.md](reference.md). Custom GPT parity: [`Backoffice/docs/public/custom-gpt/`](../../../Backoffice/docs/public/custom-gpt/README.md).
 
 ---
 

@@ -69,6 +69,52 @@ PLATFORM_ERROR_ALERT_COOLDOWN_SECONDS = int(
     os.environ.get('PLATFORM_ERROR_ALERT_COOLDOWN_SECONDS', '600')
 )
 
+# /platform-error is unauthenticated, so its reports are untrusted input. They are stored as
+# tagged, medium-severity audit rows that never email admins, one per fingerprint per window,
+# with a hard budget per error code so a flood of distinct URLs cannot fill the table or
+# repeatedly start the 504 investigation thread.
+PLATFORM_ERROR_DEDUPE_TTL_SECONDS = 300
+PLATFORM_ERROR_MAX_EVENTS_PER_WINDOW = 20
+
+
+def build_platform_error_fingerprint(error_code: int, url: Optional[str]) -> str:
+    """Dedupe key: error code + page path (query string ignored), hashed."""
+    import hashlib
+    from urllib.parse import urlparse
+
+    path = ''
+    if url:
+        try:
+            parsed = urlparse(url)
+            path = f'{(parsed.netloc or "").lower()}{parsed.path or ""}'[:300]
+        except ValueError:
+            path = ''
+    return hashlib.sha256(f'{int(error_code)}|{path}'.encode('utf-8')).hexdigest()
+
+
+def _platform_error_should_record(error_code: int, fingerprint: str) -> bool:
+    """False for a repeat of ``fingerprint`` inside the window or once the code's budget is spent.
+
+    Uses the shared auth-state store so every worker agrees. If the store is unavailable the
+    report is recorded (monitoring must still work during an incident; the per-IP rate limit
+    still bounds the volume).
+    """
+    from app.utils.auth.auth_state import (
+        NS_PLATFORM_ERROR_DEDUPE,
+        AuthStateUnavailable,
+        get_auth_state,
+    )
+
+    try:
+        state = get_auth_state()
+        if not state.add_once(NS_PLATFORM_ERROR_DEDUPE, f'fp:{fingerprint}', PLATFORM_ERROR_DEDUPE_TTL_SECONDS):
+            return False
+        used = state.incr(NS_PLATFORM_ERROR_DEDUPE, f'budget:{int(error_code)}', PLATFORM_ERROR_DEDUPE_TTL_SECONDS)
+        return used <= PLATFORM_ERROR_MAX_EVENTS_PER_WINDOW
+    except AuthStateUnavailable:
+        return True
+
+
 CLIENT_ERROR_IGNORED_MESSAGE_FRAGMENTS = (
     'AbortError',
     'message channel closed before a response was received',
@@ -338,12 +384,18 @@ def log_platform_error():
         # Get client IP using utility function (handles proxies correctly)
         ip_address = get_client_ip() or 'unknown'
 
-        # Map error codes to event types and severity
+        # Unauthenticated, client-reported: record each distinct report once per window.
+        fingerprint = build_platform_error_fingerprint(error_code, url)
+        if not _platform_error_should_record(error_code, fingerprint):
+            return json_ok(success=True, message='Duplicate platform error suppressed')
+
+        # Map error codes to event types. Severity is capped at 'medium' because the report
+        # is untrusted: it is audit data, never an alert (see notify_admins=False below).
         error_mapping = {
-            403: ('platform_403_forbidden', 'high'),
-            502: ('platform_502_bad_gateway', 'high'),
-            503: ('platform_503_service_unavailable', 'high'),
-            504: ('platform_504_gateway_timeout', 'high'),
+            403: ('platform_403_forbidden', 'medium'),
+            502: ('platform_502_bad_gateway', 'medium'),
+            503: ('platform_503_service_unavailable', 'medium'),
+            504: ('platform_504_gateway_timeout', 'medium'),
         }
 
         event_type, severity = error_mapping[error_code]
@@ -355,6 +407,8 @@ def log_platform_error():
             'user_agent': user_agent or 'unknown',
             'platform': 'azure_app_service',
             'source': 'client_reporter',
+            'untrusted_client_report': True,
+            'fingerprint': fingerprint,
         }
 
         if timestamp:
@@ -401,6 +455,7 @@ def log_platform_error():
                 description=description,
                 context_data=context_data,
                 user_id=None,  # resolved from session when the reporter is authenticated
+                notify_admins=False,
                 alert_cooldown_seconds=PLATFORM_ERROR_ALERT_COOLDOWN_SECONDS,
             )
         except Exception as log_error:

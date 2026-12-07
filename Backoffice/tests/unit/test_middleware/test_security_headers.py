@@ -224,6 +224,21 @@ class TestStrictMode:
         assert "https:" not in _csp_directives(headers["Content-Security-Policy"])["img-src"]
         assert "Content-Security-Policy-Report-Only" not in headers
 
+    def test_strict_candidate_drops_legacy_script_hashes_and_allows_github_logos(self, app, monkeypatch):
+        monkeypatch.setitem(app.config, "CSP_STRICT_MODE", "report-only")
+        headers = _headers(app).headers
+        enforced = _csp_directives(headers["Content-Security-Policy"])
+        candidate = _csp_directives(headers["Content-Security-Policy-Report-Only"])
+        assert any(s.startswith("'sha256-") for s in enforced["script-src"])
+        assert not any(s.startswith("'sha256-") for s in candidate["script-src"])
+        assert "https://raw.githubusercontent.com" in candidate["img-src"]
+
+    def test_legacy_script_hashes_kill_switch(self, app, monkeypatch):
+        monkeypatch.setitem(app.config, "CSP_LEGACY_SCRIPT_HASHES", "false")
+        script_src = _csp_directives(_headers(app).headers["Content-Security-Policy"])["script-src"]
+        assert not any(s.startswith("'sha256-") for s in script_src)
+        assert any(s.startswith("'nonce-") for s in script_src)
+
     def test_unknown_mode_falls_back_to_off(self, app, monkeypatch):
         monkeypatch.setitem(app.config, "CSP_STRICT_MODE", "bogus")
         assert "Content-Security-Policy-Report-Only" not in _headers(app).headers

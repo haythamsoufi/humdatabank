@@ -595,13 +595,14 @@ class IndicatorBankAdminProvider with ChangeNotifier {
           await loadIndicators();
           return true;
         } else {
-          _error = decoded['message']?.toString() ?? 'Failed to update indicator';
+          _error = mobileErrorMessage(decoded,
+              fallback: 'Failed to update indicator');
           return false;
         }
       } else {
         final decoded = decodeJsonObject(response.body);
-        _error = decoded['message']?.toString() ??
-            'Failed to update indicator: ${response.statusCode}';
+        _error = mobileErrorMessage(decoded,
+            fallback: 'Failed to update indicator: ${response.statusCode}');
         return false;
       }
     } on AuthenticationException catch (e) {

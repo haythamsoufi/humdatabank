@@ -691,6 +691,15 @@ class BasePlugin(ABC):
             'memory_usage': '0 MB'
         }
 
+    def _safe_field_types_count(self) -> int:
+        """Field type count for status pages; a raising ``get_field_types()`` must not break them."""
+        try:
+            return len(self.get_field_types())
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("get_field_types() failed for plugin %s", self.plugin_id)
+            return 0
+
     def get_installation_info(self) -> Dict[str, Any]:
         """Return installation and status information"""
         return {
@@ -701,7 +710,7 @@ class BasePlugin(ABC):
             'author': self.author,
             'license': self.license,
             'homepage': self.homepage,
-            'field_types_count': len(self.get_field_types()),
+            'field_types_count': self._safe_field_types_count(),
             # Do not build the blueprint here: that is expensive and has import side effects.
             'has_blueprint': (
                 type(self).get_blueprint is not BasePlugin.get_blueprint

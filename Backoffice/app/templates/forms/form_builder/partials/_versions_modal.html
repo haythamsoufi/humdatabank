@@ -35,7 +35,7 @@
                                 </form>
                                 {% endif %}
                                 {# Preview this version #}
-                                <a href="{{ url_for('forms.preview_template', template_id=template.id) }}?version_id={{ v.id }}" target="_blank" class="fb-icon-btn fb-icon-btn--neutral" title="{{ _('Preview')|forceescape }}" aria-label="{{ _('Preview version')|forceescape }}">
+                                <a href="{{ url_for('forms.preview_template', template_id=template.id) }}?version_id={{ v.id }}" target="_blank" rel="noopener noreferrer" class="fb-icon-btn fb-icon-btn--neutral" title="{{ _('Preview')|forceescape }}" aria-label="{{ _('Preview version')|forceescape }}">
                                     <i class="fas fa-eye w-4 h-4"></i>
                                 </a>
                                 {% if not is_published %}
@@ -123,7 +123,7 @@
         <p class="text-xs text-gray-600 mb-4">
             <i class="fas fa-info-circle text-blue-500 mr-1" aria-hidden="true"></i>
             {{ _('Deploying a version publishes it and carries submitted data over to it. Data of removed fields is kept on the archived version, and you can roll back by deploying an archived version.') }}
-            <a href="{{ url_for('admin_docs.view_doc', doc_path='user-guides/admin/template-versions') }}" target="_blank" rel="noopener" class="text-blue-600 underline hover:text-blue-800">{{ _('How template versions work') }}</a>
+            <a href="{{ url_for('admin_docs.view_doc', doc_path='user-guides/admin/template-versions') }}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline hover:text-blue-800">{{ _('How template versions work') }}</a>
         </p>
 
         <div class="flex justify-end space-x-3">

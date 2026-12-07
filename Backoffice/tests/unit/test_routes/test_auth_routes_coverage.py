@@ -868,16 +868,12 @@ class TestAzureCallbackCoverage:
                 azure_callback()
         mock_redirect.assert_called_with("/login")
 
-    def test_callback_expired_jwt_state_redirects(self, app):
-        import jwt
+    def test_callback_unknown_state_redirects(self, app):
+        """A state with no server-side record (expired, replayed or forged) is rejected."""
         from app.routes.auth import azure_callback
 
-        expired_state = jwt.encode(
-            {"exp": 0, "_state": "s", "verifier": "v", "nonce": "n"},
-            app.config["SECRET_KEY"],
-            algorithm="HS256",
-        )
-        with app.test_request_context(f"/auth/azure/callback?code=c&state={expired_state}"):
+        unknown_state = "k" * 43
+        with app.test_request_context(f"/auth/azure/callback?code=c&state={unknown_state}"):
             with patch("app.routes.auth._b2c_get_required_config", return_value={"tenant": "t", "policy": "p"}), \
                  patch("app.routes.auth.redirect", side_effect=lambda loc: loc) as mock_redirect, \
                  patch("app.routes.auth.url_for", return_value="/login"):
@@ -896,23 +892,10 @@ class TestAzureCallbackCoverage:
         mock_redirect.assert_called()
 
     def test_callback_metadata_fail_in_callback_redirects(self, app):
-        import jwt as _jwt
         from app.routes.auth import azure_callback
-        import time as _time
+        from tests.unit.test_routes.test_auth_b2c import _signed_oauth_state
 
-        state = _jwt.encode(
-            {
-                "_state": "inner",
-                "verifier": "v",
-                "nonce": "n",
-                "next": None,
-                "mobile": False,
-                "iat": int(_time.time()),
-                "exp": int(_time.time()) + 600,
-            },
-            app.config["SECRET_KEY"],
-            algorithm="HS256",
-        )
+        state = _signed_oauth_state(app)
         with app.test_request_context(f"/auth/azure/callback?code=c&state={state}"):
             with patch("app.routes.auth._b2c_get_required_config", return_value={"tenant": "t", "policy": "p"}), \
                  patch("app.routes.auth._b2c_metadata", side_effect=Exception("meta fail")), \
@@ -922,23 +905,10 @@ class TestAzureCallbackCoverage:
         mock_redirect.assert_called()
 
     def test_callback_token_exchange_fail_redirects(self, app):
-        import jwt as _jwt
         from app.routes.auth import azure_callback
-        import time as _time
+        from tests.unit.test_routes.test_auth_b2c import _signed_oauth_state
 
-        state = _jwt.encode(
-            {
-                "_state": "inner",
-                "verifier": "v",
-                "nonce": "n",
-                "next": None,
-                "mobile": False,
-                "iat": int(_time.time()),
-                "exp": int(_time.time()) + 600,
-            },
-            app.config["SECRET_KEY"],
-            algorithm="HS256",
-        )
+        state = _signed_oauth_state(app)
         meta = {"token_endpoint": "http://token", "userinfo_endpoint": None, "jwks_uri": "http://jwks"}
         with app.test_request_context(f"/auth/azure/callback?code=c&state={state}"):
             with patch("app.routes.auth._b2c_get_required_config", return_value={"tenant": "t", "policy": "p", "client_id": "cid", "client_secret": "cs", "redirect_uri": "http://r"}), \
@@ -950,10 +920,9 @@ class TestAzureCallbackCoverage:
         mock_redirect.assert_called()
 
     def test_callback_success_keeps_id_token_out_of_cookie(self, app):
-        import jwt as _jwt
-        import time as _time
         from flask import session
         from app.routes.auth import azure_callback
+        from tests.unit.test_routes.test_auth_b2c import _signed_oauth_state
         from app.utils.auth.session_persistence import (
             B2C_ID_TOKEN_SESSION_KEY,
             pop_oauth_logout_hint,
@@ -971,19 +940,7 @@ class TestAzureCallbackCoverage:
         user.is_anonymous = False
         user.get_id.return_value = "42"
 
-        state = _jwt.encode(
-            {
-                "_state": "inner",
-                "verifier": "v",
-                "nonce": "n",
-                "next": "/admin/",
-                "mobile": False,
-                "iat": int(_time.time()),
-                "exp": int(_time.time()) + 600,
-            },
-            app.config["SECRET_KEY"],
-            algorithm="HS256",
-        )
+        state = _signed_oauth_state(app, next="/admin/")
         meta = {"token_endpoint": "http://token", "userinfo_endpoint": None, "jwks_uri": "http://jwks"}
         tokens = {"id_token": "header.payload.sig", "access_token": "at"}
         claims = {"email": user.email, "name": user.name}

@@ -1,6 +1,7 @@
 from app.utils.database.transactions import request_transaction_rollback
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
 from app.utils.files.file_parsing import parse_csv_or_excel_to_rows, CSV_EXCEL_EXTENSIONS
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.api.api_responses import (
     json_bad_request, json_ok, json_server_error,
@@ -320,6 +321,12 @@ def import_lookup_list():
                 )
             return redirect(url_for("system_admin.manage_lists"))
 
+        # SEC-2: malware scan before the file is parsed or anything is written.
+        scan_error = check_upload_safe(file, label=filename)
+        if scan_error:
+            flash(scan_error, "danger")
+            return redirect(url_for("system_admin.manage_lists"))
+
         new_list = LookupList(name=name, description=description)
         db.session.add(new_list)
         db.session.flush()
@@ -360,6 +367,12 @@ def import_into_lookup_list(list_id):
                 current_app.logger.warning(
                     f"Rejected lookup list import - {error_msg} (ext: {ext})"
                 )
+            return redirect(url_for("system_admin.view_lookup_list", list_id=list_id))
+
+        # SEC-2: malware scan before the file is parsed or any rows are replaced.
+        scan_error = check_upload_safe(file, label=filename)
+        if scan_error:
+            flash(scan_error, "danger")
             return redirect(url_for("system_admin.view_lookup_list", list_id=list_id))
 
         columns = [c.get('name') for c in (lookup_list.columns_config or [])]

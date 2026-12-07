@@ -314,12 +314,12 @@
                 }
                 applyButtons().forEach(function (button) { button.disabled = false; });
                 if (errorEl) {
-                    errorEl.textContent = (result.body && (result.body.error || result.body.message)) || 'Could not save the project.';
+                    errorEl.textContent = (result.body && (result.body.error || result.body.message)) || window.t('Could not save the project.');
                 }
             })
             .catch(function () {
                 applyButtons().forEach(function (button) { button.disabled = false; });
-                if (errorEl) errorEl.textContent = 'Could not save the project.';
+                if (errorEl) errorEl.textContent = window.t('Could not save the project.');
             });
     }
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from flask_login import current_user
 
@@ -303,6 +303,19 @@ def _mine_frequency_conflicts(
     return created
 
 
+ALLOWED_GLOSSARY_TIERS = ("must", "preferred")
+
+
+def candidate_target_lang(candidate_id: int) -> Optional[str]:
+    """Target language of a *pending* candidate, or ``None`` when missing/already decided."""
+    from app.models.translation_quality import TranslationGlossaryCandidate
+
+    row = TranslationGlossaryCandidate.query.get(int(candidate_id))
+    if row is None or row.status != "pending":
+        return None
+    return str(row.target_lang or "").strip().lower() or None
+
+
 def decide_candidate(
     candidate_id: int,
     *,
@@ -314,6 +327,8 @@ def decide_candidate(
 ) -> bool:
     from app.models.translation_quality import TranslationGlossaryCandidate, TranslationGlossaryTerm
 
+    if tier is not None and tier not in ALLOWED_GLOSSARY_TIERS:
+        tier = None
     row = TranslationGlossaryCandidate.query.get(int(candidate_id))
     if row is None or row.status != "pending":
         return False
@@ -358,23 +373,53 @@ def decide_candidate(
     return True
 
 
-def decide_candidates_bulk(items: List[Any], *, accept: bool) -> Dict[str, Any]:
-    """Accept or reject many pending candidates in one transaction."""
+MAX_BULK_CANDIDATES = 500
+
+
+def decide_candidates_bulk(
+    items: List[Any],
+    *,
+    accept: bool,
+    allow_edits: bool = False,
+    can_edit_locale: Optional[Callable[[str], bool]] = None,
+) -> Dict[str, Any]:
+    """Accept or reject many pending candidates in one transaction.
+
+    Safe by default (same rules as the single-candidate endpoints): client-supplied
+    ``source_term`` / ``target_term`` / ``tier`` are ignored unless ``allow_edits`` is true (callers
+    pass it only for translation managers), and a tier is only honoured when it is ``must`` or
+    ``preferred``. When ``can_edit_locale`` is given, every candidate's own target language is
+    checked and rows the caller may not edit are skipped (counted in ``denied``).
+    """
     updated = 0
     skipped = 0
-    for raw in items or []:
+    denied = 0
+    for raw in (items or [])[:MAX_BULK_CANDIDATES]:
         payload = raw if isinstance(raw, dict) else {"id": raw}
         try:
             cid = int(payload.get("id"))
         except (TypeError, ValueError):
             skipped += 1
             continue
+        if can_edit_locale is not None:
+            lang = candidate_target_lang(cid)
+            if lang is None:
+                skipped += 1
+                continue
+            if not can_edit_locale(lang):
+                denied += 1
+                continue
+        if allow_edits:
+            tier = payload.get("tier") or payload.get("proposed_tier")
+            source_term, target_term = payload.get("source_term"), payload.get("target_term")
+        else:
+            tier = source_term = target_term = None
         ok = decide_candidate(
             cid,
             accept=accept,
-            tier=payload.get("tier") or payload.get("proposed_tier"),
-            source_term=payload.get("source_term"),
-            target_term=payload.get("target_term"),
+            tier=tier if tier in ALLOWED_GLOSSARY_TIERS else None,
+            source_term=source_term if isinstance(source_term, str) else None,
+            target_term=target_term if isinstance(target_term, str) else None,
             commit=False,
         )
         if ok:
@@ -382,4 +427,4 @@ def decide_candidates_bulk(items: List[Any], *, accept: bool) -> Dict[str, Any]:
         else:
             skipped += 1
     db.session.commit()
-    return {"updated": updated, "skipped": skipped, "accepted": bool(accept)}
+    return {"updated": updated, "skipped": skipped, "denied": denied, "accepted": bool(accept)}

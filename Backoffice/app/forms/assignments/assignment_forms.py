@@ -82,7 +82,7 @@ class ProjectAssignmentSettingsForm(AssignmentSharedSettingsMixin, FlaskForm):
     def validate(self, extra_validators=None):
         if not super().validate(extra_validators):
             return False
-        from app.routes.admin.assignment_management import _validate_submission_review_recipient_form
+        from app.services.assignments.review_recipients import _validate_submission_review_recipient_form
 
         return _validate_submission_review_recipient_form(self)
 

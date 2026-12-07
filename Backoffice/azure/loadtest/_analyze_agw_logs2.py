@@ -99,5 +99,3 @@ for action in ("Blocked", "Detected", "Matched"):
     n = sum(1 for r in fw if (r.get("Action") or "").lower() == action.lower())
     if n:
         print(f"Firewall {action}: {n}")
-
-PY

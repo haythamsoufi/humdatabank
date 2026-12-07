@@ -1066,6 +1066,7 @@ def send_welcome_email(user, existing_log=None):
             log = log_email_attempt(notification_id, user.id, user.email, t['subject'])
         elif notification_id and not log.notification_id:
             log.notification_id = notification_id
+            from app.extensions import db
             db.session.commit()
 
         # Send email

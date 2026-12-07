@@ -15,6 +15,7 @@ from app.utils.api.api_errors import ClientInputError
 from app.utils.api.api_responses import GENERIC_ERROR_MESSAGE, json_ok
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
 
 from plugins.global_award.constants import (
@@ -283,6 +284,10 @@ def _run_import(slot: str = SLOT_LOGFRAME):
         valid, error_msg, _ext = validate_upload_extension_and_mime(upload, EXCEL_EXTENSIONS)
         if not valid:
             flash(error_msg or "Invalid file type.", "danger")
+            return None
+        scan_error = check_upload_safe(upload, label=upload.filename)  # fails closed outside DEBUG (SEC-2)
+        if scan_error:
+            flash(scan_error, "danger")
             return None
         filename = _display_filename(upload.filename)
         data = upload.read()

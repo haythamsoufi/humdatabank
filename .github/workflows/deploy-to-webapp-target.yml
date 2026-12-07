@@ -1,6 +1,20 @@
 # Called by deploy-to-webapp.yml. Not run from the Actions UI.
 # One invocation builds and deploys a single environment (Staging or Production).
 #
+# Pipeline: verify -> build -> deploy -> smoke test
+#   verify  Production only from `main`; the commit must have a green "Backoffice CI gate" (OPS-2).
+#   build   Docker image tagged with the immutable commit SHA (plus the mutable env tag).
+#   deploy  Points the App Service at the immutable `:<sha>` tag, uploads static assets, restarts.
+#   smoke   Polls /health/ready until the app reports the new GIT_SHA (OPS-8).
+#
+# Rollback (OPS-8/OPS-22): run "Deploy to Webapp" with `rollback_to_sha` = a previously deployed
+# commit SHA. The build is skipped and the app is repointed at the existing `:<sha>` image.
+# See Backoffice/docs/runbooks/deployment/azure-app-service.md.
+#
+# Azure auth: service-principal secret (AZURE_CREDENTIALS) by default; set the repository/environment
+# variable AZURE_USE_OIDC=true plus AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID for
+# passwordless OIDC (OPS-13; the federated credential must be created in Entra - see SETUP.md).
+#
 # Docs for the Azure Web Apps Deploy action: https://github.com/Azure/webapps-deploy
 # More GitHub Actions for Azure: https://github.com/Azure/actions
 #
@@ -25,6 +39,21 @@ on:
         required: false
         default: true
         type: boolean
+      enable_ssh_server:
+        description: 'Build the image variant that includes sshd (ENABLE_SSH_SERVER=true). Staging troubleshooting only.'
+        required: false
+        default: false
+        type: boolean
+      rollback_to_sha:
+        description: 'Skip the build and redeploy the existing image :<sha> (full 40-char commit SHA)'
+        required: false
+        default: ''
+        type: string
+      skip_ci_check:
+        description: 'Skip the green-CI verification. Honoured for Staging only; Production always verifies.'
+        required: false
+        default: false
+        type: boolean
 
 env:
   EFFECTIVE_ENV: ${{ inputs.environment }}
@@ -32,17 +61,105 @@ env:
   # Environment-scoped mutable tags in ACR. Never share one tag across prod and staging —
   # prod DOCKER_ENABLE_CI (if enabled) auto-pulls when its tag is pushed.
   IMAGE_TAG: ${{ inputs.environment == 'Production' && 'production' || 'staging' }}
+  IMAGE_REPO: ifrcimage.azurecr.io/databank_backend
+
+# One deployment per environment at a time; a queued deploy waits instead of racing the running one.
+concurrency:
+  group: deploy-webapp-${{ inputs.environment }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  # ── Gate: right branch, green CI ────────────────────────────────────────────
+  verify:
+    name: Verify branch and CI
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      REF: ${{ github.ref }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      ROLLBACK_SHA: ${{ inputs.rollback_to_sha }}
+      SKIP_CI_CHECK: ${{ inputs.skip_ci_check }}
+      CI_CHECK_NAME: Backoffice CI gate
+    steps:
+      - name: Production deploys only run from main
+        run: |
+          set -euo pipefail
+          if [ "${ENVIRONMENT}" = "Production" ] && [ "${REF}" != "refs/heads/main" ]; then
+            echo "::error::Production can only be deployed from the main branch (this run is on ${REF})."
+            exit 1
+          fi
+          echo "Branch check OK: environment=${ENVIRONMENT} ref=${REF}"
+
+      - name: Validate rollback SHA
+        if: inputs.rollback_to_sha != ''
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "${ROLLBACK_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::rollback_to_sha must be a full 40-character lowercase commit SHA."
+            exit 1
+          fi
+          echo "Rollback requested to ${ROLLBACK_SHA}; the image was built (and CI-verified) when that commit was first deployed."
+
+      # Reads the check run attached to this commit (read-only API call). Waits for an in-flight run
+      # so "merge, then immediately deploy" works, and fails if CI failed or never ran for this SHA.
+      - name: Require a green "Backoffice CI gate" for this commit
+        if: inputs.rollback_to_sha == ''
+        run: |
+          set -euo pipefail
+          if [ "${SKIP_CI_CHECK}" = "true" ]; then
+            if [ "${ENVIRONMENT}" = "Production" ]; then
+              echo "::error::skip_ci_check is not allowed for Production."
+              exit 1
+            fi
+            echo "::warning::CI verification skipped by request (Staging only)."
+            exit 0
+          fi
+
+          for attempt in $(seq 1 40); do
+            result="$(gh api "repos/${REPO}/commits/${SHA}/check-runs?per_page=100" \
+              --jq "[.check_runs[] | select(.name == \"${CI_CHECK_NAME}\")] | sort_by(.started_at) | last // empty | \"\(.status) \(.conclusion // \"none\")\"")"
+            echo "[${attempt}/40] ${CI_CHECK_NAME} for ${SHA}: ${result:-<no check run found>}"
+            case "${result}" in
+              "completed success")
+                echo "CI is green for ${SHA}."
+                exit 0
+                ;;
+              "completed "*)
+                echo "::error::${CI_CHECK_NAME} finished with '${result#completed }' for ${SHA}. Fix CI before deploying."
+                exit 1
+                ;;
+              "")
+                if [ "${attempt}" -ge 4 ]; then
+                  echo "::error::No '${CI_CHECK_NAME}' check run exists for ${SHA}. Push/merge so Backoffice CI runs on this exact commit first."
+                  exit 1
+                fi
+                ;;
+            esac
+            sleep 30
+          done
+          echo "::error::Timed out waiting for ${CI_CHECK_NAME} on ${SHA}."
+          exit 1
+
+  build:
+    needs: verify
+    if: inputs.rollback_to_sha == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     environment: ${{ inputs.environment == 'Production' && 'production' || 'staging' }}
     permissions:
       contents: read #This is required for actions/checkout
+    outputs:
+      image_sha_tag: ${{ steps.tags.outputs.image_sha_tag }}
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Needed so we can diff against the previous commit to detect dependency changes.
           fetch-depth: 2
@@ -71,6 +188,36 @@ jobs:
             echo "No previous commit available; treating as deps change to warm cache."
             echo "deps_changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # The default image has no sshd. The SSH variant gets its own immutable tag and never moves
+      # the mutable staging|production tag, so an SSH build cannot become the long-lived image by accident.
+      - name: Compute image tags
+        id: tags
+        shell: bash
+        env:
+          ENABLE_SSH_SERVER: ${{ inputs.enable_ssh_server }}
+        run: |
+          set -euo pipefail
+          if [ "${ENABLE_SSH_SERVER}" = "true" ]; then
+            sha_tag="${GITHUB_SHA}-ssh"
+            tags="${IMAGE_REPO}:${sha_tag}"
+            echo "::warning::Building the SSH-enabled image variant (${sha_tag}); the mutable ${IMAGE_TAG} tag is NOT updated."
+          else
+            sha_tag="${GITHUB_SHA}"
+            tags="${IMAGE_REPO}:${sha_tag}"$'\n'"${IMAGE_REPO}:${IMAGE_TAG}"
+          fi
+          echo "image_sha_tag=${sha_tag}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "${tags}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # Quarto is baked into the image and verified against this checksum (OPS-7). Set the repository
+      # variable QUARTO_SHA256 to the sha256 of the quarto-<QUARTO_VERSION>-linux-amd64.deb release asset.
+      - name: Warn when the Quarto checksum is not configured
+        if: vars.QUARTO_SHA256 == ''
+        run: echo "::warning::vars.QUARTO_SHA256 is empty - the Quarto download in the image build is NOT checksum-verified. Set the repository variable (see Backoffice/Dockerfile)."
 
       - name: Free disk space
         run: |
@@ -108,10 +255,10 @@ jobs:
           df -h
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Log in to container registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ifrcimage.azurecr.io
           username: ${{ secrets.ACR_USERNAME }}
@@ -150,14 +297,12 @@ jobs:
 
       - name: Build and push container image (fast path; no cache export)
         if: steps.deps.outputs.deps_changed != 'true'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: ./Backoffice
           file: ./Backoffice/Dockerfile
           push: true
-          tags: |
-            ifrcimage.azurecr.io/databank_backend:${{ env.IMAGE_TAG }}
-            ifrcimage.azurecr.io/databank_backend:${{ github.sha }}
+          tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=registry,ref=ifrcimage.azurecr.io/databank_backend:buildcache
           platforms: linux/amd64
           provenance: false
@@ -171,17 +316,17 @@ jobs:
             GIT_SHA=${{ github.sha }}
             RELEASE_VERSION=${{ env.EFFECTIVE_RELEASE_LABEL }}
             LATEST_RELEASE_TAG=${{ steps.gh_release.outputs.tag_name }}
+            ENABLE_SSH_SERVER=${{ inputs.enable_ssh_server }}
+            QUARTO_SHA256=${{ vars.QUARTO_SHA256 }}
 
       - name: Build and push container image (update registry build cache)
         if: steps.deps.outputs.deps_changed == 'true'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: ./Backoffice
           file: ./Backoffice/Dockerfile
           push: true
-          tags: |
-            ifrcimage.azurecr.io/databank_backend:${{ env.IMAGE_TAG }}
-            ifrcimage.azurecr.io/databank_backend:${{ github.sha }}
+          tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=registry,ref=ifrcimage.azurecr.io/databank_backend:buildcache
           # Full cache export is expensive (~2 minutes), so only do it when deps change.
           # A Both run may export this shared tag from two builds at once; one write wins.
@@ -195,6 +340,8 @@ jobs:
             GIT_SHA=${{ github.sha }}
             RELEASE_VERSION=${{ env.EFFECTIVE_RELEASE_LABEL }}
             LATEST_RELEASE_TAG=${{ steps.gh_release.outputs.tag_name }}
+            ENABLE_SSH_SERVER=${{ inputs.enable_ssh_server }}
+            QUARTO_SHA256=${{ vars.QUARTO_SHA256 }}
 
       - name: Clean up Docker resources
         if: always()
@@ -214,17 +361,25 @@ jobs:
 
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: build
+    timeout-minutes: 30
+    needs: [verify, build]
+    # build is skipped on a rollback; anything else must have succeeded.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     environment: ${{ inputs.environment == 'Production' && 'production' || 'staging' }}
     permissions:
       contents: read
+      id-token: write # only used when AZURE_USE_OIDC=true (azure/login OIDC); inert otherwise
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      # Immutable image: the commit SHA (or SHA-ssh variant), or the SHA being rolled back to.
+      DEPLOY_IMAGE_TAG: ${{ inputs.rollback_to_sha != '' && inputs.rollback_to_sha || needs.build.outputs.image_sha_tag }}
+      EXPECTED_GIT_SHA: ${{ inputs.rollback_to_sha != '' && inputs.rollback_to_sha || github.sha }}
+    outputs:
+      app_name: ${{ steps.config.outputs.app_name }}
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set deployment target
         id: config
@@ -239,12 +394,46 @@ jobs:
             echo "subscription=f585c1c3-801b-4641-8d7f-145aa50ffb04" >> "$GITHUB_OUTPUT"
           fi
 
+      # Azure auth first so the previous image can be recorded for rollback. Two variants (OPS-13):
+      # secret-based service principal (default) or passwordless OIDC when AZURE_USE_OIDC=true.
+      - name: Azure login (service principal secret)
+        if: vars.AZURE_USE_OIDC != 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Azure login (OIDC, no stored secret)
+        if: vars.AZURE_USE_OIDC == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ steps.config.outputs.subscription }}
+
+      - name: Record the currently deployed image (rollback reference)
+        run: |
+          set -euo pipefail
+          az account set --subscription "${{ steps.config.outputs.subscription }}"
+          current="$(az webapp config show \
+            --name "${{ steps.config.outputs.app_name }}" \
+            --resource-group "${{ steps.config.outputs.resource_group }}" \
+            --query linuxFxVersion --output tsv || true)"
+          echo "Previous image (linuxFxVersion): ${current:-unknown}"
+          {
+            echo "### Deploy ${{ env.EFFECTIVE_ENV }}"
+            echo "- New image tag: \`${DEPLOY_IMAGE_TAG}\`"
+            echo "- Previous image: \`${current:-unknown}\`"
+            echo "- Roll back by re-running **Deploy to Webapp** with \`rollback_to_sha\` set to the previous commit SHA."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Deploy to Azure Web App
-        uses: azure/webapps-deploy@v2
+        uses: azure/webapps-deploy@5cfb776471c748b351e1ebf5770e208a54ace016 # v2
         with:
           app-name: ${{ steps.config.outputs.app_name }}
-          images: 'ifrcimage.azurecr.io/databank_backend:${{ env.IMAGE_TAG }}'
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          # Immutable tag: App Service cannot silently keep running a stale mutable tag.
+          images: '${{ env.IMAGE_REPO }}:${{ env.DEPLOY_IMAGE_TAG }}'
+          # Empty in OIDC mode so the action uses the az login context above.
+          publish-profile: ${{ vars.AZURE_USE_OIDC == 'true' && '' || secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
 
       - name: Set static blob target for environment
         id: static_config
@@ -260,6 +449,8 @@ jobs:
       # AzCopy sets Cache-Control during the copy (JS/CSS must-revalidate, other files immutable).
       # Production → container "static"   Staging → container "static-staging" (isolated assets).
       # Required GitHub secret: AZURE_STORAGE_CONNECTION_STRING (same storage account as uploads).
+      # A rollback re-uploads the static files of the commit this workflow runs from (the workflow
+      # ref), so run the rollback from the ref whose assets match the image being restored.
       - name: Install AzCopy
         run: |
           if command -v azcopy >/dev/null 2>&1; then
@@ -291,21 +482,54 @@ jobs:
           echo "Uploaded static assets to container '${STATIC_BLOB_CONTAINER}'; STATIC_CDN_URL=${STATIC_CDN_URL}"
           echo "Ensure this Web App has app setting STATIC_CDN_URL=${STATIC_CDN_URL} (set once per app)."
 
-      # Mutable ACR tags (staging|production) are not pulled again unless the App Service recycles.
-      # DOCKER_ENABLE_CI is false on production, so the workflow restarts the Web App itself
-      # (az webapp restart), not an in-app HTTP route. Runs after the blob upload.
-      # Requires AZURE_CREDENTIALS for the target subscription (GitHub environment secret).
-      - name: Azure login
-        if: inputs.restart_after_deploy
-        uses: azure/login@v3
-        with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
-
+      # webapps-deploy already points the app at the new immutable tag (which recycles it); the explicit
+      # restart is kept for settings-only changes and for apps where DOCKER_ENABLE_CI is off.
       - name: Restart Azure Web App
         if: inputs.restart_after_deploy
         run: |
           set -euo pipefail
-          az account set --subscription "${{ steps.config.outputs.subscription }}"
           az webapp restart \
             --name "${{ steps.config.outputs.app_name }}" \
             --resource-group "${{ steps.config.outputs.resource_group }}"
+
+  # ── Smoke test: the NEW build must come up healthy (OPS-8) ──────────────────
+  smoke:
+    name: Smoke test /health/ready
+    needs: deploy
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment == 'Production' && 'production' || 'staging' }}
+    permissions:
+      contents: read
+    env:
+      # Set APP_BASE_URL as an environment variable on the `staging` and `production` GitHub
+      # environments (e.g. https://databank.example.org). No trailing slash.
+      APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+      EXPECTED_GIT_SHA: ${{ inputs.rollback_to_sha != '' && inputs.rollback_to_sha || github.sha }}
+    steps:
+      - name: Poll /health/ready until it reports the deployed GIT_SHA
+        run: |
+          set -uo pipefail
+          if [ -z "${APP_BASE_URL}" ]; then
+            echo "::warning::APP_BASE_URL is not configured for this environment - smoke test SKIPPED. Set the GitHub environment variable APP_BASE_URL to enable it."
+            exit 0
+          fi
+          url="${APP_BASE_URL%/}/health/ready"
+          echo "Waiting for ${url} to report git_sha=${EXPECTED_GIT_SHA}"
+          for attempt in $(seq 1 40); do
+            code="$(curl -sS -o /tmp/ready.json -w '%{http_code}' --max-time 15 "${url}" || echo 000)"
+            body="$(cat /tmp/ready.json 2>/dev/null || true)"
+            reported="$(printf '%s' "${body}" | jq -r '.git_sha // empty' 2>/dev/null || true)"
+            echo "[${attempt}/40] HTTP ${code} git_sha=${reported:-?}"
+            if [ "${code}" = "200" ] && [ "${reported}" = "${EXPECTED_GIT_SHA}" ]; then
+              echo "Smoke test passed: new build is ready."
+              printf '%s\n' "${body}" | jq . || true
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::${url} did not become ready with git_sha=${EXPECTED_GIT_SHA} within 10 minutes. Last response (HTTP ${code}):"
+          echo "${body}"
+          echo "::error::Roll back: re-run 'Deploy to Webapp' with rollback_to_sha = the previous commit SHA (see the deploy job summary)."
+          exit 1

@@ -26,7 +26,7 @@
     const WOMEN_INDICATORS = {
         leadership: {
             id: 722,
-            label: 'Leadership Roles',
+            label: window.t('Leadership Roles'),
             fallbackPatterns: [/\bgoverning\s+board\b/i, /\bleadership\b/i]
         },
         volunteering: {
@@ -508,8 +508,8 @@
         summary.sexAgeCoveragePercentage = percentage(summary.sexAgeDisaggregatedRows, summary.eligibleRows);
 
         const coverageStatus = [
-            { label: 'Reported with disaggregation', value: summary.disaggregatedRows },
-            { label: 'Reported total only', value: summary.totalOnlyRows },
+            { label: window.t('Reported with disaggregation'), value: summary.disaggregatedRows },
+            { label: window.t('Reported total only'), value: summary.totalOnlyRows },
             { label: 'Missing', value: summary.missingRows }
         ].filter(item => item.value > 0);
 

@@ -663,14 +663,22 @@ MOBILE_ENDPOINT_REGISTRY = [
      ),
      'flutter': 'CountryDetailScreen'},
     {'group': 'Public Data', 'path': '/api/mobile/v1/data/go-documents', 'methods': ['GET'],
-     'auth': 'public', 'rate_limited': True, 'paginated': False,
+     'auth': 'public', 'rate_limited': True, 'paginated': True,
+     'query_params': [
+         {'name': 'page', 'description': 'Country page (default 1).'},
+         {'name': 'per_page', 'description': 'Countries per page (default 300, max 500). Each country list is capped at 500 documents.'},
+     ],
      'description': (
-         'GO document lists for every country in one payload (data.by_country). '
+         'GO document lists for every country (data.by_country), paged by country. '
          'The app reads one country from this list instead of calling the per-country route.'
      ),
      'flutter': 'PublicBrowsePrefetch (AppConfig.mobileGoDocumentsEndpoint)'},
     {'group': 'Public Data', 'path': '/api/mobile/v1/data/country-profile/<iso3>/go-documents', 'methods': ['GET'],
-     'auth': 'public', 'rate_limited': True,
+     'auth': 'public', 'rate_limited': True, 'paginated': True,
+     'query_params': [
+         {'name': 'page', 'description': 'Document page (default 1).'},
+         {'name': 'per_page', 'description': 'Documents per page (default and max 500).'},
+     ],
      'description': (
          'Public IFRC GO documents for one country: emergency appeals, operations updates, '
          'DREF and other appeal files, plus public situation reports. '
@@ -741,6 +749,17 @@ MOBILE_ENDPOINT_REGISTRY = [
          '(Plan, Mid-Year Report, Annual Report) for the client document catalogue.'
      ),
      'flutter': 'PublicResourcesProvider'},
+    {'group': 'Public Data', 'path': '/api/mobile/v1/data/unified-planning-documents', 'methods': ['GET'],
+     'auth': 'public', 'rate_limited': True, 'paginated': False,
+     'description': (
+         'Visible IFRC PublicSiteAppeals rows (Plan, Mid-Year Report, Annual Report). '
+         'Optional typeLabels (ids or Plan/MYR/AR). Server holds IFRC credentials; 10 requests/min.'
+     ),
+     'flutter': 'PublicResourcesProvider',
+     'query_params': [
+         {'name': 'typeLabels', 'type': 'text', 'placeholder': 'Plan,AR',
+          'description': 'Repeatable and/or comma-separated type ids or labels. Default: all three types.'},
+     ]},
     {'group': 'Public Data', 'path': '/api/mobile/v1/data/unified-planning-thumbnail', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True,
      'description': (

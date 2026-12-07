@@ -104,7 +104,7 @@ export function registerStructuredPayloadListener() {
                 },
                 body: JSON.stringify({ rows: exportRows })
             });
-            if (!res.ok) throw new Error('Excel export failed: ' + res.status);
+            if (!res.ok) throw new Error(window.tf('Excel export failed: %(status)s', { status: res.status }));
             var blob = await res.blob();
             var url = URL.createObjectURL(blob);
             var a = document.createElement('a');
@@ -175,8 +175,8 @@ export function registerStructuredPayloadListener() {
         downloadBtn.type = 'button';
         downloadBtn.className = 'chat-floating-table-export-btn';
         downloadBtn.textContent = 'Excel';
-        downloadBtn.setAttribute('aria-label', 'Download table as Excel');
-        downloadBtn.title = 'Download table as Excel';
+        downloadBtn.setAttribute('aria-label', window.t('Download table as Excel'));
+        downloadBtn.title = window.t('Download table as Excel');
         downloadBtn.style.cssText = 'padding:3px 8px;border:1px solid var(--humdb-border,#cbd5e1);border-radius:5px;font-size:12px;background:#fff;color:var(--humdb-text,#1e293b);cursor:pointer;flex-shrink:0;';
         var controls = document.createElement('div');
         controls.style.cssText = 'display:flex;align-items:center;gap:6px;';
@@ -319,7 +319,7 @@ export function registerStructuredPayloadListener() {
 
     function showChartLoadError(chartEl) {
         if (!chartEl) return;
-        chartEl.textContent = 'Chart could not be loaded.';
+        chartEl.textContent = window.t('Chart could not be loaded.');
         chartEl.style.cssText += 'display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:12px;';
     }
 
@@ -402,7 +402,7 @@ export function registerStructuredPayloadListener() {
         iconEl.className = 'fas fa-globe';
         iconEl.setAttribute('aria-hidden', 'true');
         meta.appendChild(iconEl);
-        meta.appendChild(document.createTextNode('World Map'));
+        meta.appendChild(document.createTextNode(window.t('World Map')));
         if (payload.metric) {
             meta.appendChild(document.createTextNode(' \u00B7 '));
             var metricSpan = document.createElement('span');
@@ -434,7 +434,7 @@ export function registerStructuredPayloadListener() {
             hint.appendChild(fullViewLink);
             hint.appendChild(document.createTextNode('.'));
         } else {
-            hint.textContent = 'Open the full view to see the interactive map.';
+            hint.textContent = window.t('Open the full view to see the interactive map.');
         }
         body.appendChild(hint);
         card.appendChild(body);

@@ -38,7 +38,7 @@ async function parseDiscussionJsonResponse(response) {
         const data = await response.json();
         return { ok: true, data };
     } catch (_) {
-        return { ok: false, error: 'Invalid JSON response' };
+        return { ok: false, error: window.t('Invalid JSON response') };
     }
 }
 
@@ -258,7 +258,7 @@ function removeCommentFromAllViews(commentId) {
             const empty = document.createElement('p');
             empty.className = 'text-sm text-gray-500 italic';
             empty.id = list.id ? `${list.id}-empty` : 'discussion-empty-state';
-            empty.textContent = 'No comments yet.';
+            empty.textContent = window.t('No comments yet.');
             list.appendChild(empty);
         }
     });
@@ -271,10 +271,10 @@ function removeCommentFromAllViews(commentId) {
 async function patchDiscussionComment(commentId, body, maxLength) {
     const trimmed = (body || '').trim();
     if (!trimmed) {
-        return { ok: false, error: 'Comment body is required' };
+        return { ok: false, error: window.t('Comment body is required') };
     }
     if (trimmed.length > maxLength) {
-        return { ok: false, error: `Comment exceeds maximum length of ${maxLength} characters` };
+        return { ok: false, error: window.tf('Comment exceeds maximum length of %(max)s characters', { max: maxLength }) };
     }
 
     const fetchFn = (window.getCsrfAwareFetch && window.getCsrfAwareFetch()) || fetch;
@@ -308,7 +308,7 @@ async function deleteDiscussionComment(commentId) {
     });
     const parsed = await parseDiscussionJsonResponse(response);
     if (!parsed.ok) {
-        return { ok: false, error: parsed.error || 'Failed to delete comment' };
+        return { ok: false, error: parsed.error || window.t('Failed to delete comment') };
     }
     return { ok: true };
 }
@@ -375,9 +375,9 @@ async function saveCommentEdit(commentEl) {
 }
 
 function confirmDeleteComment(onConfirm) {
-    const title = getDiscussionI18nString('i18nDeleteTitle', 'Delete comment?');
-    const message = getDiscussionI18nString('i18nDeleteConfirm', 'Delete this comment? This cannot be undone.');
-    const deleteLabel = getDiscussionI18nString('i18nDelete', 'Delete comment');
+    const title = getDiscussionI18nString('i18nDeleteTitle', window.t('Delete comment?'));
+    const message = getDiscussionI18nString('i18nDeleteConfirm', window.t('Delete this comment? This cannot be undone.'));
+    const deleteLabel = getDiscussionI18nString('i18nDelete', window.t('Delete comment'));
     const cancelLabel = getDiscussionI18nString('i18nCancel', 'Cancel');
 
     if (typeof window.showConfirmation === 'function') {
@@ -393,7 +393,7 @@ async function handleDeleteComment(commentEl) {
         const result = await deleteDiscussionComment(commentId);
         if (!result.ok) {
             if (window.showAlert) {
-                window.showAlert(result.error || 'Failed to delete comment', 'error');
+                window.showAlert(result.error || window.t('Failed to delete comment'), 'error');
             }
             return;
         }
@@ -504,7 +504,7 @@ function updatePreviewContent(previewContent, comment) {
 
         empty.className = 'text-xs text-gray-500 italic px-0.5';
 
-        empty.textContent = 'No comments yet.';
+        empty.textContent = window.t('No comments yet.');
 
         previewContent.appendChild(empty);
 
@@ -582,7 +582,7 @@ async function postDiscussionComment({ aesId, body, maxLength, errorEl, onSucces
 
         if (errorEl) {
 
-            errorEl.textContent = 'Comment body is required';
+            errorEl.textContent = window.t('Comment body is required');
 
             errorEl.classList.remove('hidden');
 
@@ -596,7 +596,7 @@ async function postDiscussionComment({ aesId, body, maxLength, errorEl, onSucces
 
         if (errorEl) {
 
-            errorEl.textContent = `Comment exceeds maximum length of ${maxLength} characters`;
+            errorEl.textContent = window.tf('Comment exceeds maximum length of %(max)s characters', { max: maxLength });
 
             errorEl.classList.remove('hidden');
 
@@ -641,7 +641,7 @@ async function postDiscussionComment({ aesId, body, maxLength, errorEl, onSucces
     const parsed = await parseDiscussionJsonResponse(response);
     if (!parsed.ok) {
         if (errorEl) {
-            errorEl.textContent = parsed.error || 'Failed to post comment';
+            errorEl.textContent = parsed.error || window.t('Failed to post comment');
             errorEl.classList.remove('hidden');
         }
         return false;
@@ -840,7 +840,7 @@ function initDiscussionSidebar() {
 
             if (!ok && errorEl && !errorEl.textContent) {
 
-                errorEl.textContent = 'Failed to post comment';
+                errorEl.textContent = window.t('Failed to post comment');
 
                 errorEl.classList.remove('hidden');
 
@@ -850,7 +850,7 @@ function initDiscussionSidebar() {
 
             if (errorEl) {
 
-                errorEl.textContent = 'Failed to post comment';
+                errorEl.textContent = window.t('Failed to post comment');
 
                 errorEl.classList.remove('hidden');
 
@@ -926,7 +926,7 @@ function initDiscussionFormItems() {
 
                 if (!ok && errorEl && !errorEl.textContent) {
 
-                    errorEl.textContent = 'Failed to post comment';
+                    errorEl.textContent = window.t('Failed to post comment');
 
                     errorEl.classList.remove('hidden');
 
@@ -936,7 +936,7 @@ function initDiscussionFormItems() {
 
                 if (errorEl) {
 
-                    errorEl.textContent = 'Failed to post comment';
+                    errorEl.textContent = window.t('Failed to post comment');
 
                     errorEl.classList.remove('hidden');
 

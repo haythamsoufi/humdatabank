@@ -78,7 +78,7 @@ class DocumentModalManager {
 
         this.uploadText = this.documentUploadTriggerLabel;
         this.defaultUploadLabelText =
-            (this.documentUploadTriggerLabel?.textContent || 'Upload a file').trim();
+            (this.documentUploadTriggerLabel?.textContent || window.t('Upload a file')).trim();
         this.defaultText = this.defaultUploadLabelText;
     }
 
@@ -208,7 +208,7 @@ class DocumentModalManager {
                 // Validate date ranges
                 if (!this.validateDateRanges()) {
                     e.preventDefault();
-                    if (window.showAlert) window.showAlert('Please correct the date range errors before submitting.', 'warning');
+                    if (window.showAlert) window.showAlert(window.t('Please correct the date range errors before submitting.'), 'warning');
                     return false;
                 }
 
@@ -764,7 +764,7 @@ class DocumentModalManager {
 
             if (startYear && endYear && startYear > endYear) {
                 isValid = false;
-                errorMessage = 'Start year cannot be later than end year.';
+                errorMessage = window.t('Start year cannot be later than end year.');
                 this.markDateFieldInvalid('start-year');
                 this.markDateFieldInvalid('end-year');
                 this.showCombinedDateValidationError('year-range-fields', errorMessage);
@@ -782,7 +782,7 @@ class DocumentModalManager {
 
                 if (startDate > endDate) {
                     isValid = false;
-                    errorMessage = 'Start period cannot be later than end period.';
+                    errorMessage = window.t('Start period cannot be later than end period.');
                     this.showDateValidationError('start-month-year', errorMessage);
                     this.showDateValidationError('start-month', errorMessage);
                     this.showDateValidationError('end-month-year', errorMessage);
@@ -1386,9 +1386,9 @@ function deleteThumbnail(entityId, languageCode, entityType) {
     });
     };
     if (window.showDangerConfirmation) {
-        window.showDangerConfirmation(confirmMsg, performDelete, null, 'Delete', 'Cancel', 'Confirm Delete');
+        window.showDangerConfirmation(confirmMsg, performDelete, null, 'Delete', 'Cancel', window.t('Confirm Delete'));
     } else if (window.showConfirmation) {
-        window.showConfirmation(confirmMsg, performDelete, null, 'Delete', 'Cancel', 'Confirm Delete');
+        window.showConfirmation(confirmMsg, performDelete, null, 'Delete', 'Cancel', window.t('Confirm Delete'));
     }
 }
 

@@ -358,8 +358,10 @@
     }
 
     function cancelJob(jobId) {
-        if (!window.confirm(t().jobConfirmCancel || 'Stop this job? Entities not yet processed will not be notified.')) return;
-        postAction(jobUrl(urls().backgroundJobCancel, jobId));
+        var msg = t().jobConfirmCancel || window.t('Stop this job? Entities not yet processed will not be notified.');
+        window.confirmAsync(msg).then(function (ok) {
+            if (ok) postAction(jobUrl(urls().backgroundJobCancel, jobId));
+        });
     }
 
     function dismissJob(jobId) {

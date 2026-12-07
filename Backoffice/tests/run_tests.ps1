@@ -24,9 +24,9 @@ $env:FLASK_CONFIG = "testing"
 if ($env:TEST_DATABASE_URL) {
     Write-Host "Database: TEST_DATABASE_URL loaded." -ForegroundColor DarkGray
 } elseif ($env:DATABASE_URL) {
-    Write-Host "Database: DATABASE_URL loaded." -ForegroundColor DarkGray
+    Write-Host "WARNING: only DATABASE_URL is set. Tests ignore it and require TEST_DATABASE_URL (a *_test / test_* DB on localhost)." -ForegroundColor Yellow
 } elseif (Test-Path (Join-Path $PSScriptRoot "..\.env")) {
-    Write-Host "WARNING: Backoffice\.env exists but TEST_DATABASE_URL / DATABASE_URL not found." -ForegroundColor Yellow
+    Write-Host "WARNING: Backoffice\.env exists but TEST_DATABASE_URL not found (required; DATABASE_URL is never used for tests)." -ForegroundColor Yellow
 } else {
     Write-Host "WARNING: No Backoffice\.env and no database URL in environment." -ForegroundColor Yellow
 }

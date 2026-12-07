@@ -21,7 +21,7 @@ from flask import current_app, g, make_response, render_template, request
 
 from app.utils.http.request_utils import is_static_asset_request
 
-_HEALTH_PATHS = frozenset({"/health"})
+_HEALTH_PATHS = frozenset({"/health", "/health/live", "/health/ready"})
 _LOCK_EXEMPT_BLUEPRINTS = frozenset({"indicator_bank_compat"})
 
 

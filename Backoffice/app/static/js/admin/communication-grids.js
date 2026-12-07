@@ -372,7 +372,7 @@ class CommunicationsGridManager {
                         titleField: 'user_title',
                         activeField: 'user_active',
                         profileColorField: 'user_profile_color',
-                        fallbackLabel: 'Unknown User',
+                        fallbackLabel: window.t('Unknown User'),
                         showEmail: true
                     });
                     return '<div class="notification-user-cell flex items-center gap-2" style="width:100%;min-width:0;overflow:hidden">'
@@ -1037,7 +1037,7 @@ class CampaignsGridManager {
                         titleField: 'created_by_title',
                         activeField: 'created_by_active',
                         profileColorField: 'created_by_profile_color',
-                        fallbackLabel: 'Unknown User',
+                        fallbackLabel: window.t('Unknown User'),
                         showEmail: false
                     });
                 },

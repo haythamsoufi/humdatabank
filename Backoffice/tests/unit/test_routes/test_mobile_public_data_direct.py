@@ -1206,7 +1206,7 @@ class TestUnifiedPlanningThumbnail:
             ):
                 with patch('app.utils.mobile.mobile_auth.enforce_api_or_csrf_protection'), \
                      patch(
-                         'app.routes.ai_documents.helpers._validate_ifrc_fetch_url',
+                         'app.services.ai.documents.pipeline_helpers._validate_ifrc_fetch_url',
                          return_value=(True, ''),
                      ):
                     resp = unified_planning_thumbnail()

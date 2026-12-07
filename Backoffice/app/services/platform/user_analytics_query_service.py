@@ -11,9 +11,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
-from contextlib import suppress
 from flask import current_app
-from sqlalchemy import and_, desc, exists, func, inspect, or_
+from sqlalchemy import and_, desc, exists, func, or_
 from sqlalchemy.orm import Query, joinedload
 
 from app import db
@@ -47,19 +46,23 @@ from app.services.platform.user_analytics_service import (
     user_session_log_active_duration_seconds_sql,
     user_session_log_wall_seconds_sql,
 )
+from app.services.platform.admin_dashboard_stats import get_dashboard_stats_cached
 from app.utils.common.datetime_helpers import iso_utc, utcnow
 from app.utils.activity.page_view_paths import distinct_page_view_path_count
 from app.utils.http.request_utils import parse_bool_arg
 from app.utils.database.sql_utils import safe_ilike_pattern
+from app.utils.database.table_exists import has_table as _has_table_cached
+from app.utils.database.transactions import optional_db_block
 
 
 def has_table(table_name: str) -> bool:
-    """Safely check if a table exists in the database."""
-    try:
-        return inspect(db.engine).has_table(table_name)
-    except Exception as e:
-        current_app.logger.debug("has_table(%s) failed: %s", table_name, e)
-        return False
+    """Safely check if a table exists (memoised, on the session's own connection)."""
+    return _has_table_cached(table_name)
+
+
+def _optional_db_block():
+    """Optional-data DB block (WARNING + ``session.rollback()`` on failure; replaces ``suppress``)."""
+    return optional_db_block("Optional analytics query")
 
 
 def empty_pagination_payload(page: int = 1, per_page: int = 50) -> Dict[str, Any]:
@@ -385,23 +388,30 @@ def get_session_log_page_view_paths(session_id: str) -> Optional[Dict[str, Any]]
 
 
 def get_admin_dashboard_stats() -> Dict[str, Any]:
-    """Platform-wide dashboard statistics shared by admin web and mobile APIs."""
+    """Platform-wide dashboard statistics shared by admin web and mobile APIs.
+
+    Same global payload for every caller, so it is cached briefly (see ``admin_dashboard_stats``).
+    """
+    return get_dashboard_stats_cached(("admin_api_dashboard",), _compute_admin_dashboard_stats)
+
+
+def _compute_admin_dashboard_stats() -> Dict[str, Any]:
     stats = get_platform_stats(user_scoped=False)
 
     assignment_count = 0
-    with suppress(Exception):
+    with _optional_db_block():
         from app.services.assignments.access_service import campaign_only
 
         assignment_count = campaign_only(AssignedForm.query).count()
 
     public_submission_count = 0
-    with suppress(Exception):
+    with _optional_db_block():
         public_submission_count = PublicSubmission.query.count()
 
     week_ago = utcnow() - timedelta(days=7)
 
     recent_logins = 0
-    with suppress(Exception):
+    with _optional_db_block():
         if has_table(UserLoginLog.__tablename__):
             recent_logins = UserLoginLog.query.filter(
                 and_(
@@ -411,14 +421,14 @@ def get_admin_dashboard_stats() -> Dict[str, Any]:
             ).count()
 
     recent_submissions = 0
-    with suppress(Exception):
+    with _optional_db_block():
         recent_submissions = PublicSubmission.query.filter(
             PublicSubmission.submitted_at >= week_ago
         ).count()
 
     month_ago = utcnow() - timedelta(days=30)
     active_users = stats.get('total_users', 0)
-    with suppress(Exception):
+    with _optional_db_block():
         if has_table(UserLoginLog.__tablename__):
             active_users = db.session.query(User.id).join(
                 UserLoginLog, User.id == UserLoginLog.user_id
@@ -428,18 +438,18 @@ def get_admin_dashboard_stats() -> Dict[str, Any]:
 
     day_ago = utcnow() - timedelta(days=1)
     failed_logins_24h = 0
-    with suppress(Exception):
+    with _optional_db_block():
         if has_table(SecurityEvent.__tablename__):
             failed_logins_24h = SecurityEvent.query.filter(
                 and_(
                     SecurityEvent.event_type == 'failed_login',
-                    SecurityEvent.occurred_at >= day_ago,
+                    SecurityEvent.timestamp >= day_ago,  # was `occurred_at` (no such column; error was swallowed -> always 0)
                 )
             ).count()
 
     today_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     today_logins = 0
-    with suppress(Exception):
+    with _optional_db_block():
         if has_table(UserLoginLog.__tablename__):
             today_logins = UserLoginLog.query.filter(
                 and_(
@@ -450,7 +460,7 @@ def get_admin_dashboard_stats() -> Dict[str, Any]:
 
     admin_count = 0
     focal_point_count = 0
-    with suppress(Exception):
+    with _optional_db_block():
         from app.models.rbac import RbacRole, RbacUserRole
 
         admin_role_ids = (
@@ -486,12 +496,12 @@ def get_admin_dashboard_stats() -> Dict[str, Any]:
         )
 
     unresolved_security_events = 0
-    with suppress(Exception):
+    with _optional_db_block():
         if has_table(SecurityEvent.__tablename__):
             unresolved_security_events = SecurityEvent.query.filter_by(is_resolved=False).count()
 
     overdue_assignments = 0
-    with suppress(Exception):
+    with _optional_db_block():
         overdue_assignments = AssignmentEntityStatus.query.filter(
             and_(
                 AssignmentEntityStatus.entity_type == 'country',
@@ -502,7 +512,7 @@ def get_admin_dashboard_stats() -> Dict[str, Any]:
         ).count()
 
     pending_public_submissions_count = 0
-    with suppress(Exception):
+    with _optional_db_block():
         pending_public_submissions_count = PublicSubmission.query.filter(
             PublicSubmission.status == PublicSubmissionStatus.pending
         ).count()
@@ -530,7 +540,7 @@ def get_admin_dashboard_stats() -> Dict[str, Any]:
 def get_user_management_overview_stats(*, include_analytics: bool = True) -> Dict[str, Any]:
     """Summary metrics for the Manage Users admin page."""
     total_users = 0
-    with suppress(Exception):
+    with _optional_db_block():
         total_users = User.query.count()
 
     users_without_entity_access = _count_active_users_without_entity_access()
@@ -544,7 +554,7 @@ def get_user_management_overview_stats(*, include_analytics: bool = True) -> Dic
     active_sessions = 0
     if include_analytics:
         today_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-        with suppress(Exception):
+        with _optional_db_block():
             if has_table(UserLoginLog.__tablename__):
                 today_logins = UserLoginLog.query.filter(
                     and_(
@@ -553,7 +563,7 @@ def get_user_management_overview_stats(*, include_analytics: bool = True) -> Dic
                     )
                 ).count()
 
-        with suppress(Exception):
+        with _optional_db_block():
             if has_table(UserSessionLog.__tablename__):
                 active_sessions = UserSessionLog.query.filter(
                     or_(UserSessionLog.is_active.is_(True), UserSessionLog.session_end.is_(None))
@@ -572,7 +582,7 @@ def get_user_management_overview_stats(*, include_analytics: bool = True) -> Dic
 
 def _count_active_users_without_entity_access() -> int:
     """Active users with no entity permissions assigned."""
-    with suppress(Exception):
+    with _optional_db_block():
         has_entity_permission = exists().where(
             UserEntityPermission.user_id == User.id
         )
@@ -584,7 +594,7 @@ def _count_active_users_without_entity_access() -> int:
 
 def _count_active_users_never_logged_in() -> int:
     """Active users with no recorded successful login."""
-    with suppress(Exception):
+    with _optional_db_block():
         if not has_table(UserLoginLog.__tablename__):
             return 0
 
@@ -600,7 +610,7 @@ def _count_active_users_never_logged_in() -> int:
 
 def _count_stale_active_accounts(*, days: int = 90) -> int:
     """Active users whose last successful login was more than ``days`` ago."""
-    with suppress(Exception):
+    with _optional_db_block():
         if not has_table(UserLoginLog.__tablename__):
             return 0
 
@@ -630,7 +640,7 @@ def _count_stale_active_accounts(*, days: int = 90) -> int:
 def _count_new_users_this_week(since: datetime) -> int:
     """Distinct users created since ``since`` (admin, self-service, or SSO)."""
     user_ids = set()
-    with suppress(Exception):
+    with _optional_db_block():
         if has_table(AdminActionLog.__tablename__):
             admin_rows = (
                 AdminActionLog.query.filter(
@@ -643,7 +653,7 @@ def _count_new_users_this_week(since: datetime) -> int:
             )
             user_ids.update(int(row[0]) for row in admin_rows if row[0] is not None)
 
-    with suppress(Exception):
+    with _optional_db_block():
         if has_table(UserActivityLog.__tablename__):
             activity_rows = (
                 UserActivityLog.query.filter(

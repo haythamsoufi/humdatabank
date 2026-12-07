@@ -28,4 +28,5 @@ def upgrade():
 
 
 def downgrade():
+    # Intentionally irreversible: the original 'retrying' status of the rewritten rows is not recorded (see docs/runbooks/data/migration-policy.md).
     pass

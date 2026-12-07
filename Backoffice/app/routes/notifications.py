@@ -30,7 +30,7 @@ from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.security.rate_limiting import per_user_rate_limit_key
 from app.utils.http.request_utils import get_json_or_form, is_json_request
 from app.routes.admin.shared import permission_required
-from app.utils.api.api_responses import json_bad_request, json_created, json_forbidden, json_not_found, json_ok, json_ok_result, json_server_error, json_error_handler, require_json_data
+from app.utils.api.api_responses import json_accepted, json_bad_request, json_created, json_forbidden, json_not_found, json_ok, json_ok_result, json_server_error, json_error_handler, require_json_data
 from app.utils.common.error_handling import handle_json_view_exception
 from app.models import Notification, NotificationType, NotificationCampaign
 from config import Config
@@ -909,7 +909,7 @@ def api_search_notifications():
         search_results = []
         if query:
             try:
-                from sqlalchemy import func, or_
+                from sqlalchemy import String, cast, func, or_
                 from app.models import Notification
                 from sqlalchemy.dialects.postgresql import TSVECTOR
 
@@ -1345,26 +1345,27 @@ def api_admin_send_push():
             # If push is not enabled, ignore redirect URL
             redirect_url = None
 
-        # Ensure user_ids is a list
-        if isinstance(user_ids, str):
-            try:
-                user_ids = [int(id.strip()) for id in user_ids.split(',') if id.strip().isdigit()]
-            except ValueError:
-                return json_bad_request('Invalid user IDs format', success=False)
-        elif not isinstance(user_ids, list):
-            user_ids = [user_ids] if user_ids else []
+        from app.services.email.campaign_broadcast import (
+            audit_preference_override,
+            can_override_preferences,
+            max_broadcast_recipients,
+            normalize_user_ids,
+            resolve_active_recipients,
+        )
 
-        # Validate user IDs exist
+        # Bypassing a user's opt-out is a separate privilege and is always audited.
+        if override_preferences and not can_override_preferences(current_user):
+            return json_forbidden('You do not have permission to override user notification preferences.', success=False)
+
+        user_ids = normalize_user_ids(user_ids)
+        if len(user_ids) > max_broadcast_recipients():
+            error_message = f'Too many recipients (maximum {max_broadcast_recipients()} per send).'
+            flash_if_html(error_message, 'danger')
+            return json_bad_request(error_message, success=False, flash_message=error_message, flash_category='danger')
+
+        # One query, active accounts only
         from app.models import User
-        valid_user_ids = []
-        for user_id in user_ids:
-            try:
-                user_id = int(user_id)
-                user = User.query.get(user_id)
-                if user:
-                    valid_user_ids.append(user_id)
-            except (ValueError, TypeError):
-                continue
+        valid_user_ids = [u.id for u in resolve_active_recipients(user_ids)]
 
         if not valid_user_ids:
             error_message = 'No valid users found. Please select valid users.'
@@ -1464,15 +1465,17 @@ def api_admin_send_push():
             send_push_notifications=False
         )
 
+        if override_preferences and notifications:
+            audit_preference_override('admin_send', len(valid_user_ids), send_email=bool(send_email), send_push=bool(send_push))
+
         if use_campaign_email_template and notifications:
             from app.services.email.campaign_broadcast import send_campaign_broadcast_emails_for_users
 
             send_campaign_broadcast_emails_for_users(
-                user_ids=valid_user_ids,
+                notifications=notifications,
                 template_key=email_template_key,
                 title=title,
                 message=message,
-                notification_type=NotificationType.admin_message,
                 override_preferences=override_preferences,
                 template_html_override=email_template_html,
             )
@@ -1498,10 +1501,7 @@ def api_admin_send_push():
             f"Admin {current_user.id} ({current_user.email}) created {len(notifications)} notification record(s) for custom notification"
         )
 
-        # Only send push notifications if send_push is True
-        result = None
-        total_devices = 0
-        success = False
+        push_payload = None
 
         if send_push:
             # Build notification data payload for push notification
@@ -1516,75 +1516,33 @@ def api_admin_send_push():
             if redirect_url:
                 notification_data['redirect_url'] = redirect_url
 
-            # Send push notifications
-            result = PushNotificationService.send_bulk_push_notifications(
-                user_ids=valid_user_ids,
-                title=title,
-                body=message,
-                data=notification_data,
-                priority=priority
-            )
-
-            current_app.logger.info(
-                f"Admin {current_user.id} ({current_user.email}) sent push notification to {len(valid_user_ids)} users. "
-                f"Result: success={result.get('success')}, total_devices={result.get('total_devices')}, "
-                f"success_count={result.get('total_success')}, failure_count={result.get('total_failure')}"
-            )
-
-            # Determine appropriate message based on result
-            total_devices = result.get('total_devices', 0)
-            success = result.get('success', False)
+            # Push is delivered by a background job (FCM blocks once per device); the request
+            # only queues it, see enqueue_bulk_push() below once the campaign record exists.
+            push_payload = notification_data
 
         # Determine flash message category and message based on delivery methods
         if send_email and send_push:
-            # Both email and push selected
-            if total_devices == 0:
-                flash_message = f"Notification created in database for {len(valid_user_ids)} user(s). Email delivery initiated. Push notification was not sent: selected user(s) have no registered devices. Users will see the notification when they open the app."
-                flash_category = 'warning'
-            elif not success:
-                failed_count = result.get('total_failure', 0)
-                flash_message = f"Notification created in database for {len(valid_user_ids)} user(s). Email delivery initiated. Push notification sent to {result.get('total_success', 0)} device(s), but {failed_count} device(s) failed. Users will see the notification when they open the app."
-                flash_category = 'warning'
-            else:
-                flash_message = f"Notification created. Email delivery initiated. Push notification sent to {len(valid_user_ids)} user(s) ({total_devices} device(s))."
-                flash_category = 'success'
+            flash_message = f"Notification created. Email delivery initiated. Push notification queued for {len(valid_user_ids)} user(s); delivery continues in the background."
+            flash_category = 'success'
         elif send_email:
             # Only email selected
             flash_message = f"Notification created. Email delivery initiated for {len(valid_user_ids)} user(s)."
             flash_category = 'success'
         elif send_push:
-            # Only push selected
-            if total_devices == 0:
-                flash_message = f"Notification created in database for {len(valid_user_ids)} user(s), but push notification was not sent: selected user(s) have no registered devices. Users will see the notification when they open the app."
-                flash_category = 'warning'
-            elif not success:
-                failed_count = result.get('total_failure', 0)
-                flash_message = f"Notification created in database for {len(valid_user_ids)} user(s). Push notification sent to {result.get('total_success', 0)} device(s), but {failed_count} device(s) failed. Users will see the notification when they open the app."
-                flash_category = 'warning'
-            else:
-                flash_message = f"Notification created and push notification sent successfully to {len(valid_user_ids)} user(s) ({total_devices} device(s))"
-                flash_category = 'success'
+            flash_message = f"Notification created for {len(valid_user_ids)} user(s). Push notification queued; delivery continues in the background."
+            flash_category = 'success'
 
         # Set flash message in session (for traditional page loads)
         flash_if_html(flash_message, flash_category)
 
-        # Build result data
+        # Push results are not known yet; they are reported by the job status endpoint.
         result_data = {
             'total_users': len(valid_user_ids),
-            'total_devices': total_devices if send_push else 0,
-            'success_count': result.get('total_success', 0) if send_push and result else 0,
-            'failure_count': result.get('total_failure', 0) if send_push and result else 0,
+            'total_devices': 0,
+            'success_count': 0,
+            'failure_count': 0,
             'users_without_devices': 0
         }
-
-        # Only include users_without_devices if push was sent
-        if send_push and result:
-            user_results = result.get('user_results', [])
-            users_without_devices = [
-                r for r in user_results
-                if r.get('result', {}).get('devices_count', 0) == 0
-            ]
-            result_data['users_without_devices'] = len(users_without_devices)
 
         # Create a campaign record for this immediate send
         campaign = None
@@ -1594,9 +1552,6 @@ def api_admin_send_push():
 
             # Calculate total sent count
             total_sent = len(notifications) if notifications else 0
-            if send_push and result:
-                # Use push notification results for more accurate count
-                total_sent = result.get('total_success', total_sent)
 
             # Create campaign record
             campaign = NotificationCampaign(
@@ -1620,7 +1575,7 @@ def api_admin_send_push():
                 created_by=current_user.id,
                 sent_at=utcnow(),
                 sent_count=total_sent,
-                failed_count=result.get('total_failure', 0) if result else 0,
+                failed_count=0,
                 error_message=None
             )
 
@@ -1632,6 +1587,9 @@ def api_admin_send_push():
                     f"Created campaign record for immediate send: campaign_id={campaign.id}, "
                     f"sent_count={total_sent}, user_count={len(valid_user_ids)}"
                 )
+                if push_payload is not None:
+                    # Commit now so the background job can see (and update) the campaign row.
+                    db.session.commit()
             except Exception as commit_error:
                 current_app.logger.error(f"Error committing campaign record for immediate send: {str(commit_error)}", exc_info=True)
                 request_transaction_rollback()
@@ -1643,12 +1601,39 @@ def api_admin_send_push():
             # Don't fail the request if campaign creation fails
             campaign = None
 
+        if push_payload is not None:
+            from app.services.notification.push_jobs import enqueue_bulk_push
+
+            job_id = enqueue_bulk_push(
+                current_app._get_current_object(),
+                user_ids=valid_user_ids,
+                title=title,
+                body=message,
+                data=push_payload,
+                priority=priority,
+                requested_by=current_user.id,
+                campaign_id=campaign.id if campaign else None,
+            )
+            current_app.logger.info(
+                f"Admin {current_user.id} ({current_user.email}) queued push notification job {job_id} for {len(valid_user_ids)} users."
+            )
+            return json_accepted(
+                message=flash_message,
+                flash_message=flash_message,
+                flash_category=flash_category,
+                push_success=None,
+                push_job_id=job_id,
+                push_status_url=url_for('notifications.api_admin_push_job_status', job_id=job_id),
+                result=result_data,
+                campaign_id=campaign.id if campaign else None
+            )
+
         return json_ok(
             success=True,
             message=flash_message,
             flash_message=flash_message,
             flash_category=flash_category,
-            push_success=success if send_push else None,
+            push_success=None,
             result=result_data,
             campaign_id=campaign.id if campaign else None
         )
@@ -1665,6 +1650,19 @@ def api_admin_send_push():
             flash_message=error_message,
             flash_category='danger'
         )
+
+
+@bp.route("/api/admin/push-jobs/<job_id>", methods=["GET"])
+@login_required
+@permission_required('admin.communication.manage')
+def api_admin_push_job_status(job_id):
+    """Progress/result of a background bulk push started by this admin."""
+    from app.services.notification.push_jobs import get_job
+
+    job = get_job(job_id, requested_by=current_user.id)
+    if job is None:
+        return json_not_found('Unknown push job (it may have finished long ago or run on another worker).', success=False)
+    return json_ok(job=job)
 
 
 @bp.route("/api/admin/users/search", methods=["GET"])
@@ -1798,6 +1796,10 @@ def api_admin_get_users_bulk():
 
         # Assigned Form IDs for filtering by specific assignments
         assigned_form_ids = request.args.getlist('assigned_form_id')  # Support multiple assignment IDs
+
+        # Pagination parameters (parsed up front: the early "no matches" returns below echo them)
+        from app.utils.api.api_pagination import validate_pagination_params
+        page, per_page = validate_pagination_params(request.args, default_per_page=100, max_per_page=500)
 
         # If no filters provided, return all users
         query = User.query
@@ -2025,10 +2027,6 @@ def api_admin_get_users_bulk():
                 # No users with access to this entity type
                 return json_ok(users=[])
             user_id_filters.append(entity_user_ids)
-
-        # Pagination parameters
-        from app.utils.api.api_pagination import validate_pagination_params
-        page, per_page = validate_pagination_params(request.args, default_per_page=100, max_per_page=500)
 
         # Intersect all user ID filters (users must match all filters)
         if user_id_filters:
@@ -2421,6 +2419,12 @@ def api_create_campaign():
                 flash(error_message, 'danger')
                 return json_bad_request(error_message, success=False)
 
+        override_preferences = bool(data.get('override_preferences', False))
+        if override_preferences:
+            from app.services.email.campaign_broadcast import can_override_preferences
+            if not can_override_preferences(current_user):
+                return json_forbidden('You do not have permission to override user notification preferences.', success=False)
+
         campaign = NotificationCampaign(
             name=name,
             description=description,
@@ -2431,7 +2435,7 @@ def api_create_campaign():
             tags=data.get('tags'),
             send_email=send_email,
             send_push=send_push,
-            override_preferences=data.get('override_preferences', False),
+            override_preferences=override_preferences,
             redirect_type=data.get('redirect_type'),
             redirect_url=redirect_url,
             scheduled_for=datetime.fromisoformat(data['scheduled_for'].replace('Z', '+00:00')) if data.get('scheduled_for') else None,
@@ -2548,6 +2552,11 @@ def api_update_campaign(campaign_id):
             flash(error_message, 'danger')
             return json_bad_request(error_message, success=False)
 
+        if data.get('override_preferences') and not campaign.override_preferences:
+            from app.services.email.campaign_broadcast import can_override_preferences
+            if not can_override_preferences(current_user):
+                return json_forbidden('You do not have permission to override user notification preferences.', success=False)
+
         # Update fields
         if 'name' in data:
             campaign.name = data['name'].strip()
@@ -2573,7 +2582,7 @@ def api_update_campaign(campaign_id):
             from app.utils.notifications.notification_push import is_notifications_push_enabled
             campaign.send_push = bool(data['send_push']) and is_notifications_push_enabled()
         if 'override_preferences' in data:
-            campaign.override_preferences = data['override_preferences']
+            campaign.override_preferences = bool(data['override_preferences'])
         if 'redirect_type' in data:
             campaign.redirect_type = data.get('redirect_type')
         if 'redirect_url' in data:
@@ -2888,6 +2897,31 @@ def api_send_campaign(campaign_id):
             flash(error_message, 'danger')
             return json_bad_request(error_message, success=False)
 
+        from app.services.email.campaign_broadcast import (
+            audit_preference_override,
+            can_override_preferences,
+            max_broadcast_recipients,
+            normalize_user_ids,
+            resolve_active_recipients,
+        )
+
+        user_ids = normalize_user_ids(user_ids)
+        if len(user_ids) > max_broadcast_recipients():
+            error_message = f'Too many recipients (maximum {max_broadcast_recipients()} per send).'
+            flash(error_message, 'danger')
+            return json_bad_request(error_message, success=False)
+        # Deactivated accounts never receive campaign messages.
+        user_ids = [u.id for u in resolve_active_recipients(user_ids)]
+        if not user_ids:
+            error_message = 'No active users selected for campaign'
+            flash(error_message, 'danger')
+            return json_bad_request(error_message, success=False)
+
+        if campaign.override_preferences:
+            if not can_override_preferences(current_user):
+                return json_forbidden('You do not have permission to override user notification preferences.', success=False)
+            audit_preference_override('campaign_send', len(user_ids), campaign_id=campaign.id)
+
         # Email protection (dev/staging): fail fast if any target recipient is not allowlisted.
         if campaign.send_email:
             from app.models import User
@@ -2970,24 +3004,25 @@ def api_send_campaign(campaign_id):
             from app.services.email.campaign_broadcast import send_campaign_broadcast_emails_for_users
 
             send_campaign_broadcast_emails_for_users(
-                user_ids=user_ids,
+                notifications=notifications,
                 template_key=email_template_key,
                 title=campaign.title,
                 message=campaign.message,
-                notification_type=NotificationType.admin_message,
                 override_preferences=campaign.override_preferences,
                 template_html_override=email_template_html,
             )
 
-        # Send push notifications if enabled
+        # Send push notifications in the background (FCM blocks once per device)
         if campaign.send_push:
-            from app.services.notification.push import PushNotificationService
-            PushNotificationService.send_bulk_push_notifications(
+            from app.services.notification.push_jobs import enqueue_bulk_push
+            enqueue_bulk_push(
+                current_app._get_current_object(),
                 user_ids=user_ids,
                 title=campaign.title,
                 body=campaign.message,
                 data={'notification_type': 'admin_message', 'campaign_id': campaign.id},
-                priority=campaign.priority
+                priority=campaign.priority,
+                requested_by=current_user.id,
             )
 
         # Update campaign status

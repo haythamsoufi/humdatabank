@@ -9,6 +9,8 @@ import {
   replaceFdrsRowsWithPublished,
   restoreStoredPercentageScale,
   collectFormItems,
+  collectPaginatedData,
+  DATA_PAGE_SIZE,
   shouldUsePublishedFdrsFeed,
 } from './apiContract.mjs';
 
@@ -122,4 +124,37 @@ test('collectPublishedFdrsRows pages until total_pages', async () => {
   const rows = await collectPublishedFdrsRows(async (page) => pages[page]);
   assert.equal(rows.length, 2);
   assert.equal(rows[1].country_info.name, 'B');
+});
+
+test('collectPaginatedData follows total_pages, merges related tables and requests a bounded page size', async () => {
+  const seen = [];
+  const pages = {
+    1: { data: [{ id: 1 }, { id: 2 }], form_items: [{ id: 10 }], countries: [{ id: 5 }], total_items: 3, total_pages: 2 },
+    2: { data: [{ id: 3 }], form_items: [{ id: 10 }, { id: 11 }], countries: [{ id: 5 }], total_items: 3, total_pages: 2 },
+  };
+  const merged = await collectPaginatedData(async (page, perPage) => {
+    seen.push([page, perPage]);
+    return pages[page];
+  });
+  assert.deepEqual(seen, [[1, DATA_PAGE_SIZE], [2, DATA_PAGE_SIZE]]);
+  assert.ok(DATA_PAGE_SIZE <= 5000);
+  assert.deepEqual(merged.data.map((row) => row.id), [1, 2, 3]);
+  assert.deepEqual(merged.form_items.map((item) => item.id), [10, 11]);
+  assert.equal(merged.countries.length, 1);
+  assert.equal(merged.total_items, 3);
+});
+
+test('collectPaginatedData fails loudly on truncation, unusable pages and runaway paging', async () => {
+  await assert.rejects(
+    collectPaginatedData(async () => ({ data: [{ id: 1 }], total_items: 5, total_pages: 1 })),
+    /truncated/,
+  );
+  await assert.rejects(
+    collectPaginatedData(async (page) => (page === 1 ? { data: [], total_pages: 2 } : null)),
+    /unusable/,
+  );
+  await assert.rejects(
+    collectPaginatedData(async () => ({ data: [{ id: 1 }], total_pages: 1000 }), { maxPages: 3 }),
+    /refusing to continue/,
+  );
 });

@@ -188,7 +188,7 @@ export const ItemModal = {
         this.modalElement = Utils.getElementById('item-modal');
         this.formElement = Utils.getElementById('item-modal-form');
         if (!this.modalElement || !this.formElement) {
-            Utils.showError('Modal elements not found');
+            Utils.showError(window.t('Modal elements not found'));
             return;
         }
         SharedFields.init(this.modalElement);
@@ -225,7 +225,7 @@ export const ItemModal = {
         if (templateId) {
             this.formElement.action = `/admin/templates/${templateId}/sections/${sectionId}/items/new`;
         } else {
-            Utils.showError('Template ID not found');
+            Utils.showError(window.t('Template ID not found'));
             return;
         }
 
@@ -265,7 +265,7 @@ export const ItemModal = {
         this.formElement = Utils.getElementById('item-modal-form');
 
         if (!this.modalElement || !this.formElement) {
-            Utils.showError('Modal elements not found');
+            Utils.showError(window.t('Modal elements not found'));
             return;
         }
         SharedFields.init(this.modalElement);

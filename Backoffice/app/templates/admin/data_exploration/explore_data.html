@@ -179,7 +179,7 @@
                 <div id="column-visibility-button-placeholder"></div>
             </div>
         </div>
-        <div id="table-loading" class="ag-grid-loading-overlay absolute inset-0 flex flex-col bg-white bg-opacity-95 z-10" style="display: none;" aria-live="polite" aria-busy="true" aria-label="{{ _('Loading data...') }}">
+        <div id="table-loading" class="ag-grid-loading-overlay absolute inset-0 flex flex-col bg-white bg-opacity-95 z-10" style="display: none;" aria-live="polite" aria-busy="true" aria-label="{{ _('Loading data...')|forceescape }}">
             {{ ag_grid_skeleton_inner() }}
         </div>
         {{ ag_grid_body_wrap('dataExplorationGrid', grid_height='600px', show_loading_overlay=false, use_container=false) }}

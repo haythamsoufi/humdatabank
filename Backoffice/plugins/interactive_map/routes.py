@@ -15,6 +15,7 @@ from app.plugins.plugin_utils import (
     plugin_admin_route_wrapper,
     measure_performance,
     clear_plugin_cache,
+    audit_plugin_settings_change,
     redact_secrets,
     REDACTED_SECRET,
     safe_request_error,
@@ -387,6 +388,8 @@ def create_blueprint():
                 }
             }
 
+            before_config = plugin_config.get_all_config()
+
             # Update plugin configuration
             for section, section_data in settings.items():
                 if section == 'api_keys':
@@ -398,6 +401,10 @@ def create_blueprint():
                     for key, value in section_data.items():
                         if not plugin_config.set_global_setting(key, value):
                             current_app.logger.warning("Failed to set global setting: %s", key)
+
+            audit_plugin_settings_change(
+                'interactive_map', before_config, plugin_config.get_all_config(), SECRET_PATHS, source='/api/settings'
+            )
 
             # Clear plugin cache after settings change
             cleared_count = clear_plugin_cache('interactive_map')
@@ -422,7 +429,7 @@ def create_blueprint():
             return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE)
 
     @bp.route('/api/stats', methods=['GET'])
-    @plugin_route_wrapper('Interactive Map Plugin')
+    @plugin_admin_route_wrapper('Interactive Map Plugin')  # settings-page only: cross-template counts (PL-21)
     def get_usage_stats():
         """Get plugin usage statistics."""
         try:

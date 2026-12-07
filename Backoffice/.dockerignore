@@ -49,4 +49,18 @@ azure/loadtest/logs/
 
 # Tests and developer-only tooling are not needed at runtime
 tests/
+plugins/**/tests/
 vitest.config.js
+
+# Agent / browser / scratch artifacts (OPS-12)
+.tmp/
+.playwright-mcp/
+.pytest_tmp/
+.ruff_cache/
+.coverage
+coverage.xml
+*.twb
+*.hyper
+Dockerfile
+.dockerignore
+.pre-commit-config.yaml

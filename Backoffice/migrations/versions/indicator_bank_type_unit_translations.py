@@ -21,4 +21,5 @@ def upgrade():
 
 
 def downgrade():
+    # Intentionally a no-op: bridge revision without schema changes (see docs/runbooks/data/migration-policy.md).
     pass

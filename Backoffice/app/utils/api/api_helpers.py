@@ -35,6 +35,73 @@ PAST_ASSIGNMENT_DAYS = 60  # Days after approval before an assignment is treated
 GENERIC_ERROR_MESSAGE = "An internal error occurred."
 
 
+DEFAULT_RETRY_AFTER_SECONDS = 60
+
+# Machine-readable ``error_code`` for HTTP statuses on the public ``/api/v1`` surface.
+_STATUS_ERROR_CODES = {
+    400: "BAD_REQUEST",
+    401: "AUTH_REQUIRED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    409: "CONFLICT",
+    413: "PAYLOAD_TOO_LARGE",
+    415: "UNSUPPORTED_MEDIA_TYPE",
+    422: "VALIDATION_ERROR",
+    429: "RATE_LIMIT_EXCEEDED",
+    500: "SERVER_ERROR",
+    502: "BAD_GATEWAY",
+    503: "SERVICE_UNAVAILABLE",
+}
+
+
+def status_error_code(status_code: int) -> str:
+    """Stable string ``error_code`` for an HTTP status (``HTTP_<n>`` when unmapped)."""
+    return _STATUS_ERROR_CODES.get(int(status_code), f"HTTP_{int(status_code)}")
+
+
+def coerce_retry_after(value, default: int = DEFAULT_RETRY_AFTER_SECONDS) -> int:
+    """Whole seconds >= 1 for a ``Retry-After`` header (invalid input -> ``default``)."""
+    try:
+        seconds = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return int(default)
+    return max(1, seconds)
+
+
+def public_cacheable(response, max_age=300, stale_while_revalidate=60):
+    """Make a large, rarely-changing public GET response cheap to re-fetch.
+
+    Sets ``Cache-Control: public`` and a content-hash ``ETag``; a request whose ``If-None-Match``
+    matches gets an empty ``304`` instead of the body. Only 200 responses are touched.
+    """
+    import hashlib
+
+    if getattr(response, 'status_code', 200) != 200:
+        return response
+    response.headers['Cache-Control'] = f'public, max-age={int(max_age)}, stale-while-revalidate={int(stale_while_revalidate)}'
+    try:
+        body = response.get_data()
+    except Exception:
+        return response
+    etag = '"%s"' % hashlib.sha256(body).hexdigest()[:32]
+    response.headers['ETag'] = etag
+    if request.method in ('GET', 'HEAD'):
+        candidates = [t.strip().removeprefix('W/') for t in (request.headers.get('If-None-Match') or '').split(',')]
+        if etag in candidates or '*' in candidates:
+            response.set_data(b'')
+            response.status_code = 304
+            response.headers.pop('Content-Type', None)
+            response.headers.pop('Content-Length', None)
+    return response
+
+
+def set_retry_after(response, seconds=None):
+    """Set a real ``Retry-After`` header (whole seconds) on a 429/503 response and return it."""
+    response.headers["Retry-After"] = str(coerce_retry_after(seconds))
+    return response
+
+
 def service_error(message: str, success: bool = False, **extra) -> Dict:
     """
     Return a standardized dict for service-layer error responses.
@@ -115,15 +182,21 @@ def api_error(message, status_code=500, error_id=None, debug_message=None, extra
     if not error_id:
         error_id = str(uuid.uuid4())
 
+    # Public ``/api/v1`` envelope: ``error`` + ``error_id`` (existing), plus a stable string
+    # ``error_code`` and the correlation ``request_id`` (same value as the X-Request-ID header).
     error_data = {
         'error': message,
-        'error_id': error_id
+        'error_id': error_id,
+        'error_code': status_error_code(status_code),
+        'request_id': _current_request_id(),
     }
+    if error_data['request_id'] is None:
+        del error_data['request_id']
 
     if extra and isinstance(extra, dict):
-        # Do not allow overriding the core keys.
+        # Do not allow overriding the core keys (``error_code`` may be refined by the caller).
         for k, v in extra.items():
-            if k in ("error", "error_id"):
+            if k in ("error", "error_id", "request_id"):
                 continue
             error_data[k] = v
 
@@ -141,7 +214,19 @@ def api_error(message, status_code=500, error_id=None, debug_message=None, extra
         # In debug mode, include error_id for tracking even without debug_message
         pass
 
-    return json_response(error_data, status_code)
+    response = json_response(error_data, status_code)
+    if int(status_code) == 429:
+        set_retry_after(response, (extra or {}).get('retry_after') if isinstance(extra, dict) else None)
+    return response
+
+
+def _current_request_id():
+    """Correlation id of the current request, or None outside a request context."""
+    with suppress(Exception):
+        from app.middleware.error_handlers import get_request_id
+
+        return get_request_id()
+    return None
 
 
 def extract_numeric_value(value):

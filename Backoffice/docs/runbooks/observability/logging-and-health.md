@@ -197,5 +197,5 @@ See: `Backoffice/app/static/docs/AZURE_INDEXEDDB_DEBUGGING.md`
 ## Related Runbooks
 
 - [General incident triage](../incidents/general-incident-triage.md) — what to do with what you find here.
-- [Azure App Service](../deployment/azure-app-service.md) — streaming logs, slots, restarts.
+- [Azure App Service](../deployment/azure-app-service.md) — streaming logs, rollback, restarts.
 - [AI configuration](../../setup/ai-configuration.md) — provider keys, model settings, cost limits.

@@ -1,5 +1,6 @@
 {% extends "core/layout.html" %}
 {% from "macros/breadcrumbs.html" import breadcrumb %}
+{% from "macros/i18n_html.html" import strong, span, code %}
 {% from "components/_form_helpers.html" import render_field %}
 {% from "components/_status_label.html" import status_label, status_label_for_access_request, status_label_for_active %}
 
@@ -64,14 +65,14 @@
                 <!-- Email (read-only) - Full width -->
                 <div class="mb-6">
                     <label class="block text-gray-700 text-sm font-semibold mb-2">
-                        Email Address
+                        {{ _('Email Address') }}
                     </label>
                     <input type="email"
                            value="{{ current_user.email }}"
                            readonly
                            class="shadow-sm appearance-none border rounded w-full py-2 px-3 text-gray-700 bg-gray-100 leading-tight focus:outline-none sm:text-sm cursor-not-allowed"
-                           title="Email address cannot be changed">
-                    <p class="mt-1 text-xs text-gray-500">Your email address cannot be changed.</p>
+                           title="{{ _('Email address cannot be changed')|forceescape }}">
+                    <p class="mt-1 text-xs text-gray-500">{{ _('Your email address cannot be changed.') }}</p>
                 </div>
 
                 <!-- Name and Title in 2 columns -->
@@ -92,14 +93,14 @@
                     <!-- Current Role (read-only) -->
                     <div>
                         <label class="block text-gray-700 text-sm font-semibold mb-2">
-                            Role
+                            {{ _('Role') }}
                         </label>
                         <input type="text"
                                value="{% set lvl = user_access_level(current_user) %}{% if lvl == 'system_manager' %}System Manager{% elif lvl == 'admin' %}Admin{% elif lvl == 'focal_point' %}Focal Point{% elif lvl == 'user' %}User{% else %}Public{% endif %}"
                                readonly
                                class="shadow-sm appearance-none border rounded w-full py-2 px-3 text-gray-700 bg-gray-100 leading-tight focus:outline-none sm:text-sm cursor-not-allowed"
-                               title="Your role is managed by administrators">
-                        <p class="mt-1 text-xs text-gray-500">Your role is managed by system administrators.</p>
+                               title="{{ _('Your role is managed by administrators')|forceescape }}">
+                        <p class="mt-1 text-xs text-gray-500">{{ _('Your role is managed by system administrators.') }}</p>
                     </div>
 
                     <!-- Profile Color -->
@@ -113,7 +114,7 @@
                                 {{ current_user | profile_initials }}
                             </div>
                         </div>
-                        <p class="mt-1 text-xs text-gray-500">Choose a color for your profile icon.</p>
+                        <p class="mt-1 text-xs text-gray-500">{{ _('Choose a color for your profile icon.') }}</p>
                         {% for error in form.profile_color.errors %}
                             <p class="mt-1 text-red-500 text-xs italic">{{ error }}</p>
                         {% endfor %}
@@ -127,7 +128,7 @@
                         {{ form.chatbot_enabled(class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mr-3") }}
                         {{ form.chatbot_enabled.label(class="block text-gray-700 text-sm font-semibold") }}
                     </div>
-                    <p class="mt-1 text-xs text-gray-500">Enable or disable the AI chatbot assistant that helps you navigate the platform and answer questions.</p>
+                    <p class="mt-1 text-xs text-gray-500">{{ _('Enable or disable the AI chatbot assistant that helps you navigate the platform and answer questions.') }}</p>
                     {% for error in form.chatbot_enabled.errors %}
                         <p class="mt-1 text-red-500 text-xs italic">{{ error }}</p>
                     {% endfor %}
@@ -141,7 +142,7 @@
                         {{ form.translation_review_tool_enabled(class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mr-3") }}
                         {{ form.translation_review_tool_enabled.label(class="block text-gray-700 text-sm font-semibold") }}
                     </div>
-                    <p class="mt-1 text-xs text-gray-500">Shows a floating "Translate" button on non-English pages so you can review and edit UI strings inline. Off by default to avoid clutter.</p>
+                    <p class="mt-1 text-xs text-gray-500">{{ _('Shows a floating "Translate" button on non-English pages so you can review and edit UI strings inline. Off by default to avoid clutter.') }}</p>
                     {% for error in form.translation_review_tool_enabled.errors %}
                         <p class="mt-1 text-red-500 text-xs italic">{{ error }}</p>
                     {% endfor %}
@@ -155,7 +156,7 @@
                     <a href="{{ url_for('main.dashboard') }}"
                        class="btn btn-secondary">
                         <i class="fas fa-arrow-left mr-2"></i>
-                        Back to Dashboard
+                        {{ _('Back to Dashboard') }}
                     </a>
                 </div>
             </form>
@@ -175,7 +176,7 @@
 
                 <div class="grid grid-cols-1 {% if not non_org_at_limit %}lg:grid-cols-2{% endif %} gap-6">
                     <div>
-                        <h3 class="text-base font-semibold text-gray-800 mb-3">Current Access</h3>
+                        <h3 class="text-base font-semibold text-gray-800 mb-3">{{ _('Current Access') }}</h3>
                         {% if entity_access_list %}
                         <div class="border border-gray-200 rounded-lg overflow-hidden">
                             <div class="max-h-72 overflow-y-auto divide-y divide-gray-200">
@@ -188,7 +189,7 @@
                         </div>
                         {% else %}
                         <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                            <p class="text-sm text-gray-600">No entity access is currently assigned.</p>
+                            <p class="text-sm text-gray-600">{{ _('No entity access is currently assigned.') }}</p>
                         </div>
                         {% endif %}
                     </div>
@@ -198,18 +199,16 @@
                     <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-start gap-3 self-start">
                         <i class="fas fa-info-circle text-blue-500 mt-0.5 flex-shrink-0"></i>
                         <p class="text-sm text-blue-800">
-                            You already have access to manage
                             {% if entity_access_list|length == 1 %}
-                                <strong>{{ entity_access_list[0].entity_name }}</strong>'s
+                                {{ _("You already have access to manage %(entity)s's data. If anything looks wrong or you need changes, please reach out to an administrator.", entity=strong(entity_access_list[0].entity_name)) }}
                             {% else %}
-                                your assigned
+                                {{ _('You already have access to manage your assigned data. If anything looks wrong or you need changes, please reach out to an administrator.') }}
                             {% endif %}
-                            data. If anything looks wrong or you need changes, please reach out to an administrator.
                         </p>
                     </div>
                     {% else %}
                     <div>
-                        <h3 class="text-base font-semibold text-gray-800 mb-3">Request Country Access</h3>
+                        <h3 class="text-base font-semibold text-gray-800 mb-3">{{ _('Request Country Access') }}</h3>
                         <form method="POST" action="{{ url_for('main.request_country_access') }}">
                             {{ request_access_form.csrf_token(id="account_request_access_csrf_token") }}
                             <input type="hidden" name="return_to" value="account_settings">
@@ -251,9 +250,9 @@
 
                             <div class="mb-4">
                                 <label for="account_request_access_request_message" class="block text-sm font-medium text-gray-700 mb-2">
-                                    Message to admins <span class="text-gray-400 font-normal">(optional)</span>
+                                    {{ _('Message to admins') }} <span class="text-gray-400 font-normal">({{ _('optional') }})</span>
                                 </label>
-                                {{ request_access_form.request_message(id="account_request_access_request_message", class="block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm resize-none", placeholder='Briefly describe your role and why you need access', rows="4") }}
+                                {{ request_access_form.request_message(id="account_request_access_request_message", class="block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm resize-none", placeholder=_('Briefly describe your role and why you need access'), rows="4") }}
                                 {% for error in request_access_form.request_message.errors %}
                                     <p class="mt-1 text-red-600 text-sm">{{ error }}</p>
                                 {% endfor %}
@@ -261,7 +260,7 @@
 
                             <button type="submit" class="btn btn-primary">
                                 <i class="fas fa-paper-plane mr-2"></i>
-                                Request Access
+                                {{ _('Request Access') }}
                             </button>
                         </form>
                     </div>
@@ -269,7 +268,7 @@
                 </div>
 
                 <div class="mt-8">
-                    <h3 class="text-base font-semibold text-gray-800 mb-3">Your Access Requests</h3>
+                    <h3 class="text-base font-semibold text-gray-800 mb-3">{{ _('Your Access Requests') }}</h3>
                     {% if all_access_requests %}
                     <div class="space-y-2 max-h-64 overflow-y-auto border border-gray-200 rounded-lg p-3 bg-gray-50">
                         {% for request in all_access_requests %}
@@ -282,17 +281,17 @@
                                 {{ status_label_for_access_request(request.status, is_revoked, request._auto_resolved|default(false)) }}
                             </div>
                             {% if request.request_message %}
-                            <p class="text-xs text-gray-600 mt-2"><span class="font-medium">Your note:</span> {{ request.request_message }}</p>
+                            <p class="text-xs text-gray-600 mt-2"><span class="font-medium">{{ _('Your note:') }}</span> {{ request.request_message }}</p>
                             {% endif %}
                             {% if request.admin_notes %}
-                            <p class="text-xs text-gray-600 mt-1"><span class="font-medium">Admin notes:</span> {{ request.admin_notes }}</p>
+                            <p class="text-xs text-gray-600 mt-1"><span class="font-medium">{{ _('Admin notes:') }}</span> {{ request.admin_notes }}</p>
                             {% endif %}
                         </div>
                         {% endfor %}
                     </div>
                     {% else %}
                     <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
-                        <p class="text-sm text-gray-600">You have not submitted any access requests yet.</p>
+                        <p class="text-sm text-gray-600">{{ _('You have not submitted any access requests yet.') }}</p>
                     </div>
                     {% endif %}
                 </div>
@@ -334,25 +333,25 @@
                     <thead class="bg-gray-50">
                         <tr>
                             <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Platform
+                                {{ _('Platform') }}
                             </th>
                             <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Device Info
+                                {{ _('Device Info') }}
                             </th>
                             <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                App Version
+                                {{ _('App Version') }}
                             </th>
                             <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Registered
+                                {{ _('Registered') }}
                             </th>
                             <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Last Active
+                                {{ _('Last Active') }}
                             </th>
                             <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Status
+                                {{ _('Status') }}
                             </th>
                             <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Actions
+                                {{ _('Actions') }}
                             </th>
                         </tr>
                     </thead>
@@ -366,7 +365,7 @@
                                         <span class="text-sm font-medium text-gray-900">iOS</span>
                                     {% elif device.platform == 'android' %}
                                         <i class="fab fa-android text-green-600 mr-2"></i>
-                                        <span class="text-sm font-medium text-gray-900">Android</span>
+                                        <span class="text-sm font-medium text-gray-900">{{ _('Android') }}</span>
                                     {% else %}
                                         <i class="fas fa-mobile-alt text-gray-400 mr-2"></i>
                                         <span class="text-sm font-medium text-gray-900">{{ device.platform|title }}</span>
@@ -435,17 +434,17 @@
                                     <button type="button"
                                             class="kickout-device-btn inline-flex items-center px-3 py-1.5 border border-red-300 shadow-sm text-sm font-medium rounded-md text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                             data-device-id="{{ device.id }}"
-                                            title="End this device's session (keeps device registered)">
+                                            title="{{ _('End this device\'s session (keeps device registered)')|forceescape }}">
                                         <i class="fas fa-sign-out-alt mr-1.5"></i>
-                                        End Session
+                                        {{ _('End Session') }}
                                     </button>
                                     {% endif %}
                                     <button type="button"
                                             class="remove-device-btn inline-flex items-center px-3 py-1.5 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                             data-device-id="{{ device.id }}"
-                                            title="Remove this device from registry">
+                                            title="{{ _('Remove this device from registry')|forceescape }}">
                                         <i class="fas fa-trash mr-1.5"></i>
-                                        Remove
+                                        {{ _('Remove') }}
                                     </button>
                                 </div>
                             </td>
@@ -457,8 +456,8 @@
             {% else %}
             <div class="bg-gray-50 border border-gray-200 rounded-lg p-8 text-center">
                 <i class="fas fa-mobile-alt text-gray-400 text-4xl mb-4"></i>
-                <p class="text-gray-600 font-medium">No devices registered</p>
-                <p class="text-sm text-gray-500 mt-2">You have not registered any mobile devices for push notifications yet.</p>
+                <p class="text-gray-600 font-medium">{{ _('No devices registered') }}</p>
+                <p class="text-sm text-gray-500 mt-2">{{ _('You have not registered any mobile devices for push notifications yet.') }}</p>
             </div>
             {% endif %}
         </div>
@@ -470,7 +469,7 @@
 
 <!-- Small Sad Chatbot Popup -->
 <div id="sadChatbotPopup" class="fixed bg-gray-800 text-white px-3 py-2 rounded-lg shadow-lg text-sm max-w-xs opacity-0 pointer-events-none transition-all duration-300 z-50" style="bottom: 5.5rem; right: 1.5rem; transform: translateY(10px);">
-    😭 "Bye bye... I'll miss you!" *sad robot noises*
+    {{ _('😭 "Bye bye... I\'ll miss you!" *sad robot noises*') }}
 </div>
 
 {# DateTimeUtils is loaded globally from layout.html #}

@@ -71,7 +71,7 @@
         var cal = document.createElement('div');
         cal.className = 'year-picker-calendar';
         cal.setAttribute('role', 'listbox');
-        cal.setAttribute('aria-label', 'Select year');
+        cal.setAttribute('aria-label', window.t('Select year'));
 
         // ── Header: prev nav | range label | next nav ──
         var header = document.createElement('div');
@@ -80,7 +80,7 @@
         var prevBtn = document.createElement('button');
         prevBtn.type = 'button';
         prevBtn.className = 'year-picker-calendar-nav';
-        prevBtn.setAttribute('aria-label', 'Previous years');
+        prevBtn.setAttribute('aria-label', window.t('Previous years'));
         prevBtn.innerHTML = '<i class="fas fa-chevron-left" aria-hidden="true"></i>';
         prevBtn.disabled = rangeStart <= bounds.min;
 
@@ -91,7 +91,7 @@
         var nextBtn = document.createElement('button');
         nextBtn.type = 'button';
         nextBtn.className = 'year-picker-calendar-nav';
-        nextBtn.setAttribute('aria-label', 'Next years');
+        nextBtn.setAttribute('aria-label', window.t('Next years'));
         nextBtn.innerHTML = '<i class="fas fa-chevron-right" aria-hidden="true"></i>';
         nextBtn.disabled = rangeEnd >= bounds.max;
 

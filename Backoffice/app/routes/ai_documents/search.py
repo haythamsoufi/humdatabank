@@ -11,6 +11,7 @@ from app.extensions import limiter
 from app.services.ai.documents.vector_store import AIVectorStore
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.api.api_responses import json_bad_request, json_ok, json_server_error
+from app.utils.http.pagination_params import clamp_int
 
 from . import ai_docs_bp
 from .helpers import _query_prefers_upr_documents
@@ -38,15 +39,19 @@ def search_documents():
     try:
         from app.services.organization.authorization_service import AuthorizationService
         data = get_json_safe()
-        query = data.get('query', '').strip()
+        # BE-8: JSON values are untrusted types; never call .strip()/int() on them blindly (500s).
+        raw_query = data.get('query')
+        query = raw_query.strip() if isinstance(raw_query, str) else ''
         query_preview = (query[:200] + '...') if len(query) > 200 else query
 
         if not query:
             return json_bad_request('Query is required')
 
-        top_k = min(int(data.get('top_k', 5)), 20)
-        file_type = data.get('file_type', '').strip() or None
-        search_mode = (data.get('search_mode') or 'hybrid').strip().lower()
+        top_k = clamp_int(data.get('top_k'), 5, minimum=1, maximum=20)
+        raw_file_type = data.get('file_type')
+        file_type = (raw_file_type.strip() if isinstance(raw_file_type, str) else '') or None
+        raw_mode = data.get('search_mode')
+        search_mode = (raw_mode.strip().lower() if isinstance(raw_mode, str) else '') or 'hybrid'
         if search_mode not in {'hybrid', 'vector'}:
             search_mode = 'hybrid'
 

@@ -28,6 +28,8 @@ def translation_po_dir(app, monkeypatch):
 
         po_for = lambda locale: os.path.join(tmp, locale, 'LC_MESSAGES', 'messages.po')
         monkeypatch.setattr(helpers_module, '_translations_po_path', po_for)
+        import app.utils.i18n.translation_paths as paths_module
+        monkeypatch.setattr(paths_module, '_translations_po_path', po_for)
         monkeypatch.setattr(translations_module, '_translations_po_path', po_for)
         monkeypatch.setattr(review_module, '_translations_po_path', po_for)
         app.config['SUPPORTED_LANGUAGES'] = ['en', 'fr']

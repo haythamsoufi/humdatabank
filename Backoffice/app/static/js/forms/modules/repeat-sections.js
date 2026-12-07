@@ -534,7 +534,7 @@ function hideDynamicSubSectionsInNavigation() {
 function setupRepeatSections() {
     const form = document.querySelector('form');
     if (!form) {
-        debugWarn('repeat-sections', 'No form found, skipping repeat sections setup');
+        debugWarn('repeat-sections', window.t('No form found, skipping repeat sections setup'));
         return;
     }
 
@@ -742,7 +742,7 @@ function updateRepeatLimitText(sectionId) {
     const currentEntries = repeatContainer.querySelectorAll('.repeat-entry').length;
 
     // Update text to show current/max format
-    limitTextElement.textContent = `Max entries: ${currentEntries}/${effectiveMax}`;
+    limitTextElement.textContent = window.tf('Max entries: %(current)s/%(max)s', { current: currentEntries, max: effectiveMax });
 
     // Add visual indicator if limit is reached
     if (currentEntries >= effectiveMax) {
@@ -984,7 +984,7 @@ async function _fetchRepeatIndicatorHtml(fetchFn, assignmentId, attempt = 1) {
                 throw Object.assign(new Error(result.data?.error || `HTTP ${result.status}`), { status: result.status });
             }
             if (!result.data || !result.data.html) {
-                throw new Error('Render API returned no html');
+                throw new Error(window.t('Render API returned no html'));
             }
             return result.data.html;
         }
@@ -1007,7 +1007,7 @@ async function _fetchRepeatIndicatorHtml(fetchFn, assignmentId, attempt = 1) {
         }
         const data = await res.json();
         if (!data || !data.html) {
-            throw new Error('Render API returned no html');
+            throw new Error(window.t('Render API returned no html'));
         }
         return data.html;
     } catch (err) {

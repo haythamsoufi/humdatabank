@@ -226,7 +226,7 @@
 
     <!-- Logs Container -->
     <div class="bg-gray-900 rounded-lg p-4 mb-4" style="max-height: 600px; overflow-y: auto;">
-        <div id="logs-container" class="font-mono text-sm whitespace-pre-wrap">Loading logs...</div>
+        <div id="logs-container" class="font-mono text-sm whitespace-pre-wrap">{{ _('Loading logs...') }}</div>
     </div>
 
     <!-- Pagination -->
@@ -238,7 +238,7 @@
             <button id="prev-page" class="btn btn-secondary btn-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>
                 <i class="fas fa-chevron-left mr-1"></i>{{ _('Previous') }}
             </button>
-            <span id="page-info" class="px-4 py-2 text-sm text-gray-700">Page 1 of 1</span>
+            <span id="page-info" class="px-4 py-2 text-sm text-gray-700">{{ _('Page 1 of 1') }}</span>
             <button id="next-page" class="btn btn-secondary btn-sm disabled:opacity-50 disabled:cursor-not-allowed" disabled>
                 {{ _('Next') }}<i class="fas fa-chevron-right ml-1"></i>
             </button>
@@ -655,7 +655,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<style>
+<style nonce="{{ csp_nonce() }}">
 #logs-container {
     font-family: 'Courier New', monospace;
     line-height: 1.5;

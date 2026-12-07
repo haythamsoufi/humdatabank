@@ -45,6 +45,60 @@ class DocumentProcessingError(Exception):
     pass
 
 
+class DocumentLimitError(DocumentProcessingError):
+    """A document exceeds a configured size cap (``AI_DOC_MAX_PAGES`` / ``AI_DOC_MAX_CHUNKS``).
+
+    The message is written for end users and is safe to store in ``processing_error``.
+    """
+    pass
+
+
+def _positive_int_config(key: str, default: int) -> int:
+    """Read a non-negative int app config value; ``0`` disables the cap."""
+    try:
+        value = int(current_app.config.get(key, default))
+    except Exception:
+        return int(default)
+    return max(0, value)
+
+
+def get_max_pages_cap() -> int:
+    """Maximum pages accepted for a paged document (``AI_DOC_MAX_PAGES``; 0 = unlimited)."""
+    return _positive_int_config('AI_DOC_MAX_PAGES', 1500)
+
+
+def get_max_chunks_cap() -> int:
+    """Maximum chunks stored per document (``AI_DOC_MAX_CHUNKS``; 0 = unlimited)."""
+    return _positive_int_config('AI_DOC_MAX_CHUNKS', 10000)
+
+
+def enforce_page_cap(total_pages: int, *, max_pages: Optional[int] = None, cap: Optional[int] = None) -> None:
+    """Raise :class:`DocumentLimitError` when ``total_pages`` exceeds the page cap.
+
+    An explicit caller ``max_pages`` (intentional truncation) at or below the cap is honoured.
+    """
+    cap = get_max_pages_cap() if cap is None else int(cap)
+    if cap <= 0 or int(total_pages) <= cap:
+        return
+    if isinstance(max_pages, int) and 0 < max_pages <= cap:
+        return
+    raise DocumentLimitError(
+        f"Document has {int(total_pages)} pages, which exceeds the maximum of {cap} pages. "
+        "Split the document into smaller files and upload them separately."
+    )
+
+
+def enforce_chunk_cap(chunk_count: int, *, cap: Optional[int] = None) -> None:
+    """Raise :class:`DocumentLimitError` when ``chunk_count`` exceeds the chunk cap."""
+    cap = get_max_chunks_cap() if cap is None else int(cap)
+    if cap <= 0 or int(chunk_count) <= cap:
+        return
+    raise DocumentLimitError(
+        f"Document produced {int(chunk_count)} text chunks, which exceeds the maximum of {cap}. "
+        "Split the document into smaller files and upload them separately."
+    )
+
+
 def is_ocr_available(*, config=None) -> bool:
     """
     True when OCR is enabled in config and the Tesseract binary is callable.
@@ -455,6 +509,13 @@ class AIDocumentProcessor:
         try:
             doc = fitz.open(file_path)
 
+            # Reject pathological page counts before any per-page work (memory/time bound).
+            try:
+                enforce_page_cap(len(doc), max_pages=max_pages)
+            except DocumentLimitError:
+                doc.close()
+                raise
+
             # Extract metadata
             result['metadata'] = {
                 'title': doc.metadata.get('title', filename),
@@ -603,6 +664,8 @@ class AIDocumentProcessor:
 
             doc.close()
 
+        except DocumentLimitError:
+            raise
         except Exception as e:
             if self._is_probably_corrupt_pdf_error(e):
                 raise DocumentProcessingError(

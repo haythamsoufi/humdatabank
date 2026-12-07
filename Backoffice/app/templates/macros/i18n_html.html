@@ -1,0 +1,13 @@
+{#-
+  Inline markup for translated sentences that embed an HTML placeholder:
+
+      {% from 'macros/i18n_html.html' import strong, span, code %}
+      {{ _('Go to %(data)s', data=strong(_('Data'))) }}
+
+  Macro output is Markup (constant tags only; the text/id arguments are autoescaped), so Jinja's
+  newstyle gettext keeps the markup intact while any dynamic or translator-supplied text is escaped.
+  Use this instead of marking a literal HTML string as safe when passing it as a gettext argument.
+-#}
+{% macro strong(text='', id='') %}<strong{% if id %} id="{{ id }}"{% endif %}>{{ text }}</strong>{% endmacro %}
+{% macro span(text='', id='') %}<span{% if id %} id="{{ id }}"{% endif %}>{{ text }}</span>{% endmacro %}
+{% macro code(text='', css='bg-gray-100 px-1 rounded') %}<code{% if css %} class="{{ css }}"{% endif %}>{{ text }}</code>{% endmacro %}

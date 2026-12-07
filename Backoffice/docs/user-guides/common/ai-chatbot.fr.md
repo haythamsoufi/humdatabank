@@ -259,4 +259,4 @@ Pour un résumé de l’utilisation acceptable et des garanties, voir la [Politi
 ## Liés
 
 - [Politique d’utilisation de l’IA](ai-use-policy.md) — Utilisation acceptable, gestion des données et responsabilités
-- [Gestion des données et confidentialité](data-handling-and-privacy.md) — Directives de base pour la gestion et le partage sécurisé des données
+- [Gestion des données et confidentialité](../../data-reporting/data-handling-and-privacy.fr.md) — Directives de base pour la gestion et le partage sécurisé des données

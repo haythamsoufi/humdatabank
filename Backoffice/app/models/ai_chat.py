@@ -18,7 +18,7 @@ class AIConversation(db.Model):
     __tablename__ = "ai_conversation"
 
     id = db.Column(db.String(36), primary_key=True)  # UUID string
-    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
 
     title = db.Column(db.String(200), nullable=True)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
@@ -49,8 +49,8 @@ class AIMessage(db.Model):
     )
 
     id = db.Column(db.Integer, primary_key=True)
-    conversation_id = db.Column(db.String(36), db.ForeignKey("ai_conversation.id"), nullable=False, index=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    conversation_id = db.Column(db.String(36), db.ForeignKey("ai_conversation.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
 
     # "user" | "assistant" | "system"
     role = db.Column(db.String(16), nullable=False)
@@ -63,5 +63,5 @@ class AIMessage(db.Model):
 
     conversation = db.relationship(
         "AIConversation",
-        backref=db.backref("messages", lazy="dynamic", cascade="all, delete-orphan"),
+        backref=db.backref("messages", lazy="dynamic", cascade="all, delete-orphan", passive_deletes=True),
     )

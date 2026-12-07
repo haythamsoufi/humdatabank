@@ -71,7 +71,9 @@ def json_error(message=GENERIC_ERROR_MESSAGE, status=400, **extra):
         ``str(exc)`` — use ``GENERIC_ERROR_MESSAGE`` or a fixed copy string so
         internal details are not echoed to clients.
     :param status: HTTP status code (default 400)
-    :param extra: Additional keys to include in the response (e.g. success=False)
+    :param extra: Additional keys to include in the response. ``success`` is always
+        ``False`` in the body. A 429 also gets a real ``Retry-After`` header (from
+        ``retry_after=<seconds>``, default 60).
     :return: Flask Response with status_code set
     """
     # Only plain strings are returned to clients. Exception objects (and any
@@ -91,9 +93,17 @@ def json_error(message=GENERIC_ERROR_MESSAGE, status=400, **extra):
                 type(message).__name__,
             )
         safe_message = GENERIC_ERROR_MESSAGE
-    body = {'error': safe_message, **extra}
+    # Admin/internal envelope: ``{"success": false, "error": "<text>", ...extra}``. ``success``
+    # is always present so clients can branch on one key (callers may still pass
+    # ``success=False`` explicitly; it is idempotent).
+    body = {'success': False, 'error': safe_message, **extra}
+    body['success'] = False
     response = jsonify(body)
     response.status_code = status
+    if status == 429:
+        from app.utils.api.api_helpers import set_retry_after
+
+        set_retry_after(response, extra.get('retry_after'))
     return response
 
 

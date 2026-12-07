@@ -9,7 +9,7 @@
 
 {% block extra_css %}
 
-    <style>
+    <style nonce="{{ csp_nonce() }}">
         /* Custom loading spinner animation */
         .loading-spinner {
             animation: spin 1s linear infinite !important;

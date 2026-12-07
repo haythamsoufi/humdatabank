@@ -157,7 +157,7 @@ Set a strong `SECRET_KEY` in production (sessions, CSRF, tokens). Use `Authoriza
 
 **License**
 
-This backoffice component is part of the Humanitarian Databank ecosystem. See [LICENSE](../../LICENSE) for complete license terms.
+This backoffice component is part of the Humanitarian Databank ecosystem. See [LICENSE](../LICENSE) for complete license terms.
 
 For licensing inquiries, permissions, or questions about authorized use, please contact:
 Haytham ALSOUFI: haythamsoufi@outlook.com 

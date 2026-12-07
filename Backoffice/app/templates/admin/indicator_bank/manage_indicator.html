@@ -120,7 +120,7 @@
 
     {% if not is_edit %}
         <div class="bg-blue-100 border-l-4 border-blue-500 text-blue-700 p-4 mb-6" role="alert">
-            <p class="font-bold">Add New Indicator</p>
+            <p class="font-bold">{{ _('Add New Indicator') }}</p>
             <p>{{ _('Create a new standard indicator for the') }} {{ ORG_NAME }}. {{ _('This indicator will be available for use in form templates.') }}</p>
         </div>
     {% elif indicator.template_instances.count() > 0 %}
@@ -138,7 +138,7 @@
 
         <div class="form-section">
             <h2 class="section-title">
-                <i class="fas fa-info-circle mr-2"></i>Basic Information
+                <i class="fas fa-info-circle mr-2"></i>{{ _('Basic Information') }}
             </h2>
 
             <div class="mb-4">
@@ -193,13 +193,13 @@
 
         <div class="form-section">
             <h2 class="section-title">
-                <i class="fas fa-tags mr-2"></i>Classification
+                <i class="fas fa-tags mr-2"></i>{{ _('Classification') }}
             </h2>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div class="sector-input-group">
                     <h3 class="font-semibold text-gray-700 mb-3">
-                        <i class="fas fa-layer-group mr-2"></i>Sector
+                        <i class="fas fa-layer-group mr-2"></i>{{ _('Sector') }}
                     </h3>
 
                     <div class="sector-level">
@@ -232,7 +232,7 @@
 
                 <div class="sector-input-group">
                     <h3 class="font-semibold text-gray-700 mb-3">
-                        <i class="fas fa-sitemap mr-2"></i>Sub-Sector
+                        <i class="fas fa-sitemap mr-2"></i>{{ _('Sub-Sector') }}
                     </h3>
 
                     <div class="sector-level">
@@ -283,7 +283,7 @@
 
         <div class="form-section">
             <h2 class="section-title">
-                <i class="fas fa-cog mr-2"></i>Status & Management
+                <i class="fas fa-cog mr-2"></i>{{ _('Status & Management') }}
             </h2>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -324,7 +324,7 @@
     {% if is_edit and indicator.template_instances.count() > 0 %}
     <div class="form-section">
         <h2 class="section-title">
-            <i class="fas fa-file-alt mr-2"></i>Templates Using This Indicator
+            <i class="fas fa-file-alt mr-2"></i>{{ _('Templates Using This Indicator') }}
         </h2>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             {% for instance in indicator.template_instances %}

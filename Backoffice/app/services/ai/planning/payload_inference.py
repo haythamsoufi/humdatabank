@@ -1208,7 +1208,9 @@ def _table_enrichment_model() -> str:
                 return m
     except Exception:
         pass
-    return "gpt-4o-mini"
+    from app.services.ai import ai_settings
+
+    return ai_settings.DEFAULT_AUX_MODEL
 
 
 def _extract_answer_column_hints(answer_text: str) -> str:

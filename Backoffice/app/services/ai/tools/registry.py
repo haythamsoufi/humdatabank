@@ -5,6 +5,8 @@ Defines all available tools that the AI agent can use.
 Includes function signatures, parameter validation, and execution wrappers.
 """
 
+import copy
+import hashlib
 import logging
 import re
 import time
@@ -39,7 +41,7 @@ from plugins.upr.ai.tool_specs import UPR_TOOL_SPECS, UPR_KPI_TOOL_NAMES, UPR_CA
 from app.services.ai.data.form_retrieval import resolve_indicator_to_primary_id
 from app.services.ai.documents.vector_store import AIVectorStore
 
-from app.services.ai.tools._cache import tool_cache_get, tool_cache_set
+from app.services.ai.tools._cache import permission_epoch, tool_cache_get, tool_cache_set
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +147,40 @@ def openapi_function_name(tool_def: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+_FORM_WRITE_TOOLS_NEEDING_CONFIRM = frozenset(
+    {"create_form_template", "edit_form_template", "translate_form_template"}
+)
+
+
+def _form_template_spec_for_llm(tool_def: Dict[str, Any]) -> Dict[str, Any]:
+    """Advertise the shared confirmation_token on write tools (SEC-12)."""
+    name = openapi_function_name(tool_def)
+    if name not in _FORM_WRITE_TOOLS_NEEDING_CONFIRM:
+        return tool_def
+    spec = copy.deepcopy(tool_def)
+    fn = spec.setdefault("function", {})
+    params = fn.setdefault("parameters", {})
+    props = params.setdefault("properties", {})
+    props.setdefault(
+        "confirmation_token",
+        {
+            "type": "string",
+            "description": (
+                "Server-issued token from the first call; only valid after the user "
+                "confirms in a later message. The first call changes nothing."
+            ),
+        },
+    )
+    desc = fn.get("description") or ""
+    if "confirmation_token" not in desc:
+        fn["description"] = (
+            desc.rstrip()
+            + " Two-step: first call returns confirmation_token and makes no change; "
+            "call again with that token after the user confirms in their NEXT turn."
+        )
+    return spec
+
+
 def _filter_indicator_bank_mgmt_tools(tool_defs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Remove Indicator Bank management tools the current user cannot access."""
     ib_perms = resolve_indicator_bank_permissions()
@@ -224,6 +260,63 @@ def _soft_error_from_result(result: Any) -> Optional[str]:
     return None
 
 
+def summarize_tool_args(args: Any, kwargs: Any) -> str:
+    """Log-safe summary of tool arguments: names, value types/lengths and a short hash.
+
+    Raw kwargs can carry PII, form content or large template drafts (AI-20), so the info
+    log only records the *shape* plus a stable hash that lets operators correlate calls.
+    """
+    try:
+        kw = kwargs if isinstance(kwargs, dict) else {}
+        shape = {}
+        for k in sorted(kw, key=str):
+            v = kw[k]
+            if isinstance(v, (str, bytes)):
+                shape[str(k)] = f"{type(v).__name__}[{len(v)}]"
+            elif isinstance(v, (list, tuple, set, dict)):
+                shape[str(k)] = f"{type(v).__name__}[{len(v)}]"
+            else:
+                shape[str(k)] = type(v).__name__
+        digest = hashlib.sha256(
+            json.dumps(
+                {"a": [str(a) for a in (args or ())], "k": {str(k): kw[k] for k in kw}},
+                sort_keys=True,
+                default=str,
+            ).encode("utf-8", "replace")
+        ).hexdigest()[:12]
+        return f"nargs={len(args or ())} kwargs={shape} hash={digest}"
+    except Exception:
+        return "unavailable"
+
+
+def access_fingerprint() -> str:
+    """Short hash of the caller's effective data + document access (AI-21 cache key part).
+
+    A change to a user's role, country scope or document principal therefore yields a new
+    cache key immediately, even without an explicit epoch bump.
+    """
+    try:
+        from app.services.ai.policies.access_policy import resolve_ai_access_policy
+
+        pol = resolve_ai_access_policy()
+        docs = pol.documents
+        material = {
+            "principal": pol.data.principal,
+            "unrestricted": bool(pol.data.unrestricted_countries),
+            "countries": sorted(int(c) for c in pol.data.country_ids),
+            "level": str(pol.access_level),
+            "roles": sorted(str(r) for r in docs.role_tokens),
+            "doc_admin": bool(docs.is_document_admin),
+            "doc_unrestricted": bool(docs.unrestricted_countries),
+            "doc_countries": sorted(int(c) for c in docs.country_ids),
+        }
+        return hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()[:16]
+    except Exception as exc:
+        # Unknown access => unique, never-shared fingerprint so nothing is served from cache.
+        logger.debug("access_fingerprint failed: %s", exc)
+        return f"nofp-{time.time_ns()}"
+
+
 def tool_wrapper(func: Callable) -> Callable:
     """Decorator to wrap tool execution with caching, source gating, error handling, and logging."""
     @wraps(func)
@@ -231,7 +324,7 @@ def tool_wrapper(func: Callable) -> Callable:
         tool_name = func.__name__
         call_kwargs, log_kwargs = split_tool_kw_for_call(func, kwargs)
 
-        logger.info("Executing tool: %s with args=%s, kwargs=%s", tool_name, args, log_kwargs)
+        logger.info("Executing tool: %s %s", tool_name, summarize_tool_args(args, log_kwargs))
 
         start_time = time.time()
         user_id, user_role, _ = resolve_ai_user_context()
@@ -315,6 +408,8 @@ def tool_wrapper(func: Callable) -> Callable:
                             "user_id": int(user_id or 0),
                             "role": str(user_role or "public"),
                             "sources": sources_norm,
+                            "access": access_fingerprint(),
+                            "epoch": permission_epoch(),
                             "kwargs": cache_kwargs,
                         },
                         sort_keys=True,
@@ -1771,6 +1866,63 @@ class AIToolsRegistry:
             raise ToolExecutionError("Authentication required for form template tools.")
         return user
 
+    def _gate_destructive_form_tool(
+        self,
+        *,
+        action: str,
+        resource_id: Any,
+        confirmation_token: Optional[str],
+        pending_fields: Dict[str, Any],
+        pending_message: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Two-step SEC-12 gate using the shared confirmation-token helper.
+
+        Returns a ``requires_confirmation`` payload (nothing executed) or ``None``
+        when the token is valid for this later turn. Raises ``ToolExecutionError``
+        if the token is present but not acceptable.
+        """
+        from app.services.ai.tools.confirmation import (
+            CONFIRMATION_REASON_MESSAGES,
+            current_turn_id,
+            issue_confirmation_token,
+            verify_confirmation_token,
+        )
+
+        user = self._require_form_builder_user()
+        user_id = int(getattr(user, "id", 0) or 0)
+        turn_id = current_turn_id()
+        if not (isinstance(confirmation_token, str) and confirmation_token.strip()):
+            token = issue_confirmation_token(
+                action=action,
+                user_id=user_id,
+                resource_id=resource_id,
+                turn_id=turn_id,
+            )
+            logger.info(
+                "%s: confirmation requested user_id=%s resource_id=%s",
+                action, user_id, resource_id,
+            )
+            return {
+                "requires_confirmation": True,
+                "confirmation_token": token,
+                "message": pending_message,
+                **pending_fields,
+            }
+        ok, reason = verify_confirmation_token(
+            confirmation_token,
+            action=action,
+            user_id=user_id,
+            resource_id=resource_id,
+            turn_id=turn_id,
+        )
+        if not ok:
+            logger.warning(
+                "%s: confirmation rejected reason=%s user_id=%s resource_id=%s",
+                action, reason, user_id, resource_id,
+            )
+            raise ToolExecutionError(CONFIRMATION_REASON_MESSAGES.get(reason, "Confirmation failed."))
+        return None
+
     @tool_wrapper
     def get_form_template_full_structure(
         self, template_id: int, version_id: Optional[int] = None
@@ -1787,11 +1939,27 @@ class AIToolsRegistry:
             raise ToolExecutionError(str(e))
 
     @tool_wrapper
-    def create_form_template(self, **schema) -> Dict[str, Any]:
+    def create_form_template(self, confirmation_token: Optional[str] = None, **schema) -> Dict[str, Any]:
         """Create a new form template (as a draft) from a canonical schema."""
         from app.services.forms.template_ai_service import FormTemplateAIError
 
+        if "confirmation_token" in schema:
+            confirmation_token = confirmation_token or schema.pop("confirmation_token")
         user = self._require_form_builder_user()
+        resource_id = str(schema.get("name") or "new").strip() or "new"
+        pending = self._gate_destructive_form_tool(
+            action="create_form_template",
+            resource_id=resource_id,
+            confirmation_token=confirmation_token,
+            pending_fields={"created": False, "name": resource_id},
+            pending_message=(
+                "Nothing was created. Ask the user to explicitly confirm that they want to "
+                "create this draft template. Only after the user confirms in their NEXT "
+                "message, call create_form_template again with this confirmation_token."
+            ),
+        )
+        if pending is not None:
+            return pending
         try:
             return self._form_template_service().create_template(schema, user)
         except FormTemplateAIError as e:
@@ -1799,12 +1967,28 @@ class AIToolsRegistry:
 
     @tool_wrapper
     def edit_form_template(
-        self, template_id: int, operations: List[Dict[str, Any]]
+        self,
+        template_id: int,
+        operations: List[Dict[str, Any]],
+        confirmation_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Apply edit operations to a template's draft version."""
         from app.services.forms.template_ai_service import FormTemplateAIError
 
         user = self._require_form_builder_user()
+        pending = self._gate_destructive_form_tool(
+            action="edit_form_template",
+            resource_id=int(template_id),
+            confirmation_token=confirmation_token,
+            pending_fields={"applied": False, "template_id": int(template_id)},
+            pending_message=(
+                "Nothing was changed. Ask the user to explicitly confirm that they want to "
+                "apply these draft edits. Only after the user confirms in their NEXT "
+                "message, call edit_form_template again with this confirmation_token."
+            ),
+        )
+        if pending is not None:
+            return pending
         try:
             return self._form_template_service().apply_edits(int(template_id), operations, user)
         except FormTemplateAIError as e:
@@ -1812,12 +1996,29 @@ class AIToolsRegistry:
 
     @tool_wrapper
     def translate_form_template(
-        self, template_id: int, languages: List[str], scope: str = "untranslated"
+        self,
+        template_id: int,
+        languages: List[str],
+        scope: str = "untranslated",
+        confirmation_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Machine-translate draft template content into the requested languages."""
         from app.services.forms.template_ai_service import FormTemplateAIError
 
         user = self._require_form_builder_user()
+        pending = self._gate_destructive_form_tool(
+            action="translate_form_template",
+            resource_id=int(template_id),
+            confirmation_token=confirmation_token,
+            pending_fields={"translated": False, "template_id": int(template_id)},
+            pending_message=(
+                "Nothing was translated. Ask the user to explicitly confirm that they want to "
+                "machine-translate this draft. Only after the user confirms in their NEXT "
+                "message, call translate_form_template again with this confirmation_token."
+            ),
+        )
+        if pending is not None:
+            return pending
         try:
             return self._form_template_service().translate_template(
                 int(template_id), languages, user, scope=scope
@@ -1826,11 +2027,31 @@ class AIToolsRegistry:
             raise ToolExecutionError(str(e))
 
     @tool_wrapper
-    def discard_template_draft(self, template_id: int) -> Dict[str, Any]:
-        """Discard the draft version of a template (explicit user request only)."""
+    def discard_template_draft(
+        self, template_id: int, confirmation_token: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Discard the draft version of a template (explicit user request + server confirmation).
+
+        Two-step (AI-14/SEC-12): the first call changes nothing and returns a server-issued
+        ``confirmation_token``; the draft is only discarded when that token is presented in a
+        later turn by the same user for the same template.
+        """
         from app.services.forms.template_ai_service import FormTemplateAIError
 
         user = self._require_form_builder_user()
+        pending = self._gate_destructive_form_tool(
+            action="discard_template_draft",
+            resource_id=int(template_id),
+            confirmation_token=confirmation_token,
+            pending_fields={"discarded": False, "template_id": int(template_id)},
+            pending_message=(
+                "Nothing was discarded. Ask the user to explicitly confirm that they want to "
+                "permanently discard the draft changes. Only after the user confirms in their NEXT "
+                "message, call discard_template_draft again with this confirmation_token."
+            ),
+        )
+        if pending is not None:
+            return pending
         try:
             return self._form_template_service().discard_draft(int(template_id), user)
         except FormTemplateAIError as e:
@@ -2436,7 +2657,8 @@ class AIToolsRegistry:
         if fb_ctx:
             fb_allowed = _form_template_allowed_tools()
             tool_defs.extend(
-                td for td in FORM_TEMPLATE_TOOL_SPECS
+                _form_template_spec_for_llm(td)
+                for td in FORM_TEMPLATE_TOOL_SPECS
                 if openapi_function_name(td) in fb_allowed
             )
             fb_tool_names = set(fb_allowed) | {"search_indicator_bank"}

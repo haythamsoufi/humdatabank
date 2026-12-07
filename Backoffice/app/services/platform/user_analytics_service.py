@@ -27,6 +27,7 @@ import re
 from urllib.parse import urlparse
 from user_agents import parse
 from app.utils.common.constants import DEFAULT_SESSION_CLEANUP_LOCK_ID
+from app.utils.auth.ttl_cache import BoundedTtlSet
 from app.utils.activity.activity_types import normalize_activity_type
 from app.utils.activity.activity_logging_skip import audit_endpoint_for_activity
 from app.utils.activity.page_view_paths import (
@@ -1066,7 +1067,24 @@ def user_session_log_active_duration_seconds_sql():
 # cross-worker record is shared storage (app.utils.auth.auth_state: Redis or the
 # auth_state_entry table) plus the ended UserSessionLog row, so a force-logout or a
 # refresh-token-reuse revocation takes effect on every worker and survives restarts.
-_blacklisted_sessions = set()
+#
+# Bounded (LRU + 1 h TTL) so a long-lived worker cannot accumulate every revoked id.
+# Negative answers ("not revoked") are cached for a few seconds only: they spare the
+# shared-store + DB lookups that run on every request, and a revocation made on another
+# worker takes effect here within that window (in-process revocations invalidate at once).
+_blacklisted_sessions = BoundedTtlSet(max_entries=10000, ttl_seconds=3600)
+_not_blacklisted_web = BoundedTtlSet(max_entries=20000, ttl_seconds=3)
+_not_blocked_mobile = BoundedTtlSet(max_entries=20000, ttl_seconds=3)
+
+
+def _negative_cache_enabled() -> bool:
+    """Short-lived "not revoked" cache; off in tests and when the TTL setting is 0."""
+    try:
+        if current_app.config.get('TESTING'):
+            return False
+        return float(current_app.config.get('SESSION_BLACKLIST_NEGATIVE_TTL_SECONDS', 3)) > 0
+    except (RuntimeError, TypeError, ValueError):
+        return False
 
 
 def add_session_to_blacklist(session_id):
@@ -1080,6 +1098,8 @@ def add_session_to_blacklist(session_id):
     if not session_id:
         return
     _blacklisted_sessions.add(session_id)
+    _not_blacklisted_web.discard(session_id)
+    _not_blocked_mobile.discard(session_id)
     try:
         from app.utils.mobile.mobile_jwt import revoke_session_id
         revoke_session_id(session_id)
@@ -1118,6 +1138,9 @@ def is_session_blacklisted(session_id):
         return False
     if session_id in _blacklisted_sessions:
         return True
+    use_negative_cache = _negative_cache_enabled()
+    if use_negative_cache and session_id in _not_blacklisted_web:
+        return False
     if _session_revoked_in_shared_store(session_id, fail_closed=False):
         _blacklisted_sessions.add(session_id)
         return True
@@ -1137,6 +1160,9 @@ def is_session_blacklisted(session_id):
             return True
     except Exception as e:
         current_app.logger.debug("DB blacklist check failed (using in-memory only): %s", e)
+        return False
+    if use_negative_cache:
+        _not_blacklisted_web.add(session_id)
     return False
 
 
@@ -1176,6 +1202,9 @@ def should_block_mobile_jwt_session(session_id: str | None) -> bool:
     global _blacklisted_sessions
     if session_id in _blacklisted_sessions:
         return True
+    use_negative_cache = _negative_cache_enabled()
+    if use_negative_cache and session_id in _not_blocked_mobile:
+        return False
     if _session_revoked_in_shared_store(session_id, fail_closed=True):
         return True
 
@@ -1186,14 +1215,13 @@ def should_block_mobile_jwt_session(session_id: str | None) -> bool:
             .filter_by(session_id=session_id)
             .first()
         )
-        if row is None:
-            return False
-        if row.is_active:
-            return False
-        ended_by = (row.ended_by or '').strip()
-        if ended_by in _MOBILE_JWT_RESUMABLE_ENDED_BY:
-            return False
-        return True
+        blocked = False
+        if row is not None and not row.is_active:
+            ended_by = (row.ended_by or '').strip()
+            blocked = ended_by not in _MOBILE_JWT_RESUMABLE_ENDED_BY
+        if not blocked and use_negative_cache:
+            _not_blocked_mobile.add(session_id)
+        return blocked
     except Exception as e:
         current_app.logger.debug(
             "should_block_mobile_jwt_session DB check failed (blocking): %s", e
@@ -1216,6 +1244,118 @@ def remove_session_from_blacklist(session_id):
     current_app.logger.info(f"Session {session_id} removed from in-process blacklist cache")
 
 
+# Cap on session rows revoked per call (a user with more live sessions than this inside the
+# lookback window is already anomalous; the newest ones are revoked first).
+REVOKE_ALL_SESSIONS_MAX_ROWS = 500
+
+
+def revoke_all_user_sessions(user_id, reason: str, *, keep_session_id: Optional[str] = None) -> int:
+    """
+    End and revoke every web session and mobile token family of ``user_id``.
+
+    Used when credentials change (password reset / change, SEC-11) and when an account is
+    deactivated (PL-10). No new schema is needed: web cookies are rejected by
+    ``is_session_blacklisted`` and mobile access/refresh tokens by ``should_block_mobile_jwt_session``
+    / ``is_token_family_revoked``, all keyed by the session ids recorded in ``UserSessionLog``.
+    Every session started inside the lookback window (long enough to cover the refresh-token and
+    cookie lifetimes, including sessions the idle sweep already closed, whose refresh tokens
+    stay resumable) is revoked in the shared store, visible to every worker. Active rows are
+    closed with ``ended_by=reason`` (not a mobile-resumable value).
+
+    ``keep_session_id`` is left untouched (the session performing a password change).
+    Returns the number of session ids revoked. Shared-store failures are logged; the closed
+    ``UserSessionLog`` rows still block web cookies and non-resumable mobile resumes.
+    """
+    from app.utils.mobile.mobile_jwt import revoke_token_family
+
+    if not user_id:
+        return 0
+    try:
+        lookback_days = max(
+            int(current_app.config.get('MOBILE_REFRESH_TOKEN_TTL_DAYS', 30)),
+            int(current_app.permanent_session_lifetime.total_seconds() // 86400) + 1,
+        )
+    except (TypeError, ValueError):
+        lookback_days = 31
+    cutoff = naive_utc(utcnow() - timedelta(days=lookback_days))
+
+    rows = (
+        UserSessionLog.query
+        .filter(
+            UserSessionLog.user_id == user_id,
+            or_(UserSessionLog.session_start >= cutoff, UserSessionLog.last_activity >= cutoff),
+        )
+        .order_by(UserSessionLog.session_start.desc())
+        .limit(REVOKE_ALL_SESSIONS_MAX_ROWS)
+        .all()
+    )
+    now = utcnow()
+    revoked = 0
+    for row in rows:
+        sid = row.session_id
+        if not sid or sid == keep_session_id:
+            continue
+        if row.is_active:
+            _close_session_log(row, reason, now)
+        add_session_to_blacklist(sid)
+        try:
+            revoke_token_family(sid)
+        except Exception as exc:
+            current_app.logger.error("Could not revoke mobile token family %s: %s", sid, exc)
+        revoked += 1
+    if rows and len(rows) >= REVOKE_ALL_SESSIONS_MAX_ROWS:
+        current_app.logger.warning(
+            "revoke_all_user_sessions hit the %d-row cap for user %s", REVOKE_ALL_SESSIONS_MAX_ROWS, user_id
+        )
+    return revoked
+
+
+def _persist_audit_row(row) -> None:
+    """Insert an audit/security row without letting its failure touch the caller's work.
+
+    The INSERT runs inside a SAVEPOINT: if it fails only the savepoint is rolled back, so the
+    business changes already flushed in this request transaction survive (the transaction
+    middleware commits them with the response). Rolling back the whole session here, as the
+    old error path did, silently discarded the action the user had just been told succeeded.
+    The row commits atomically with the business action. Outside a managed request the
+    session is committed immediately, as before.
+    """
+    with db.session.begin_nested():
+        db.session.add(row)
+        db.session.flush()
+    if not _is_auto_managed_request():
+        db.session.commit()
+
+
+def _report_audit_write_failure(kind: str, exc: Exception, payload: dict) -> None:
+    """Make a failed audit write visible: ERROR log carrying the record, plus a user notice.
+
+    Never rolls back the business transaction (see ``_persist_audit_row``).
+    """
+    try:
+        serialised = json.dumps(payload, default=str)[:4000]
+    except (TypeError, ValueError):
+        serialised = repr(payload)[:4000]
+    current_app.logger.error(
+        "AUDIT WRITE FAILED (%s): %s: %s | record=%s", kind, type(exc).__name__, exc, serialised,
+    )
+    if not db.session.is_active:
+        # The failure came from flushing the caller's own pending changes (before the
+        # savepoint existed); the session is unusable, so it must be reset.
+        _rollback_transaction("audit_write_session_inactive")
+    if has_request_context():
+        g._audit_write_failed = True
+        try:
+            from flask import flash
+            flash(
+                _("The change was saved, but it could not be recorded in the audit log. "
+                  "Please tell an administrator."),
+                "warning",
+            )
+        except Exception:
+            current_app.logger.debug("Could not flash audit-failure notice", exc_info=True)
+
+
 def log_admin_action(action_type, description, target_type=None, target_id=None,
                     target_description=None, old_values=None, new_values=None,
                     risk_level='low', country_id=None, country_name=None):
@@ -1234,10 +1374,26 @@ def log_admin_action(action_type, description, target_type=None, target_id=None,
         country_id (int): Optional country ID associated with this action
         country_name (str): Optional country name (looked up automatically if country_id is provided)
     """
-    from app.services.organization.authorization_service import AuthorizationService
-    if not current_user.is_authenticated or not AuthorizationService.is_admin(current_user):
+    # Any authenticated actor is recorded (focal points and users can trigger audited
+    # actions too). Without an actor there is nothing to attribute the row to, which is
+    # reported loudly instead of being skipped silently.
+    if not has_request_context() or not current_user.is_authenticated:
+        current_app.logger.warning(
+            "Audit action not recorded (no authenticated actor): %s - %s", action_type, description
+        )
         return
 
+    # The caller's business changes must be flushed before the audit row is written so that a
+    # failure of *that* flush surfaces to the caller instead of being blamed on the audit
+    # write (or swallowed). It is the caller's operation failing, so the transaction rolls back
+    # and the exception propagates.
+    try:
+        db.session.flush()
+    except Exception:
+        _rollback_transaction("log_admin_action_business_flush_error")
+        raise
+
+    admin_log = None
     try:
         client_info = get_client_info()
 
@@ -1274,8 +1430,7 @@ def log_admin_action(action_type, description, target_type=None, target_id=None,
             requires_review=(risk_level in ['high', 'critical'])
         )
 
-        db.session.add(admin_log)
-        _commit_or_flush()
+        _persist_audit_row(admin_log)
 
         # Create security event for high-risk actions
         if risk_level in ['high', 'critical']:
@@ -1287,8 +1442,14 @@ def log_admin_action(action_type, description, target_type=None, target_id=None,
             )
 
     except Exception as e:
-        current_app.logger.error(f"Error logging admin action: {str(e)}")
-        _rollback_transaction("log_admin_action_error")
+        _report_audit_write_failure('admin_action', e, {
+            'actor_id': getattr(current_user, 'id', None),
+            'action_type': action_type,
+            'description': description,
+            'target_type': target_type,
+            'target_id': target_id,
+            'risk_level': risk_level,
+        })
 
 
 def create_security_event(event_type, severity, description, context_data=None, user_id: Optional[int] = None):
@@ -1315,12 +1476,15 @@ def create_security_event(event_type, severity, description, context_data=None, 
             context_data=context_data
         )
 
-        db.session.add(security_event)
-        _commit_or_flush()
+        _persist_audit_row(security_event)
 
     except Exception as e:
-        current_app.logger.error(f"Error creating security event: {str(e)}")
-        _rollback_transaction("create_security_event_error")
+        _report_audit_write_failure('security_event', e, {
+            'event_type': event_type,
+            'severity': severity,
+            'description': description,
+            'user_id': user_id,
+        })
 
 
 def _ipv4_subnet(ip, prefix_octets=3):
@@ -1608,7 +1772,7 @@ def aggregate_page_view_path_histogram(
         distinct_path_count: len(paths)
     """
     try:
-        inspector = inspect(db.engine)
+        inspector = inspect(db.session.connection())  # session's own connection: no 2nd pool checkout
         if not inspector.has_table(UserSessionLog.__tablename__):
             return _empty_page_path_histogram(days)
 
@@ -1758,7 +1922,7 @@ def cleanup_inactive_sessions(inactivity_hours=None, max_session_hours=None):
         from flask import current_app
         from app.utils.database.pg_advisory_lock import release_session_advisory_lock, try_session_advisory_lock
 
-        inspector = inspect(db.engine)
+        inspector = inspect(db.session.connection())  # session's own connection: no 2nd pool checkout
         table_name = UserSessionLog.__tablename__
 
         if not inspector.has_table(table_name):

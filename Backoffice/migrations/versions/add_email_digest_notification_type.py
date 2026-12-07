@@ -19,4 +19,5 @@ def upgrade():
 
 
 def downgrade():
+    # Intentionally irreversible: PostgreSQL cannot drop a single enum value without rebuilding the type (see docs/runbooks/data/migration-policy.md).
     pass

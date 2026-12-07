@@ -10,7 +10,7 @@ Rows whose ``type`` is missing or not a known data type abort the upgrade.
 Run ``python scripts/ops/audit_item_types.py`` first.
 
 Revision ID: data_type_form_items
-Revises: rename_emergency_operations_monitoring
+Revises: b9f7a3c8d61e
 Create Date: 2026-12-04
 """
 
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 
 
 revision = "data_type_form_items"
-down_revision = "rename_emergency_operations_monitoring"
+down_revision = "b9f7a3c8d61e"
 branch_labels = None
 depends_on = None
 

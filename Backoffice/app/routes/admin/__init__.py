@@ -1,5 +1,4 @@
 # File: Backoffice/app/routes/admin/__init__.py
-from app.utils.common.datetime_helpers import utcnow
 """
 Admin Module - Centralized registration of all admin blueprints
 """
@@ -9,16 +8,15 @@ from werkzeug.routing.exceptions import BuildError
 from app.utils.api.api_responses import json_forbidden, json_not_found, json_ok, json_server_error
 from flask_login import current_user
 from app import db
-from app.models import (
-    User, Country, FormTemplate, AssignedForm, IndicatorBank, PublicSubmission,
-    UserLoginLog, SecurityEvent, UserActivityLog, UserSessionLog, AssignmentEntityStatus, PublicSubmissionStatus
-)
 from app.routes.admin.shared import admin_required, admin_permission_required, permission_required, permission_required_any, system_manager_required
 from app.utils.http.request_utils import is_json_request
-from datetime import datetime, timedelta
-from sqlalchemy import func, and_, or_, inspect, select
 from app.services import get_platform_stats
 from app.services.organization.authorization_service import AuthorizationService
+from app.services.platform.admin_dashboard_stats import (
+    compute_dashboard_stats,
+    dashboard_cache_key,
+    get_dashboard_stats_cached,
+)
 
 # Import all admin module blueprints
 from app.routes.admin.form_builder import bp as form_builder_bp
@@ -115,7 +113,10 @@ def register_admin_blueprints(app):
 
     # Register admin-feature plugin blueprints (org-specific tools, always on)
     if hasattr(app, 'plugin_manager'):
-        app.plugin_manager.register_admin_feature_blueprints()
+        try:
+            app.plugin_manager.register_admin_feature_blueprints()
+        except Exception:
+            app.logger.exception("Admin-feature plugin blueprint registration failed; continuing")
 
 # Plugin management route
 @bp.route("/plugins", methods=["GET"])
@@ -239,132 +240,20 @@ def admin_dashboard():
         # Use service for platform statistics
         stats = get_platform_stats(user_scoped=False)  # Admin sees all stats
 
-        # Extract counts from stats (note: service returns 'total_*' keys)
-        user_count = stats.get('total_users', 0)
-        country_count = stats.get('total_countries', 0)
-        template_count = stats.get('total_templates', 0)
-        indicator_bank_count = stats.get('total_indicators', 0)
-
-        # Additional counts not in the service
-        assignment_count = AssignedForm.query.count() if can_view_assignments else 0
-        public_submission_count = PublicSubmission.query.count() if can_manage_public_submissions else 0
-
-        # Recent activity (last 7 days)
-        week_ago = utcnow() - timedelta(days=7)
-
-        # Recent successful logins (analytics permission only)
-        recent_logins = 0
-        if can_view_analytics and inspect(db.engine).has_table(UserLoginLog.__tablename__):
-            recent_logins = UserLoginLog.query.filter(
-                and_(UserLoginLog.timestamp >= week_ago,
-                     UserLoginLog.event_type == 'login_success')
-            ).count()
-
-        # Recent submissions
-        recent_submissions = PublicSubmission.query.filter(
-            PublicSubmission.submitted_at >= week_ago
-        ).count()
-
-        # Recent activities (last 7 days) (analytics permission only)
-        recent_activities = 0
-        if can_view_analytics and inspect(db.engine).has_table(UserActivityLog.__tablename__):
-            recent_activities = UserActivityLog.query.filter(
-                UserActivityLog.timestamp >= week_ago
-            ).count()
-
-        # Active users (logged in last 30 days) (analytics permission only)
-        month_ago = utcnow() - timedelta(days=30)
-        active_users = 0
-        if can_view_analytics and inspect(db.engine).has_table(UserLoginLog.__tablename__):
-            active_users = db.session.query(User.id).join(UserLoginLog).filter(
-                and_(UserLoginLog.timestamp >= month_ago,
-                     UserLoginLog.event_type == 'login_success')
-            ).distinct().count()
-
-        # Failed login attempts (last 24 hours) (analytics permission only)
-        failed_logins_24h = 0
-        if can_view_analytics and inspect(db.engine).has_table(SecurityEvent.__tablename__):
-            day_ago = utcnow() - timedelta(days=1)
-            failed_logins_24h = SecurityEvent.query.filter(
-                and_(
-                    SecurityEvent.event_type == 'failed_login',
-                    SecurityEvent.timestamp >= day_ago
-                )
-            ).count()
-
-        # Today's logins (analytics permission only)
-        today_logins = 0
-        if can_view_analytics and inspect(db.engine).has_table(UserLoginLog.__tablename__):
-            today_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-            today_logins = UserLoginLog.query.filter(
-                and_(UserLoginLog.timestamp >= today_start,
-                     UserLoginLog.event_type == 'login_success')
-            ).count()
-
-        # Role stats
-        role_stats = {'admin': 0, 'focal_point': 0}
-        try:
-            from app.models.rbac import RbacUserRole, RbacRole
-
-            admin_role_ids = select(RbacRole.id).where(
-                or_(
-                    RbacRole.code == "system_manager",
-                    RbacRole.code == "admin_core",
-                    RbacRole.code.like("admin\\_%", escape="\\"),
-                )
-            )
-            role_stats["admin"] = (
-                db.session.query(User.id)
-                .join(RbacUserRole, User.id == RbacUserRole.user_id)
-                .filter(RbacUserRole.role_id.in_(admin_role_ids))
-                .distinct()
-                .count()
-            )
-
-            focal_role_id = select(RbacRole.id).where(
-                RbacRole.code == "assignment_editor_submitter"
-            )
-            role_stats["focal_point"] = (
-                db.session.query(User.id)
-                .join(RbacUserRole, User.id == RbacUserRole.user_id)
-                .filter(RbacUserRole.role_id.in_(focal_role_id))
-                .distinct()
-                .count()
-            )
-        except Exception as e:
-            current_app.logger.debug("Role stats query failed: %s", e)
-            role_stats = {'admin': 0, 'focal_point': 0}
-
-        # Active sessions (analytics permission only)
-        active_sessions = 0
-        if can_view_analytics and inspect(db.engine).has_table(UserSessionLog.__tablename__):
-            active_sessions = UserSessionLog.query.filter(
-                or_(UserSessionLog.is_active == True, UserSessionLog.session_end.is_(None))
-            ).count()
-
-        # Unresolved security events (analytics permission only)
-        unresolved_security_events = 0
-        if can_view_analytics and inspect(db.engine).has_table(SecurityEvent.__tablename__):
-            unresolved_security_events = SecurityEvent.query.filter_by(is_resolved=False).count()
-
-        # Overdue assignments (country-level AES) (assignment permission only)
-        overdue_assignments = 0
-        if can_view_assignments:
-            overdue_assignments = AssignmentEntityStatus.query.filter(
-                and_(
-                    AssignmentEntityStatus.entity_type == 'country',
-                    AssignmentEntityStatus.due_date.isnot(None),
-                    AssignmentEntityStatus.due_date < utcnow(),
-                    AssignmentEntityStatus.status.in_(['pending', 'in_progress'])
-                )
-            ).count()
-
-        # Pending public submissions (permission only)
-        pending_public_submissions_count = 0
-        if can_manage_public_submissions and inspect(db.engine).has_table(PublicSubmission.__tablename__):
-            pending_public_submissions_count = PublicSubmission.query.filter(
-                PublicSubmission.status == PublicSubmissionStatus.pending
-            ).count()
+        payload = get_dashboard_stats_cached(
+            dashboard_cache_key(
+                getattr(current_user, "id", None),
+                can_view_analytics=can_view_analytics,
+                can_view_assignments=can_view_assignments,
+                can_manage_public_submissions=can_manage_public_submissions,
+            ),
+            lambda: compute_dashboard_stats(
+                platform_stats=stats,
+                can_view_analytics=can_view_analytics,
+                can_view_assignments=can_view_assignments,
+                can_manage_public_submissions=can_manage_public_submissions,
+            ),
+        )
 
         # Security audit metrics for dashboard widget
         security_audit_widget = {"high_risk_actions_30d": 0, "suspicious_logins_30d": 0, "failed_login_rate_30d": 0.0}
@@ -378,23 +267,7 @@ def admin_dashboard():
                 db.session.rollback()
 
         return render_template("admin/dashboard.html",
-                             user_count=user_count,
-                             country_count=country_count,
-                             template_count=template_count,
-                             assignment_count=assignment_count,
-                             indicator_bank_count=indicator_bank_count,
-                             public_submission_count=public_submission_count,
-                             recent_logins=recent_logins,
-                             recent_submissions=recent_submissions,
-                              recent_activities=recent_activities,
-                             active_users=active_users,
-                             failed_logins_24h=failed_logins_24h,
-                              today_logins=today_logins,
-                              role_stats=role_stats,
-                              active_sessions=active_sessions,
-                              unresolved_security_events=unresolved_security_events,
-                             overdue_assignments=overdue_assignments,
-                             pending_public_submissions_count=pending_public_submissions_count,
+                             **payload,
                              security_audit_widget=security_audit_widget,
                              kobo_data_import_url=kobo_data_import_url,
                              generic_sync_url=generic_sync_url,

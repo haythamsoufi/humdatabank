@@ -242,3 +242,14 @@ def mobile_auth_required(
     if f is not None:
         return decorator(f)
     return decorator
+
+
+def mobile_public(view):
+    """Mark a mobile view as intentionally public (no token needed).
+
+    Sets `_ep_auth = 'public'` so the OpenAPI scanner and the endpoint registry document the route as
+    unauthenticated explicitly, instead of inferring it from the absence of `mobile_auth_required`.
+    Apply it directly on the view function (innermost decorator).
+    """
+    view._ep_auth = 'public'
+    return view

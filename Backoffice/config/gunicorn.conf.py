@@ -43,10 +43,21 @@ worker_class = os.environ.get('GUNICORN_WORKER_CLASS', 'gthread')
 # Total concurrent request slots = workers x threads (3 x 8 = 24). WebSocket
 # connections pin a thread each for their whole lifetime; ws_manager budgets
 # them as GUNICORN_THREADS - WS_RESERVED_HTTP_THREADS (8 - 2 = 6 per worker).
-# DB pool math per worker: pool_size 5 + max_overflow 10 = 15 connections vs
-# 8 request threads + up to 6 concurrent scheduler jobs (scheduler-owner
-# worker only) — jobs release their connection when each run's app context
-# exits, so the pool covers the practical worst case.
+# DB pool math (config/config.py: SQLALCHEMY_POOL_SIZE=5, SQLALCHEMY_MAX_OVERFLOW=20,
+# overridable per environment; the old "5 + 10 = 15" figure here was stale):
+#   per worker  = pool_size + max_overflow            = 5 + 20 = 25 connections (max)
+#   per instance= workers x per-worker                = 3 x 25 = 75 connections (max)
+#   per database= instances x per-instance (+ ~10 for migrations/psql/monitoring)
+# must stay below the PostgreSQL max_connections minus its reserved superuser slots
+# (see docs/runbooks/data/connection-pool-sizing.md for the full table and checklist).
+# Demand per worker: 8 request threads (one session connection each), plus short
+# engine-level checkouts (the auth_state DB backend uses db.engine.begin()), plus -- on the
+# scheduler-owner worker only -- APScheduler's default 10-thread executor (max_instances=1
+# per job, so concurrency is bounded by the job count). Jobs release their connection when
+# each run's app context exits. The admin dashboard used to hold a SECOND pool connection
+# per request through inspect(db.engine).has_table(); it now probes on the session's own
+# connection and memoises the answer (app.utils.database.table_exists), so a request needs
+# one connection, not two.
 threads = int(os.environ.get('GUNICORN_THREADS', '8'))
 
 # ws_manager derives its per-worker WebSocket budget from GUNICORN_THREADS.

@@ -315,7 +315,7 @@
                     if (data && Array.isArray(data.features) && data.features.length) return data;
                 } catch (err) { /* try next */ }
             }
-            throw new Error('World GeoJSON unavailable');
+            throw new Error(window.t('World GeoJSON unavailable'));
         })();
         worldGeoJsonPromise.catch(function () { worldGeoJsonPromise = null; });
         return worldGeoJsonPromise;
@@ -1292,7 +1292,7 @@
                 templateId: templateId,
                 preferredPeriod: preferredPeriod,
                 emptyLabel: t.selectTemplatePeriod || 'Select template first',
-                chooseLabel: 'Choose period',
+                chooseLabel: window.t('Choose period'),
                 isCurrent: function () { return generation === periodLoadGeneration; },
             });
             if (scopeLoader.syncScopeFieldLabels) scopeLoader.syncScopeFieldLabels();

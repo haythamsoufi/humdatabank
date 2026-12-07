@@ -1,13 +1,11 @@
 """Render and send Communication Center campaign broadcast emails."""
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from flask import current_app
-from sqlalchemy import and_
 
-from app.models import Notification, NotificationPreferences, User
+from app.models import NotificationPreferences, User
 from app.services.communication.campaign_email_templates_service import (
     get_campaign_email_template,
     normalize_campaign_email_template_key,
@@ -16,8 +14,77 @@ from app.services.email.client import send_email
 from app.services.email.delivery import log_email_attempt, mark_email_failed_or_unknown, mark_email_sent
 from app.services.email.rendering import render_admin_email_template
 from app.services.notification.core import IN_APP_ONLY_NOTIFICATION_TYPES
-from app.utils.common.datetime_helpers import utcnow
 from app.utils.organization.organization_helpers import get_org_copyright_year, get_org_name
+
+
+OVERRIDE_PREFERENCES_PERMISSION = "admin.communication.override_preferences"
+DEFAULT_MAX_RECIPIENTS = 1000
+
+
+def max_broadcast_recipients() -> int:
+    """Per-send recipient cap (``COMMUNICATION_MAX_RECIPIENTS``, default 1000)."""
+    try:
+        value = int(current_app.config.get("COMMUNICATION_MAX_RECIPIENTS", DEFAULT_MAX_RECIPIENTS))
+    except (TypeError, ValueError):
+        value = DEFAULT_MAX_RECIPIENTS
+    return max(1, value)
+
+
+def normalize_user_ids(raw: Any) -> List[int]:
+    """Unique positive int user ids, in the order given. Accepts a list, a scalar or ``"1,2,3"``."""
+    if raw is None or raw == "":
+        return []
+    if isinstance(raw, str):
+        items: List[Any] = [part.strip() for part in raw.split(",")]
+    elif isinstance(raw, (list, tuple, set)):
+        items = list(raw)
+    else:
+        items = [raw]
+    seen = set()
+    ids: List[int] = []
+    for item in items:
+        if isinstance(item, bool):
+            continue
+        try:
+            uid = int(item)
+        except (TypeError, ValueError):
+            continue
+        if uid > 0 and uid not in seen:
+            seen.add(uid)
+            ids.append(uid)
+    return ids
+
+
+def resolve_active_recipients(user_ids: List[int]) -> List[User]:
+    """Active users among ``user_ids`` fetched in one query, in the requested order."""
+    if not user_ids:
+        return []
+    users = User.query.filter(User.id.in_(user_ids), User.active.is_(True)).all()
+    by_id = {u.id: u for u in users}
+    return [by_id[uid] for uid in user_ids if uid in by_id]
+
+
+def can_override_preferences(user) -> bool:
+    """Overriding a recipient's opt-out needs its own permission (system managers always have it)."""
+    from app.services.organization.authorization_service import AuthorizationService
+
+    return bool(AuthorizationService.has_rbac_permission(user, OVERRIDE_PREFERENCES_PERMISSION))
+
+
+def audit_preference_override(context: str, recipient_count: int, **details: Any) -> None:
+    """Admin audit entry for a send that bypassed user notification preferences. Never raises."""
+    try:
+        from app.services.platform.user_analytics_service import log_admin_action
+
+        log_admin_action(
+            "notification_override_preferences",
+            f"Notification sent overriding user preferences ({context}, {recipient_count} recipient(s))",
+            target_type="notification",
+            new_values={"context": context, "recipient_count": recipient_count, **details},
+            risk_level="high",
+        )
+    except Exception as exc:  # pragma: no cover - defensive
+        current_app.logger.warning("Could not audit preference override: %s", exc)
 
 
 def build_campaign_email_context(
@@ -134,14 +201,26 @@ def send_campaign_broadcast_notification_email(
         return False
 
     language = getattr(user, "preferred_language", None) or "en"
-    body = render_campaign_broadcast_email(
-        template_key,
-        user=user,
-        title=title,
-        message=message,
-        language=language,
-        template_html_override=template_html_override,
-    )
+    try:
+        body = render_campaign_broadcast_email(
+            template_key,
+            user=user,
+            title=title,
+            message=message,
+            language=language,
+            template_html_override=template_html_override,
+        )
+    except Exception as exc:
+        current_app.logger.warning(
+            "Campaign broadcast render failed for user %s notification %s: %s", user.id, notification.id, exc
+        )
+        return False
+    if not body or not str(body).strip():
+        # Never send a blank email because the template rendered to nothing.
+        current_app.logger.error(
+            "Campaign broadcast email for user %s notification %s rendered empty; not sent", user.id, notification.id
+        )
+        return False
     if notification.priority in ("high", "urgent"):
         subject = title
     else:
@@ -186,33 +265,24 @@ def send_campaign_broadcast_notification_email(
 
 def send_campaign_broadcast_emails_for_users(
     *,
-    user_ids: List[int],
+    notifications: List[Any],
     template_key: str,
     title: str,
     message: str,
-    notification_type,
     override_preferences: bool = False,
     template_html_override: Optional[str] = None,
 ) -> int:
     """
-    Send campaign-template emails for notifications created in the last few seconds.
+    Send campaign-template emails for exactly the ``notifications`` the caller just created
+    (``create_notification`` returns them). Inactive users are skipped.
     Returns the number of emails successfully sent.
     """
-    if not user_ids or not normalize_campaign_email_template_key(template_key):
+    notifications = [n for n in (notifications or []) if getattr(n, "user_id", None) is not None]
+    if not notifications or not normalize_campaign_email_template_key(template_key):
         return 0
 
-    recent_cutoff = utcnow() - timedelta(seconds=5)
-    notifications = Notification.query.filter(
-        and_(
-            Notification.user_id.in_(user_ids),
-            Notification.notification_type == notification_type,
-            Notification.created_at >= recent_cutoff,
-        )
-    ).all()
-    if not notifications:
-        return 0
-
-    users = User.query.filter(User.id.in_(user_ids)).all()
+    user_ids = sorted({n.user_id for n in notifications})
+    users = User.query.filter(User.id.in_(user_ids), User.active.is_(True)).all()
     user_map = {u.id: u for u in users}
     preferences_list = NotificationPreferences.query.filter(
         NotificationPreferences.user_id.in_(user_ids)

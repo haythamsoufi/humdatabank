@@ -4,7 +4,7 @@ Repeatable browser checklist for exercising **National Society focal point** for
 
 **Environment:** local dev only (`DEBUG=true`, Flask on `http://127.0.0.1:5000`).
 
-**Automation:** [`Backoffice/scripts/dev/focal_point_browser_smoke.mjs`](../../scripts/dev/focal_point_browser_smoke.mjs) mirrors this runbook. Playwright MCP conventions live in [`.cursor/rules/playwright-browser-testing.mdc`](../../../../.cursor/rules/playwright-browser-testing.mdc).
+**Automation:** [`Backoffice/scripts/dev/focal_point_browser_smoke.mjs`](../../../scripts/dev/focal_point_browser_smoke.mjs) mirrors this runbook. Playwright MCP conventions live in [`.cursor/rules/playwright-browser-testing.mdc`](../../../../.cursor/rules/playwright-browser-testing.mdc).
 
 ---
 

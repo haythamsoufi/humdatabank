@@ -24,6 +24,7 @@ from app.services.organization.authorization_service import AuthorizationService
 from app.services.platform.user_analytics_query_service import (
     execute_end_session,
     get_admin_dashboard_stats,
+    has_table,
     get_session_log_page_view_paths,
     login_logs_filters_from_request_args,
     paginate_login_logs,
@@ -197,7 +198,7 @@ def dashboard_activity_api():
         # Get recent user activity (last 50 events)
         recent_activity = []
 
-        if inspect(db.engine).has_table(UserActivityLog.__tablename__):
+        if has_table(UserActivityLog.__tablename__):
             activity_logs = UserActivityLog.query.order_by(
                 UserActivityLog.timestamp.desc()
             ).limit(50).all()
@@ -216,7 +217,7 @@ def dashboard_activity_api():
         # Get recent logins (last 20)
         recent_logins = []
 
-        if inspect(db.engine).has_table(UserLoginLog.__tablename__):
+        if has_table(UserLoginLog.__tablename__):
             login_logs = UserLoginLog.query.order_by(
                 UserLoginLog.timestamp.desc()
             ).limit(20).all()
@@ -235,7 +236,7 @@ def dashboard_activity_api():
         # Get recent security events (last 20)
         recent_security_events = []
 
-        if inspect(db.engine).has_table(SecurityEvent.__tablename__):
+        if has_table(SecurityEvent.__tablename__):
             security_events = SecurityEvent.query.order_by(
                 SecurityEvent.timestamp.desc()
             ).limit(20).all()
@@ -274,7 +275,7 @@ def dashboard_trends_api():
 
         # Daily login trends
         login_trends = []
-        if inspect(db.engine).has_table(UserLoginLog.__tablename__):
+        if has_table(UserLoginLog.__tablename__):
             login_data = db.session.query(
                 func.date(UserLoginLog.timestamp).label('date'),
                 func.count(UserLoginLog.id).label('count')
@@ -349,7 +350,7 @@ def user_activity_api(user_id):
 
         # Get user's activity logs
         activity_logs = []
-        if inspect(db.engine).has_table(UserActivityLog.__tablename__):
+        if has_table(UserActivityLog.__tablename__):
             logs = UserActivityLog.query.filter_by(user_id=user_id).order_by(
                 UserActivityLog.timestamp.desc()
             ).limit(100).all()
@@ -367,7 +368,7 @@ def user_activity_api(user_id):
 
         # Get user's login history
         login_history = []
-        if inspect(db.engine).has_table(UserLoginLog.__tablename__):
+        if has_table(UserLoginLog.__tablename__):
             logins = UserLoginLog.query.filter_by(user_id=user_id).order_by(
                 UserLoginLog.timestamp.desc()
             ).limit(50).all()
@@ -543,7 +544,7 @@ def system_health_api():
 
         # Active sessions (if session tracking is implemented)
         active_sessions = 0
-        if inspect(db.engine).has_table(UserSessionLog.__tablename__):
+        if has_table(UserSessionLog.__tablename__):
             active_sessions = UserSessionLog.query.filter(
                 # `UserSessionLog` tracks session_end (not ended_at)
                 UserSessionLog.session_end.is_(None)

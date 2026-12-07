@@ -263,7 +263,7 @@ class NSSubBranch(db.Model):
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
     # Foreign key relationships
-    branch_id = db.Column(db.Integer, db.ForeignKey('ns_branches.id'), nullable=False)
+    branch_id = db.Column(db.Integer, db.ForeignKey('ns_branches.id'), nullable=False, index=True)  # FK index (DB-3)
 
     # Relationships
     local_units = db.relationship('NSLocalUnit', backref='subbranch', lazy='dynamic', cascade="all, delete-orphan")
@@ -310,8 +310,8 @@ class NSLocalUnit(db.Model):
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
     # Foreign key relationships - local units can belong to either a branch directly or a sub-branch
-    branch_id = db.Column(db.Integer, db.ForeignKey('ns_branches.id'), nullable=False)
-    subbranch_id = db.Column(db.Integer, db.ForeignKey('ns_subbranches.id'), nullable=True)  # Optional - can be null if directly under branch
+    branch_id = db.Column(db.Integer, db.ForeignKey('ns_branches.id'), nullable=False, index=True)  # FK index (DB-3)
+    subbranch_id = db.Column(db.Integer, db.ForeignKey('ns_subbranches.id'), nullable=True, index=True)  # FK index (DB-3); Optional - can be null if directly under branch
 
     # Relationships
     # Note: branch relationship is defined above with backref

@@ -343,7 +343,7 @@
 							if (isChatbotTriggered && !tooltip.querySelector('.chatbot-tour-badge')) {
 								const badge = document.createElement('div');
 								badge.className = 'chatbot-tour-badge';
-								badge.textContent = 'Guided by AI Assistant';
+								badge.textContent = window.t('Guided by AI Assistant');
 
 								// Insert at the very beginning of the tooltip text
 								const tooltipText = tooltip.querySelector('.introjs-tooltiptext');
@@ -415,7 +415,7 @@
 							if (tooltip && !tooltip.querySelector('.chatbot-tour-badge')) {
 								const badge = document.createElement('div');
 								badge.className = 'chatbot-tour-badge';
-								badge.textContent = 'Guided by AI Assistant';
+								badge.textContent = window.t('Guided by AI Assistant');
 
 								// Insert at the very beginning of the tooltip text
 								const tooltipText = tooltip.querySelector('.introjs-tooltiptext');
@@ -525,18 +525,18 @@
 	window.getEntryFormTourSteps = function() {
 		const tourSteps = window.TOUR_I18N && window.TOUR_I18N.entry_form_steps || {};
 		return [
-			{ id: 'assignment_header', name: 'Assignment Details', description: tourSteps.assignmentHeader || 'Assignment header with details' },
+			{ id: 'assignment_header', name: window.t('Assignment Details'), description: tourSteps.assignmentHeader || 'Assignment header with details' },
 			{ id: 'excel_button', name: 'Excel Import/Export', description: tourSteps.excelButton || 'Excel import/export functionality' },
 			{ id: 'pdf_button', name: 'PDF Export', description: tourSteps.pdfButton || 'Export form as PDF' },
-			{ id: 'section_nav', name: 'Section Navigation Pane', description: tourSteps.sectionNav || 'Navigate between form sections' },
-			{ id: 'form_section', name: 'Form Sections', description: tourSteps.formSection || 'How sections work' },
-			{ id: 'form_field', name: 'Form Fields', description: tourSteps.formField || 'Different field types' },
-			{ id: 'save_button', name: 'Save Button', description: tourSteps.saveButton || 'Save your progress' },
-			{ id: 'submit_button', name: 'Submit Button', description: tourSteps.submitButton || 'Submit your form' },
-			{ id: 'prefilled_notice', name: 'Prefilled Values', description: tourSteps.prefilledNotice || 'Understanding prefilled values' },
-			{ id: 'presence_bar', name: 'Presence Bar', description: tourSteps.presenceBar || 'See who is editing' },
-			{ id: 'mobile_nav', name: 'Mobile Navigation', description: tourSteps.mobileNav || 'Mobile menu button' },
-			{ id: 'dynamic_indicators', name: 'Dynamic Indicators', description: tourSteps.dynamicIndicators || 'Add custom indicators' }
+			{ id: 'section_nav', name: window.t('Section Navigation Pane'), description: tourSteps.sectionNav || 'Navigate between form sections' },
+			{ id: 'form_section', name: window.t('Form Sections'), description: tourSteps.formSection || 'How sections work' },
+			{ id: 'form_field', name: window.t('Form Fields'), description: tourSteps.formField || 'Different field types' },
+			{ id: 'save_button', name: window.t('Save Button'), description: tourSteps.saveButton || 'Save your progress' },
+			{ id: 'submit_button', name: window.t('Submit Button'), description: tourSteps.submitButton || 'Submit your form' },
+			{ id: 'prefilled_notice', name: window.t('Prefilled Values'), description: tourSteps.prefilledNotice || 'Understanding prefilled values' },
+			{ id: 'presence_bar', name: window.t('Presence Bar'), description: tourSteps.presenceBar || 'See who is editing' },
+			{ id: 'mobile_nav', name: window.t('Mobile Navigation'), description: tourSteps.mobileNav || 'Mobile menu button' },
+			{ id: 'dynamic_indicators', name: window.t('Dynamic Indicators'), description: tourSteps.dynamicIndicators || 'Add custom indicators' }
 		];
 	};
 })();

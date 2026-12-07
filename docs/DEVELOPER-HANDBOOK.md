@@ -76,12 +76,26 @@ npm run watch:css
 
 **Important — rebuild CSS after template/JS class changes:** Backoffice Tailwind compiles to `Backoffice/app/static/css/output.css`. If you add or change utility classes in Jinja templates (e.g. `app/templates/`) or in inline scripts there, **run `npm run build:css`** (or keep **`npm run watch:css`** running) so the bundle is regenerated. Otherwise new classes—especially **arbitrary values** like `h-[1em]`—may be missing from `output.css`, and UI changes will not appear until you rebuild (a full page refresh alone is not enough). This is easy to mistake for a bug in HTML/JS when the issue is a stale CSS artifact.
 
+**Palette and semantic colors.** Use `primary-*` (brand teal) and `success-*` (green) in new markup. The legacy `blue-*`/`teal-*` utilities are aliases of `primary-*` (blue is *not* blue in this app) and stay until no usage remains: rename them when you touch a template (`bg-blue-600` → `bg-primary-600`). The 600–800 steps follow the `--btn-primary*`/`--btn-success*` variables in `css/theme.css` (primary `#0f766e`, success `#15803d`, both ≥ 4.5:1 with white text; `text-gray-400` is remapped to gray-500 for text). Check ratios with `python scripts/dev/wcag_contrast.py`. Put classes you assemble dynamically in `assets/tailwind.config.js` `safelist`; literal class names in templates/JS need nothing.
+
+**RTL / logical utilities.** Prefer logical utilities (`ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`, `text-start`, `text-end`) in new or touched templates instead of `ml-/mr-/pl-/pr-/left-/right-/text-left/text-right`; they flip with `dir="rtl"` without an `rtl.css` override. Do not mass-rewrite old markup. Arabic uses self-hosted Tajawal woff2 (`css/fonts-tajawal.css`); `rtl.css` applies it to text elements only (monospace is preserved).
+
+**`<style>` and CSP.** Every `<style>` in a template needs `nonce="{{ csp_nonce() }}"` (enforced by `tests/unit/test_frontend_assets.py`); large page CSS belongs in `static/css/` (see `css/pages/`). `style-src 'unsafe-inline'` is still required by `style="..."` attributes and by libraries that create `<style>` elements at runtime (Select2, TinyMCE, ag-grid, ApexCharts). `CSP_STRICT_MODE=report-only` emits the strict candidate (nonce for `<style>`, `'unsafe-inline'` only in `style-src-attr`) to surface the remaining violations. Do not add script hashes; use a nonce.
+
+**Service worker (`static/js/sw.js`).** It caches only same-origin static code/assets: versioned `?v=` URLs are cache-first (content-addressed), unversioned JS/CSS network-first, other unversioned assets stale-while-revalidate. HTML and user-data pages (public submission view/success, forms, admin, API) are never intercepted or stored; `js/core/sw-session.js` tells the worker to purge non-static entries on logout/anonymous pages. There is no install-time precache (`PRECACHE_FORMS` accepts an explicit `urls` list). Policy tests: `tests/js/sw-caching-policy.test.js`.
+
+**Optional JS minification.** `npm run build:js` (esbuild) writes minified copies of first-party *classic* scripts to `app/static/dist/js/` (ES modules, `sw.js` and vendor bundles are skipped; `dist/` is gitignored). Set `USE_MINIFIED_JS=1` to have `static_url()` serve them (falls back to the source file when no dist copy exists). Off by default; add the build step to the deploy pipeline before enabling.
+
+**Large JS files (planned split, not done yet).** `admin/communication.js`, `forms/modules/matrix-handler.js`, `admin/manage-assignment.js`, `form_builder/modules/items/matrix.js` and `chatbot/immersive.js` should be split along their existing sections into ES modules loaded through the scoped import maps; do each split in its own PR with a Playwright smoke test of the page. Never put translated or server-provided strings into `innerHTML` unescaped: use `escapeHtml()` (`SafeDom`) or `textContent`.
+
 ### Website (Next.js) quickstart
 ```bash
 cd Website
 npm install
 npm run dev
 ```
+
+The Website needs the Backoffice API key as a **server-only** variable: set `BACKOFFICE_API_KEY` in `Website/.env.local` (see `Website/config.env.example`). There is no default; `next dev`, `next build` and `next start` all refuse to run without it (`Website/lib/serverApiKey.js`, `Website/next.config.js`). Never expose it as a `NEXT_PUBLIC_*` variable.
 
 ### Mobile App (Flutter)
 - **Location**: `MobileApp/` (see `MobileApp/pubspec.yaml`, **`MobileApp/README.md`** for architecture and tooling notes).
@@ -114,6 +128,7 @@ python run.py
 # Database migrations
 python -m flask db migrate -m "migration message"
 python -m flask db upgrade
+# Writing migrations (CONCURRENTLY indexes, batched backfills, downgrades, boot-time upgrade): Backoffice/docs/runbooks/data/migration-policy.md
 
 # Create admin user (interactive prompt)
 python -m flask create-admin
@@ -275,7 +290,7 @@ Entity answers are stored in three data tables, all keyed by either `assignment_
 
 **Dual-nullable-FK parent pattern (F10):** `form_data`, `dynamic_indicator_data`, and `repeat_group_instance` each have both parent FK columns nullable at the column level, with a PostgreSQL `CHECK` constraint enforcing that **at least one** is set. This is the canonical extension point if a third submission context is ever added (add another nullable FK + widen the check constraint). Do not introduce a different parent-link pattern for new submission types.
 
-**Shared data columns:** `value`, `disagg_data`, `data_not_available`, `not_applicable`, `numeric_value`, and `submitted_at` are defined once on `DataEntryMixin` in [`Backoffice/app/models/forms.py`](Backoffice/app/models/forms.py) and inherited by the three data-entry models.
+**Shared data columns:** `value`, `disagg_data`, `data_not_available`, `not_applicable`, `numeric_value`, and `submitted_at` are defined once on `DataEntryMixin` in [`Backoffice/app/models/forms.py`](../Backoffice/app/models/forms.py) and inherited by the three data-entry models.
 
 **Value / disaggregation invariant (F7):** When `disagg_data` is set for standard disaggregation (`mode` + `values` keys), `value` is a denormalized string cache of the numeric total. Matrix and plugin payloads may use `disagg_data` without `mode`/`values`. Always use `total_value` for reads and `set_simple_value` / `set_disaggregated_data` for writes — never mutate `disagg_data` in-place.
 
@@ -301,10 +316,47 @@ Entity answers are stored in three data tables, all keyed by either `assignment_
 - Set up `.env` file in Backoffice directory
 - Configure database URL, API keys, translation services
 
+### Docker Compose local stack (root `.env`)
+`docker-compose.yml` is a **local development** stack (ports bind to `127.0.0.1`; not a deployment descriptor). It reads a repo-root `.env`:
+
+| Key | Needed by | Notes |
+|---|---|---|
+| `POSTGRES_PASSWORD` | db, backoffice | Required (compose refuses to start without it). URL-safe, e.g. `openssl rand -hex 24`. |
+| `SECRET_KEY` | backoffice | Required. |
+| `BACKOFFICE_FLASK_CONFIG` | backoffice | Required; `development` for a local stack. |
+| `BACKOFFICE_API_KEY` | website | **New.** Backoffice `/api/v1` key for the Website's server-side calls. Use the same value as `API_KEY`, or a key created in Admin -> API management. Compose passes it to the image build as the BuildKit secret `backoffice_api_key` (never a build arg: build args are stored in image history) and to the container as a runtime env var. The Website fails to build/boot without it by design. Needs Compose >= 2.23 (top-level `secrets:` with `environment:`). |
+| `API_KEY` | backoffice | Optional, no default. |
+| `NLLB_SIDECAR_API_KEY` | nllb, backoffice | Optional. When set it is enforced by the sidecar and sent by Backoffice. |
+| `NLLB_ALLOW_UNAUTHENTICATED` | nllb | Defaults to `true` in compose (loopback-only dev). The sidecar only accepts the literal value `true`; without a key and without this flag it answers 503. |
+
+For `docker build` outside compose: `docker build --secret id=backoffice_api_key,env=BACKOFFICE_API_KEY ./Website`. The Website image runs as the non-root `node` user (uid 1000); if `./data` is a bind mount or volume it must be writable by that uid.
+
+### Hardening and limit keys (2026-12 remediation)
+Read the code paths named below before relying on a default. `config/config.py` maps only some of these from the environment today ("pending" = read via `app.config` with the stated default but not yet settable from the environment; WS8 maps them). All are documented in `Backoffice/env.example`.
+
+| Key | Default | Effect |
+|---|---|---|
+| `FILE_SCANNER_TYPE` | `none` | `none` \| `clamav` \| `virustotal` \| `cloud` (`app/utils/files/file_scanning.py`). |
+| `FILE_SCANNER_FAIL_OPEN` | unset | Unset: fail-open only in DEBUG (and `FLASK_CONFIG=testing`). **In production/staging with `FILE_SCANNER_TYPE=none` and this unset, ALL uploads are rejected.** `true` accepts uploads unscanned when the scanner is off or failing (CRITICAL log outside DEBUG); `false` forces fail-closed. |
+| `CLAMAV_SCAN_PATH`, `VIRUSTOTAL_API_KEY`, `CLOUD_SCANNER_URL` / `_API_KEY` / `_ALLOWED_NETWORKS` / `_TIMEOUT` | `clamdscan`, unset, unset, unset, unset, `30` | Per-scanner settings (cloud scanner URL is SSRF-checked; HTTPS outside local dev). |
+| `AI_DOC_MAX_PAGES` / `AI_DOC_MAX_CHUNKS` | `1500` / `10000` | AI document ingestion caps; `0` disables a cap. |
+| `AI_VECTOR_EF_SEARCH` / `AI_VECTOR_FILTER_OVERFETCH` | `40` / `8` | pgvector `hnsw.ef_search` base and filtered-search overfetch factor. Pending. |
+| `AI_EMBEDDING_TIMEOUT_SECONDS` / `AI_EMBEDDING_MAX_ATTEMPTS` | `AI_HTTP_TIMEOUT_SECONDS` (60) / `3` (1-8) | Embedding provider timeout and total attempts (`ai_settings`). Pending. |
+| `AI_DESTRUCTIVE_CONFIRM_TTL_SECONDS` | `600` (min 30) | Lifetime of the signed confirmation token for destructive AI tools. Pending. |
+| `PUBLIC_FORM_IP_RATE_LIMIT_PER_MIN` / `PUBLIC_FORM_FORM_RATE_LIMIT_PER_MIN` | `10` / `60` | POSTs per minute per client IP / per public form token. |
+| `PUBLIC_FORM_MAX_UPLOAD_BYTES_PER_SUBMISSION` / `_PER_IP_DAY` | 50 MiB / 200 MiB | Upload byte caps. |
+| `PUBLIC_FORM_REQUIRE_CAPTCHA` | `false` | Require a CAPTCHA token once a challenge verifier is registered. |
+| `AZURE_B2C_AUTO_PROVISION` | `true` | `false` blocks just-in-time user creation at B2C login. Pending. |
+| `AZURE_B2C_STATE_TTL_SECONDS` | `600` (min 30) | Lifetime of the server-side B2C `state` record. Pending. |
+| `SESSION_BLACKLIST_NEGATIVE_TTL_SECONDS` | `3` | On/off switch (> 0 on, `0` off) for the 3 s "session not revoked" cache; always off under TESTING. Pending. |
+| `PLUGIN_SECRETS_KEY` | unset | Required in production/staging once any plugin setting holds a secret. |
+| `IFRC_API_USER` / `IFRC_API_PASSWORD` | unset | Backend-only IFRC credentials: AI document import and the mobile proxy `GET /data/unified-planning-documents` (503 when unset). The mobile build no longer receives them. |
+
 ### Translation Services
 - Hosted IFRC/Azure translation is the default engine for EN, FR, ES, AR, RU, ZH, HI. LibreTranslate remains a local-dev fallback. A self-hosted NLLB sidecar (`services/nllb-sidecar`, compose profile `nllb`; CTranslate2 + pinned `facebook/nllb-200-1.3B`, CC-BY-NC 4.0, no external API) is available for mapped languages, including the core seven, when selected in the auto-translate UI. It does not fine-tune from glossary rows or knowledge-base files; those tools only constrain terms after translation. Opt in with `NLLB_SIDECAR_URL` (see `services/nllb-sidecar/README.md`). Admins: [`Backoffice/docs/user-guides/admin/nllb-translation.md`](../Backoffice/docs/user-guides/admin/nllb-translation.md).
 - Gettext **values** live in `translation_string` (provenance, engine, status). `pybabel extract` / `.pot` stay the msgid source. Compiled `.mo` files remain the runtime path, but they are disposable: `flask translations compile-catalog` rebuilds every locale's `.po`/`.mo` from the POT plus the database, and `entrypoint.sh` runs it on each boot. Nothing about a container's translation state needs to survive a deployment.
 - Because msgids come from extraction and not from the database, adding a new `_()` call in Python or Jinja means running `python scripts/i18n/extract_update_translations.py` (or **Regenerate Strings** on `/admin/translations/manage`) and committing the catalog. The string cannot be translated in the admin grid until the catalog lists it.
+- Catalog workflow and gates (details: [`Backoffice/docs/runbooks/operations/translation-catalog-workflow.md`](../Backoffice/docs/runbooks/operations/translation-catalog-workflow.md)): `python scripts/i18n/extract_update_translations.py --purge-obsolete` adds new msgids untranslated and drops msgids that no longer exist in the sources; `python scripts/i18n/translation_coverage.py` prints percent translated per locale; `python scripts/ci/check_translations_current.py` is the CI gate (staleness, `.po` parse/compile, placeholder, markup and unsafe-markup checks, coverage warning below `TRANSLATION_MIN_COVERAGE`, default 60; `TRANSLATION_COVERAGE_ENFORCE=1` makes it fail). Translated `msgstr` is trusted markup, so the gate rejects `<script`, `javascript:` and `on<event>=` in it. JS strings: every `window.t`/`window.tf` literal must be listed in `app/templates/core/_js_i18n_strings.html` (guarded by `test_frontend_guards.py`), and only msgids up to `JS_CATALOG_MAX_LEN` (200) reach the browser catalog. Sentences with HTML around a variable use `macros/i18n_html.html` (`strong`/`span`/`code`), not `|safe`.
 - Import existing catalogs with `flask translations import-catalog` (backfill `unknown_presumed_machine`), then `flask translations recover-provenance` to mark audited human edits. Seed must-terms with `flask translations seed-glossary` (Indicator Bank / Common Words → `translation_glossary_term`). Auto-translate reads those DB rows only: it keeps the English source term so the engine can set word order, then swaps unofficial renderings for the official target form. Add or edit terms on `/admin/translations/quality` — do not hardcode house terms or whole-phrase rows in code.
 - Quality dashboard: `/admin/translations/quality` — Overview, Glossary, Inbox, and Unreviewed tabs. Glossary and Inbox use AG Grid (`GET /admin/translations/api/glossary-terms` and `…/glossary-candidates`). Engine eval (gated on a filled gold set): `python Backoffice/scripts/i18n/eval_translation_engines.py`.
 - Knowledge Base language versions: on `/admin/ai/knowledge-base`, select the completed files for one publication → **Mark as same publication** (records deferred pairs; sentence-level TM stays off) → **Mine terminology**. Mining first joins shared `(ACRONYM)` expansions, then asks OpenAI to extract English glossary heads and pair them using embedding retrieval in each target document. A pair is stored only when the target wording appears in those retrieved chunks. Exact matches of an approved glossary form are dropped; a different form for the same source is flagged as a conflict. Review/accept (or edit) candidates on `/admin/translations/quality`. Accepting a conflict replaces the official term.
@@ -411,9 +463,9 @@ Cross-worker batch imports/reprocess jobs use `AIJob` / `AIJobItem` with the gen
 | `AI_DOCS_STUCK_PENDING_TIMEOUT_SECONDS` | `900` | Status poll marks long-idle `pending` failed |
 | `AI_DOCS_DUPLICATE_WAIT_SECONDS` | *(upload path)* | Wait for duplicate in-flight document before failing |
 
-Advisory-lock namespace for AI batch jobs: see [multi-instance without Redis](Backoffice/docs/runbooks/deployment/multi-instance-without-redis.md) §3.3.
+Advisory-lock namespace for AI batch jobs: see [multi-instance without Redis](../Backoffice/docs/runbooks/deployment/multi-instance-without-redis.md) §3.3.
 
-**Reusable pattern (migrate other features):** [Background jobs & progress UI](Backoffice/docs/architecture/background-jobs-and-progress-ui.md) — bulk runner, single-entity heartbeat, frontend banner, migration checklist for agents.
+**Reusable pattern (migrate other features):** [Background jobs & progress UI](../Backoffice/docs/architecture/background-jobs-and-progress-ui.md) — bulk runner, single-entity heartbeat, frontend banner, migration checklist for agents.
 
 ## Testing and Quality
 
@@ -662,16 +714,16 @@ The admin interface has been modularized from a single monolithic file (340KB, 7
 
 ### Admin feature plugins (org-specific tools)
 
-Org-specific admin features (e.g. IFRC P&B Visuals) live under [`Backoffice/plugins/<plugin_id>/`](Backoffice/plugins/) as **plugins** using the same `plugin.py` + `BasePlugin` contract as form-field plugins, with optional admin hooks.
+Org-specific admin features (e.g. IFRC P&B Visuals) live under [`Backoffice/plugins/<plugin_id>/`](../Backoffice/plugins/) as **plugins** using the same `plugin.py` + `BasePlugin` contract as form-field plugins, with optional admin hooks.
 
 | Piece | Location |
 |-------|----------|
-| Plugin contract | [`Backoffice/app/plugins/base.py`](Backoffice/app/plugins/base.py) (`BasePlugin`, optional admin hooks) |
-| Discovery & lifecycle | [`Backoffice/app/plugins/manager.py`](Backoffice/app/plugins/manager.py) (`PluginManager`) |
-| Example plugin | [`Backoffice/plugins/ifrc/`](Backoffice/plugins/ifrc/) (P&B visuals in `pb_progress/`) |
-| Decision Maker (IFRC plugin) | [`Backoffice/plugins/ifrc/decisions/`](Backoffice/plugins/ifrc/decisions/) — configuration-backed decision catalogue (DEC-001 to DEC-008, one per network purpose; the catalogue page has a Guidance tab), metric registry (`metrics.py`), deterministic rule engine (`rules.py`), permission-filtered Decision API and pages (`/decisions`, `/api/decisions…`) and chatbot tools (`ai_tools.py`, wired in `app/services/ai/tools/registry.py`). Reads Unified Plan/Report facts through `plugins/upr/extracts/upr_data.py`. Definitions and rules are hardcoded in `config.py` (no admin page, no database override). Rows are filtered to the user's countries **before** any metric or rule runs (`access.py`); thresholds are provisional until FDS approves them. Permissions: `decisions.view`. Tests: `plugins/ifrc/tests/test_decisions*.py`. |
-| FDRS plugin | [`Backoffice/plugins/fdrs/`](Backoffice/plugins/fdrs/) — backend-only Federation-wide Databank & Reporting System: data-api sync, document fetch, matrix validation, quality methodology, and publication to the public FDRS website (see [FDRS publication](#fdrs-publication-published_value) below). No Data Explorer tab. |
-| UPR plugin | [`Backoffice/plugins/upr/`](Backoffice/plugins/upr/) — Unified Plan (template 24) / Report (template 33): live dashboards, Excel import/export, GO-API document import, and AI/RAG document intelligence. PNG/PDF/InDesign download; optional Word-narrative PDF or InDesign package; bulk PNG export on the Data Explorer **UPR** tab (replaces Tableau `UPR.twb`). Public landscape gallery of the same plans and reports as the mobile app, for a Power BI HTML visual: `GET /api/v1/upr/documents` (`?format=powerbi` returns the iframe snippet). National Society key figures (volunteers, staff, branches, local units), one value per country and year from the latest approved time period among FDRS (template 21), planning (24), and reporting (33) — FDRS, then annual reporting, then mid-year, then planning — public, no API key: `GET /api/v1/nskeydata`. Source labels include the round year (`Planning 2027`, `Annual reporting 2024`, `Mid-year reporting 2024`); a planning round’s Year is the year it was reported (P27 → Year 2026, Source `Planning 2027`). Temporary People reached remapping: [`people-reached.md`](../Backoffice/plugins/upr/docs/people-reached.md). **UPR Analysis** tab (data + participation trends): server-built, renderer-independent views shared by the tab, the in-browser presentation and the A4 report (print to PDF) — [`analysis-visuals.md`](../Backoffice/plugins/upr/docs/analysis-visuals.md) |
+| Plugin contract | [`Backoffice/app/plugins/base.py`](../Backoffice/app/plugins/base.py) (`BasePlugin`, optional admin hooks) |
+| Discovery & lifecycle | [`Backoffice/app/plugins/manager.py`](../Backoffice/app/plugins/manager.py) (`PluginManager`) |
+| Example plugin | [`Backoffice/plugins/ifrc/`](../Backoffice/plugins/ifrc/) (P&B visuals in `pb_progress/`) |
+| Decision Maker (IFRC plugin) | [`Backoffice/plugins/ifrc/decisions/`](../Backoffice/plugins/ifrc/decisions/) — configuration-backed decision catalogue (DEC-001 to DEC-008, one per network purpose; the catalogue page has a Guidance tab), metric registry (`metrics.py`), deterministic rule engine (`rules.py`), permission-filtered Decision API and pages (`/decisions`, `/api/decisions…`) and chatbot tools (`ai_tools.py`, wired in `app/services/ai/tools/registry.py`). Reads Unified Plan/Report facts through `plugins/upr/extracts/upr_data.py`. Definitions and rules are hardcoded in `config.py` (no admin page, no database override). Rows are filtered to the user's countries **before** any metric or rule runs (`access.py`); thresholds are provisional until FDS approves them. Permissions: `decisions.view`. Tests: `plugins/ifrc/tests/test_decisions*.py`. |
+| FDRS plugin | [`Backoffice/plugins/fdrs/`](../Backoffice/plugins/fdrs/) — backend-only Federation-wide Databank & Reporting System: data-api sync, document fetch, matrix validation, quality methodology, and publication to the public FDRS website (see [FDRS publication](#fdrs-publication-published_value) below). No Data Explorer tab. |
+| UPR plugin | [`Backoffice/plugins/upr/`](../Backoffice/plugins/upr/) — Unified Plan (template 24) / Report (template 33): live dashboards, Excel import/export, GO-API document import, and AI/RAG document intelligence. PNG/PDF/InDesign download; optional Word-narrative PDF or InDesign package; bulk PNG export on the Data Explorer **UPR** tab (replaces Tableau `UPR.twb`). Public landscape gallery of the same plans and reports as the mobile app, for a Power BI HTML visual: `GET /api/v1/upr/documents` (`?format=powerbi` returns the iframe snippet). National Society key figures (volunteers, staff, branches, local units), one value per country and year from the latest approved time period among FDRS (template 21), planning (24), and reporting (33) — FDRS, then annual reporting, then mid-year, then planning — public, no API key: `GET /api/v1/nskeydata`. Source labels include the round year (`Planning 2027`, `Annual reporting 2024`, `Mid-year reporting 2024`); a planning round’s Year is the year it was reported (P27 → Year 2026, Source `Planning 2027`). Temporary People reached remapping: [`people-reached.md`](../Backoffice/plugins/upr/docs/people-reached.md). **UPR Analysis** tab (data + participation trends): server-built, renderer-independent views shared by the tab, the in-browser presentation and the A4 report (print to PDF) — [`analysis-visuals.md`](../Backoffice/plugins/upr/docs/analysis-visuals.md) |
 | Standalone tool scripts | `Backoffice/plugins/<id>/visuals/` (or similar subfolder) |
 
 **Plugin contract (CI-enforced).** Every plugin — whoever or whatever writes it — needs a permission-guarded settings page at `/admin/plugins/<plugin_id>/settings`, a `plugin.json` that agrees with `plugin.py`, a `README.md`, tests, and an entry in `BUNDLED_PLUGIN_IDS`. The `Plugin contract` workflow (every PR and push to `main`/`develop`, required status check) and `tests/unit/test_plugins/test_plugin_contract.py` fail otherwise. The rule table, local commands and the AI-agent checklist are in [`Backoffice/plugins/README.md`](../Backoffice/plugins/README.md#plugin-contract-enforced); agents get it automatically from `.cursor/rules/plugin-development.mdc`. Start from `Backoffice/app/sample_plugin_package/`.
@@ -689,6 +741,8 @@ Org-specific admin features (e.g. IFRC P&B Visuals) live under [`Backoffice/plug
 
 **Lifecycle semantics** (details in [`Backoffice/plugins/README.md`](../Backoffice/plugins/README.md)): plugins are inactive until listed in the `plugin_data` lifecycle row (`plugin_id=__plugin_lifecycle__`, `active_plugin_ids`); blueprints register at start and 404 while inactive (state is shared across workers via that DB row); admin-feature plugins (FDRS, UPR, IFRC, …) are activation-gated the same way; P&B visuals live under the IFRC plugin (`ifrc`); bundled plugins (`BUNDLED_PLUGIN_IDS` in `plugins/metadata.py`, imported by core) cannot be uninstalled from the UI; activation is re-read from the DB at most every `PLUGIN_ACTIVATION_SYNC_TTL_SECONDS` (default 2) and static assets of inactive plugins answer 404 (`PLUGIN_STATIC_REQUIRE_ACTIVE`); lifecycle actions are audited as `plugin_<action>`; plugins add sidebar links with `get_nav_items()` and scheduler jobs with `get_scheduled_jobs()`, and core→plugin imports are capped by the ratchet in `tests/unit/test_plugins/test_core_plugin_boundary.py`; there is no runtime plugin upload or ZIP install: plugins are code that ships in the core image (review, CI contract, deploy); stored API keys in plugin settings are redacted in responses (`BasePluginRoutes(secret_paths=...)`).
 
+**Activation and secrets (PL-6, PL-7).** Activating or deactivating a plugin (and installing/uninstalling) requires a **System Manager**, not just `admin.plugins.manage`, because activation exposes a plugin's routes and scheduled jobs to every user; `admin.plugins.manage` only allows viewing and configuring. Secret-looking plugin settings (tokens, passwords, API keys) are encrypted at rest (`enc:v2`, `app/plugins/secret_store.py`) and masked in the admin UI. **`PLUGIN_SECRETS_KEY` is required in production and staging** (startup fails if stored plugin settings hold secrets without it) and **must never change** once set: rotating it makes every stored secret unreadable, so generate it once and back it up. Plugin settings saves are audited (`audit_plugin_settings_change`); a plugin whose hook fails is isolated and listed in `PluginManager.failed_plugins` instead of stopping startup.
+
 #### Plugin Data Explorer panel contract
 
 A plugin contributes a Data Explorer tab by returning a `DataExplorerTabConfig` with a `panel_template`. The core renders it in `app/routes/admin/data_exploration._render_panel_template` and embeds the result **without** `|safe` (the value is `Markup`). This is the only place plugin HTML is trusted, so panels must obey:
@@ -705,7 +759,7 @@ A plugin contributes a Data Explorer tab by returning a `DataExplorerTabConfig` 
 
 The admin report builder (`/admin/reports`) has been removed. It stored user-defined layouts in `report_definition`, `report_definition_revision`, and `report_run`. Migration `drop_report_builder` drops those tables and the `admin.reports.view`, `admin.reports.edit`, `admin.reports.manage`, and `admin.data_explore.reports` permissions, plus the `admin_reports_viewer`, `admin_reports_editor`, and `admin_data_explorer_reports` roles.
 
-**Public country one-pager (still present):** [`Backoffice/app/services/public/report_service.py`](Backoffice/app/services/public/report_service.py) is a separate, unauthenticated feature behind the Custom GPT `getCountryReport`/`getReportTemplate` Actions and the MCP connector's `databank_build_country_report`/`databank_get_report_template` tools. It has no `report_definition` row, no admin UI, and no widget model; it assembles a curated FDRS/UPR JSON spec plus an HTML/CSS design-template skeleton for an LLM to render (optionally as a PDF the LLM generates itself). Its style/layout assets live in `Backoffice/app/services/public/report_styles/<style>.html` (+ `<style>.tokens.json`), colocated with the one module that reads them — see [`humanitarian-databank-mcp/README.md`](../humanitarian-databank-mcp/README.md#report-design-templates) and [`Backoffice/docs/public/custom-gpt/README.md`](../Backoffice/docs/public/custom-gpt/README.md).
+**Public country one-pager (still present):** [`Backoffice/app/services/public/report_service.py`](../Backoffice/app/services/public/report_service.py) is a separate, unauthenticated feature behind the Custom GPT `getCountryReport`/`getReportTemplate` Actions and the MCP connector's `databank_build_country_report`/`databank_get_report_template` tools. It has no `report_definition` row, no admin UI, and no widget model; it assembles a curated FDRS/UPR JSON spec plus an HTML/CSS design-template skeleton for an LLM to render (optionally as a PDF the LLM generates itself). Its style/layout assets live in `Backoffice/app/services/public/report_styles/<style>.html` (+ `<style>.tokens.json`), colocated with the one module that reads them — see [`humanitarian-databank-mcp/README.md`](../humanitarian-databank-mcp/README.md#report-design-templates) and [`Backoffice/docs/public/custom-gpt/README.md`](../Backoffice/docs/public/custom-gpt/README.md).
 
 **IFRC P&B visuals** remain a specialized offline publish pipeline under `plugins/ifrc/pb_progress/`.
 
@@ -899,7 +953,7 @@ Key env vars to set in **Azure Portal → App Service → Configuration → Appl
 
 **AI streaming / SSE**: Azure App Service front-end times out at ~230s. If AI agent runs longer, either place an **Application Gateway** (backend timeout ≥ 300s) in front, or lower `AI_AGENT_TIMEOUT_SECONDS` and `AI_SSE_IDLE_TIMEOUT_SECONDS` to fit within 200s.
 
-Detailed runbook: [Incidents → Scenario F (502/504)](Backoffice/docs/runbooks/incidents/general-incident-triage.md#scenario-f-recurring-502--504-errors)
+Detailed runbook: [Incidents → Scenario F (502/504)](../Backoffice/docs/runbooks/incidents/general-incident-triage.md#scenario-f-recurring-502--504-errors)
 
 ### Performance
 - Database query optimization
@@ -1053,30 +1107,79 @@ Also search `app/static/js` for string-built `class="…bg-*-600…"` on buttons
 ## Mobile API Surface (`/api/mobile/v1`)
 
 ### Architecture
-- **Location**: `Backoffice/app/routes/api/mobile/` (sub-package with 10 modules)
-- **Blueprint**: `mobile_bp`, registered in `app/__init__.py`, CSRF-exempt
-- **Auth**: JWT Bearer via `@mobile_auth_required` (from `app.utils.mobile.mobile_auth`)
-- **Response envelope**: `app.utils.mobile.mobile_responses` — `mobile_ok`, `mobile_paginated`, `mobile_error`
-- **Rate limiting**: `mobile_rate_limit()`, `auth_rate_limit()` on sensitive endpoints
-- **Version enforcement**: `X-App-Version` header checked against `MOBILE_MIN_APP_VERSION` config
+- **Location**: `Backoffice/app/routes/api/mobile/` (sub-package, 14 route modules, 91 routes)
+- **Blueprint**: `mobile_bp`, registered in `app/__init__.py`, CSRF-exempt (session-cookie writes are guarded separately, see below)
+- **Auth**: `@mobile_auth_required` (from `app.utils.mobile.mobile_auth`) accepts a **Bearer mobile JWT *or* a logged-in session cookie** (WebView / `POST /auth/exchange-session`). An API key is never accepted here. A session-cookie *write* must also send `X-Mobile-Auth` or a CSRF token. `permission=` adds an RBAC check (`rbac` routes).
+- **Response envelope**: `app.utils.mobile.mobile_responses` — `mobile_ok`, `mobile_paginated`, `mobile_error` (see "Envelope, errors and rate limits")
+- **Rate limiting**: `mobile_rate_limit()`, `auth_rate_limit()` on sensitive endpoints; a 429 carries a real `Retry-After` header
+- **Version enforcement**: `X-App-Version` header checked against `MOBILE_MIN_APP_VERSION` (426 `APP_UPDATE_REQUIRED`); see "Idempotency, versioning and client headers"
+- **Explicit auth marker**: every route is `@mobile_auth_required` (authenticated / RBAC) or `@mobile_public` (`app.utils.mobile.mobile_auth`, innermost decorator, behaviour unchanged). `test_api_contracts.py` fails on a route with neither, so the OpenAPI auth mode never depends on a missing decorator.
+- **OpenAPI**: generated from the live url map, see "OpenAPI documents"
 
 ### Module Inventory
 
-| Module | Routes | Permission | Flutter Consumer |
+Auth column: **public** = no sign-in needed (rate limited; the `/auth/token`, `/auth/refresh`, `/auth/oauth/exchange` and `/auth/logout` routes validate their own credentials/token); **authenticated** = Bearer JWT or session cookie; **RBAC** = authenticated plus the listed permission.
+
+| Module | Routes | Auth / permission | Flutter Consumer |
 |--------|--------|-----------|-----------------|
-| `auth.py` | `POST /auth/token`, `POST /auth/refresh`, `POST /auth/exchange-session`, `GET /auth/session`, `POST /auth/logout`, `POST /auth/change-password`, `GET /auth/profile`, `PUT\|PATCH /auth/profile` | (none / authenticated) | `auth_service.dart`, `user_profile_service.dart` |
-| `notifications.py` | `GET /notifications`, `GET /notifications/count`, `POST /notifications/mark-read`, `POST /notifications/mark-unread`, `GET\|POST /notifications/preferences` | (authenticated) | `notification_service.dart` |
-| `devices.py` | `POST /devices/register`, `POST /devices/unregister`, `POST /devices/heartbeat` | (authenticated) | `push_notification_service.dart` |
-| `diagnostics.py` | `POST /diagnostics/client-error` (audit-only `mobile_client_error` security event: message, stack, details; secrets redacted, size-bounded, never emailed) | (authenticated) | `client_diagnostics_service.dart` |
-| `admin_users.py` | `GET /admin/users`, `GET /admin/users/<id>`, `PUT\|PATCH /admin/users/<id>`, `POST /admin/users/<id>/activate\|deactivate`, `GET /admin/users/rbac-roles` | `admin.users.*` | `manage_users_provider.dart` |
-| `admin_requests.py` | `GET /admin/access-requests`, `POST /admin/access-requests/<id>/approve\|reject`, `POST /admin/access-requests/approve-all` | `admin.access_requests.*` | `access_requests_provider.dart` |
-| `admin_analytics.py` | `GET /admin/analytics/dashboard-stats`, `GET /admin/analytics/dashboard-activity`, `GET /admin/analytics/login-logs`, `GET /admin/analytics/session-logs`, `POST /admin/analytics/sessions/<id>/end`, `GET /admin/analytics/audit-trail`, `POST /admin/notifications/send` | `admin.analytics.view`, `admin.audit.view`, `admin.communication.manage` | `admin_dashboard_provider.dart`, `user_analytics_provider.dart`, `login_logs_provider.dart`, `session_logs_provider.dart`, `audit_trail_provider.dart` |
-| `admin_content.py` | Templates CRUD, Assignments CRUD, Documents CRUD, Resources CRUD, Indicator Bank CRUD, Translations list/update (~18 routes) | `admin.templates.*`, `admin.assignments.*`, `admin.documents.*`, `admin.resources.*`, `admin.indicator_bank.*`, `admin.translations.*` | `templates_provider.dart`, `assignments_provider.dart`, `document_management_provider.dart`, `resources_management_provider.dart`, `indicator_bank_admin_provider.dart`, `translation_management_provider.dart` |
-| `admin_org.py` | `GET /admin/org/branches/<country_id>`, `GET /admin/org/subbranches/<branch_id>`, `GET /admin/org/structure` | `admin.organization.manage` | `organizational_structure_provider.dart` |
-| `public_data.py` | `GET /data/countrymap`, `GET /data/sectors-subsectors`, `GET /data/indicator-bank`, `POST /data/indicator-suggestions`, `GET /data/quiz/leaderboard`, `POST /data/quiz/submit-score` | (authenticated) | `indicator_bank_provider.dart`, `leaderboard_provider.dart`, `quiz_game_provider.dart` |
+| `auth.py` (9) | `POST /auth/token`, `POST /auth/refresh`, `POST /auth/oauth/exchange` (SSO code exchange), `POST /auth/logout` (all public, self-authenticating); `POST /auth/exchange-session`, `GET /auth/session`, `POST /auth/change-password`, `GET /auth/profile`, `PUT\|PATCH /auth/profile` (authenticated) | public + authenticated | `auth_service.dart`, `user_profile_service.dart` |
+| `notifications.py` (6) | `GET /notifications`, `GET /notifications/count`, `POST /notifications/mark-read`, `POST /notifications/mark-unread`, `GET\|POST /notifications/preferences` | authenticated | `notification_service.dart` |
+| `devices.py` (3) | `POST /devices/register`, `POST /devices/unregister`, `POST /devices/heartbeat` | authenticated | `push_notification_service.dart` |
+| `diagnostics.py` (1) | `POST /diagnostics/client-error` (audit-only `mobile_client_error` security event: message, stack, details; secrets redacted, size-bounded, never emailed) | authenticated | `client_diagnostics_service.dart` |
+| `analytics.py` (1) | `POST /analytics/screen-view` | authenticated | `screen_view_tracker.dart` |
+| `user_dashboard.py` (3) | `GET /user/dashboard`, `GET /user/dashboard/activities`, `GET /user/dashboard/offline-entities` | authenticated | `dashboard_repository.dart` |
+| `entity_documents.py` (3) | `GET /user/entity-documents`, `GET /user/entity-documents/catalog`, `POST /user/entity-documents/<id>` | authenticated | `entity_document_repository_provider.dart` |
+| `templates.py` (3) | `GET /templates/<id>/structure`, `POST /templates/<id>/resolve-fields`, `GET /templates/<id>/items/by-stable-key/<stable_key>` | authenticated | (no `AppConfig` constant yet) |
+| `admin_users.py` (6) | `GET /admin/users`, `GET\|PUT\|PATCH /admin/users/<id>`, `POST /admin/users/<id>/activate\|deactivate`, `GET /admin/users/rbac-roles` | RBAC `admin.users.view\|edit\|deactivate` | `manage_users_provider.dart` |
+| `admin_requests.py` (4) | `GET /admin/access-requests`, `POST /admin/access-requests/<id>/approve\|reject`, `POST /admin/access-requests/approve-all` | RBAC `admin.access_requests.*` | `access_requests_provider.dart` |
+| `admin_analytics.py` (7) | `GET /admin/analytics/dashboard-stats\|dashboard-activity\|login-logs\|session-logs\|audit-trail`, `POST /admin/analytics/sessions/<id>/end`, `POST /admin/notifications/send` | RBAC `admin.analytics.view`, `admin.audit.view`, `admin.system.maintain`, `admin.communication.manage` | `admin_dashboard_provider.dart`, `user_analytics_provider.dart`, `login_logs_provider.dart`, `session_logs_provider.dart`, `audit_trail_provider.dart` |
+| `admin_content.py` (22) | Templates, assignments, documents, resources, indicator bank (list/detail/edit/archive/delete), translations: `GET /admin/content/translations`, `GET .../translations/sources`, `POST\|PUT /admin/content/translations` (keyed by **msgid**; body `{"msgid", "translations": {lang: text}}`; the id-addressed `POST .../translations/<id>` answers 410 `USE_MSGID_ENDPOINT`) | RBAC `admin.templates.*`, `admin.assignments.*`, `admin.documents.manage`, `admin.resources.manage`, `admin.indicator_bank.*`, `admin.translations.manage` (the document file download is authenticated only) | `templates_provider.dart`, `assignments_provider.dart`, `document_management_provider.dart`, `resources_management_provider.dart`, `indicator_bank_admin_provider.dart`, `translation_management_provider.dart` |
+| `admin_org.py` (3) | `GET /admin/org/branches/<country_id>`, `GET /admin/org/subbranches/<branch_id>`, `GET /admin/org/structure` | RBAC `admin.organization.manage` | `organizational_structure_provider.dart` |
+| `public_data.py` (24) | **Public:** `GET /data/countrymap`, `country-profile/<iso3>[/go-documents\|operations\|international\|projects]`, `region-profile/<slug>[/operations]`, `sectors-subsectors`, `indicator-bank[/<id>]`, `resources`, `periods`, `fdrs-overview`, `fdrs-reach-indicators`, `disaggregation-overview`, `go-documents`, `offline-home`, `offline-countries`, `unified-planning-config`, `unified-planning-documents` (IFRC proxy, below), `GET\|POST unified-planning-thumbnail`, `POST indicator-suggestions`. **Authenticated:** `GET /data/quiz/leaderboard`, `POST /data/quiz/submit-score` | public (rate limited) + authenticated | `indicator_bank_provider.dart`, `public_resources_provider.dart`, `leaderboard_provider.dart`, `quiz_game_provider.dart` |
+
+`GET /data/unified-planning-documents` is the backend proxy for the IFRC GO appeals list (`PublicSiteAppeals`), so the app holds no IFRC credentials (`AppConfig.mobileUnifiedPlanningDocumentsEndpoint`). Implementation: `app/services/content/ifrc_appeals_proxy.py`, route in `public_data.py`.
+- **Public**, rate limited to **10 requests per minute** per client (IP for anonymous callers; 429 with `Retry-After`).
+- **Query `typeLabels`** (optional): repeatable (`typeLabels=Plan&typeLabels=AR`) and/or comma-separated (`typeLabels=1851,10009`). Each entry is a numeric type id (`1851` Plan, `10009` Mid-Year Report, `10011` Annual Report) or a label (`Plan`, `Mid-Year Report`, `MYR`, `Annual Report`, `AR`). At most 10 entries; none selects all three types; an unknown entry is 400 `VALIDATION_ERROR`.
+- **Response**: `{success: true, data: {documents: [...]}}`, the visible IFRC rows as IFRC returns them (`BaseDirectory`, `BaseFileName`, `AppealsName`, `AppealsTypeId`, ...; hidden rows are dropped).
+- **Caching**: `Cache-Control: public, max-age=300, stale-while-revalidate=60` and an `ETag` (a matching `If-None-Match` gets 304). The proxy also keeps a small in-process cache (5 minutes fresh, up to 1 hour served stale if IFRC is down).
+- **Errors**: 502 `UPSTREAM_ERROR` (IFRC unreachable, rejected the credentials, oversize or invalid answer); 503 `SERVICE_UNAVAILABLE` when `IFRC_API_USER` / `IFRC_API_PASSWORD` are not configured on the backend.
+- **Config**: `IFRC_API_USER` and `IFRC_API_PASSWORD` (see `env.example`); they exist only on the backend.
+
+### Envelope, errors and rate limits
+- Success: `{success: true, data, meta?, message?}`; paginated routes put `{total, page, per_page, total_pages}` in `meta`.
+- Error: `{success: false, error, message, error_code, request_id?, retry_after?}`. `error` and `message` carry the same text and `error_code` is a string, so a client may read either text key. Prefer the shared Dart parser `mobileErrorMessage()` / `mobileErrorCode()` in `MobileApp/lib/utils/mobile_api_json.dart` over reading `['message']` directly.
+- 429: a `Retry-After` header (whole seconds) and `retry_after` in the body. Clients use `mobileRetryAfterSeconds()` (header, else body, else a 60 s default, never an hour).
+- The same 429 and the `/api/v1` `Error` body (`error`, `error_id`, `error_code`, `request_id`) are documented in both OpenAPI documents.
+- **Three response shapes exist, one per helper family**: (1) integration routes `/api/v1` (`api_helpers.api_error`): errors `{error, error_id, error_code, request_id}`; (2) admin/internal routes (`api_responses.json_ok` / `json_error`): `{success, ...}` and errors `{success: false, error, ...}`, first-party session routes; (3) mobile routes (`mobile_responses`): the envelope above. Never mix them inside one surface. Global handlers (404/405/413/unhandled) answer in the shape of the surface that was called. Both OpenAPI documents state this in `info.description`.
+
+### Idempotency, versioning and client headers
+- **`Idempotency-Key`** (request header, optional, 8-128 characters of letters, digits and `. _ : -`; `app/utils/mobile/idempotency.py`) on the additive writes `POST /data/quiz/submit-score`, `POST /data/indicator-suggestions` and `POST /admin/notifications/send`. Keys are scoped per user and per operation and kept 24 hours in the shared auth-state store. First request: runs and a 2xx result is stored. Same key again: the stored response is returned with **`Idempotency-Replayed: true`** and the write is not repeated. Same key while the first request is still running: **409 `IDEMPOTENCY_IN_PROGRESS`** (retry shortly). A failed first request releases the key. A malformed key is 400 `INVALID_IDEMPOTENCY_KEY`. If the store is unreachable the request runs without de-duplication.
+- **Flutter**: the key is generated once per user action (`MobileApp/lib/utils/idempotency_key.dart`) and reused on every retry of that action.
+- **`Retry-After`**: every 429 (and 503) carries the header in whole seconds; the Flutter error type exposes it as `retryAfterSeconds` and retry loops wait that long.
+- **`API-Version`** is sent on every `/api/v1` and `/api/mobile/v1` response. When a retirement date is configured (`API_V1_SUNSET`, `MOBILE_API_SUNSET`: `YYYY-MM-DD`, ISO-8601 or HTTP-date) responses also carry `Deprecation: true`, `Sunset: <HTTP-date>` and, with `API_SUNSET_POLICY_URL`, `Link: <url>; rel="sunset"`. A removal is announced with `Sunset` for at least one release cycle before an alias or field is dropped. Settings are listed in `Backoffice/env.example`.
+- **`X-App-Version`** (request header, e.g. `1.4.2+37`): below `MOBILE_MIN_APP_VERSION` is 426 `APP_UPDATE_REQUIRED`; missing is allowed unless `MOBILE_REQUIRE_APP_VERSION_HEADER=true` (then 426 `APP_VERSION_REQUIRED`).
+- **Translations**: `POST|PUT /admin/content/translations` takes `{"msgid", "translations": {lang: text}}` (or `{msgid, locale, msgstr}`); the retired `POST /admin/content/translations/<id>` answers 410 `USE_MSGID_ENDPOINT` and is marked `deprecated` in the OpenAPI document.
+- The mobile OpenAPI document describes all of the above (parameters `Idempotency-Key` / `X-App-Version`, the 409 / 426 / 429 responses, the `API-Version` / `Deprecation` / `Sunset` / `Link` headers in `components.headers`).
+
+### OpenAPI documents
+| Document | Describes | URL |
+|---|---|---|
+| Integration API | `/api/v1` (API-key and public routes) | `/api-docs/` (UI), `/api-docs/openapi.json`, `/api-docs/openapi.yaml` |
+| Mobile API | `/api/mobile/v1` (all routes above) | `/api-docs/mobile/` (UI), `/api-docs/mobile/openapi.json`, `/api-docs/mobile/openapi.yaml` |
+
+Both are generated by `app/swagger/route_spec.py` (`build_paths(app, overlays, prefix=...)`) from the live url map and the `_ep_auth` / `_ep_permissions` markers, so a new route appears automatically; add an overlay only to enrich it. Key-accepting `/api/v1` routes that deliberately stay out of the integration contract (`/users`, `/users/{user_id}`, `/quiz/leaderboard`, first-party dashboard routes) are listed in `route_spec.KEY_ROUTES_OMITTED_FROM_SPEC`; every other key-callable route must be in the spec.
 
 ### Flutter AppConfig Constants
-All mobile endpoints are defined as `static const String` in `MobileApp/lib/config/app_config.dart` under the `mobileApiPrefix` (`/api/mobile/v1`). Providers must **never** use inline path strings — always reference `AppConfig.*Endpoint`.
+All mobile endpoints are defined as `static const String` in `MobileApp/lib/config/app_config.dart` under the `mobileApiPrefix` (`/api/mobile/v1`). Providers must **never** use inline path strings — always reference `AppConfig.*Endpoint`. The app holds **no third-party credentials** (IFRC document access goes through the backend proxy), and Android allows cleartext HTTP only in debug/profile builds (iOS exempts local development hosts only, via scoped `NSExceptionDomains`).
+
+### Contract tests
+`Backoffice/tests/api/test_api_contracts.py` (DB-free, bare Flask app from `tests/api/contract_app.py`) fails when:
+- a mobile route is missing from the mobile OpenAPI document, or an operation lacks a documented 429;
+- a key-callable `/api/v1` route is neither in the spec nor on the allow-list;
+- an `AppConfig` endpoint constant no longer matches a `mobile_bp` url rule (the Dart file is regex-parsed);
+- an authenticated mobile route does not answer an anonymous call with the 401 error envelope, or a route has no explicit `mobile_auth_required` / `mobile_public` marker;
+- the OpenAPI document drifts from the code: `Idempotency-Key` on exactly the routes that call `claim_idempotency()`, `typeLabels` and the 502 / 503 responses on the unified-planning proxy, the msgid translation body, the 410 id route, `X-App-Version` / 426 on every operation;
+- the server stops producing the bodies in `MobileApp/test/fixtures/mobile_api_envelopes.json`. The Dart test `MobileApp/test/utils/mobile_api_contract_test.dart` parses the same fixtures, so the envelope cannot change on one side only.
 
 ### API Versioning Policy
 - Breaking changes require a new version prefix (`/api/mobile/v2`)
@@ -1087,18 +1190,24 @@ All mobile endpoints are defined as `static const String` in `MobileApp/lib/conf
 | File | Role |
 |------|------|
 | `app/routes/api/mobile/__init__.py` | Blueprint, version middleware, sub-module imports |
-| `app/routes/api/mobile/auth.py` | Auth (token, refresh, SSO, logout, password, profile) |
+| `app/routes/api/mobile/auth.py` | Auth (token, refresh, SSO exchange, logout, password, profile) |
 | `app/routes/api/mobile/notifications.py` | Notification CRUD + preferences |
 | `app/routes/api/mobile/devices.py` | Push device registration + heartbeat |
+| `app/routes/api/mobile/diagnostics.py` | Client error reports |
+| `app/routes/api/mobile/analytics.py` | Screen-view analytics |
+| `app/routes/api/mobile/user_dashboard.py` | User dashboard, activities, offline entities |
+| `app/routes/api/mobile/entity_documents.py` | Entity documents |
+| `app/routes/api/mobile/templates.py` | Template structure / field resolution |
 | `app/routes/api/mobile/admin_users.py` | User management |
 | `app/routes/api/mobile/admin_requests.py` | Access requests |
 | `app/routes/api/mobile/admin_analytics.py` | Dashboard, logs, audit trail, send notification |
 | `app/routes/api/mobile/admin_content.py` | Templates, assignments, documents, resources, indicators, translations |
 | `app/routes/api/mobile/admin_org.py` | Organization structure |
-| `app/routes/api/mobile/public_data.py` | Country map, sectors, indicators, quiz |
+| `app/routes/api/mobile/public_data.py` | Public data, quiz |
 | `app/utils/mobile/mobile_responses.py` | Standardized response envelope |
 | `app/utils/mobile/mobile_auth.py` | JWT + session auth decorator |
 | `app/utils/mobile/mobile_jwt.py` | JWT token issuance/decoding |
+| `app/swagger/mobile_openapi_spec.py` | Mobile OpenAPI document |
 
 ## HTML Sanitization Policy (Client-Side)
 

@@ -210,7 +210,7 @@ export class ExcelExportManager {
         // Validate that we have a valid URL
         if (!exportUrl || exportUrl.includes('undefined')) {
             console.error('Invalid export URL:', exportUrl);
-            this.showError('Unable to export: Invalid assignment ID. Please refresh the page and try again.');
+            this.showError(window.t('Unable to export: Invalid assignment ID. Please refresh the page and try again.'));
             event.preventDefault();
             event.stopPropagation();
             return;
@@ -301,7 +301,7 @@ export class ExcelExportManager {
         const submitButton = event.target.querySelector('button[type="submit"]');
 
         if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
-            this.showError('Please select an Excel file to import.');
+            this.showError(window.t('Please select an Excel file to import.'));
             return;
         }
 
@@ -309,21 +309,21 @@ export class ExcelExportManager {
 
         // Validate file type (xlsx only)
         if (!this.isValidExcelFile(file)) {
-            this.showError('Please select a valid Excel file (.xlsx).');
+            this.showError(window.t('Please select a valid Excel file (.xlsx).'));
             return;
         }
 
         // Validate file size (e.g., max 10MB)
         const maxSize = 10 * 1024 * 1024; // 10MB
         if (file.size > maxSize) {
-            this.showError('File size must be less than 10MB.');
+            this.showError(window.t('File size must be less than 10MB.'));
             return;
         }
 
         // Check for CSRF token
         const csrfToken = this.importForm.querySelector('input[name="csrf_token"]');
         if (!csrfToken || !csrfToken.value) {
-            this.showError('Security token missing. Please refresh the page and try again.');
+            this.showError(window.t('Security token missing. Please refresh the page and try again.'));
             return;
         }
 
@@ -334,19 +334,19 @@ export class ExcelExportManager {
         );
         if (requiresValidation) {
             if (dropzoneEl?.classList.contains('excel-io-dropzone--validating')) {
-                this.showError('Please wait for workbook validation to finish.');
+                this.showError(window.t('Please wait for workbook validation to finish.'));
                 return;
             }
             if (dropzoneEl?.classList.contains('excel-io-dropzone--invalid') || !this._importValidationPassed) {
-                this.showError('This workbook failed validation. Choose a compatible file before loading.');
+                this.showError(window.t('This workbook failed validation. Choose a compatible file before loading.'));
                 return;
             }
             if (!dropzoneEl?.classList.contains('excel-io-dropzone--valid')) {
-                this.showError('Please wait for workbook validation to finish.');
+                this.showError(window.t('Please wait for workbook validation to finish.'));
                 return;
             }
             if (this._importHasWarnings && !this._warningsAcknowledged) {
-                this.showError('Please review and acknowledge the warnings on the left before loading.');
+                this.showError(window.t('Please review and acknowledge the warnings on the left before loading.'));
                 return;
             }
         }
@@ -479,9 +479,9 @@ export class ExcelExportManager {
 
                 // Show warning when import partially succeeded with per-field errors
                 if (data.errors && data.errors.length > 0) {
-                    this.showWarning(data.message || `Import completed with warnings: ${data.updated_count || 0} values saved.`);
+                    this.showWarning(data.message || window.tf('Import completed with warnings: %(count)s values saved.', { count: data.updated_count || 0 }));
                 } else {
-                    this.showSuccess(data.message || `Import completed: ${data.updated_count || 0} values saved.`);
+                    this.showSuccess(data.message || window.tf('Import completed: %(count)s values saved.', { count: data.updated_count || 0 }));
                 }
 
                 setTimeout(() => {
@@ -710,7 +710,7 @@ export class ExcelExportManager {
                 <button type="button"
                         class="btn btn-icon btn-sm flex-shrink-0 text-gray-500 hover:text-gray-700"
                         data-excel-import-notice-dismiss
-                        aria-label="Dismiss notice">
+                        aria-label=window.t("Dismiss notice")>
                     <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>`;
@@ -1042,12 +1042,12 @@ export class ExcelExportManager {
         const dropzoneOptions = {
             acceptExtensions: ['.xlsx'],
             maxSizeBytes: 10 * 1024 * 1024,
-            invalidFileTypeLabel: 'Please select a valid Excel file (.xlsx).',
-            maxSizeLabel: 'File size must be less than 10MB.',
+            invalidFileTypeLabel: window.t('Please select a valid Excel file (.xlsx).'),
+            maxSizeLabel: window.t('File size must be less than 10MB.'),
             resetOnModalClose: this.modal,
-            validatingLabel: 'Validating workbook…',
+            validatingLabel: window.t('Validating workbook…'),
             validationFailedLabel: 'This file is not compatible with UPR Country Reporting import.',
-            validExportLabel: 'Compatible UPR Country Reporting workbook',
+            validExportLabel: window.t('Compatible UPR Country Reporting workbook'),
             submitBtn,
             requireValidation: isUprReportingValidate,
             onReset: () => {
@@ -1071,15 +1071,15 @@ export class ExcelExportManager {
                         const errMessage = data?.message || 'This file is not compatible with UPR Country Reporting import.';
                         this.showGuidePanelValidation({
                             type: 'error',
-                            title: 'Workbook cannot be imported',
+                            title: window.t('Workbook cannot be imported'),
                             message: errMessage,
                             items: errors.filter((e) => e !== errMessage),
                         });
                     } else if (data.warnings?.length) {
                         this.showGuidePanelValidation({
                             type: 'warning',
-                            title: 'Review before loading',
-                            message: 'You can still load this workbook into the form.',
+                            title: window.t('Review before loading'),
+                            message: window.t('You can still load this workbook into the form.'),
                             items: [...new Set(data.warnings.filter(Boolean))],
                             requireAck: true,
                         });

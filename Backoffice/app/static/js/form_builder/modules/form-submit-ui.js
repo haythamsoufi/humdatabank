@@ -88,7 +88,7 @@ export const FormSubmitUI = {
       return true;
     };
 
-    this.showSaving = (text = 'Processing…', detail = '') => {
+    this.showSaving = (text = window.t('Processing…'), detail = '') => {
       if (!ensureBanner()) return;
       if (this._bannerUI && this._bannerUI.update) {
         this._bannerUI.show();

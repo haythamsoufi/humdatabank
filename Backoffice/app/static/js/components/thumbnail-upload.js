@@ -88,7 +88,7 @@
     delBtn.id = `delete-thumb-btn-${lang}`;
     delBtn.className =
       'inline-flex items-center px-2 py-1 border border-red-300 shadow-sm text-xs leading-4 font-medium rounded text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500';
-    delBtn.title = 'Delete thumbnail';
+    delBtn.title = window.t('Delete thumbnail');
     delBtn.setAttribute('data-action', 'thumbnail:delete');
     delBtn.setAttribute('data-language-code', lang);
     delBtn.setAttribute('data-entity-id', entityId);
@@ -340,11 +340,11 @@
     const cancelText = s.cancelLabel || 'Cancel';
 
     if (window.showDangerConfirmation) {
-      window.showDangerConfirmation(s.deleteConfirm, () => { void proceed(); }, null, confirmText, cancelText, 'Confirm Delete');
+      window.showDangerConfirmation(s.deleteConfirm, () => { void proceed(); }, null, confirmText, cancelText, window.t('Confirm Delete'));
       return;
     }
     if (window.showConfirmation) {
-      window.showConfirmation(s.deleteConfirm, () => { void proceed(); }, null, confirmText, cancelText, 'Confirm Delete');
+      window.showConfirmation(s.deleteConfirm, () => { void proceed(); }, null, confirmText, cancelText, window.t('Confirm Delete'));
       return;
     }
 

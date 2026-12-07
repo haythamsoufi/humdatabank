@@ -428,7 +428,9 @@
                 updatePaginationUi(state);
             } catch (err) {
                 console.error('Login logs grid:', err);
-                window.alert((t.loadError || 'Could not load login logs.') + (err && err.message ? ' ' + err.message : ''));
+                if (typeof window.showAlert === 'function') {
+                    window.showAlert((t.loadError || window.t('Could not load login logs.')) + (err && err.message ? ' ' + err.message : ''), 'error');
+                }
             } finally {
                 if (loadingEl) loadingEl.style.display = 'none';
             }

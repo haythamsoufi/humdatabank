@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlencode
@@ -46,6 +47,26 @@ class DatabankAPIError(Exception):
         self.status_code = status_code
 
 
+_UUID_RE = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+
+
+def _require_uuid(value: Any, name: str) -> str:
+    """Return ``value`` (stripped, lower-cased) only if it is exactly a canonical UUID.
+
+    Document/chunk ids are interpolated into the request path. Anything but a UUID (``../``
+    segments, ``?``/``#``, extra path parts, encoded separators) could steer the call to a
+    non-public route on the proxy, so reject it before building the URL (AI-22).
+    """
+    opaque = value.strip() if isinstance(value, str) else ""
+    if not opaque:
+        raise DatabankAPIError(f"{name} is required")
+    if not _UUID_RE.fullmatch(opaque):
+        raise DatabankAPIError(f"{name} must be a UUID")
+    return opaque.lower()
+
+
 def api_base() -> str:
     return (os.environ.get("DATABANK_API_BASE") or DEFAULT_BASE).rstrip("/")
 
@@ -87,10 +108,20 @@ def _get(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
     url = f"{api_base()}{path}"
     clean = {k: v for k, v in (params or {}).items() if v is not None and v != ""}
     try:
-        with httpx.Client(timeout=REQUEST_TIMEOUT, follow_redirects=True) as client:
+        # follow_redirects=False: a redirect could move an anonymous public read onto a non-public
+        # route or another host, bypassing is_public_databank_read_path. Redirects are surfaced as
+        # errors instead of silently followed (AI-22).
+        with httpx.Client(timeout=REQUEST_TIMEOUT, follow_redirects=False) as client:
             resp = client.get(url, params=clean)
     except httpx.RequestError as exc:
         raise DatabankAPIError(f"Request failed: {exc}") from exc
+
+    if 300 <= resp.status_code < 400:
+        raise DatabankAPIError(
+            f"Unexpected redirect (HTTP {resp.status_code}) from {url}; "
+            "redirects are not followed. Check DATABANK_API_BASE.",
+            status_code=resp.status_code,
+        )
 
     if resp.status_code >= 400:
         detail = resp.text[:500] if resp.text else resp.reason_phrase
@@ -285,17 +316,13 @@ def search_public_documents(
 
 def get_public_document(document_id: str) -> Dict[str, Any]:
     """Public metadata for one AI document via GET /public/documents/<uuid>."""
-    opaque = (document_id or "").strip()
-    if not opaque:
-        raise DatabankAPIError("document_id is required")
+    opaque = _require_uuid(document_id, "document_id")
     return _get(f"/public/documents/{opaque}")
 
 
 def get_chunk_context(chunk_id: str, *, before: int = 1, after: int = 1) -> Dict[str, Any]:
     """Neighboring chunks around one search-result chunk via GET /public/documents/chunks/<uuid>/context."""
-    opaque = (chunk_id or "").strip()
-    if not opaque:
-        raise DatabankAPIError("chunk_id is required")
+    opaque = _require_uuid(chunk_id, "chunk_id")
     params: Dict[str, Any] = {
         "before": max(0, min(int(before), 5)),
         "after": max(0, min(int(after), 5)),

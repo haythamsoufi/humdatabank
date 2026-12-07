@@ -16,6 +16,8 @@ from dataclasses import asdict, dataclass, field
 from html import unescape
 from typing import Any, Callable, Dict, List, Optional
 
+from app.utils.database.sql_utils import LIKE_ESCAPE_CHAR, safe_ilike_pattern
+
 logger = logging.getLogger(__name__)
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -48,6 +50,7 @@ class TurnResult:
     has_table: bool = False
     error: Optional[str] = None
     elapsed_ms: Optional[float] = None
+    sources: List[Dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -97,20 +100,26 @@ def resolve_debug_user(user_spec: Optional[str] = None):
         key = spec.lower()
         if key in _PRESET_EMAILS:
             prefix = _PRESET_EMAILS[key]
-            user = User.query.filter(func.lower(User.email).like(f"{prefix}@%")).first()
+            user = User.query.filter(
+                func.lower(User.email).like(safe_ilike_pattern(f"{prefix}@", prefix=False), escape=LIKE_ESCAPE_CHAR)
+            ).first()
             if user:
                 return user
             raise LookupError(f"No seeded user matching preset '{spec}' ({prefix}@…). Run: flask seed-test-data")
         if "@" in spec:
             user = User.query.filter(func.lower(User.email) == key).first()
         else:
-            user = User.query.filter(func.lower(User.email).like(f"{key}@%")).first()
+            user = User.query.filter(
+                func.lower(User.email).like(safe_ilike_pattern(f"{key}@", prefix=False), escape=LIKE_ESCAPE_CHAR)
+            ).first()
         if not user:
             raise LookupError(f"No user found for '{spec}'")
         return user
 
     for prefix in ("test_admin", "test_sys", "test_focal"):
-        user = User.query.filter(func.lower(User.email).like(f"{prefix}@%")).first()
+        user = User.query.filter(
+            func.lower(User.email).like(safe_ilike_pattern(f"{prefix}@", prefix=False), escape=LIKE_ESCAPE_CHAR)
+        ).first()
         if user:
             return user
     for u in User.query.filter_by(is_active=True).order_by(User.id.asc()).limit(50):
@@ -302,7 +311,6 @@ class ChatDebugRunner:
             if result.trace_id:
                 try:
                     from app.models.embeddings import AIReasoningTrace
-                    from app.extensions import db
 
                     trace = db.session.get(AIReasoningTrace, int(result.trace_id))
                     if trace is not None:
@@ -344,6 +352,7 @@ class ChatDebugRunner:
                 has_table=bool(result.table_payload),
                 error=result.error_message,
                 elapsed_ms=round((time.time() - started) * 1000, 1),
+                sources=[s for s in (getattr(result, "sources", None) or []) if isinstance(s, dict)],
             )
 
         # Prefer a real request context so Flask-Login + g-scoped helpers work.

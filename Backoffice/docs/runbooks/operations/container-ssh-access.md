@@ -4,6 +4,15 @@
 
 SSH into the container is **off by default**. It is a break-glass path, not a standing capability.
 
+## The default image has no SSH server (OPS-6 / SEC-16)
+
+The standard image (`docker build Backoffice`) contains **no sshd** and runs as the non-root user `app` (uid 10001), so `ENABLE_SSH=true` on it only logs a warning. To get a shell you must deploy a separate **SSH variant** of the image, built with `--build-arg ENABLE_SSH_SERVER=true` (sshd needs root, so this variant runs as root):
+
+- GitHub: **Actions -> Deploy to Webapp**, environment **Staging**, tick **`enable_ssh_server`**. The image is tagged `:<sha>-ssh`, deployed by that immutable tag, and never moves the mutable `:staging` / `:production` tag. Production should not normally run the SSH variant; if it is unavoidable, deploy it, do the work, then redeploy the normal `:<sha>` build.
+- Local: `docker build --build-arg ENABLE_SSH_SERVER=true -t bo-ssh-test Backoffice`.
+
+After the session, **redeploy the standard image** (or roll back with `rollback_to_sha`) so the app returns to non-root and sshd-free.
+
 ## Security posture
 
 | Property | Behaviour | Where |
@@ -20,12 +29,12 @@ SSH into the container is **off by default**. It is a break-glass path, not a st
 
 ## Settings
 
-Set as App Service **Application settings** (mark them deployment-slot specific if you do not want them to swap).
+Set as App Service **Application settings** (per app - staging and production are separate apps, there are no slots). These only take effect on the SSH image variant described above.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `ENABLE_SSH` | unset (off) | Start sshd on 2222. Unset it again when finished. |
-| `SSH_AUTH_MODE` | `platform` | `platform`: Portal / `az webapp ssh` work (root password auth enabled, keys also accepted). `key`: password auth disabled, only `SSH_AUTHORIZED_KEYS`. |
+| `SSH_AUTH_MODE` | `platform` | `platform`: Portal / `az webapp ssh` work (root password auth is re-enabled at start-up with a logged WARN, keys also accepted). `key`: password auth disabled, only `SSH_AUTHORIZED_KEYS`. **Prefer `key`**: the shipped `sshd_config` is key-only (`PasswordAuthentication no`, `PermitRootLogin prohibit-password`); only `platform` mode relaxes it, via sshd command-line overrides, because Azure's proxy authenticates with a fixed platform password. |
 | `SSH_AUTHORIZED_KEYS` | unset | Public keys for `root`, separated by newlines or `;`. Plain keys only (`ssh-ed25519`, `ssh-rsa`, `ecdsa-*`, `sk-*`); entries with options are rejected. Required for `key` mode. |
 | `SSH_LISTEN_ADDRESS` | `0.0.0.0` | Bind address. Leave alone on App Service. Use `127.0.0.1` only for local `docker run -p` tests. |
 | `SSH_LEGACY_CRYPTO` | unset | `true` to also accept aes-cbc / hmac-sha1 / group14-sha1 (only if a client cannot negotiate the modern set). |
@@ -68,7 +77,7 @@ The credential the Azure proxy uses is a documented, fixed platform value, so th
 ## Local testing
 
 ```bash
-docker build -t bo-ssh-test Backoffice
+docker build --build-arg ENABLE_SSH_SERVER=true -t bo-ssh-test Backoffice
 docker run --rm -e ENABLE_SSH=true -e SSH_AUTH_MODE=key -e SSH_LISTEN_ADDRESS=0.0.0.0 \
   -e SSH_AUTHORIZED_KEYS="$(cat ~/.ssh/id_ed25519.pub)" -p 127.0.0.1:2222:2222 bo-ssh-test
 ssh -p 2222 root@127.0.0.1
@@ -77,5 +86,7 @@ ssh -p 2222 root@127.0.0.1
 Unit checks: `pytest tests/unit/test_app/test_container_hardening.py` (static assertions on the Dockerfile, `sshd_config`, entrypoint and profile script, plus `sshd -t` when an sshd binary is available).
 
 ## Upgrade notes
+
+- The default image no longer contains sshd and runs non-root; SSH requires the `ENABLE_SSH_SERVER=true` image variant (above). Existing procedures that only set `ENABLE_SSH=true` on the normal image no longer open a shell.
 
 Older images baked `root:Docker!` and shared host keys into the layers and always started sshd. Once the hardened image is deployed, retire old image tags from the registry so those layers are no longer pullable.

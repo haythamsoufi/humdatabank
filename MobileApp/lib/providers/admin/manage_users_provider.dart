@@ -355,16 +355,8 @@ class ManageUsersProvider with ChangeNotifier, AsyncOperationMixin {
 
     try {
       final decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic>) {
-        final err = decoded['error'];
-        if (err is String && err.trim().isNotEmpty) {
-          return err.trim();
-        }
-        final msg = decoded['message'];
-        if (msg is String && msg.trim().isNotEmpty) {
-          return msg.trim();
-        }
-      }
+      final text = mobileErrorMessage(decoded);
+      if (text.isNotEmpty) return text;
     } catch (_) {
       // fall through
     }

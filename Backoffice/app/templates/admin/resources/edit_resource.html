@@ -110,7 +110,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
 
 {# ── Metadata card ─────────────────────────────────────────────────────── #}
 <div class="bg-white border border-gray-200 rounded-lg shadow-sm p-5 mb-5">
-    <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">Resource Details</h2>
+    <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">{{ _('Resource Details') }}</h2>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 items-start">
         <div class="min-w-0">
             {{ form.resource_type.label(class="block text-gray-700 text-sm font-semibold mb-1") }}
@@ -129,7 +129,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
         <div class="min-w-0">
             {{ form.document_year.label(class="block text-gray-700 text-sm font-semibold mb-1") }}
             {{ form.document_year(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500") }}
-            <p class="mt-1 text-xs text-gray-500">Year shown on the public site. Saved as 1 January of that year.</p>
+            <p class="mt-1 text-xs text-gray-500">{{ _('Year shown on the public site. Saved as 1 January of that year.') }}</p>
             {% for error in form.document_year.errors %}
                 <p class="mt-1 text-red-500 text-xs">{{ error }}</p>
             {% endfor %}
@@ -157,9 +157,9 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
 
             <button type="button" role="tab" id="btn-en" data-tab="en" aria-selected="true"
                     class="resource-lang-tab {{ admin_underline_tab_btn_classes(true) }}">
-                <i class="fas fa-globe-americas mr-1 opacity-70"></i>English
+                <i class="fas fa-globe-americas mr-1 opacity-70" aria-hidden="true"></i>{{ _('English') }}
                 {% if en_badge != 'empty' %}
-                <span class="tab-badge tab-badge-{{ en_badge }}" title="English content status">
+                <span class="tab-badge tab-badge-{{ en_badge }}" title="{{ _('English content status')|forceescape }}">
                     {% if en_badge == 'filled' %}<i class="fas fa-check"></i>
                     {% else %}<i class="fas fa-minus"></i>{% endif %}
                 </span>
@@ -202,14 +202,14 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
             <div class="space-y-4 mb-6">
                 <div>
                     {{ form.default_title.label(class="block text-gray-700 text-sm font-semibold mb-1") }}
-                    {{ form.default_title(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", placeholder="Enter resource title in English") }}
+                    {{ form.default_title(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", placeholder=_('Enter resource title in English')) }}
                     {% for error in form.default_title.errors %}
                         <p class="mt-1 text-red-500 text-xs">{{ error }}</p>
                     {% endfor %}
                 </div>
                 <div>
                     {{ form.default_description.label(class="block text-gray-700 text-sm font-semibold mb-1") }}
-                    {{ form.default_description(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", rows="3", placeholder="Short description (optional)") }}
+                    {{ form.default_description(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", rows="3", placeholder=_('Short description (optional)')) }}
                     {% for error in form.default_description.errors %}
                         <p class="mt-1 text-red-500 text-xs">{{ error }}</p>
                     {% endfor %}
@@ -224,8 +224,8 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                 <div class="border border-gray-200 rounded-lg p-4 bg-gray-50">
                     <div class="flex items-center gap-2 mb-3">
                         <i class="fas fa-file-alt text-gray-400"></i>
-                        <span class="text-sm font-semibold text-gray-700">Document File</span>
-                        <span class="ml-auto text-xs text-gray-400 font-medium">File or link</span>
+                        <span class="text-sm font-semibold text-gray-700">{{ _('Document File') }}</span>
+                        <span class="ml-auto text-xs text-gray-400 font-medium">{{ _('File or link') }}</span>
                     </div>
 
                     {% if en_tr and en_tr.has_uploaded_document %}
@@ -241,7 +241,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                             <a href="{{ en_tr.public_external_url }}" target="_blank" rel="noopener noreferrer">{{ en_tr.public_external_url }}</a>
                         </div>
                     {% elif resource %}
-                        <p class="text-xs text-amber-700 mb-3"><i class="fas fa-info-circle mr-1"></i>No document saved yet.</p>
+                        <p class="text-xs text-amber-700 mb-3"><i class="fas fa-info-circle mr-1"></i>{{ _('No document saved yet.') }}</p>
                     {% endif %}
 
                     {{ doc_field_en(id="doc-input-en", class="file-input-hidden") }}
@@ -255,7 +255,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                         <span id="doc-selected-en" class="file-selected-name">
                             <i class="fas fa-paperclip text-gray-400"></i>
                             <span class="name-text"></span>
-                            <button type="button" title="Clear selection" aria-label="Clear selection"><i class="fas fa-times"></i></button>
+                            <button type="button" title="{{ _('Clear selection')|forceescape }}" aria-label="{{ _('Clear selection')|forceescape }}"><i class="fas fa-times"></i></button>
                         </span>
                     </div>
                     {% for error in doc_field_en.errors %}
@@ -266,7 +266,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                     <div class="mt-4">
                         {{ link_field_en.label(class="block text-gray-700 text-sm font-semibold mb-1") }}
                         {{ link_field_en(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", placeholder="https://youtu.be/…") }}
-                        <p class="mt-1 text-xs text-gray-500">YouTube link for a video. Leave empty for an uploaded file.</p>
+                        <p class="mt-1 text-xs text-gray-500">{{ _('YouTube link for a video. Leave empty for an uploaded file.') }}</p>
                         {% for error in link_field_en.errors %}
                             <p class="mt-1 text-red-500 text-xs">{{ error }}</p>
                         {% endfor %}
@@ -297,8 +297,8 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
 
                     <div class="flex items-center gap-2 mb-3">
                         <i class="fas fa-image text-gray-400"></i>
-                        <span class="text-sm font-semibold text-gray-700">Thumbnail Image</span>
-                        <span class="text-xs text-gray-400 ml-auto">Optional</span>
+                        <span class="text-sm font-semibold text-gray-700">{{ _('Thumbnail Image') }}</span>
+                        <span class="text-xs text-gray-400 ml-auto">{{ _('Optional') }}</span>
                     </div>
 
                     {% set en_thumb_ready = en_tr and thumbnail_file_exists(en_tr) %}
@@ -311,39 +311,39 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                     <div id="thumb-preview-en" class="{% if en_thumb_ready or en_thumb_missing %}mb-3{% endif %}">
                         {% if en_thumb_ready %}
                             <img src="{{ url_for('content_management.download_resource_thumbnail_admin', resource_id=resource.id, language='en') }}"
-                                 alt="Thumbnail" data-thumbnail-preview="true"
+                                 alt="{{ _('Thumbnail')|forceescape }}" data-thumbnail-preview="true"
                                  class="border rounded shadow-sm mb-2 block"
                                  style="max-height:4rem;max-width:5rem;object-fit:cover;">
                             <span class="thumb-delete-notice">
-                                <i class="fas fa-clock"></i>Will be removed on save
-                                <button type="button" class="thumb-undo-btn ml-1 text-blue-600 hover:underline font-medium" data-lang="en">Undo</button>
+                                <i class="fas fa-clock" aria-hidden="true"></i>{{ _('Will be removed on save') }}
+                                <button type="button" class="thumb-undo-btn ml-1 text-blue-600 hover:underline font-medium" data-lang="en">{{ _('Undo') }}</button>
                             </span>
                         {% elif en_thumb_missing %}
-                            <p class="text-xs text-amber-700">The saved thumbnail file is missing from storage. Upload a new image, or generate one if the document file is available.</p>
+                            <p class="text-xs text-amber-700">{{ _('The saved thumbnail file is missing from storage. Upload a new image, or generate one if the document file is available.') }}</p>
                         {% endif %}
                     </div>
 
                     {{ thumb_field_en(id="thumb-input-en", class="file-input-hidden") }}
                     <div class="flex items-center gap-2 flex-wrap" id="thumb-actions-en">
                         {% if en_thumb_ready %}
-                            <label for="thumb-input-en" class="btn btn-secondary btn-sm cursor-pointer" title="Replace thumbnail">
-                                <i class="fas fa-sync-alt mr-1.5"></i>Replace
+                            <label for="thumb-input-en" class="btn btn-secondary btn-sm cursor-pointer" title="{{ _('Replace thumbnail')|forceescape }}">
+                                <i class="fas fa-sync-alt mr-1.5"></i>{{ _('Replace') }}
                             </label>
                             <button type="button"
                                     class="btn btn-ghost-danger btn-sm thumb-mark-delete-btn"
                                     data-lang="en"
-                                    title="Remove thumbnail on save">
-                                <i class="fas fa-trash mr-1"></i>Remove
+                                    title="{{ _('Remove thumbnail on save')|forceescape }}">
+                                <i class="fas fa-trash mr-1"></i>{{ _('Remove') }}
                             </button>
                         {% else %}
-                            <label for="thumb-input-en" class="btn btn-secondary btn-sm cursor-pointer" title="Upload thumbnail">
-                                <i class="fas fa-upload mr-1.5"></i>Upload
+                            <label for="thumb-input-en" class="btn btn-secondary btn-sm cursor-pointer" title="{{ _('Upload thumbnail')|forceescape }}">
+                                <i class="fas fa-upload mr-1.5"></i>{{ _('Upload') }}
                             </label>
                         {% endif %}
                         <span id="thumb-selected-en" class="file-selected-name">
                             <i class="fas fa-paperclip text-gray-400"></i>
                             <span class="name-text"></span>
-                            <button type="button" title="Clear selection" aria-label="Clear selection"><i class="fas fa-times"></i></button>
+                            <button type="button" title="{{ _('Clear selection')|forceescape }}" aria-label="{{ _('Clear selection')|forceescape }}"><i class="fas fa-times"></i></button>
                         </span>
                         {# Generate from PDF — only when saved doc is a PDF #}
                         {% if resource %}
@@ -394,7 +394,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                         <div>
                             {% set title_field = form['title_' + lang_code] %}
                             {{ title_field.label(class="block text-gray-700 text-sm font-semibold mb-1") }}
-                            {{ title_field(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", placeholder="Enter title in " + lname) }}
+                            {{ title_field(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", placeholder=_('Enter title in ') + lname) }}
                             {% for error in title_field.errors %}
                                 <p class="mt-1 text-red-500 text-xs">{{ error }}</p>
                             {% endfor %}
@@ -402,7 +402,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                         <div>
                             {% set desc_field = form['description_' + lang_code] %}
                             {{ desc_field.label(class="block text-gray-700 text-sm font-semibold mb-1") }}
-                            {{ desc_field(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", rows="3", placeholder="Short description in " + lname + " (optional)") }}
+                            {{ desc_field(class="shadow-sm appearance-none border border-gray-300 rounded w-full py-2 px-3 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500", rows="3", placeholder=_('Short description in ') + lname + " (optional)") }}
                             {% for error in desc_field.errors %}
                                 <p class="mt-1 text-red-500 text-xs">{{ error }}</p>
                             {% endfor %}
@@ -417,8 +417,8 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                         <div class="border border-gray-200 rounded-lg p-4 bg-gray-50">
                             <div class="flex items-center gap-2 mb-3">
                                 <i class="fas fa-file-alt text-gray-400"></i>
-                                <span class="text-sm font-semibold text-gray-700">Document File</span>
-                                <span class="text-xs text-gray-400 ml-auto">Optional</span>
+                                <span class="text-sm font-semibold text-gray-700">{{ _('Document File') }}</span>
+                                <span class="text-xs text-gray-400 ml-auto">{{ _('Optional') }}</span>
                             </div>
 
                             {% if resource %}
@@ -435,7 +435,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                                         <a href="{{ ltr.public_external_url }}" target="_blank" rel="noopener noreferrer">{{ ltr.public_external_url }}</a>
                                     </div>
                                 {% else %}
-                                    <p class="text-xs text-amber-700 mb-3"><i class="fas fa-info-circle mr-1"></i>No document saved yet.</p>
+                                    <p class="text-xs text-amber-700 mb-3"><i class="fas fa-info-circle mr-1"></i>{{ _('No document saved yet.') }}</p>
                                 {% endif %}
                             {% endif %}
 
@@ -449,7 +449,7 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                                 <span id="doc-selected-{{ lang_code }}" class="file-selected-name">
                                     <i class="fas fa-paperclip text-gray-400"></i>
                                     <span class="name-text"></span>
-                                    <button type="button" title="Clear selection" aria-label="Clear selection"><i class="fas fa-times"></i></button>
+                                    <button type="button" title="{{ _('Clear selection')|forceescape }}" aria-label="{{ _('Clear selection')|forceescape }}"><i class="fas fa-times"></i></button>
                                 </span>
                             </div>
                             {% for error in doc_field.errors %}
@@ -490,8 +490,8 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
 
                             <div class="flex items-center gap-2 mb-3">
                                 <i class="fas fa-image text-gray-400"></i>
-                                <span class="text-sm font-semibold text-gray-700">Thumbnail Image</span>
-                                <span class="text-xs text-gray-400 ml-auto">Optional</span>
+                                <span class="text-sm font-semibold text-gray-700">{{ _('Thumbnail Image') }}</span>
+                                <span class="text-xs text-gray-400 ml-auto">{{ _('Optional') }}</span>
                             </div>
 
                             {% set lang_thumb_ready = resource and ltr and thumbnail_file_exists(ltr) %}
@@ -504,15 +504,15 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                             <div id="thumb-preview-{{ lang_code }}" class="{% if lang_thumb_ready or lang_thumb_missing %}mb-3{% endif %}">
                                 {% if lang_thumb_ready %}
                                     <img src="{{ url_for('content_management.download_resource_thumbnail_admin', resource_id=resource.id, language=lang_code) }}"
-                                         alt="Thumbnail" data-thumbnail-preview="true"
+                                         alt="{{ _('Thumbnail')|forceescape }}" data-thumbnail-preview="true"
                                          class="border rounded shadow-sm mb-2 block"
                                          style="max-height:4rem;max-width:5rem;object-fit:cover;">
                                     <span class="thumb-delete-notice">
-                                        <i class="fas fa-clock"></i>Will be removed on save
-                                        <button type="button" class="thumb-undo-btn ml-1 text-blue-600 hover:underline font-medium" data-lang="{{ lang_code }}">Undo</button>
+                                        <i class="fas fa-clock" aria-hidden="true"></i>{{ _('Will be removed on save') }}
+                                        <button type="button" class="thumb-undo-btn ml-1 text-blue-600 hover:underline font-medium" data-lang="{{ lang_code }}">{{ _('Undo') }}</button>
                                     </span>
                                 {% elif lang_thumb_missing %}
-                                    <p class="text-xs text-amber-700">The saved thumbnail file is missing from storage. Upload a new image, or generate one if the document file is available.</p>
+                                    <p class="text-xs text-amber-700">{{ _('The saved thumbnail file is missing from storage. Upload a new image, or generate one if the document file is available.') }}</p>
                                 {% endif %}
                             </div>
 
@@ -520,29 +520,29 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
                             <div class="flex items-center gap-2 flex-wrap" id="thumb-actions-{{ lang_code }}">
                                 {% if resource %}
                                     {% if lang_thumb_ready %}
-                                        <label for="thumb-input-{{ lang_code }}" class="btn btn-secondary btn-sm cursor-pointer" title="Replace thumbnail">
-                                            <i class="fas fa-sync-alt mr-1.5"></i>Replace
+                                        <label for="thumb-input-{{ lang_code }}" class="btn btn-secondary btn-sm cursor-pointer" title="{{ _('Replace thumbnail')|forceescape }}">
+                                            <i class="fas fa-sync-alt mr-1.5"></i>{{ _('Replace') }}
                                         </label>
                                         <button type="button"
                                                 class="btn btn-ghost-danger btn-sm thumb-mark-delete-btn"
                                                 data-lang="{{ lang_code }}"
-                                                title="Remove thumbnail on save">
-                                            <i class="fas fa-trash mr-1"></i>Remove
+                                                title="{{ _('Remove thumbnail on save')|forceescape }}">
+                                            <i class="fas fa-trash mr-1"></i>{{ _('Remove') }}
                                         </button>
                                     {% else %}
-                                        <label for="thumb-input-{{ lang_code }}" class="btn btn-secondary btn-sm cursor-pointer" title="Upload thumbnail">
-                                            <i class="fas fa-upload mr-1.5"></i>Upload
+                                        <label for="thumb-input-{{ lang_code }}" class="btn btn-secondary btn-sm cursor-pointer" title="{{ _('Upload thumbnail')|forceescape }}">
+                                            <i class="fas fa-upload mr-1.5"></i>{{ _('Upload') }}
                                         </label>
                                     {% endif %}
                                 {% else %}
                                     <label for="thumb-input-{{ lang_code }}" class="btn btn-secondary btn-sm cursor-pointer">
-                                        <i class="fas fa-upload mr-1.5"></i>Upload
+                                        <i class="fas fa-upload mr-1.5"></i>{{ _('Upload') }}
                                     </label>
                                 {% endif %}
                                 <span id="thumb-selected-{{ lang_code }}" class="file-selected-name">
                                     <i class="fas fa-paperclip text-gray-400"></i>
                                     <span class="name-text"></span>
-                                    <button type="button" title="Clear selection" aria-label="Clear selection"><i class="fas fa-times"></i></button>
+                                    <button type="button" title="{{ _('Clear selection')|forceescape }}" aria-label="{{ _('Clear selection')|forceescape }}"><i class="fas fa-times"></i></button>
                                 </span>
                                 {% if resource %}
                                     {% set lang_is_pdf = ltr and ltr.source_document_is_pdf %}
@@ -584,11 +584,11 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
         <button type="button"
                 id="footer-auto-translate-btn"
                 class="btn btn-warning btn-sm hidden"
-                title="Auto-translate title and description from English">
-            <i class="fas fa-magic mr-1.5"></i>Auto Translate
+                title="{{ _('Auto-translate title and description from English')|forceescape }}">
+            <i class="fas fa-magic mr-1.5"></i>{{ _('Auto Translate') }}
         </button>
         <div class="flex items-center gap-3 ml-auto">
-            <a href="{{ url_for('content_management.manage_resources') }}" class="btn btn-secondary">Cancel</a>
+            <a href="{{ url_for('content_management.manage_resources') }}" class="btn btn-secondary">{{ _('Cancel') }}</a>
             {{ form.submit(class="btn btn-success") }}
         </div>
     </div>
@@ -599,9 +599,9 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
 </div>
 
 {# Lightbox overlay (shared for all thumbnails on this page) #}
-<div id="thumb-lightbox" role="dialog" aria-modal="true" aria-label="Thumbnail preview">
-    <span id="thumb-lightbox-close" title="Close" aria-label="Close">&times;</span>
-    <img src="" alt="Thumbnail preview">
+<div id="thumb-lightbox" role="dialog" aria-modal="true" aria-label="{{ _('Thumbnail preview')|forceescape }}">
+    <span id="thumb-lightbox-close" title="{{ _('Close')|forceescape }}" aria-label="{{ _('Close')|forceescape }}">&times;</span>
+    <img src="" alt="{{ _('Thumbnail preview')|forceescape }}">
 </div>
 
 {% set resource_subcategories = resource_subcategories|default([]) %}

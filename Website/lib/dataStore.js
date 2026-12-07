@@ -4,6 +4,8 @@
 
 import fs from 'fs/promises';
 import path from 'path';
+import { getBackofficeApiKey } from './serverApiKey';
+import { collectPaginatedData, DATA_PAGE_SIZE } from './apiContract.mjs';
 
 const isServer = typeof window === 'undefined';
 
@@ -704,11 +706,11 @@ export async function syncDataFromBackend() {
   const path = require('path');
 
   const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL;
-  const API_KEY = process.env.NEXT_PUBLIC_API_KEY || process.env.API_KEY;
-
-  if (!API_BASE_URL || !API_KEY) {
-    throw new Error('API_BASE_URL and API_KEY must be configured');
+  if (!API_BASE_URL) {
+    throw new Error('API_BASE_URL (or NEXT_PUBLIC_API_URL) must be configured');
   }
+  // Server-only key (BACKOFFICE_API_KEY), no fallback: throws when it is not configured.
+  const API_KEY = getBackofficeApiKey();
 
   console.log('🔄 Starting data sync from backend...');
   console.log(`📡 API: ${API_BASE_URL}`);
@@ -723,15 +725,17 @@ export async function syncDataFromBackend() {
 
   try {
     // 1. Fetch comprehensive dataset with disaggregation data
-    const url = `${API_BASE_URL}/api/v1/data?related=all&per_page=100000&disagg=true`;
-    console.log(`📥 Fetching data from: ${url}`);
+    // Page by total_pages (the backend clamps per_page, so one giant page truncates silently);
+    // collectPaginatedData throws on an unusable page or truncation. No `disagg` parameter: unrecognised.
+    console.log(`📥 Fetching data from: ${API_BASE_URL}/api/v1/data (paged, ${DATA_PAGE_SIZE} per page)`);
 
-    const response = await authFetch(url);
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status} ${response.statusText}`);
-    }
-
-    const data = await response.json();
+    const data = await collectPaginatedData(async (page, perPage) => {
+      const response = await authFetch(`${API_BASE_URL}/api/v1/data?related=all&per_page=${perPage}&page=${page}`);
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status} ${response.statusText}`);
+      }
+      return response.json();
+    }, { label: '/api/v1/data' });
     console.log(`✅ Fetched:`);
     console.log(`   - ${data.data?.length || 0} data records`);
     console.log(`   - ${data.form_items?.length || 0} form items`);

@@ -24,9 +24,9 @@ try {
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_BASE_URL || 'https://backoffice-databank.fly.dev';
-const API_KEY = process.env.NEXT_PUBLIC_API_KEY || process.env.API_KEY || 'databank2026';
+// Server-only key (BACKOFFICE_API_KEY), no fallback: the sync fails when it is unset.
+const { backofficeAuthHeaders } = require('../lib/serverApiKey');
 const DATA_DIR = path.join(__dirname, '..', 'data');
-const CLEAN_API_KEY = (API_KEY || '').replace(/^Bearer\s+/i, '').trim();
 
 // Debug: Show where API URL came from
 const apiUrlSource = process.env.NEXT_PUBLIC_API_URL
@@ -40,40 +40,35 @@ async function syncData() {
   console.log(`📡 API: ${API_BASE_URL} (from ${apiUrlSource})`);
 
   try {
-    // Try Bearer auth first (current Backoffice expectation), fall back to query param for compatibility.
-    const fetchWithAuthFallback = async (endpoint, { allowQueryFallback = true } = {}) => {
-      const base = `${API_BASE_URL}${endpoint}`;
-      const bearerResp = await fetch(base, {
-        headers: CLEAN_API_KEY ? { Authorization: `Bearer ${CLEAN_API_KEY}` } : {}
-      });
+    // Authorization header only. The key is never put in a URL (no ?api_key= fallback);
+    // a missing key throws here and aborts the sync.
+    const fetchWithAuth = async (endpoint) => fetch(`${API_BASE_URL}${endpoint}`, {
+      headers: backofficeAuthHeaders(),
+    });
 
-      if (bearerResp.ok) return bearerResp;
-      if (!allowQueryFallback || bearerResp.status !== 401 || !CLEAN_API_KEY) return bearerResp;
-
-      const sep = endpoint.includes('?') ? '&' : '?';
-      return fetch(`${API_BASE_URL}${endpoint}${sep}api_key=${encodeURIComponent(CLEAN_API_KEY)}`);
-    };
-
-    // 1. Fetch comprehensive dataset with disaggregation data
-    const url = `${API_BASE_URL}/api/v1/data?related=all&per_page=100000&disagg=true`;
-    console.log(`📥 Fetching data from: ${url}`);
-
-    const response = await fetchWithAuthFallback('/api/v1/data?related=all&per_page=100000&disagg=true');
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status} ${response.statusText}`);
-    }
-
-    const rawData = await response.json();
+    // 1. Fetch the comprehensive dataset page by page (follow total_pages). The backend clamps
+    //    per_page, so a single huge request would be silently truncated; no `disagg` parameter
+    //    (unrecognised, rows always carry disaggregation_data).
     const {
       adaptFlatDataPayload,
+      collectPaginatedData,
       collectPublishedFdrsRows,
       replaceFdrsRowsWithPublished,
     } = await import('../lib/apiContract.mjs');
+    console.log(`📥 Fetching data from: ${API_BASE_URL}/api/v1/data (paged)`);
+
+    const rawData = await collectPaginatedData(async (page, perPage) => {
+      const response = await fetchWithAuth(`/api/v1/data?related=all&per_page=${perPage}&page=${page}`);
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status} ${response.statusText}`);
+      }
+      return response.json();
+    }, { label: '/api/v1/data' });
     const data = adaptFlatDataPayload(rawData);
 
     try {
       const publishedRows = await collectPublishedFdrsRows(async (page, perPage) => {
-        const publishedResponse = await fetchWithAuthFallback(
+        const publishedResponse = await fetchWithAuth(
           `/api/v1/fdrs/published-data?page=${page}&per_page=${perPage}`,
         );
         if (publishedResponse.status === 404) return null;
@@ -136,7 +131,7 @@ async function syncData() {
     // Indicators
     let indicators = [];
     try {
-      const indicatorsResponse = await fetchWithAuthFallback('/api/v1/indicator-bank');
+      const indicatorsResponse = await fetchWithAuth('/api/v1/indicator-bank');
       if (indicatorsResponse.ok) {
         const indicatorsData = await indicatorsResponse.json();
         indicators = indicatorsData.indicators || [];
@@ -149,7 +144,7 @@ async function syncData() {
     // Templates
     let templates = [];
     try {
-      const templatesResponse = await fetchWithAuthFallback('/api/v1/templates?per_page=1000');
+      const templatesResponse = await fetchWithAuth('/api/v1/templates?per_page=1000');
       if (templatesResponse.ok) {
         const templatesData = await templatesResponse.json();
         templates = templatesData.templates || [];
@@ -162,7 +157,7 @@ async function syncData() {
     // Common Words
     let commonWords = [];
     try {
-      const commonWordsResponse = await fetchWithAuthFallback('/api/v1/common-words?language=en');
+      const commonWordsResponse = await fetchWithAuth('/api/v1/common-words?language=en');
       if (commonWordsResponse.ok) {
         const commonWordsData = await commonWordsResponse.json();
         commonWords = commonWordsData.common_words || [];
@@ -180,7 +175,7 @@ async function syncData() {
       const perPage = 100; // Fetch in batches
 
       while (hasMore) {
-        const resourcesResponse = await fetchWithAuthFallback(`/api/v1/resources?page=${page}&per_page=${perPage}`);
+        const resourcesResponse = await fetchWithAuth(`/api/v1/resources?page=${page}&per_page=${perPage}`);
         if (resourcesResponse.ok) {
           const resourcesData = await resourcesResponse.json();
           const pageResources = resourcesData.resources || [];
@@ -205,7 +200,7 @@ async function syncData() {
       const perPage = 100; // Fetch in batches
 
       while (hasMore) {
-        const documentsResponse = await fetchWithAuthFallback(`/api/v1/submitted-documents?page=${page}&per_page=${perPage}&is_public=true&status=approved`);
+        const documentsResponse = await fetchWithAuth(`/api/v1/submitted-documents?page=${page}&per_page=${perPage}&is_public=true&status=approved`);
         if (documentsResponse.ok) {
           const documentsData = await documentsResponse.json();
           const pageDocuments = documentsData.documents || [];
@@ -225,7 +220,7 @@ async function syncData() {
     // Embed content (iframe/HTML snippets for public pages)
     let embedContent = [];
     try {
-      const embedResponse = await fetchWithAuthFallback('/api/v1/embed-content');
+      const embedResponse = await fetchWithAuth('/api/v1/embed-content');
       if (embedResponse.ok) {
         const embedData = await embedResponse.json();
         embedContent = embedData.embeds || [];

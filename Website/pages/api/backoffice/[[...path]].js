@@ -6,14 +6,14 @@
 // Only the read-only paths below are forwarded; everything else is refused, so the key's other
 // permissions (submissions, users, suggestions, ...) are never reachable through the proxy.
 
+import { backofficeAuthHeaders } from '../../../lib/serverApiKey';
+import { withRateLimit } from '../../../lib/serverRateLimit';
+
+// Per-client-IP limit (WEBSITE_PROXY_RATE_LIMIT_PER_MIN, default 120/min): every visitor shares this
+// route's one server API key, so without it one client can exhaust the key's Backoffice bucket.
+
 const BACKOFFICE_URL = (process.env.NEXT_PUBLIC_API_URL || process.env.INTERNAL_API_URL || 'http://localhost:5000').replace(/\/$/, '');
-// Prefer a server-only variable; NEXT_PUBLIC_* values are compiled into browser bundles.
-const API_KEY = (
-  process.env.BACKOFFICE_API_KEY ||
-  process.env.API_KEY ||
-  process.env.NEXT_PUBLIC_API_KEY ||
-  'databank2026'
-).replace(/^Bearer\s+/i, '').trim();
+// The key is server-only (BACKOFFICE_API_KEY, no fallback); a missing key fails the request loudly.
 
 // First path segment -> may be followed by an id / sub-path.
 const ALLOWED_PREFIXES = new Set([
@@ -39,7 +39,7 @@ function isSafeSegments(parts) {
   return parts.every((part) => part && part !== '.' && part !== '..' && !/[\\\x00-\x1f]/.test(part));
 }
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -73,16 +73,17 @@ export default async function handler(req, res) {
     const url = `${BACKOFFICE_URL}/api/v1/${pathParts.map(encodeURIComponent).join('/')}${query ? `?${query}` : ''}`;
     const response = await fetch(url, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        ...(API_KEY ? { Authorization: `Bearer ${API_KEY}` } : {}),
-      },
+      headers: backofficeAuthHeaders(),
       signal: AbortSignal.timeout(60000),
     });
     const data = await response.json().catch(() => ({}));
+    const retryAfter = response.headers.get('retry-after');
+    if (response.status === 429 && retryAfter) res.setHeader('Retry-After', retryAfter);
     res.status(response.status).json(data);
   } catch (error) {
     console.warn('[api/backoffice] Proxy failed:', error?.message);
     res.status(502).json({ error: 'Backoffice proxy failed' });
   }
 }
+
+export default withRateLimit(handler, 'backoffice-proxy');

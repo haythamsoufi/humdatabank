@@ -1,7 +1,7 @@
 from app.utils.database.transactions import request_transaction_rollback
 from contextlib import suppress
 # ========== File: app/routes/auth.py ==========
-from flask import Blueprint, render_template, redirect, url_for, request, flash, session, abort, make_response
+from flask import Blueprint, render_template, redirect, url_for, request, flash, session, abort, make_response, has_app_context
 from flask_login import login_user, logout_user, login_required, current_user
 from flask_babel import _
 # Removed check_password_hash as it's now in the User model method
@@ -9,15 +9,15 @@ from app.models import User
 from app import db # db instance might not be needed here unless modifying user on login
 from sqlalchemy.exc import IntegrityError
 from app.forms.auth_forms import LoginForm, AccountSettingsForm, RegisterForm, ForgotPasswordForm, ResetPasswordForm
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 import os
 import requests
 import base64
 import hashlib
+import hmac
 import secrets
 import json
 import jwt
-from jwt.algorithms import RSAAlgorithm
 from app.utils.common.datetime_helpers import utcnow, ensure_utc
 from app.services.platform.user_analytics_service import (
     log_login_attempt, log_logout, start_user_session, log_user_activity, log_user_activity_for_user,
@@ -61,14 +61,26 @@ _DEV_ACT_AS_ACCESS_LABELS = {
     'user': 'User',
 }
 
-def _is_account_locked_out(email: str) -> bool:
+def _is_account_locked_out(email: str, *, privileged: bool = False) -> bool:
     """True when the account is temporarily locked after repeated login failures.
 
     Backed by the shared failure counter (all workers, Redis or DB) and fail-closed:
-    an unreadable counter denies the login.
+    an unreadable counter denies the login. The lock is per (email, client IP) plus a high
+    per-email ceiling that never hard-locks ``privileged`` (admin) accounts.
     """
     from app.utils.auth.login_security import is_login_locked_out
-    return is_login_locked_out(email)
+    return is_login_locked_out(email, privileged=privileged)
+
+
+def _user_is_privileged(user) -> bool:
+    """Admins / system managers: exempt from the global per-email lockout ceiling."""
+    if user is None:
+        return False
+    try:
+        return bool(AuthorizationService.is_admin(user) or AuthorizationService.is_system_manager(user))
+    except Exception:
+        current_app.logger.debug("privileged check failed; treating as unprivileged", exc_info=True)
+        return False
 
 
 def _flag_deactivated_account_login_attempt(*, user: User, auth_method: str, email: str, password_verified: bool | None = None) -> None:
@@ -95,9 +107,27 @@ def _flag_deactivated_account_login_attempt(*, user: User, auth_method: str, ema
         with suppress(Exception):
             current_app.logger.exception("Failed to create security event for deactivated login attempt")
 
+def _flask_config_name() -> str:
+    """Effective FLASK_CONFIG (lower-case). The resolved name is exported to the environment at startup
+    (config.resolve_flask_config_name) and stored in ``app.config['FLASK_CONFIG']``; the environment value
+    stays authoritative so dev-only gates can be driven per test, ``app.config`` is the fallback."""
+    env_value = os.environ.get('FLASK_CONFIG')
+    if env_value:
+        return env_value.lower()
+    return str(current_app.config.get('FLASK_CONFIG') or '').lower() if has_app_context() else ''
+
+
+def _b2c_auto_provision_enabled() -> bool:
+    """``AZURE_B2C_AUTO_PROVISION`` as a real boolean (default on). A string such as "false" means off."""
+    raw = current_app.config.get("AZURE_B2C_AUTO_PROVISION", True)
+    if isinstance(raw, str):
+        return raw.strip().lower() not in {"0", "false", "no", "off"}
+    return bool(raw)
+
+
 def _get_test_passwords():
     """Get test passwords for quick login buttons (development only)."""
-    flask_config = os.environ.get('FLASK_CONFIG', '').lower()
+    flask_config = _flask_config_name()
     test_passwords = {}
     if flask_config in ['development', 'default']:
         # SECURITY: do not provide hardcoded password fallbacks.
@@ -120,7 +150,7 @@ def _dev_act_as_all_users_enabled() -> bool:
 
 def _is_dev_act_as_enabled(*, require_loopback: bool = False) -> bool:
     """True when dev act-as is allowed (development/default config and DEBUG)."""
-    flask_config = os.environ.get('FLASK_CONFIG', '').lower()
+    flask_config = _flask_config_name()
     if flask_config not in ('development', 'default'):
         return False
     if not current_app.config.get('DEBUG', False):
@@ -236,13 +266,13 @@ def _search_dev_act_as_users(query: str, limit: int = 8) -> list[dict]:
         return []
     from sqlalchemy import or_
 
-    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    pattern = f"%{escaped}%"
+    from app.utils.database.sql_utils import ilike_contains
+
     users = (
         User.query.filter(User.active.is_(True))
         .filter(or_(
-            User.name.ilike(pattern, escape="\\"),
-            User.email.ilike(pattern, escape="\\"),
+            ilike_contains(User.name, term),
+            ilike_contains(User.email, term),
         ))
         .order_by(User.name, User.email)
         .limit(limit)
@@ -357,7 +387,7 @@ def _login_page_context(
     title: str | None = None,
     **extra,
 ) -> dict:
-    flask_config = os.environ.get('FLASK_CONFIG', '').lower()
+    flask_config = _flask_config_name()
     # require_loopback=True so the UI is never rendered from a non-local IP
     # even when FLASK_CONFIG=development is deployed on a reachable host.
     dev_enabled = _is_dev_act_as_enabled(require_loopback=True)
@@ -471,7 +501,7 @@ def login():
         from app.services import UserService
         user = UserService.get_by_email(submitted_email)
 
-        flask_config = os.environ.get('FLASK_CONFIG', '').lower()
+        flask_config = _flask_config_name()
         is_development = flask_config in ('development', 'default')
 
         # SECURITY: Block all test-prefixed and sys-manager accounts outside development.
@@ -504,7 +534,7 @@ def login():
             current_app.logger.error(f"Error fetching user after login attempt: {e}", exc_info=True)
             user = None
 
-        if _is_account_locked_out(submitted_email):
+        if _is_account_locked_out(submitted_email, privileged=_user_is_privileged(user)):
             log_login_attempt(submitted_email, success=False, failure_reason='account_locked')
             flash(_("Too many failed login attempts. Please try again later."), "warning")
             return render_template(
@@ -646,11 +676,12 @@ def _b2c_get_required_config() -> dict | None:
     }
 
 def _b2c_metadata(tenant: str, policy: str) -> dict:
+    """Discovery document (cached 1 h; required keys validated, see ``oidc_cache``)."""
+    from app.utils.auth.oidc_cache import get_oidc_metadata
+
     subdomain = tenant.split(".")[0]
     metadata_url = f"https://{subdomain}.b2clogin.com/{tenant}/{policy}/v2.0/.well-known/openid-configuration"
-    r = requests.get(metadata_url, timeout=10)
-    r.raise_for_status()
-    return r.json()
+    return get_oidc_metadata(metadata_url)
 
 def _generate_pkce_pair() -> tuple[str, str]:
     verifier = secrets.token_urlsafe(64).replace("_", "-").replace(".", "-")
@@ -672,37 +703,44 @@ def _decode_jwt_payload_unverified(id_token: str) -> dict | None:
         return None
 
 def _verify_and_decode_id_token(id_token: str, meta: dict, audience: str, expected_nonce: str | None) -> dict | None:
+    """Verify the B2C ID token (signature, iss, aud, exp, nonce). ``None`` means reject.
+
+    The nonce is mandatory: a missing server-side nonce or a token without a matching
+    ``nonce`` claim is a failure, never a pass. Every failure is logged at WARNING.
+    """
+    from app.utils.auth.oidc_cache import OidcMetadataError, get_signing_key
+
+    if not expected_nonce:
+        current_app.logger.warning("SECURITY: B2C ID token rejected: no server-side nonce to compare")
+        return None
     try:
         jwks_uri = meta.get('jwks_uri')
-        if not jwks_uri:
+        issuer = meta.get('issuer')
+        if not jwks_uri or not issuer:
+            current_app.logger.warning("SECURITY: B2C ID token rejected: metadata lacks jwks_uri/issuer")
             return None
-        # Fetch JWKS
-        jwks_resp = requests.get(jwks_uri, timeout=10)
-        jwks_resp.raise_for_status()
-        jwks = jwks_resp.json().get('keys', [])
-        headers = jwt.get_unverified_header(id_token)
-        kid = headers.get('kid')
-        public_key = None
-        for jwk in jwks:
-            if jwk.get('kid') == kid:
-                public_key = RSAAlgorithm.from_jwk(json.dumps(jwk))
-                break
+        kid = jwt.get_unverified_header(id_token).get('kid')
+        public_key = get_signing_key(jwks_uri, kid) if kid else None
         if public_key is None:
+            current_app.logger.warning("SECURITY: B2C ID token rejected: signing key (kid) not found in JWKS")
             return None
         decoded = jwt.decode(
             id_token,
             key=public_key,
             algorithms=["RS256"],
             audience=audience,
-            issuer=meta.get('issuer')
+            issuer=issuer,
+            leeway=60,
+            options={"require": ["exp", "iss", "aud", "sub"]},
         )
-        # Nonce check
-        if expected_nonce and decoded.get('nonce') != expected_nonce:
-            return None
-        return decoded
-    except Exception as e:
-        current_app.logger.debug("JWT verify failed: %s", e)
+    except (jwt.PyJWTError, OidcMetadataError, requests.RequestException, ValueError) as e:
+        current_app.logger.warning("SECURITY: B2C ID token verification failed: %s: %s", type(e).__name__, e)
         return None
+    token_nonce = decoded.get('nonce')
+    if not isinstance(token_nonce, str) or not hmac.compare_digest(token_nonce, expected_nonce):
+        current_app.logger.warning("SECURITY: B2C ID token rejected: nonce missing or mismatched")
+        return None
+    return decoded
 
 def _mobile_oauth_redirect(user, session_id, code_challenge):
     """Hand a completed mobile Azure sign-in back to the app via its ``humdatabank://`` scheme.
@@ -790,7 +828,6 @@ def azure_login():
         return redirect(url_for("auth.login"))
 
     verifier, challenge = _generate_pkce_pair()
-    state = secrets.token_urlsafe(16)
     nonce = secrets.token_urlsafe(16)
 
     next_url = request.args.get("next")
@@ -812,51 +849,39 @@ def azure_login():
             current_app.logger.warning("Mobile OAuth start rejected: missing or invalid app_code_challenge")
             return redirect("humdatabank://oauth-error?" + urlencode({"error": "invalid_request"}))
 
-    import time as _time
+    # The PKCE verifier, nonce and hand-off data stay on the server (shared auth-state
+    # store, so any worker can finish the callback). B2C only sees an opaque, single-use
+    # state; a cookie binds it to this browser (see app.utils.auth.b2c_state).
+    from app.utils.auth.auth_state import AuthStateUnavailable
+    from app.utils.auth.b2c_state import B2C_BIND_COOKIE, create_b2c_state, state_ttl_seconds
 
-    # Primary: embed the OAuth state data in a signed JWT passed as the "state"
-    # parameter to Azure.  The callback decodes it directly without needing the
-    # Flask session cookie — this fixes Android WebView SameSite=Lax issues
-    # where the cookie is dropped across the microsoftonline.com redirect chain.
-    _now = int(_time.time())
-    signed_state = jwt.encode(
-        {
-            "_state": state,    # inner CSRF token
-            "verifier": verifier,
-            "nonce": nonce,
-            "next": next_url,
-            "mobile": is_mobile_oauth,  # mobile app: hand back via deep link
-            "app_cc": app_code_challenge,
-            "iat": _now,
-            "exp": _now + 600,  # 10-minute window
-        },
-        current_app.config["SECRET_KEY"],
-        algorithm="HS256",
-    )
-
-    # Also keep a session fallback for browser logins and rolling-deployment
-    # backward compat (browsers that correctly forward SameSite=Lax cookies).
-    session.permanent = True
-    pending = session.get("b2c_pending") or {}
-    pending[state] = {
-        "verifier": verifier, "nonce": nonce, "next": next_url,
-        "mobile": is_mobile_oauth, "app_cc": app_code_challenge,
-    }
-    if len(pending) > 5:
-        oldest_states = list(pending.keys())[:-5]
-        for old in oldest_states:
-            pending.pop(old, None)
-    session["b2c_pending"] = pending
-    session.modified = True
+    try:
+        state, bind_secret = create_b2c_state(
+            verifier=verifier,
+            nonce=nonce,
+            next_url=next_url,
+            mobile=is_mobile_oauth,
+            app_code_challenge=app_code_challenge,
+        )
+    except AuthStateUnavailable:
+        current_app.logger.error("Azure login aborted: shared auth-state store unavailable")
+        if is_mobile_oauth:
+            return redirect("humdatabank://oauth-error?" + urlencode({"error": "temporarily_unavailable"}))
+        flash(_("Azure login is temporarily unavailable."), "danger")
+        return redirect(url_for("auth.login"))
 
     auth_url = meta.get("authorization_endpoint")
+    if not auth_url:
+        current_app.logger.error("Azure B2C metadata has no authorization_endpoint")
+        flash(_("Azure login is temporarily unavailable."), "danger")
+        return redirect(url_for("auth.login"))
     params = {
         "client_id": cfg["client_id"],
         "response_type": "code",
         "redirect_uri": cfg["redirect_uri"],
         "response_mode": "query",
         "scope": cfg["scope"],
-        "state": signed_state,  # signed JWT carries verifier/nonce/next
+        "state": state,
         "nonce": nonce,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
@@ -867,34 +892,51 @@ def azure_login():
     # session silently re-authenticates the user after a mobile logout.
     if is_mobile_oauth:
         params["prompt"] = "login"
-    return redirect(f"{auth_url}?{urlencode(params)}")
+    response = redirect(f"{auth_url}?{urlencode(params)}")
+    response.set_cookie(
+        B2C_BIND_COOKIE,
+        bind_secret,
+        max_age=state_ttl_seconds(),
+        path=urlparse(url_for("auth.azure_callback")).path,
+        secure=bool(request.is_secure or current_app.config.get("SESSION_COOKIE_SECURE")),
+        httponly=True,
+        samesite="Lax",
+    )
+    return response
 
 @bp.route("/auth/azure/callback", methods=["GET", "POST"])
 @csrf.exempt
 def azure_callback():
+    # CSRF-exempt by necessity (cross-site redirect from B2C). The single-use,
+    # browser-bound ``state`` below is the request-forgery protection.
+    from flask import after_this_request
+
+    from app.utils.auth.b2c_state import B2C_BIND_COOKIE, STATUS_UNAVAILABLE, consume_b2c_state
+
+    callback_path = urlparse(url_for("auth.azure_callback")).path
+
+    @after_this_request
+    def _drop_bind_cookie(response):
+        if request.cookies.get(B2C_BIND_COOKIE):
+            response.delete_cookie(B2C_BIND_COOKIE, path=callback_path)
+        return response
+
     if current_user.is_authenticated:
-        # Peek at the signed-JWT state to check whether this is a mobile flow.
         # Chrome Custom Tabs carries the web session cookie, so an already-logged-in
-        # user hits this early-exit and never receives the deep-link JWT tokens.
+        # user hits this early-exit and never receives the deep-link code. Validate and
+        # consume the state to learn whether this is a mobile flow.
         _state_param = request.values.get("state")
         if _state_param:
-            try:
-                _decoded_peek = jwt.decode(
-                    _state_param,
-                    current_app.config["SECRET_KEY"],
-                    algorithms=["HS256"],
-                )
-                if _decoded_peek.get("mobile"):
-                    try:
-                        return _mobile_oauth_redirect(
-                            current_user, session.get('session_id'), _decoded_peek.get("app_cc"),
-                        )
-                    except Exception as e:
-                        current_app.logger.error(
-                            "Mobile OAuth (already-authed callback): hand-off failed: %s", e, exc_info=True
-                        )
-            except Exception:
-                pass
+            _peek = consume_b2c_state(_state_param, request.cookies.get(B2C_BIND_COOKIE))
+            if _peek.ok and _peek.mobile:
+                try:
+                    return _mobile_oauth_redirect(
+                        current_user, session.get('session_id'), _peek.app_code_challenge,
+                    )
+                except Exception as e:
+                    current_app.logger.error(
+                        "Mobile OAuth (already-authed callback): hand-off failed: %s", e, exc_info=True
+                    )
         return redirect(url_for("main.dashboard"))
 
     cfg = _b2c_get_required_config()
@@ -927,71 +969,32 @@ def azure_callback():
         flash(_("Invalid Azure callback."), "warning")
         return redirect(url_for("auth.login"))
 
-    session.permanent = True
-
-    # Primary path: decode the signed-JWT state.  This works even when the Flask
-    # session cookie was not forwarded by the client (Android WebView SameSite=Lax).
-    verifier = nonce = next_page_from_state = None
-    _jwt_state_ok = False
-    _mobile_oauth = False  # True when the mobile app started this flow
-    _app_code_challenge = None
-    try:
-        _decoded = jwt.decode(
-            state,
-            current_app.config["SECRET_KEY"],
-            algorithms=["HS256"],
-        )
-        verifier = _decoded.get("verifier")
-        nonce = _decoded.get("nonce")
-        next_page_from_state = _decoded.get("next")
-        _mobile_oauth = bool(_decoded.get("mobile", False))
-        _app_code_challenge = _decoded.get("app_cc")
-        # Clean up any matching session entry that a browser may have stored.
-        _inner = _decoded.get("_state", "")
-        _sess_pending = session.get("b2c_pending") or {}
-        _sess_pending.pop(_inner, None)
-        session["b2c_pending"] = _sess_pending
-        session.modified = True
-        _jwt_state_ok = True
-    except jwt.ExpiredSignatureError:
-        current_app.logger.warning("Azure OAuth state JWT expired (state prefix=%s)", state[:20])
-        flash(_("Login session expired. Please try signing in again."), "warning")
+    # Single-use, browser-bound state held server-side (verifier/nonce never leave it).
+    state_result = consume_b2c_state(state, request.cookies.get(B2C_BIND_COOKIE))
+    if state_result.status == STATUS_UNAVAILABLE:
+        flash(_("Azure login is temporarily unavailable."), "danger")
         return redirect(url_for("auth.login"))
-    except (jwt.InvalidTokenError, Exception):
-        pass  # Not a signed JWT — fall through to session-based lookup
-
-    if not _jwt_state_ok:
-        # Fallback: session-cookie-based lookup for browsers and in-flight
-        # requests that started before the signed-JWT approach was deployed.
-        pending = session.get("b2c_pending") or {}
-        auth_data = pending.pop(state, None)
-        if auth_data is None:
-            stored_state = session.get("b2c_state")
-            if state != stored_state:
-                current_app.logger.warning(
-                    "State mismatch in Azure callback: received=%s, stored=%s, "
-                    "pending_keys=%s, session_keys=%s",
-                    state, stored_state, list(pending.keys()), list(session.keys()),
-                )
-                flash(_("State mismatch. Please try signing in again."), "warning")
-                return redirect(url_for("auth.login"))
-            verifier = session.pop("b2c_code_verifier", None)
-            nonce = session.pop("b2c_nonce", None)
-            next_page_from_state = session.pop("b2c_next", None)
-        else:
-            session["b2c_pending"] = pending
-            session.modified = True
-            verifier = auth_data.get("verifier")
-            nonce = auth_data.get("nonce")
-            next_page_from_state = auth_data.get("next")
-            _mobile_oauth = bool(auth_data.get("mobile", False))
-            _app_code_challenge = auth_data.get("app_cc")
+    if not state_result.ok:
+        current_app.logger.warning("SECURITY: Azure callback rejected: %s", state_result.reason)
+        flash(_("Login session expired or invalid. Please try signing in again."), "warning")
+        return redirect(url_for("auth.login"))
+    verifier = state_result.verifier
+    nonce = state_result.nonce
+    next_page_from_state = state_result.next_url
+    _mobile_oauth = state_result.mobile  # True when the mobile app started this flow
+    _app_code_challenge = state_result.app_code_challenge
 
     _nonce_for_verify = nonce
     try:
         meta = _b2c_metadata(cfg["tenant"], cfg["policy"])  # token endpoint, userinfo, etc.
     except Exception as e:
+        # Fail closed: no metadata means no token exchange.
         current_app.logger.warning("Azure B2C metadata fetch failed (callback): %s", e)
+        flash("Azure login is temporarily unavailable.", "danger")
+        return redirect(url_for("auth.login"))
+    token_endpoint = meta.get("token_endpoint")
+    if not token_endpoint:
+        current_app.logger.error("Azure B2C metadata has no token_endpoint")
         flash("Azure login is temporarily unavailable.", "danger")
         return redirect(url_for("auth.login"))
 
@@ -1004,68 +1007,64 @@ def azure_callback():
         "code_verifier": verifier,
     }
     try:
-        tr = requests.post(meta.get("token_endpoint"), data=token_data, timeout=10)
+        tr = requests.post(token_endpoint, data=token_data, timeout=10)
         tr.raise_for_status()
         tokens = tr.json()
     except Exception as e:
-        current_app.logger.warning("Azure token exchange failed: %s", e)
+        # Fail closed on any transport/parse problem; the response body is never logged.
+        current_app.logger.warning("Azure token exchange failed: %s", type(e).__name__)
         flash(_("Could not complete Azure sign-in."), "danger")
         return redirect(url_for("auth.login"))
 
-    id_token = tokens.get("id_token")
-    access_token = tokens.get("access_token")
-    claims = None
-    if id_token:
-        claims = _verify_and_decode_id_token(id_token, meta, cfg["client_id"], _nonce_for_verify)
-        if not claims:
-            current_app.logger.error(
-                "SECURITY: Azure B2C ID token verification failed — rejecting login. "
-                "Check JWKS endpoint, client_id, and nonce configuration."
-            )
-            flash("Login failed: identity token could not be verified. Please try again.", "danger")
-            return redirect(url_for("auth.login"))
+    # The ID token is mandatory: identity comes only from a verified, nonce-bound token,
+    # never from an unauthenticated userinfo response.
+    id_token = tokens.get("id_token") if isinstance(tokens, dict) else None
+    access_token = tokens.get("access_token") if isinstance(tokens, dict) else None
+    if not id_token:
+        current_app.logger.warning("SECURITY: Azure B2C token response has no id_token — rejecting login")
+        flash("Login failed: identity token could not be verified. Please try again.", "danger")
+        return redirect(url_for("auth.login"))
+    claims = _verify_and_decode_id_token(id_token, meta, cfg["client_id"], _nonce_for_verify)
+    if not claims:
+        current_app.logger.warning(
+            "SECURITY: Azure B2C ID token verification failed — rejecting login. "
+            "Check JWKS endpoint, client_id, and nonce configuration."
+        )
+        flash("Login failed: identity token could not be verified. Please try again.", "danger")
+        return redirect(url_for("auth.login"))
 
-    # Log all claims received for debugging
-    if claims:
-        current_app.logger.info(f"Azure B2C ID Token Claims: {list(claims.keys())}")
-        current_app.logger.debug(f"Azure B2C Full Claims: {claims}")
-    else:
-        current_app.logger.warning("No claims found in ID token")
+    # Claim names only: values (email, name, ...) are personal data and stay out of the logs.
+    current_app.logger.debug("Azure B2C ID token claim names: %s", sorted(claims.keys()))
 
-    email = None
-    display_name = None
-    given_name = None
-    family_name = None
-    sub = None
-    if claims:
-        email = claims.get("email") or claims.get("preferred_username")
-        display_name = claims.get("name")
-        given_name = claims.get("given_name")
-        family_name = claims.get("family_name")
-        sub = claims.get("sub")
-        current_app.logger.info("Extracted identity from ID token (email present=%s)", bool(email))
+    if claims.get("email_verified") in (False, "false", "False", 0):
+        current_app.logger.warning("SECURITY: Azure B2C login rejected: email_verified is false")
+        flash(_("Your email address has not been verified."), "danger")
+        return redirect(url_for("auth.login"))
 
-    # Try userinfo endpoint to recover missing identity fields.
-    if access_token and meta.get("userinfo_endpoint"):
+    email = claims.get("email") or claims.get("preferred_username")
+    display_name = claims.get("name")
+    given_name = claims.get("given_name")
+    family_name = claims.get("family_name")
+    sub = claims.get("sub")
+    current_app.logger.info("Extracted identity from ID token (email present=%s)", bool(email))
+
+    # Userinfo may fill in a missing email, but only for the same subject as the verified ID token.
+    if not email and access_token and meta.get("userinfo_endpoint"):
         try:
-            current_app.logger.info(f"Fetching userinfo from: {meta.get('userinfo_endpoint')}")
             ur = requests.get(meta.get("userinfo_endpoint"), headers={"Authorization": f"Bearer {access_token}"}, timeout=10)
             if ur.ok:
                 ui = ur.json()
-                current_app.logger.info(f"Userinfo response keys: {list(ui.keys())}")
-                current_app.logger.debug(f"Userinfo full response: {ui}")
-
-                # Get email if not already present
-                if not email:
+                if isinstance(ui, dict) and ui.get("sub") == sub:
                     email = ui.get("email") or ui.get("preferred_username")
                     display_name = display_name or ui.get("name")
                     given_name = given_name or ui.get("given_name")
                     family_name = family_name or ui.get("family_name")
-                    sub = sub or ui.get("sub")
+                else:
+                    current_app.logger.warning("SECURITY: userinfo subject does not match the ID token; ignoring it")
             else:
                 current_app.logger.warning("Userinfo endpoint returned status %s", ur.status_code)
         except Exception as e:
-            current_app.logger.error(f"Error fetching userinfo: {e}", exc_info=True)
+            current_app.logger.warning("Error fetching userinfo: %s", type(e).__name__)
 
     if not email:
         current_app.logger.error("Could not retrieve email from Azure B2C")
@@ -1076,6 +1075,14 @@ def azure_callback():
     current_app.logger.info("Processing Azure login (user id will be logged after lookup)")
     from app.services import UserService
     user = UserService.get_by_email(submitted_email)
+
+    if not user and not _b2c_auto_provision_enabled():
+        # Operators who pre-create accounts can turn off just-in-time provisioning. The
+        # default (on) relies on the B2C policy itself controlling who may sign up and on
+        # its email verification (see docs/setup/security.md).
+        current_app.logger.warning("Azure B2C login refused: no local account and auto-provisioning is off")
+        flash(_("No account exists for this sign-in. Please contact an administrator."), "warning")
+        return redirect(url_for("auth.login"))
 
     if not user:
         # Create a minimal user (RBAC-only)
@@ -1495,7 +1502,7 @@ def register():
         if not is_valid:
             for error in validation_errors:
                 flash(error, 'warning')
-            flask_config = os.environ.get('FLASK_CONFIG', '').lower()
+            flask_config = _flask_config_name()
             return render_template(
                 'auth/login.html',
                 **_login_page_context(
@@ -1698,6 +1705,18 @@ def reset_password(token):
             return render_template('auth/reset_password.html', form=form, title='Reset Password')
 
         user.set_password(form.password.data)
+
+        # A reset usually follows a suspected compromise: end every other web session and
+        # revoke every mobile refresh-token family, so the old credentials stop working
+        # everywhere (SEC-11). Failure is logged loudly but does not undo the reset.
+        try:
+            from app.services.platform.user_analytics_service import revoke_all_user_sessions
+            revoke_all_user_sessions(user.id, 'password_reset')
+        except Exception:
+            current_app.logger.error(
+                "SECURITY: could not revoke existing sessions after password reset for user %s",
+                user.id, exc_info=True,
+            )
 
         # Mark token as used
         try:

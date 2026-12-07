@@ -207,7 +207,7 @@
             countEl.textContent = `${selected} countr${selected === 1 ? 'y' : 'ies'} selected`;
             countEl.className = 'text-xs text-blue-600 font-medium mt-1';
         } else {
-            countEl.textContent = 'No countries selected';
+            countEl.textContent = window.t('No countries selected');
             countEl.className = 'text-xs text-gray-500 mt-1';
         }
     }
@@ -255,7 +255,7 @@
             global.jQuery(assignmentFormSelect).select2('destroy');
             const modal = document.getElementById('bulk-selection-modal');
             global.jQuery(assignmentFormSelect).select2({
-                placeholder: 'Search and select assignments...',
+                placeholder: window.t('Search and select assignments...'),
                 allowClear: true,
                 width: '100%',
                 closeOnSelect: false,

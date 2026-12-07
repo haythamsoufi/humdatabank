@@ -187,7 +187,8 @@ class ResourcesManagementProvider with ChangeNotifier, AsyncOperationMixin {
         return true;
       } else {
         final decoded = decodeJsonObject(response.body);
-        _error = decoded['message']?.toString() ?? 'Failed to delete resource';
+        _error = mobileErrorMessage(decoded,
+            fallback: 'Failed to delete resource');
         notifyListeners();
         return false;
       }

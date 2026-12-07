@@ -1,4 +1,5 @@
 from app.utils.files.file_paths import save_sector_logo, save_system_logo
+from app.utils.files.file_scanning import check_upload_safe
 from app.services.platform import storage_service as storage
 from flask import current_app, flash
 from datetime import datetime
@@ -28,6 +29,12 @@ def _save_logo_file(file_storage, item_name, subdir="sectors"):
     """Save a sector logo or SP/EF icon file."""
     try:
         if not file_storage or not file_storage.filename:
+            return None
+        # SEC-2: single choke point for sector / SP-EF icon / NS logo FileField uploads.
+        # Small images, so the scan is cheap; surface the reason instead of failing silently.
+        scan_error = check_upload_safe(file_storage, label=file_storage.filename)
+        if scan_error:
+            flash(scan_error, "danger")
             return None
         if subdir == "sectors":
             return save_sector_logo(file_storage, item_name)

@@ -5,7 +5,7 @@
     {# Common plugin fields - Label and Description #}
     <div class="mb-4">
         <div class="flex items-center gap-2 flex-wrap mb-2">
-            <label for="item-plugin-label" class="text-gray-700 text-sm font-semibold">Field Label</label>
+            <label for="item-plugin-label" class="text-gray-700 text-sm font-semibold">{{ _('Field Label') }}</label>
             <button type="button" id="plugin-translations-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
                 <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
             </button>
@@ -14,7 +14,7 @@
                 <span class="item-link-bind-label">Use indicator name</span>
             </button>
         </div>
-        <textarea name="label" id="item-plugin-label" data-field-type="label" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="3" placeholder="Field Label" required autocomplete="off"></textarea>
+        <textarea name="label" id="item-plugin-label" data-field-type="label" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="3" placeholder="{{ _('Field Label')|forceescape }}" required autocomplete="off"></textarea>
     </div>
 
     <div class="item-description-hint-section mb-4">
@@ -34,7 +34,7 @@
                     </button>
                 </div>
                 <div class="item-description-content-wrapper hidden mt-4 basis-full w-full">
-                    <textarea name="description" id="item-plugin-description" data-field-type="description" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="3" placeholder="{{ _('Description (Optional)')|forceescape }}" autocomplete="off"></textarea>
+                    <textarea name="description" id="item-plugin-description" aria-label="{{ _('Description')|forceescape }}" data-field-type="description" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="3" placeholder="{{ _('Description (Optional)')|forceescape }}" autocomplete="off"></textarea>
                 </div>
             </div>
             <div class="item-description-hint-anchor w-full"></div>
@@ -43,7 +43,7 @@
 
     {# Plugin-specific configuration will be dynamically loaded here #}
     <div id="plugin-configuration-container" class="mb-4">
-        <!-- Plugin configuration fields will be loaded here -->
+        {# Plugin configuration fields will be loaded here #}
     </div>
 
     {# Hidden inputs for translations and config #}

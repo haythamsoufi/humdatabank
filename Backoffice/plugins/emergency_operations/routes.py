@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from app.plugins.template_utils import render_plugin_template
 from app.plugins.plugin_utils import (
     BasePluginRoutes,
+    audit_plugin_settings_change,
     load_plugin_config,
     plugin_route_wrapper,
     plugin_admin_route_wrapper,
@@ -316,9 +317,13 @@ def create_blueprint():
         if not target:
             return json_bad_request(f'Unknown section {section}', success=False)
 
+        before_config = plugin_config.get_all_config()
         success = plugin_config.update_section(target, payload)
         if not success:
             return json_server_error('Failed to save configuration', success=False)
+        audit_plugin_settings_change(
+            'emergency_operations', before_config, plugin_config.get_all_config(), source=f'/api/config/{section}'
+        )
 
         # Clear plugin cache after settings change
         cleared_count = clear_plugin_cache('emergency_operations')
@@ -339,7 +344,7 @@ def create_blueprint():
             return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE)
 
     @bp.route('/api/stats', methods=['GET'])
-    @plugin_route_wrapper('Emergency Operations Plugin')
+    @plugin_admin_route_wrapper('Emergency Operations Plugin')  # settings-page only: cross-template counts (PL-21)
     def get_stats():
         """Get plugin usage statistics."""
         try:
@@ -667,7 +672,7 @@ def create_blueprint():
     # ── Data-cache admin routes ────────────────────────────────────────────────
 
     @bp.route('/api/data-cache/status', methods=['GET'])
-    @plugin_route_wrapper('Emergency Operations Plugin')
+    @plugin_admin_route_wrapper('Emergency Operations Plugin')  # settings-page only: schedule/cache internals (PL-21)
     def data_cache_status():
         """Return current file-cache status and schedule config."""
         store = get_data_store()
@@ -717,8 +722,12 @@ def create_blueprint():
         valid = ('off', 'daily', 'weekly', 'monthly')
         if schedule not in valid:
             return json_bad_request(f'Invalid schedule; must be one of {valid}', success=False)
+        before_config = plugin_config.get_all_config()
         ok = plugin_config.update_section('data_cache', {'schedule': schedule})
         if ok:
+            audit_plugin_settings_change(
+                'emergency_operations', before_config, plugin_config.get_all_config(), source='/api/data-cache/schedule'
+            )
             return json_ok(success=True, schedule=schedule)
         return json_server_error('Failed to save schedule', success=False)
 
@@ -730,8 +739,12 @@ def create_blueprint():
         use_file_cache = payload.get('use_file_cache', True)
         if not isinstance(use_file_cache, bool):
             use_file_cache = str(use_file_cache).lower() in ('true', '1', 'yes')
+        before_config = plugin_config.get_all_config()
         ok = plugin_config.update_section('data_cache', {'use_file_cache': use_file_cache})
         if ok:
+            audit_plugin_settings_change(
+                'emergency_operations', before_config, plugin_config.get_all_config(), source='/api/data-cache/source'
+            )
             clear_plugin_cache('emergency_operations')
             return json_ok(success=True, use_file_cache=use_file_cache)
         return json_server_error('Failed to save data source setting', success=False)

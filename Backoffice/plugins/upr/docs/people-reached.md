@@ -21,7 +21,7 @@ Cross-cutting is **not** removed from the rest of the plugin. Section mapping, c
 
 ## Where the knobs live
 
-All of these are in [`catalog.py`](../catalog.py):
+All of these are in [`catalog.py`](../dashboards/catalog.py):
 
 | Constant | Current value | Role |
 |---|---|---|
@@ -30,7 +30,7 @@ All of these are in [`catalog.py`](../catalog.py):
 | `REACH_EMERGENCY_BANK_ID` | `619` | Same remap if the indicator bank id matches (label-independent). |
 | `REACH_DROP_LONG_TERM_NEEDLES` | `"long-term services and programmes"` (plus hyphen/spacing variants) | Name match → exclude from the visual. |
 
-The remapper is `override_people_reached_area()` in [`data.py`](../data.py). `_report_people_reached()` calls it for static form items and dynamic “Other Indicators” rows **before** `max_people_by_area()`.
+The remapper is `override_people_reached_area()` in [`data.py`](../dashboards/data.py). `_report_people_reached()` calls it for static form items and dynamic “Other Indicators” rows **before** `max_people_by_area()`.
 
 `REACH_CODES` also drives `_reach_rows()` / `max_people_by_area()`, so leftover `CC1` candidates never appear as a category.
 

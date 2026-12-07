@@ -4,18 +4,21 @@
 # Manual entry point. Build and deploy steps live in deploy-to-webapp-target.yml
 # so this file can call that workflow once per environment. Calling this file
 # from itself exceeds GitHub's reusable-workflow depth limit.
+#
+# Safety (OPS-2): Production only deploys from `main`, and every deploy requires a green
+# "Backoffice CI gate" for the exact commit (verified in deploy-to-webapp-target.yml).
+# Rollback (OPS-8): set `rollback_to_sha` to redeploy a previously built image.
 
 name: Deploy to Webapp
 
 # Shown in the Actions run list instead of the default "Manually run by …" title.
-# Manual runs: title uses environment and release label. Release runs use the published tag.
 run-name: >-
-  ${{ github.event_name == 'release'
-    && format('Auto-deploy to Staging — {0}', github.event.release.tag_name)
+  ${{ inputs.rollback_to_sha != ''
+    && format('Rollback {0} to {1}', inputs.environment == 'Both' && 'Staging + Production' || inputs.environment, inputs.rollback_to_sha)
     || format('Deploy to Webapp — {0} ({1})', inputs.environment == 'Both' && 'Staging + Production' || inputs.environment, inputs.release_label) }}
 
+# Deploys are manual only (there is no `release` trigger; the old release auto-deploy logic was removed).
 on:
-  # Release auto-deploy to Staging is disabled — use workflow_dispatch to deploy.
   workflow_dispatch:
     inputs:
       environment:
@@ -36,6 +39,21 @@ on:
         required: false
         default: true
         type: boolean
+      rollback_to_sha:
+        description: 'ROLLBACK: skip the build and redeploy the existing image :<sha> (full 40-char commit SHA of a previously deployed build). Leave empty for a normal deploy.'
+        required: false
+        default: ''
+        type: string
+      enable_ssh_server:
+        description: 'Build the image variant that includes sshd (Staging troubleshooting only; never moves the mutable env tag).'
+        required: false
+        default: false
+        type: boolean
+      skip_ci_check:
+        description: 'Skip the green-CI verification (honoured for Staging only; Production always verifies).'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   # One full build → deploy per environment. "Both" starts Staging and Production
@@ -47,12 +65,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment: ${{ fromJSON(github.event_name == 'release' && '["Staging"]' || inputs.environment == 'Both' && '["Staging","Production"]' || inputs.environment == 'Production' && '["Production"]' || '["Staging"]') }}
+        environment: ${{ fromJSON(inputs.environment == 'Both' && '["Staging","Production"]' || inputs.environment == 'Production' && '["Production"]' || '["Staging"]') }}
+    # Deployments to one environment run one at a time; a second request queues instead of racing.
+    concurrency:
+      group: deploy-webapp-${{ matrix.environment }}
+      cancel-in-progress: false
+    # A called workflow's jobs can only narrow these: checks:read (CI verification) and
+    # id-token:write (optional Azure OIDC login) are used by deploy-to-webapp-target.yml.
     permissions:
       contents: read
+      checks: read
+      id-token: write
     uses: ./.github/workflows/deploy-to-webapp-target.yml
     secrets: inherit
     with:
       environment: ${{ matrix.environment }}
-      release_label: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_label }}
-      restart_after_deploy: ${{ github.event_name == 'release' && true || inputs.restart_after_deploy }}
+      release_label: ${{ inputs.release_label }}
+      restart_after_deploy: ${{ inputs.restart_after_deploy }}
+      enable_ssh_server: ${{ inputs.enable_ssh_server }}
+      rollback_to_sha: ${{ inputs.rollback_to_sha }}
+      skip_ci_check: ${{ inputs.skip_ci_check }}

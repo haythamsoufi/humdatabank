@@ -284,7 +284,7 @@ Before use: define who may submit and how the URL is shared, how duplicates are 
 
 Reduce risk by avoiding unnecessary personal identifiers in submissions and attachments, and by defining who may access sensitive data, how long it is retained, and how it is shared. The platform provides access control and audit; your organization defines what to collect and how to store and share exports.
 
-*See:* [Data handling and privacy](data-handling-and-privacy.md)
+*See:* [Data handling and privacy](../../data-reporting/data-handling-and-privacy.md)
 
 ### Summary
 
@@ -391,7 +391,7 @@ The following practices help sustain governance in daily use.
 | Lifecycle | Statuses, reopen | [Submission statuses](submission-statuses-and-permissions.md), [Review and approve](../admin/review-approve-submissions.md) |
 | Safe handling | Exports | [Export and download data](../admin/export-download-data.md) |
 | Safe handling | Public URLs | [Public URL submissions](../admin/public-url-submissions.md) |
-| Safe handling | Privacy and sensitivity | [Data handling and privacy](data-handling-and-privacy.md) |
+| Safe handling | Privacy and sensitivity | [Data handling and privacy](../../data-reporting/data-handling-and-privacy.md) |
 | Operations | End-to-end cycle | [Run a reporting cycle](../admin/run-a-reporting-cycle.md) |
 
 ---
@@ -448,6 +448,6 @@ For organizations using or evaluating **Microsoft Purview**, the following mappi
 
 ## Related Documentation
 
-- [Data handling and privacy](data-handling-and-privacy.md) — Practices for submissions, exports, and public URLs
-- [How the platform works](../getting-started/how-it-works.md) — Templates, assignments, and submission flow
+- [Data handling and privacy](../../data-reporting/data-handling-and-privacy.md) — Practices for submissions, exports, and public URLs
+- [How the platform works](../../getting-started/how-it-works.md) — Templates, assignments, and submission flow
 - [Getting help](getting-help.md)

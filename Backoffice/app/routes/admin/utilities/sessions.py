@@ -15,7 +15,7 @@ from app.routes.admin.utilities import bp
 def cleanup_sessions():
     """Cleanup expired sessions"""
     try:
-        if inspect(db.engine).has_table(UserSessionLog.__tablename__):
+        if inspect(db.session.connection()).has_table(UserSessionLog.__tablename__):
             # Same routine as the scheduled job: closes rows completely (is_active,
             # session_end, ended_by, duration) using the configured timeouts. The
             # previous inline version stamped only session_end/ended_by, leaving rows
@@ -39,7 +39,7 @@ def show_all_sessions():
     try:
         sessions = []
 
-        if inspect(db.engine).has_table(UserSessionLog.__tablename__):
+        if inspect(db.session.connection()).has_table(UserSessionLog.__tablename__):
             active_sessions = UserSessionLog.query.filter(
                 UserSessionLog.is_active.is_(True)
             ).order_by(UserSessionLog.last_activity.desc()).all()

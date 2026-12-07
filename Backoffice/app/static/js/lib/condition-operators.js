@@ -10,76 +10,76 @@
 
 export const conditionTypesMap = {
     'Number': [
-        {value: 'equal_to', label: 'Equal to'},
-        {value: 'not_equal_to', label: 'Not equal to'},
+        {value: 'equal_to', label: window.t('Equal to')},
+        {value: 'not_equal_to', label: window.t('Not equal to')},
         {value: 'greater_than', label: 'Greater than (>)'},
         {value: 'greater_than_or_equal_to', label: 'Greater than or equal to (>=)'},
         {value: 'less_than', label: 'Less than (<)'},
         {value: 'less_than_or_equal_to', label: 'Less than or equal to (<=)'},
-        {value: 'is_empty', label: 'Is empty'},
-        {value: 'is_not_empty', label: 'Is not empty'}
+        {value: 'is_empty', label: window.t('Is empty')},
+        {value: 'is_not_empty', label: window.t('Is not empty')}
     ],
     'text': [
-        {value: 'equal_to', label: 'Equal to'},
-        {value: 'not_equal_to', label: 'Not equal to'},
-        {value: 'in', label: 'Is in'},
-        {value: 'not_in', label: 'Is not in'},
+        {value: 'equal_to', label: window.t('Equal to')},
+        {value: 'not_equal_to', label: window.t('Not equal to')},
+        {value: 'in', label: window.t('Is in')},
+        {value: 'not_in', label: window.t('Is not in')},
         {value: 'contains', label: 'Contains'},
-        {value: 'not_contains', label: 'Does not contain'},
-        {value: 'starts_with', label: 'Starts with'},
-        {value: 'ends_with', label: 'Ends with'},
-        {value: 'is_empty', label: 'Is empty'},
-        {value: 'is_not_empty', label: 'Is not empty'}
+        {value: 'not_contains', label: window.t('Does not contain')},
+        {value: 'starts_with', label: window.t('Starts with')},
+        {value: 'ends_with', label: window.t('Ends with')},
+        {value: 'is_empty', label: window.t('Is empty')},
+        {value: 'is_not_empty', label: window.t('Is not empty')}
     ],
     'textarea': [
-        {value: 'equal_to', label: 'Equal to'},
-        {value: 'not_equal_to', label: 'Not equal to'},
+        {value: 'equal_to', label: window.t('Equal to')},
+        {value: 'not_equal_to', label: window.t('Not equal to')},
         {value: 'contains', label: 'Contains'},
-        {value: 'not_contains', label: 'Does not contain'},
-        {value: 'is_empty', label: 'Is empty'},
-        {value: 'is_not_empty', label: 'Is not empty'}
+        {value: 'not_contains', label: window.t('Does not contain')},
+        {value: 'is_empty', label: window.t('Is empty')},
+        {value: 'is_not_empty', label: window.t('Is not empty')}
     ],
     'yesno': [
-        {value: 'is_yes', label: 'Is Yes'},
-        {value: 'is_no', label: 'Is No'},
-        {value: 'is_empty', label: 'Is empty (no answer)'},
-        {value: 'is_not_empty', label: 'Is answered'}
+        {value: 'is_yes', label: window.t('Is Yes')},
+        {value: 'is_no', label: window.t('Is No')},
+        {value: 'is_empty', label: window.t('Is empty (no answer)')},
+        {value: 'is_not_empty', label: window.t('Is answered')}
     ],
     'single_choice': [
         {value: 'equal_to', label: 'Is'},
-        {value: 'not_equal_to', label: 'Is not'},
-        {value: 'is_empty', label: 'Is empty'},
-        {value: 'is_not_empty', label: 'Is not empty'}
+        {value: 'not_equal_to', label: window.t('Is not')},
+        {value: 'is_empty', label: window.t('Is empty')},
+        {value: 'is_not_empty', label: window.t('Is not empty')}
     ],
     'multiple_choice': [
         {value: 'contains', label: 'Contains'},
-        {value: 'not_contains', label: 'Does not contain'},
-        {value: 'is_empty', label: 'Is empty'},
-        {value: 'is_not_empty', label: 'Is not empty'}
+        {value: 'not_contains', label: window.t('Does not contain')},
+        {value: 'is_empty', label: window.t('Is empty')},
+        {value: 'is_not_empty', label: window.t('Is not empty')}
     ],
     'date': [
         {value: 'equal_to', label: 'Is'},
-        {value: 'not_equal_to', label: 'Is not'},
-        {value: 'greater_than', label: 'Is after'},
-        {value: 'greater_than_or_equal_to', label: 'Is on or after'},
-        {value: 'less_than', label: 'Is before'},
-        {value: 'less_than_or_equal_to', label: 'Is on or before'},
-        {value: 'is_empty', label: 'Is empty'},
-        {value: 'is_not_empty', label: 'Is not empty'}
+        {value: 'not_equal_to', label: window.t('Is not')},
+        {value: 'greater_than', label: window.t('Is after')},
+        {value: 'greater_than_or_equal_to', label: window.t('Is on or after')},
+        {value: 'less_than', label: window.t('Is before')},
+        {value: 'less_than_or_equal_to', label: window.t('Is on or before')},
+        {value: 'is_empty', label: window.t('Is empty')},
+        {value: 'is_not_empty', label: window.t('Is not empty')}
     ],
     'datetime': [
         {value: 'equal_to', label: 'Is'},
-        {value: 'not_equal_to', label: 'Is not'},
-        {value: 'greater_than', label: 'Is after'},
-        {value: 'greater_than_or_equal_to', label: 'Is on or after'},
-        {value: 'less_than', label: 'Is before'},
-        {value: 'less_than_or_equal_to', label: 'Is on or before'},
-        {value: 'is_empty', label: 'Is empty'},
-        {value: 'is_not_empty', label: 'Is not empty'}
+        {value: 'not_equal_to', label: window.t('Is not')},
+        {value: 'greater_than', label: window.t('Is after')},
+        {value: 'greater_than_or_equal_to', label: window.t('Is on or after')},
+        {value: 'less_than', label: window.t('Is before')},
+        {value: 'less_than_or_equal_to', label: window.t('Is on or before')},
+        {value: 'is_empty', label: window.t('Is empty')},
+        {value: 'is_not_empty', label: window.t('Is not empty')}
     ],
     'document': [
-        {value: 'is_empty', label: 'Is empty (No document uploaded)'},
-        {value: 'is_not_empty', label: 'Is not empty (Document uploaded)'}
+        {value: 'is_empty', label: window.t('Is empty (No document uploaded)')},
+        {value: 'is_not_empty', label: window.t('Is not empty (Document uploaded)')}
     ]
 };
 

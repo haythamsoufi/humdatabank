@@ -10,12 +10,12 @@ const DEFAULT_UI_STRINGS = {
     noConversationsMatch: 'No conversations match your search.',
     deleteChat: 'Delete chat',
     deleteConversationConfirm: 'Delete this conversation? This cannot be undone.',
-    deleteConversationTitle: 'Delete conversation?',
+    deleteConversationTitle: window.t('Delete conversation?'),
     clearAllConversationsConfirm: 'Delete all conversations? This cannot be undone.',
-    clearAllConversationsTitle: 'Clear all conversations?',
+    clearAllConversationsTitle: window.t('Clear all conversations?'),
     clearAll: 'Clear all',
     clearConversationConfirm: 'Are you sure you want to clear the entire conversation? This action cannot be undone.',
-    clearConversationTitle: 'Clear Conversation?',
+    clearConversationTitle: window.t('Clear Conversation?'),
     clear: 'Clear',
     delete: 'Delete',
     cancel: 'Cancel',
@@ -26,16 +26,16 @@ const DEFAULT_UI_STRINGS = {
     like: 'Like',
     dislike: 'Dislike',
     feedbackReceived: 'Thanks, feedback received.',
-    feedbackUnavailable: "Feedback isn't available for this message.",
+    feedbackUnavailable: window.t("Feedback isn't available for this message."),
     feedbackSendFailed: "Couldn't send feedback.",
     feedbackPrompt: 'What should we improve or correct?',
     feedbackOptional: 'Optional',
-    feedbackPlaceholder: 'Tell us what was wrong or what to change',
+    feedbackPlaceholder: window.t('Tell us what was wrong or what to change'),
     feedbackSkip: 'Skip',
     feedbackSend: 'Send feedback',
     retry: 'Retry',
     edit: 'Edit',
-    editMessage: 'Edit message',
+    editMessage: window.t('Edit message'),
     cancelEdit: 'Cancel edit',
     assistantIsTyping: 'Assistant is typing',
     preparingQuery: 'Preparing query…',
@@ -47,7 +47,7 @@ const DEFAULT_UI_STRINGS = {
     noSourcesListed: 'No sources listed.',
     close: 'Close',
     endTour: 'End Tour',
-    serverError: 'Server error',
+    serverError: window.t('Server error'),
     requestCancelled: 'Request cancelled',
     aiPolicyAckRequired: 'Please acknowledge the AI policy to continue.',
     iUnderstand: 'I understand'
@@ -132,7 +132,7 @@ const ChatbotMessages = {
     // Page type explanations for local fallback
     pageExplanations: {
         admin_dashboard: {
-            title: 'Admin Dashboard',
+            title: window.t('Admin Dashboard'),
             emoji: '🎯',
             description: `Your central hub for managing the entire platform. From here you can:<br>
                 • View system statistics and recent activity<br>
@@ -187,7 +187,7 @@ const ChatbotMessages = {
         },
 
         country_management: {
-            title: 'Organizational Structure',
+            title: window.t('Organizational Structure'),
             emoji: '🎯',
             description: `Manage country data and assignments:<br>
                 • Add and edit country information<br>
@@ -197,7 +197,7 @@ const ChatbotMessages = {
         },
 
         indicator_bank: {
-            title: 'Indicator Bank',
+            title: window.t('Indicator Bank'),
             emoji: '🎯',
             description: `Central repository for data indicators:<br>
                 • Browse and search existing indicators<br>
@@ -207,7 +207,7 @@ const ChatbotMessages = {
         },
 
         analytics: {
-            title: 'User Analytics',
+            title: window.t('User Analytics'),
             emoji: '🎯',
             description: `View platform insights and reports:<br>
                 • User activity and engagement<br>
@@ -217,7 +217,7 @@ const ChatbotMessages = {
         },
 
         data_entry_form: {
-            title: 'Data Entry Form',
+            title: window.t('Data Entry Form'),
             emoji: '🎯',
             description: `Submit your data here:<br>
                 • Fill out all required fields (marked with *)<br>
@@ -237,7 +237,7 @@ const ChatbotMessages = {
         },
 
         unknown: {
-            title: 'Platform Page',
+            title: window.t('Platform Page'),
             emoji: '🎯',
             get description() {
                 const orgName = window.ORG_NAME || 'Humanitarian Databank';

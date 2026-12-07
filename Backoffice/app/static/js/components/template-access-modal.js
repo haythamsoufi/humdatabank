@@ -16,7 +16,7 @@
  */
 function showTemplateAccessModal(options = {}) {
     const {
-        title = 'Template Access Management',
+        title = window.t('Template Access Management'),
         ownerFieldName = 'owned_by',
         sharedFieldName = 'shared_with_admins',
         ownerChoices = [],
@@ -69,13 +69,13 @@ function showTemplateAccessModal(options = {}) {
         const ownerSection = document.createElement('div');
         const ownerLabel = document.createElement('label');
         ownerLabel.className = 'block text-sm font-medium text-gray-700 mb-2';
-        ownerLabel.textContent = 'Template Owner';
+        ownerLabel.textContent = window.t('Template Owner');
         const ownerSelect = document.createElement('select');
         ownerSelect.id = 'template-owner-select';
         ownerSelect.className = 'mt-1 block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm';
         const defaultOption = document.createElement('option');
         defaultOption.value = '';
-        defaultOption.textContent = 'Select owner...';
+        defaultOption.textContent = window.t('Select owner...');
         ownerSelect.appendChild(defaultOption);
         ownerChoices.forEach(choice => {
             const option = document.createElement('option');
@@ -93,7 +93,7 @@ function showTemplateAccessModal(options = {}) {
         const ownerSection = document.createElement('div');
         const ownerLabel = document.createElement('label');
         ownerLabel.className = 'block text-sm font-medium text-gray-700 mb-2';
-        ownerLabel.textContent = 'Template Owner';
+        ownerLabel.textContent = window.t('Template Owner');
         const ownerDisplay = document.createElement('div');
         ownerDisplay.className = 'mt-1 block w-full py-2 px-3 border border-gray-300 bg-gray-50 rounded-md text-sm text-gray-600';
         const ownerDisplayFlex = document.createElement('div');
@@ -102,12 +102,12 @@ function showTemplateAccessModal(options = {}) {
         const profileIcon = ownerChoice ? generateProfileIcon(currentOwner, ownerChoice[1], '') : generateProfileIcon(null, 'Unknown Owner', '');
         ownerDisplayFlex.appendChild(profileIcon);
         const ownerNameSpan = document.createElement('span');
-        ownerNameSpan.textContent = ownerChoice ? ownerChoice[1] : 'Unknown Owner';
+        ownerNameSpan.textContent = ownerChoice ? ownerChoice[1] : window.t('Unknown Owner');
         ownerDisplayFlex.appendChild(ownerNameSpan);
         ownerDisplay.appendChild(ownerDisplayFlex);
         const ownerNote = document.createElement('p');
         ownerNote.className = 'mt-1 text-xs text-gray-500';
-        ownerNote.textContent = 'Only the template owner can change ownership';
+        ownerNote.textContent = window.t('Only the template owner can change ownership');
         ownerSection.appendChild(ownerLabel);
         ownerSection.appendChild(ownerDisplay);
         ownerSection.appendChild(ownerNote);
@@ -118,14 +118,14 @@ function showTemplateAccessModal(options = {}) {
     const sharedSection = document.createElement('div');
     const sharedLabel = document.createElement('label');
     sharedLabel.className = 'block text-sm font-medium text-gray-700 mb-2';
-    sharedLabel.textContent = 'Shared Access';
+    sharedLabel.textContent = window.t('Shared Access');
 
     const searchContainer = document.createElement('div');
     searchContainer.className = 'mb-3 relative';
     const searchInput = document.createElement('input');
     searchInput.type = 'text';
     searchInput.id = 'shared-access-search';
-    searchInput.placeholder = 'Search users...';
+    searchInput.placeholder = window.t('Search users...');
     searchInput.className = 'w-full px-3 py-2 pr-8 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500';
     const clearSearchBtn = document.createElement('button');
     clearSearchBtn.type = 'button';
@@ -183,13 +183,13 @@ function showTemplateAccessModal(options = {}) {
     const noResultsMessage = document.createElement('div');
     noResultsMessage.id = 'no-results-message';
     noResultsMessage.className = 'hidden text-center py-4 text-gray-500 text-sm';
-    noResultsMessage.textContent = 'No users found matching your search.';
+    noResultsMessage.textContent = window.t('No users found matching your search.');
     sharedListContainer.appendChild(sharedList);
     sharedListContainer.appendChild(noResultsMessage);
 
     const sharedNote = document.createElement('p');
     sharedNote.className = 'mt-2 text-xs text-gray-500';
-    sharedNote.textContent = 'Select users who should have access to this template';
+    sharedNote.textContent = window.t('Select users who should have access to this template');
 
     sharedSection.appendChild(sharedLabel);
     sharedSection.appendChild(searchContainer);
@@ -210,7 +210,7 @@ function showTemplateAccessModal(options = {}) {
     saveBtn.type = 'button';
     saveBtn.id = 'template-access-save';
     saveBtn.className = 'px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500';
-    saveBtn.textContent = 'Save Changes';
+    saveBtn.textContent = window.t('Save Changes');
 
     buttonsDiv.appendChild(cancelBtn);
     buttonsDiv.appendChild(saveBtn);

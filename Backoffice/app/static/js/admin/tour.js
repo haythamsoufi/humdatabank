@@ -746,7 +746,7 @@
 			// Create tooltip
 			const tooltip = document.createElement('div');
 			tooltip.className = 'tour-tooltip';
-			tooltip.textContent = 'You can start the tour anytime by clicking here!';
+			tooltip.textContent = window.t('You can start the tour anytime by clicking here!');
 
 			// Position tooltip relative to the tour link
 			document.body.appendChild(tooltip);

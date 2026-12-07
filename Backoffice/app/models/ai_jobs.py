@@ -86,5 +86,6 @@ class AIJobItem(db.Model):
 
     __table_args__ = (
         Index("ix_ai_job_items_job_index", "job_id", "item_index", unique=True),
+        Index("ix_ai_job_items_entity_type_id", "entity_type", "entity_id"),  # migration add_ai_jobs_tables (DB-2)
     )
 

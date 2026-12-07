@@ -3,21 +3,19 @@
 // Keeps the last successful response so the website still works when
 // the backoffice is unreachable. Also falls back to the local data store
 // synced by dataStore.syncDataFromBackend.
+import { backofficeAuthHeaders } from '../../lib/serverApiKey';
+import { withRateLimit } from '../../lib/serverRateLimit';
 
 const BACKOFFICE_URL = (
   process.env.NEXT_PUBLIC_API_URL ||
   process.env.INTERNAL_API_URL ||
   'http://localhost:5000'
 ).replace(/\/$/, '');
-const API_KEY = (process.env.NEXT_PUBLIC_API_KEY || 'databank2026')
-  .replace(/^Bearer\s+/i, '')
-  .trim();
-
 let cachedData = null;
 let cacheTimestamp = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -42,10 +40,7 @@ export default async function handler(req, res) {
 
     const response = await fetch(url, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        ...(API_KEY ? { Authorization: `Bearer ${API_KEY}` } : {}),
-      },
+      headers: backofficeAuthHeaders(),
       signal: AbortSignal.timeout(15000),
     });
 
@@ -88,3 +83,5 @@ export default async function handler(req, res) {
     return res.status(200).json({ embeds: [], total: 0, cached: false, error: 'No data available' });
   }
 }
+
+export default withRateLimit(handler, 'api-embed-content');

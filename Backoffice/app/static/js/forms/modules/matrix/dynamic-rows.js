@@ -494,7 +494,7 @@ handleRemoveRowClick(button) {
     const rowId = row.getAttribute('data-row-id');
 
     if (!rowId) {
-        debugError('matrix-handler', 'Cannot remove row: missing data-row-id attribute', { rowLabel });
+        debugError('matrix-handler', window.t('Cannot remove row: missing data-row-id attribute'), { rowLabel });
         if (window.showAlert) {
             window.showAlert(_t('Error: Cannot remove row. Please refresh the page and try again.'), 'error');
         } else {
@@ -516,7 +516,7 @@ handleRemoveRowClick(button) {
 
     if (!container) {
         this.rowsBeingRemoved.delete(rowId); // Clean up tracking
-        debugError('matrix-handler', 'Cannot find .matrix-container parent', {
+        debugError('matrix-handler', window.t('Cannot find .matrix-container parent'), {
             button, row, rowLabel, rowId
         });
         return;
@@ -524,7 +524,7 @@ handleRemoveRowClick(button) {
 
     if (!fieldId) {
         this.rowsBeingRemoved.delete(rowId); // Clean up tracking
-        debugError('matrix-handler', 'Could not find fieldId', { row, container, fieldId });
+        debugError('matrix-handler', window.t('Could not find fieldId'), { row, container, fieldId });
         return;
     }
 
@@ -1469,7 +1469,7 @@ updateLegendVisibility(fieldId) {
 
         const legendColor = document.createElement('div');
         legendColor.className = 'w-4 h-4 border border-yellow-200 rounded bg-yellow-50';
-        legendColor.setAttribute('aria-label', 'Yellow highlight color for prefilled values');
+        legendColor.setAttribute('aria-label', window.t('Yellow highlight color for prefilled values'));
 
         const legendTextSpan = document.createElement('span');
         legendTextSpan.className = 'text-gray-700 matrix-legend-text';
@@ -1526,7 +1526,7 @@ updateLegendVisibility(fieldId) {
         const legendColor = document.createElement('div');
         legendColor.className = 'w-4 h-4 border border-gray-300 rounded';
         legendColor.style.backgroundColor = '#ffcccc';
-        legendColor.setAttribute('aria-label', 'Red highlight color for duplicates');
+        legendColor.setAttribute('aria-label', window.t('Red highlight color for duplicates'));
 
         const legendTextSpan = document.createElement('span');
         legendTextSpan.className = 'text-gray-700 matrix-legend-text';

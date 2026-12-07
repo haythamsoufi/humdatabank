@@ -54,6 +54,8 @@ _ENV_MOBILE_API_KEY_RATE_BUCKET = "env_mobile_app_api_key"
 
 DEFAULT_ENV_MOBILE_CAPABILITIES = "reference:read,content:read,mobile:client"
 DEFAULT_API_KEY_MAX_PER_PAGE = 10000
+# Unknown/guessed API keys per client IP per minute before a 429 (brute-force throttle).
+BAD_API_KEY_LIMIT_PER_MINUTE = 30
 
 _SECRET_QUERY_PARAMS = frozenset({"api_key", "apikey", "key", "token", "access_token"})
 
@@ -229,6 +231,17 @@ def _consume_rate_limit(bucket: str, limit: int) -> bool:
     return False
 
 
+def _rate_limited_response():
+    """429 with a real ``Retry-After`` header (seconds until the shared window rolls over)."""
+    from app.utils.security.rate_limiting import _next_window_retry_after
+
+    return api_error(
+        "Rate limit exceeded",
+        429,
+        extra={"retry_after": _next_window_retry_after(time.time()), "error_code": "RATE_LIMIT_EXCEEDED"},
+    )
+
+
 def _env_mobile_api_key_rate_limit_exceeded() -> bool:
     """Return True if the env-based mobile key is over its per-minute limit."""
     limit = int(current_app.config.get("MOBILE_APP_API_KEY_RATE_LIMIT_PER_MINUTE") or 300)
@@ -346,6 +359,25 @@ def _extract_bearer_or_x_api_key() -> str:
     return _extract_api_credential()[0]
 
 
+def _key_owner_is_usable(db_api_key) -> bool:
+    """False when the key is tied to a user (``user_id``) who is deactivated or deleted.
+
+    Keys with no owner (``user_id`` is NULL, e.g. integration keys) are unaffected. A lookup
+    failure fails closed: a key whose owner cannot be read is not accepted.
+    """
+    if getattr(db_api_key, "user_id", None) is None:
+        return True
+    try:
+        owner = db_api_key.user
+        return owner is not None and bool(owner.is_active)
+    except Exception:
+        current_app.logger.error(
+            "[API auth] could not load owner of API key %s; rejecting", getattr(db_api_key, "id", None),
+            exc_info=True,
+        )
+        return False
+
+
 def _resolve_key_principal(provided_key: str, key_location: str, *, log_prefix: str = "[API auth]"):
     """
     Identify the key and check status, rate limit and where it was sent.
@@ -379,6 +411,11 @@ def _resolve_key_principal(provided_key: str, key_location: str, *, log_prefix: 
                 endpoint,
                 request.path,
             )
+            # Throttle key guessing per client IP (a bad key has no bucket of its own).
+            from app.utils.security.client_ip import get_client_ip
+
+            if _consume_rate_limit(f"api_authfail_{get_client_ip()}", BAD_API_KEY_LIMIT_PER_MINUTE):
+                return _rate_limited_response()
             return api_error("Invalid API key", 401)
 
         if not db_api_key.is_valid():
@@ -392,10 +429,19 @@ def _resolve_key_principal(provided_key: str, key_location: str, *, log_prefix: 
             current_app.logger.warning("[API auth] 401 %s: API key not active. path=%s", endpoint, request.path)
             return api_error("API key is not active", 401)
 
+        if not _key_owner_is_usable(db_api_key):
+            # Same response as an unknown key: do not reveal that the key exists but its
+            # owner was deactivated or deleted.
+            current_app.logger.warning(
+                "[API auth] 401 %s: API key %s rejected, owner user %s is inactive or deleted. path=%s",
+                endpoint, db_api_key.id, db_api_key.user_id, request.path,
+            )
+            return api_error("Invalid API key", 401)
+
         perms = _effective_permissions(db_api_key)
 
         if _consume_rate_limit(f"api_key_{db_api_key.id}", db_api_key.rate_limit_per_minute):
-            return api_error("Rate limit exceeded", 429, extra={"retry_after": 60})
+            return _rate_limited_response()
 
         g.api_key_record = db_api_key
         # Scalars for after_request usage tracking (ORM instance may be detached/expired later)

@@ -543,7 +543,7 @@ function setupIndicatorSelection(rowId, sectionId, indicators, filterData, displ
     const optionsContainer = dropdownList?.querySelector('.indicator-options-container');
 
     if (!searchInput || !dropdownList || !optionsContainer) {
-        debugError('dynamic-indicators', 'Required elements not found for indicator selection');
+        debugError('dynamic-indicators', window.t('Required elements not found for indicator selection'));
         return;
     }
 
@@ -806,7 +806,7 @@ function addDynamicIndicator(sectionId, indicatorId, rowId, repeatInstance = nul
                || document.querySelector('[data-aes-id]')?.getAttribute('data-aes-id');
 
     if (!aesId) {
-        debugError('dynamic-indicators', 'Assignment entity status ID not found');
+        debugError('dynamic-indicators', window.t('Assignment entity status ID not found'));
         removeIndicatorLoadingState(rowId);
         return;
     }
@@ -847,7 +847,7 @@ function addDynamicIndicator(sectionId, indicatorId, rowId, repeatInstance = nul
             labelEl.appendChild(previewSpan);
             const descDiv = document.createElement('div');
             descDiv.className = 'text-xs text-gray-600';
-            descDiv.textContent = 'This is a preview-only placeholder. Dynamic indicators are persisted only on real assignments.';
+            descDiv.textContent = window.t('This is a preview-only placeholder. Dynamic indicators are persisted only on real assignments.');
             leftDiv.appendChild(labelEl);
             leftDiv.appendChild(descDiv);
 
@@ -939,11 +939,11 @@ function addDynamicIndicator(sectionId, indicatorId, rowId, repeatInstance = nul
             const indicatorElement = doc.body.firstElementChild;
 
             if (!indicatorElement) {
-                throw new Error('Failed to parse indicator HTML');
+                throw new Error(window.t('Failed to parse indicator HTML'));
             }
 
             if (!insertionPoint) {
-                throw new Error('Insertion point not found');
+                throw new Error(window.t('Insertion point not found'));
             }
 
             // Add hidden input to track pending indicator for form submission.
@@ -984,7 +984,7 @@ function addDynamicIndicator(sectionId, indicatorId, rowId, repeatInstance = nul
             refreshDynamicIndicatorButtonStates();
         } catch (insertError) {
             debugError('dynamic-indicators', 'Error inserting indicator:', insertError);
-            throw new Error('Failed to insert indicator into page');
+            throw new Error(window.t('Failed to insert indicator into page'));
         }
     })
     .catch(error => {
@@ -1055,7 +1055,7 @@ export function addPendingDynamicIndicatorForImport(sectionId, indicatorBankId, 
         || document.querySelector('[data-aes-id]')?.getAttribute('data-aes-id');
 
     if (!aesId || String(aesId) === '0') {
-        return Promise.reject(new Error('Assignment not found'));
+        return Promise.reject(new Error(window.t('Assignment not found')));
     }
 
     const indicator = (window.availableIndicatorsData?.[sectionId] || []).find(
@@ -1102,7 +1102,7 @@ export function addPendingDynamicIndicatorForImport(sectionId, indicatorBankId, 
             const indicatorElement = doc.body.firstElementChild;
 
             if (!indicatorElement || !insertionPoint) {
-                throw new Error('Failed to insert indicator into page');
+                throw new Error(window.t('Failed to insert indicator into page'));
             }
 
             const form = document.querySelector('form#focalDataEntryForm');
@@ -1163,6 +1163,7 @@ function openIndicatorProposalForm(sectionId) {
     // (No extra query params are appended to avoid breaking external destinations.)
     if (proposeOverrideUrl) {
         const newWindow = window.open(proposeOverrideUrl, '_blank');
+        if (newWindow) newWindow.opener = null; // noopener without losing popup-blocked detection
         if (!newWindow) {
             window.location.href = proposeOverrideUrl;
         }
@@ -1170,8 +1171,8 @@ function openIndicatorProposalForm(sectionId) {
     }
 
     // Not configured: link should be hidden, but keep a safe message if called programmatically.
-    debugError('dynamic-indicators', 'Propose new indicator URL not configured');
-    const msg = 'Propose new indicator URL not configured. Please contact an administrator.';
+    debugError('dynamic-indicators', window.t('Propose new indicator URL not configured'));
+    const msg = window.t('Propose new indicator URL not configured. Please contact an administrator.');
     if (window.showAlert) window.showAlert(msg, 'error');
     else (window.__clientWarn || console.warn)(msg);
 }
@@ -1190,6 +1191,7 @@ function openIndicatorProposalFormForExisting(indicatorId, indicatorName) {
     if (detailsUrlTemplate) {
         const url = detailsUrlTemplate.replace('{id}', encodeURIComponent(String(indicatorId)));
         const newWindow = window.open(url, '_blank');
+        if (newWindow) newWindow.opener = null; // noopener without losing popup-blocked detection
         if (!newWindow) {
             window.location.href = url;
         }
@@ -1197,8 +1199,8 @@ function openIndicatorProposalFormForExisting(indicatorId, indicatorName) {
     }
 
     if (!baseUrl) {
-        debugError('dynamic-indicators', 'Website base URL not configured');
-        const msg = 'Website URL not configured. Please contact an administrator.';
+        debugError('dynamic-indicators', window.t('Website base URL not configured'));
+        const msg = window.t('Website URL not configured. Please contact an administrator.');
         if (window.showAlert) window.showAlert(msg, 'error');
         else (window.__clientWarn || console.warn)(msg);
         return;
@@ -1212,10 +1214,11 @@ function openIndicatorProposalFormForExisting(indicatorId, indicatorName) {
 
     // Open the frontend page in a new tab/window
     const newWindow = window.open(proposalUrl.toString(), '_blank');
+    if (newWindow) newWindow.opener = null; // noopener without losing popup-blocked detection
 
     if (!newWindow) {
         // If popup was blocked, redirect in the same window
-        const msg = 'Please allow popups for this site to open the indicator proposal form in a new tab. Redirecting in the same window instead.';
+        const msg = window.t('Please allow popups for this site to open the indicator proposal form in a new tab. Redirecting in the same window instead.');
         if (window.showAlert) window.showAlert(msg, 'info');
         else (window.__clientWarn || console.warn)(msg);
         window.location.href = proposalUrl.toString();

@@ -79,8 +79,8 @@
     .item-type-tile.is-selected[data-item-type^="plugin_"] .item-type-tile-check { background: #ea580c; }
 </style>
 
-<div id="item-type-picker-modal" class="fixed inset-0 bg-gray-900/70 backdrop-blur-sm overflow-y-auto h-full w-full hidden flex items-center justify-center p-4" aria-modal="true" aria-labelledby="item-type-picker-title">
-    <div class="relative w-full max-w-4xl rounded-2xl shadow-2xl bg-white border border-gray-200 overflow-visible" role="dialog">
+<div id="item-type-picker-modal" class="fixed inset-0 bg-gray-900/70 backdrop-blur-sm overflow-y-auto h-full w-full hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="item-type-picker-title" tabindex="-1">
+    <div class="relative w-full max-w-4xl rounded-2xl shadow-2xl bg-white border border-gray-200 overflow-visible">
         <div class="absolute top-4 right-4 z-10">
             <button type="button" class="item-type-picker-close p-2 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="{{ _('Close')|forceescape }}">
                 <i class="fas fa-times w-5 h-5"></i>
@@ -88,7 +88,7 @@
         </div>
         <div class="p-8 pb-6">
             <h2 id="item-type-picker-title" class="text-xl font-bold text-gray-900 mb-1 pr-10">
-                {{ _('Add item to') }} <span id="item-type-picker-section-name" class="text-blue-600">Section</span>
+                {{ _('Add item to') }} <span id="item-type-picker-section-name" class="text-blue-600">{{ _('Section') }}</span>
             </h2>
             <p class="text-sm text-gray-500 mb-6">{{ _('Choose the type of item you want to add') }}</p>
             <input type="hidden" id="item-type-picker-section-id" value="">
@@ -97,8 +97,9 @@
             <div id="item-type-picker-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {% for qvalue, qlabel in question_type_choices_for_js %}
                 {% set qicon = 'fa-font' if qvalue == 'text' else 'fa-align-left' if qvalue == 'textarea' else 'fa-hashtag' if qvalue == 'number' else 'fa-percent' if qvalue == 'percentage' else 'fa-check-square' if qvalue == 'yesno' else 'fa-dot-circle' if qvalue == 'single_choice' else 'fa-list-check' if qvalue == 'multiple_choice' else 'fa-calendar' if qvalue == 'date' else 'fa-calendar-alt' if qvalue == 'datetime' else 'fa-sticky-note' if qvalue == 'blank' else 'fa-question-circle' %}
-                {% set qdesc = _('Short text answer (one line).') if qvalue == 'text' else _('Long text answer (multiple lines).') if qvalue == 'textarea' else _('Numeric value. Can set unit (e.g. People, %).') if qvalue == 'number' else _('Percentage value (0–100).') if qvalue == 'percentage' else _('Yes or No answer.') if qvalue == 'yesno' else _('Pick one option from a list.') if qvalue == 'single_choice' else _('Pick one or more options from a list.') if qvalue == 'multiple_choice' else _('Date only.') if qvalue == 'date' else _('Date and time.') if qvalue == 'datetime' else _('Informational text or note (no answer).') if qvalue == 'blank' else _('Custom question.') %}
+                {% set qdesc = _('Short text answer (one line).') if qvalue == 'text' else _('Long text answer (multiple lines).') if qvalue == 'textarea' else _('Numeric value. Can set unit (e.g. People, %%).') if qvalue == 'number' else _('Percentage value (0–100).') if qvalue == 'percentage' else _('Yes or No answer.') if qvalue == 'yesno' else _('Pick one option from a list.') if qvalue == 'single_choice' else _('Pick one or more options from a list.') if qvalue == 'multiple_choice' else _('Date only.') if qvalue == 'date' else _('Date and time.') if qvalue == 'datetime' else _('Informational text or note (no answer).') if qvalue == 'blank' else _('Custom question.') %}
                 <button type="button" class="{{ tile_base }} bg-gradient-to-br from-green-50 to-white hover:border-green-400 hover:shadow-green-100 focus:ring-green-500" data-item-type="{{ qvalue }}" data-question-type="{{ qvalue }}">
+
                     <span class="item-type-tooltip-copy" aria-hidden="true">{{ qdesc }}</span>
                     <span class="flex items-center justify-center w-12 h-12 rounded-xl bg-green-100 text-green-600 mb-2 group-hover:scale-110 transition-transform"><i class="fas {{ qicon }} text-xl"></i></span>
                     <span class="text-sm font-semibold text-gray-800 text-center leading-snug">{{ qlabel }}</span>

@@ -621,7 +621,7 @@
                 templateId: templateId,
                 preferredPeriod: preferredPeriod,
                 emptyLabel: t.selectTemplatePeriod || 'Select template first',
-                chooseLabel: 'Choose period',
+                chooseLabel: window.t('Choose period'),
                 isCurrent: stillCurrent,
             });
             if (stillCurrent() && scopeLoader.syncScopeFieldLabels) scopeLoader.syncScopeFieldLabels();
@@ -822,8 +822,11 @@
     });
 
     el('vd-generate-country')?.addEventListener('click', function () {
-        if (!state.selectedCountry || !window.confirm(t.generateConfirm || 'Generate questions?')) return;
-        runChecks([state.selectedCountry.country_id]).catch(function (e) { showFeedback(e.message, 'error'); });
+        if (!state.selectedCountry) return;
+        window.confirmAsync(t.generateConfirm || window.t('Generate questions?')).then(function (ok) {
+            if (!ok) return;
+            runChecks([state.selectedCountry.country_id]).catch(function (e) { showFeedback(e.message, 'error'); });
+        });
     });
 
     /* ——— Init ——— */

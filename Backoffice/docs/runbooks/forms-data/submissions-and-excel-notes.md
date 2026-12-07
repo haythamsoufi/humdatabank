@@ -65,7 +65,7 @@ If users report conflicts or stale "user is editing" indicators:
 CSRF tokens expire with the session. If a user left a form open for a long time and then submits:
 - Expected behaviour: they get a CSRF error.
 - Fix for user: refresh the page (they may lose unsaved data), log back in, and re-submit.
-- If CSRF errors are happening immediately after login: check that `SECRET_KEY` is stable across slots and that the load balancer is not mixing sessions across slots.
+- If CSRF errors are happening immediately after login: check that `SECRET_KEY` is stable across instances and that the load balancer is not mixing sessions across instances.
 
 ---
 

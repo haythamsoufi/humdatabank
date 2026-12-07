@@ -14,12 +14,14 @@ from app.models import AIDocument, AIDocumentChunk, Country
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.api.api_pagination import validate_pagination_params
 from app.utils.api.api_responses import json_bad_request, json_forbidden, json_not_found, json_ok, json_server_error
+from app.utils.http.pagination_params import parse_limit, parse_offset
 from app.services.platform import storage_service as _storage
 
 from . import ai_docs_bp
 from .helpers import (
     _ai_doc_storage_delete,
     _ai_doc_source_ready,
+    _can_manage_ai_documents,
     _validate_ifrc_fetch_url,
     parse_ai_document_library_filters,
     apply_ai_document_library_filters,
@@ -137,16 +139,6 @@ def _apply_document_geography(doc: AIDocument, data: dict):
     return None
 
 
-def _can_manage_ai_documents() -> bool:
-    from app.services.organization.authorization_service import AuthorizationService
-
-    return (
-        AuthorizationService.is_admin(current_user)
-        or AuthorizationService.has_rbac_permission(current_user, "admin.documents.manage")
-        or AuthorizationService.has_rbac_permission(current_user, "admin.ai.manage")
-    )
-
-
 @ai_docs_bp.route('/', methods=['GET'])
 @login_required
 def list_documents():
@@ -167,8 +159,8 @@ def list_documents():
         use_offset_mode = 'offset' in request.args and 'page' not in request.args
 
         if use_offset_mode:
-            limit = min(int(request.args.get('limit', 50)), 200)
-            offset = max(0, int(request.args.get('offset', 0)))
+            limit = parse_limit(request.args, 'limit', default=50, maximum=200)
+            offset = parse_offset(request.args)
             page = (offset // limit) + 1 if limit else 1
             per_page = limit
         else:
@@ -399,13 +391,7 @@ def get_document(document_id: int):
     try:
         doc = AIDocument.query.get_or_404(document_id)
 
-        from app.services.organization.authorization_service import AuthorizationService
-        can_manage_docs = (
-            AuthorizationService.is_admin(current_user)
-            or AuthorizationService.has_rbac_permission(current_user, "admin.documents.manage")
-            or AuthorizationService.has_rbac_permission(current_user, "admin.ai.manage")
-        )
-        if not can_manage_docs:
+        if not _can_manage_ai_documents():
             from app.services.ai.documents.access import can_read_ai_document
 
             if not can_read_ai_document(current_user, doc):
@@ -435,12 +421,7 @@ def update_document(document_id: int):
         doc = AIDocument.query.get_or_404(document_id)
 
         from app.services.organization.authorization_service import AuthorizationService
-        can_manage_docs = (
-            AuthorizationService.is_admin(current_user)
-            or AuthorizationService.has_rbac_permission(current_user, "admin.documents.manage")
-            or AuthorizationService.has_rbac_permission(current_user, "admin.ai.manage")
-        )
-        if not can_manage_docs:
+        if not _can_manage_ai_documents():
             if doc.user_id != current_user.id:
                 return json_forbidden('Access denied')
 
@@ -492,13 +473,7 @@ def download_document(document_id: int):
     try:
         doc = AIDocument.query.get_or_404(document_id)
 
-        from app.services.organization.authorization_service import AuthorizationService
-        can_manage_docs = (
-            AuthorizationService.is_admin(current_user)
-            or AuthorizationService.has_rbac_permission(current_user, "admin.documents.manage")
-            or AuthorizationService.has_rbac_permission(current_user, "admin.ai.manage")
-        )
-        if not can_manage_docs:
+        if not _can_manage_ai_documents():
             from app.services.ai.documents.access import can_read_ai_document
 
             if not can_read_ai_document(current_user, doc):
@@ -557,13 +532,7 @@ def delete_document(document_id: int):
     try:
         doc = AIDocument.query.get_or_404(document_id)
 
-        from app.services.organization.authorization_service import AuthorizationService
-        can_manage_docs = (
-            AuthorizationService.is_admin(current_user)
-            or AuthorizationService.has_rbac_permission(current_user, "admin.documents.manage")
-            or AuthorizationService.has_rbac_permission(current_user, "admin.ai.manage")
-        )
-        if not can_manage_docs:
+        if not _can_manage_ai_documents():
             if doc.user_id != current_user.id:
                 return json_forbidden('Access denied')
 

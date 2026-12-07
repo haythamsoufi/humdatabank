@@ -131,9 +131,9 @@ This prevents all gunicorn workers from starting APScheduler, eliminating schedu
 
 See also the dedicated report [Gateway 504 / worker saturation](gateway-504-worker-saturation.md) for recurring presence/notification 504 patterns, evidence from production, and a layered mitigation plan.
 
-In Azure Portal → App Service → Monitoring → **Health check**: set path to `/health`. Azure will automatically restart unhealthy instances and stop routing to them — dramatically reducing how long a 502 window lasts.
+In Azure Portal → App Service → Monitoring → **Health check**: set path to `/health/live` (liveness - no DB/Redis I/O, so a dependency outage does not recycle every instance; `/health/ready` is the dependency-aware check for monitors). Azure will automatically restart unhealthy instances and stop routing to them — dramatically reducing how long a 502 window lasts.
 
-Also set **`WEBSITES_CONTAINER_START_TIME_LIMIT=230`** (Configuration → Application settings). Cold start runs translations, migrations, tour JSON, and Gunicorn before `/health` responds (~45s observed in prod); enabling the health probe without this limit caused `ContainerStartupFailure` during a config change restart (2026-07-30).
+Also set **`WEBSITES_CONTAINER_START_TIME_LIMIT=230`** (Configuration → Application settings). Cold start runs translations, migrations, tour JSON, and Gunicorn before `/health/live` responds (~45s observed in prod); enabling the health probe without this limit caused `ContainerStartupFailure` during a config change restart (2026-07-30).
 
 ---
 

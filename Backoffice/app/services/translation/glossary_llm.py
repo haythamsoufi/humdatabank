@@ -139,7 +139,7 @@ def ground_pairs(
 def _openai_json(messages: List[Dict[str, str]], *, max_tokens: int = 2400) -> Dict[str, Any]:
     from openai import OpenAI
 
-    from app.routes.ai_documents.helpers import _coerce_json_object, _openai_chat_completions_create
+    from app.services.ai.documents.pipeline_helpers import _coerce_json_object, _openai_chat_completions_create
 
     key = current_app.config.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
     if not key:

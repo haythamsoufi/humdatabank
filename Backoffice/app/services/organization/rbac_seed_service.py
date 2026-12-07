@@ -71,6 +71,9 @@ _ADMIN_FULL_EXCLUDED_PERMISSION_CODES = (
     "admin.plugins.manage",
     "admin.system.maintain",
     "admin.mcp.use",
+    # Bypasses a recipient's notification opt-out (PL-16): System Manager (all catalog codes) and
+    # the dedicated admin_communication_override role only.
+    "admin.communication.override_preferences",
 )
 
 
@@ -142,6 +145,11 @@ def _permission_catalog() -> List[Tuple[str, str, str]]:
         ("admin.resources.manage", "Manage resources", "Manage resources (including publications)"),
         ("admin.documents.manage", "Manage documents", "Manage documents"),
         ("admin.communication.manage", "Manage communication", "Manage admin Communication Center (view all communications and send)"),
+        (
+            "admin.communication.override_preferences",
+            "Override notification preferences",
+            "Send notifications, email or push to users who opted out of them. Every use is audited as high risk. Not included in Admin: Full; System Manager and the Admin: Communication (Override preferences) role only.",
+        ),
         ("admin.translations.manage", "Manage translations", "Manage translation strings and compilation"),
         ("translations.review.use", "Use inline translation review", "Use the in-context translation review tool on live UI pages"),
 
@@ -163,7 +171,7 @@ def _permission_catalog() -> List[Tuple[str, str, str]]:
         (
             "admin.plugins.manage",
             "Manage plugins",
-            "View, configure, activate and deactivate plugins. Installing, uploading and uninstalling plugin code is System Manager only.",
+            "View and configure plugins. Activating, deactivating, installing and uninstalling plugins is System Manager only.",
         ),
         (
             "admin.system.maintain",
@@ -388,7 +396,7 @@ def _baseline_roles(permission_catalog: List[Tuple[str, str, str]]) -> List[Dict
         {
             "code": "admin_plugins_manager",
             "name": "Admin: Plugins (Manage)",
-            "description": "View, configure, activate and deactivate plugins (installing, uploading and uninstalling plugin code is System Manager only).",
+            "description": "View and configure plugins (activating, deactivating, installing and uninstalling plugins is System Manager only).",
             "permission_codes": ["admin.plugins.manage"],
         },
         {
@@ -459,6 +467,15 @@ def _baseline_roles(permission_catalog: List[Tuple[str, str, str]]) -> List[Dict
             "name": "Admin: Communication (Manage)",
             "description": "Manage admin Communication Center (view all communications and send notifications, email, and push).",
             "permission_codes": ["admin.communication.manage"],
+        },
+        {
+            "code": "admin_communication_override",
+            "name": "Admin: Communication (Override preferences)",
+            "description": (
+                "Manage the Communication Center and send even to users who opted out of notifications "
+                "(audited as high risk; not part of Admin: Full)."
+            ),
+            "permission_codes": ["admin.communication.manage", "admin.communication.override_preferences"],
         },
         {
             "code": "admin_translations_manager",

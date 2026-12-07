@@ -169,6 +169,10 @@
         {% else %}
             <p class="text-gray-700">{{ _('No users found.') }}</p>
         {% endif %}
+        {% if users_pagination is defined %}
+            {% from "components/pagination.html" import render_pagination %}
+            {{ render_pagination(users_pagination) }}
+        {% endif %}
     </div>
 </div>
 

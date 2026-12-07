@@ -9,7 +9,8 @@ import os
 import logging
 import uuid
 import zipfile
-from datetime import datetime, timedelta
+from datetime import timedelta
+from typing import Optional
 from flask import Blueprint, render_template, request, current_app, send_file, after_this_request, redirect, abort
 from flask_login import current_user
 from werkzeug.utils import secure_filename
@@ -20,7 +21,9 @@ from app.extensions import db, limiter
 from app.routes.admin.shared import admin_permission_required
 from app.utils.common.datetime_helpers import utcnow, ensure_utc
 from app.utils.database.sql_utils import safe_ilike_pattern
+from app.utils.api.api_errors import ClientInputError, GENERIC_NOT_FOUND_MESSAGE, client_error_message
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
+from app.utils.http.pagination_params import parse_limit
 from app.utils.http.request_utils import is_json_request, parse_ids_from_request
 from app.utils.api.api_pagination import validate_pagination_params
 from app.utils.api.api_responses import json_accepted, json_bad_request, json_error, json_forbidden, json_not_found, json_ok, json_server_error
@@ -96,6 +99,50 @@ def _get_text_from_chunks(doc_id: int) -> str:
     return "\n".join(c.content for c in chunks if c.content)
 
 
+def _enum_text(value) -> Optional[str]:
+    """Plain string for a status that may be an Enum member or a str (None stays None)."""
+    if value is None:
+        return None
+    return str(getattr(value, "value", value))
+
+
+def _status_to_restore(previous_status: Optional[str]) -> str:
+    """Terminal status to put back when a reprocess aborts before processing starts.
+
+    ``completed``/``failed`` are restored as they were. An in-flight/unknown prior state
+    (``pending``/``processing``/None) would just recreate the stuck row, so it becomes ``failed``.
+    """
+    return previous_status if previous_status in ("completed", "failed") else "failed"
+
+
+def _restore_pending_document_status(doc_id: int, previous_status: Optional[str], previous_error) -> None:
+    """Undo the transient ``pending`` flag on an aborted reprocess (idempotent, never raises).
+
+    Only touches the row while it is still ``pending``: if another worker already moved it on
+    (``processing``/``completed``) their state wins.
+    """
+    try:
+        db.session.rollback()
+        from app.models import AIDocument
+
+        doc = AIDocument.query.get(int(doc_id))
+        if doc is None or _enum_text(doc.processing_status) != "pending":
+            return
+        target = _status_to_restore(previous_status)
+        doc.processing_status = target
+        if target == "failed" and previous_status != "failed":
+            doc.processing_error = "Reprocessing did not start (cancelled or interrupted)."
+        else:
+            doc.processing_error = previous_error
+        db.session.commit()
+    except Exception as exc:
+        logger.warning("Could not restore status for document %s after aborted reprocess: %s", doc_id, exc)
+        try:
+            db.session.rollback()
+        except Exception as rb_exc:
+            logger.debug("rollback after restore failure: %s", rb_exc)
+
+
 def _process_reprocess_job_item_sync(app, *, job_id: str, item_id: int) -> None:
     """Process one bulk reprocess job item (download if needed, clear chunks, re-chunk + re-embed)."""
     with app.app_context():
@@ -130,6 +177,13 @@ def _process_reprocess_job_item_sync(app, *, job_id: str, item_id: int) -> None:
         file_path = None
         filename = doc.filename or "document"
         from_url = False
+        # BE-5: remember how the row looked before we flipped it to "pending" so EVERY exit that
+        # does not hand the document to _process_document_sync (cancel, early return, exception)
+        # puts it back instead of leaving it "pending" forever.
+        previous_status = _enum_text(getattr(doc, "processing_status", None))
+        previous_error = getattr(doc, "processing_error", None)
+        restore_pending = False
+        doc_id_for_restore = int(doc.id)
 
         try:
             item.status = "processing"
@@ -137,6 +191,7 @@ def _process_reprocess_job_item_sync(app, *, job_id: str, item_id: int) -> None:
             db.session.commit()
 
             # Set pending immediately so status polls show "in progress"
+            restore_pending = True
             doc.processing_status = "pending"
             doc.processing_error = None
             db.session.commit()
@@ -166,6 +221,8 @@ def _process_reprocess_job_item_sync(app, *, job_id: str, item_id: int) -> None:
                 item.error = None
                 db.session.commit()
 
+            # From here on _process_document_sync owns the document's status transitions.
+            restore_pending = False
             _process_document_sync(int(doc.id), file_path, filename)
 
             # Finalize item status based on document status
@@ -205,11 +262,13 @@ def _process_reprocess_job_item_sync(app, *, job_id: str, item_id: int) -> None:
                 current_app.logger.debug("AI job item error update (2) failed: %s", e)
                 db.session.rollback()
         finally:
+            if restore_pending:
+                _restore_pending_document_status(doc_id_for_restore, previous_status, previous_error)
             if temp_path and os.path.exists(temp_path):
                 try:
                     os.remove(temp_path)
-                except OSError:
-                    pass
+                except OSError as e:
+                    logger.warning("Could not remove temp file %s: %s", temp_path, e)
             # Clear storage_path for URL-backed docs (keep reference-only behavior)
             try:
                 if doc and from_url:
@@ -322,8 +381,8 @@ def _process_system_import_job_item_sync(app, *, job_id: str, item_id: int) -> N
             if cleanup_temp and file_path and os.path.exists(file_path):
                 try:
                     os.remove(file_path)
-                except OSError:
-                    pass
+                except OSError as e:
+                    logger.warning("Could not remove temp file %s: %s", file_path, e)
             return
 
         item.entity_type = "ai_document"
@@ -395,8 +454,8 @@ def _process_system_import_job_item_sync(app, *, job_id: str, item_id: int) -> N
             if cleanup_temp and file_path and os.path.exists(file_path):
                 try:
                     os.remove(file_path)
-                except OSError:
-                    pass
+                except OSError as e:
+                    logger.warning("Could not remove temp file %s: %s", file_path, e)
 
 
 def _run_system_bulk_import_job(app, job_id: str) -> None:
@@ -639,6 +698,24 @@ def ai_documents_active_jobs():
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
 
+@bp.route("/knowledge-base/stale-index-report", methods=["GET"])
+@admin_permission_required('admin.ai.manage')
+def ai_documents_stale_index_report():
+    """Documents whose embeddings were made by a different model/dimension than the current one.
+
+    Retrieval ignores such vectors (AI-7), so these documents are invisible to search until they
+    are reprocessed/reindexed. Read-only; no vectors are loaded.
+    """
+    try:
+        from app.services.ai.documents.vector_store import AIVectorStore
+
+        sample_limit = parse_limit(request.args, 'limit', default=50, maximum=500)
+        report = AIVectorStore().get_stale_index_report(sample_limit=sample_limit)
+        return json_ok(success=True, **report)
+    except Exception as e:
+        return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
+
+
 @bp.route("/knowledge-base", methods=["GET"])
 @admin_permission_required('admin.ai.manage')
 def knowledge_base():
@@ -826,6 +903,8 @@ def reprocess_document(document_id):
         from app.routes.ai_documents.upload import start_single_document_processing
 
         doc = AIDocument.query.get_or_404(document_id)
+        previous_status = _enum_text(doc.processing_status)
+        previous_error = doc.processing_error
         doc.processing_status = 'pending'
         doc.processing_error = None
         db.session.commit()
@@ -841,12 +920,17 @@ def reprocess_document(document_id):
                 raise FileNotFoundError("Document not found")
             return _resolve_ai_doc_file_for_processing(fresh_doc)
 
-        start_single_document_processing(
-            current_app._get_current_object(),
-            document_id,
-            resolve_file=resolve_file,
-            pre_clear_chunks=True,
-        )
+        try:
+            start_single_document_processing(
+                current_app._get_current_object(),
+                document_id,
+                resolve_file=resolve_file,
+                pre_clear_chunks=True,
+            )
+        except Exception:
+            # BE-5: the worker never started, so nothing will ever move the row off "pending".
+            _restore_pending_document_status(int(document_id), previous_status, previous_error)
+            raise
 
         logger.info(f"Admin {admin_email} started reprocess for AI document {document_id}")
         return json_accepted(
@@ -905,7 +989,8 @@ def redetect_country_document(document_id):
                     logger.warning("Could not remove temp file %s: %s", temp_path, e)
 
     except FileNotFoundError as e:
-        return json_not_found(str(e))
+        logger.warning("AI document file not found: %s", e)
+        return json_not_found(GENERIC_NOT_FOUND_MESSAGE)
     except Exception as e:
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
@@ -1445,8 +1530,8 @@ def _process_metadata_reprocess_job_item_sync(app, job_id: str, item_id: int) ->
                     if temp_path and os.path.exists(temp_path):
                         try:
                             os.remove(temp_path)
-                        except OSError:
-                            pass
+                        except OSError as e:
+                            logger.warning("Could not remove temp file %s: %s", temp_path, e)
                     temp_path = None
             except FileNotFoundError:
                 # Source file gone — fall back to stored chunk text for heuristic enrichment.
@@ -1511,8 +1596,8 @@ def _process_metadata_reprocess_job_item_sync(app, job_id: str, item_id: int) ->
             if temp_path and os.path.exists(temp_path):
                 try:
                     os.remove(temp_path)
-                except OSError:
-                    pass
+                except OSError as e:
+                    logger.warning("Could not remove temp file %s: %s", temp_path, e)
 
 
 def _run_bulk_metadata_reprocess_job(app, job_id: str) -> None:
@@ -1955,7 +2040,10 @@ def upload_guidance_document():
         from app.services.documents.guidance_document_service import GuidanceDocumentError
 
         if isinstance(e, GuidanceDocumentError):
-            return json_bad_request(str(e))
+            mapped = e if isinstance(e, ClientInputError) else ClientInputError(
+                next((a for a in e.args if isinstance(a, str) and a), "Could not save the guidance document.")
+            )
+            return json_bad_request(client_error_message(mapped, context="guidance_document_upload"))
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
 
@@ -2108,7 +2196,7 @@ def bulk_download_documents():
         doc_map = {d.id: d for d in docs}
 
         ensure_dir(get_temp_upload_path())
-        zip_basename = f"ai_documents_bulk_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}.zip"
+        zip_basename = f"ai_documents_bulk_{utcnow().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}.zip"
         zip_path = os.path.join(get_temp_upload_path(), zip_basename)
 
         upload_base = get_upload_base_path()
@@ -2223,7 +2311,7 @@ def bulk_download_documents():
                 logger.debug("Zip cleanup failed: %s", e)
             return response
 
-        download_name = f"ai_documents_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.zip"
+        download_name = f"ai_documents_{utcnow().strftime('%Y%m%d_%H%M%S')}.zip"
         return send_file(
             zip_path,
             as_attachment=True,
@@ -2585,7 +2673,7 @@ def list_system_documents():
 
         # Get query parameters
         search_query = request.args.get('q', '').strip()
-        limit = min(int(request.args.get('limit', 5000)), 5000)
+        limit = parse_limit(request.args, 'limit', default=5000, maximum=5000)
 
         # Build query
         query = (
@@ -3361,6 +3449,7 @@ def ai_chat_analytics():
         # Failure rate trend (daily error count vs total, last N days)
         try:
             from sqlalchemy import func as _func, case as _case
+            from app.models import AIReasoningTrace
             from app.services.ai.quality.reasoning_trace import TRACE_FAILURE_STATUSES
 
             daily_stats = (
@@ -3585,6 +3674,8 @@ def ai_dashboard():
 @admin_permission_required('admin.ai.manage')
 def trace_compare():
     """Side-by-side comparison of two reasoning traces. ?left=<id>&right=<id>."""
+    from app.models import AIReasoningTrace
+
     try:
         left_id = request.args.get("left", type=int)
         right_id = request.args.get("right", type=int)
@@ -3729,6 +3820,9 @@ def ai_review_detail(review_id):
 @limiter.limit("5 per minute")
 def ai_review_auto_queue():
     """Auto-queue traces with low grounding score or dislike rating that don't have a review yet."""
+    from contextlib import suppress
+
+    from app.models import AIReasoningTrace
     from app.models.embeddings import AITraceReview
     from app.utils.api.api_responses import json_ok, json_server_error
 

@@ -13,6 +13,60 @@ Map<String, dynamic> decodeJsonObject(String body) {
   return decoded;
 }
 
+/// Human-readable text of an error body, wherever the server put it.
+///
+/// `/api/mobile/v1` errors carry the same text in `error` and `message`
+/// (`{success:false, error, message, error_code}`); older routes and the
+/// Flask global handlers may send only one of them, and `error` may be a title
+/// while `message` has the detail. Every client reads errors through this one
+/// parser so a missing key never degrades to a generic fallback.
+///
+/// Order: `message`, then `error` (when it is a string), then `detail`; blank
+/// values are skipped. Returns [fallback] when none is usable.
+String mobileErrorMessage(Object? body, {String fallback = ''}) {
+  if (body is! Map) return fallback;
+  for (final key in const ['message', 'error', 'detail']) {
+    final raw = body[key];
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+  }
+  return fallback;
+}
+
+/// Machine-readable `error_code` as a string (the server sends strings on the
+/// mobile surface; some global handlers send the HTTP status integer).
+String? mobileErrorCode(Object? body) {
+  if (body is! Map) return null;
+  final raw = body['error_code'];
+  if (raw == null) return null;
+  final text = raw.toString().trim();
+  return text.isEmpty ? null : text;
+}
+
+/// Whole seconds from a `Retry-After` header, or `null` when the header is absent,
+/// not a positive integer (HTTP-date values are not interpreted) or blank.
+int? mobileRetryAfterHeaderSeconds(String? retryAfterHeader) {
+  final seconds = int.tryParse((retryAfterHeader ?? '').trim());
+  return seconds != null && seconds > 0 ? seconds : null;
+}
+
+/// Seconds to wait after a 429: the `Retry-After` header when present and
+/// numeric, else the body's `retry_after`, else [fallbackSeconds] (short, so a
+/// missing hint never locks the UI for an hour).
+int mobileRetryAfterSeconds(
+  Object? body, {
+  String? retryAfterHeader,
+  int fallbackSeconds = 60,
+}) {
+  final fromHeader = mobileRetryAfterHeaderSeconds(retryAfterHeader);
+  if (fromHeader != null) return fromHeader;
+  if (body is Map) {
+    final raw = body['retry_after'];
+    final fromBody = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
+    if (fromBody != null && fromBody > 0) return fromBody;
+  }
+  return fallbackSeconds;
+}
+
 bool mobileResponseIsSuccess(Map<String, dynamic> root) {
   return root['status'] == 'success' || root['success'] == true;
 }

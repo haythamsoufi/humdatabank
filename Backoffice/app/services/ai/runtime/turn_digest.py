@@ -101,6 +101,13 @@ def _step_line(step: Dict[str, Any]) -> Optional[str]:
     else:
         inner = _unwrap(obs)
         summary: Optional[str] = None
+        if isinstance(inner, dict) and inner.get("requires_confirmation") and inner.get("confirmation_token"):
+            # AI-14: the follow-up turn needs the server-issued token to complete a destructive action.
+            token = str(inner.get("confirmation_token"))
+            return (
+                f"- {action}({arg_txt}) -> NOT EXECUTED, awaiting the user's confirmation "
+                f"(confirmation_token={token}; pass it only if the user confirms in their next message)"
+            )
         if action == "get_indicator_timeseries":
             summary = _timeseries_summary(inner)
         elif action in _DOC_SEARCH_TOOLS:
@@ -131,19 +138,31 @@ def build_turn_digest(steps: Optional[Iterable[Dict[str, Any]]]) -> str:
 def attach_turn_digests(
     entries: List[Dict[str, Any]],
     trace_ids_by_index: Dict[int, int],
+    *,
+    user_id: Optional[int] = None,
+    conversation_id: Optional[str] = None,
 ) -> None:
     """Add ``tool_digest`` to history entries (in place) using stored reasoning traces.
 
-    ``trace_ids_by_index`` maps entry index -> AIReasoningTrace.id. Best-effort: any failure
-    leaves the entries unchanged.
+    ``trace_ids_by_index`` maps entry index -> AIReasoningTrace.id. Traces are only loaded when
+    they belong to ``user_id`` AND ``conversation_id`` (AI-1: a trace id coming from stored
+    message meta must never expose another user's tool activity); without both the call is a
+    no-op. Best-effort: any failure leaves the entries unchanged.
     """
     if not trace_ids_by_index:
+        return
+    if user_id is None or not conversation_id:
+        logger.warning("attach_turn_digests called without user/conversation scope; skipping")
         return
     try:
         from app.models.embeddings import AIReasoningTrace
 
         ids = sorted(set(trace_ids_by_index.values()))
-        rows = AIReasoningTrace.query.filter(AIReasoningTrace.id.in_(ids)).all()
+        rows = AIReasoningTrace.query.filter(
+            AIReasoningTrace.id.in_(ids),
+            AIReasoningTrace.user_id == int(user_id),
+            AIReasoningTrace.conversation_id == str(conversation_id),
+        ).all()
         digests = {r.id: build_turn_digest(r.steps if isinstance(r.steps, list) else []) for r in rows}
         for idx, tid in trace_ids_by_index.items():
             d = digests.get(tid)

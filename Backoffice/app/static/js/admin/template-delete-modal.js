@@ -46,7 +46,7 @@ function showTemplateDeleteConfirmation(templateId, templateName, deleteUrl, del
             } else {
                 const p = document.createElement('p');
                 p.className = 'text-sm text-gray-600';
-                p.textContent = 'No assignments';
+                p.textContent = window.t('No assignments');
                 return p;
             }
         }
@@ -78,7 +78,7 @@ function showTemplateDeleteConfirmation(templateId, templateName, deleteUrl, del
             } else {
                 const p = document.createElement('p');
                 p.className = 'text-sm text-gray-600';
-                p.textContent = 'No versions';
+                p.textContent = window.t('No versions');
                 return p;
             }
         }

@@ -15,6 +15,10 @@ from app.utils.mobile.mobile_responses import mobile_bad_request, mobile_ok, mob
 _UNIFIED_PLANNING_THUMB_JPEG: "OrderedDict[str, bytes]" = OrderedDict()
 _UNIFIED_PLANNING_THUMB_LOCK = Lock()
 _UNIFIED_PLANNING_THUMB_MAX_ENTRIES = 128
+_UNIFIED_PLANNING_THUMB_MAX_TOTAL_BYTES = 16 * 1024 * 1024
+# Fetching + rendering a PDF is expensive and the route is reachable without a token, so cache misses
+# are limited per client IP in the shared store (never above this, whatever the config says).
+_UNIFIED_PLANNING_THUMB_RENDERS_PER_MINUTE = 10
 
 
 def unified_planning_config():
@@ -88,6 +92,30 @@ def _thumbnail_request_url(max_url_len: int, max_b64_len: int) -> tuple[str | No
     return unquote(raw).strip(), None
 
 
+def _thumbnail_render_limited():
+    """429 response when this client IP exceeded the shared (cross-worker) per-minute render budget."""
+    if current_app.config.get("DEBUG") and current_app.config.get("RATE_LIMIT_SKIP_DEBUG", True):
+        return None
+    from app.utils.mobile.mobile_responses import mobile_error
+    from app.utils.security.client_ip import get_client_ip
+    from app.utils.security.rate_limiting import check_rate_limit
+
+    configured = int(
+        current_app.config.get("UNIFIED_PLANNING_THUMB_RENDERS_PER_MINUTE")
+        or _UNIFIED_PLANNING_THUMB_RENDERS_PER_MINUTE
+    )
+    limit = max(1, min(configured, _UNIFIED_PLANNING_THUMB_RENDERS_PER_MINUTE))
+    exceeded, retry_after = check_rate_limit(f"upr_thumb_render:ip{get_client_ip()}", limit, shared=True)
+    if exceeded:
+        return mobile_error(
+            "Too many thumbnail requests. Please try again shortly.",
+            429,
+            error_code="RATE_LIMITED",
+            retry_after=retry_after,
+        )
+    return None
+
+
 def unified_planning_thumbnail():
     """Return a small JPEG of the PDF first page for unified-planning grid tiles."""
     from app.routes.ai_documents.helpers import (
@@ -114,6 +142,10 @@ def unified_planning_thumbnail():
             resp.headers["Content-Type"] = "image/jpeg"
             resp.headers["Cache-Control"] = "public, max-age=86400"
             return resp
+
+    limited = _thumbnail_render_limited()
+    if limited is not None:
+        return limited
 
     import fitz  # PyMuPDF
     import requests
@@ -186,7 +218,10 @@ def unified_planning_thumbnail():
     with _UNIFIED_PLANNING_THUMB_LOCK:
         _UNIFIED_PLANNING_THUMB_JPEG[cache_key] = jpeg_bytes
         _UNIFIED_PLANNING_THUMB_JPEG.move_to_end(cache_key)
-        while len(_UNIFIED_PLANNING_THUMB_JPEG) > _UNIFIED_PLANNING_THUMB_MAX_ENTRIES:
+        while len(_UNIFIED_PLANNING_THUMB_JPEG) > _UNIFIED_PLANNING_THUMB_MAX_ENTRIES or (
+            len(_UNIFIED_PLANNING_THUMB_JPEG) > 1
+            and sum(len(v) for v in _UNIFIED_PLANNING_THUMB_JPEG.values()) > _UNIFIED_PLANNING_THUMB_MAX_TOTAL_BYTES
+        ):
             _UNIFIED_PLANNING_THUMB_JPEG.popitem(last=False)
 
     resp = make_response(jpeg_bytes)

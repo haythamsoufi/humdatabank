@@ -31,7 +31,8 @@ class TestAssignmentNsReviewAuthorization:
     def test_ns_cannot_edit_sent_for_review(self, app):
         with app.app_context():
             with patch.object(AuthorizationService, 'can_access_assignment', return_value=True), \
-                 patch.object(AuthorizationService, 'has_rbac_permission', return_value=True), \
+                 patch.object(AuthorizationService, 'has_rbac_permission',
+                              side_effect=lambda _u, code, **kw: code != 'admin.assignments.edit'), \
                  patch('app.services.assignments.workflow_service.is_organization_email', return_value=False):
                 aes = self._aes()
                 assert AuthorizationService.can_edit_assignment(aes, self._user()) is False
@@ -39,7 +40,8 @@ class TestAssignmentNsReviewAuthorization:
     def test_org_can_edit_sent_for_review(self, app):
         with app.app_context():
             with patch.object(AuthorizationService, 'can_access_assignment', return_value=True), \
-                 patch.object(AuthorizationService, 'has_rbac_permission', return_value=True), \
+                 patch.object(AuthorizationService, 'has_rbac_permission',
+                              side_effect=lambda _u, code, **kw: code != 'admin.assignments.edit'), \
                  patch('app.services.assignments.workflow_service.is_organization_email', return_value=True):
                 aes = self._aes()
                 assert AuthorizationService.can_edit_assignment(aes, self._user('del@ifrc.org')) is True

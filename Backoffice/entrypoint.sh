@@ -15,6 +15,7 @@ echo "SKIP_MIGRATIONS: ${SKIP_MIGRATIONS:-<not set>}"
 echo "SEED_UPLOADS_ON_DEPLOY: ${SEED_UPLOADS_ON_DEPLOY:-<not set>}"
 echo "DATABASE_URL: ${DATABASE_URL:+<set>}"
 echo "ENABLE_SSH: ${ENABLE_SSH:-<not set>}"
+echo "User: $(id -un 2>/dev/null || echo unknown) (uid=$(id -u 2>/dev/null || echo ?))"
 echo "=========================================="
 
 # Azure App Service SSH (Kudu WebSocket tunnel -> container port 2222). Opt-in: sshd only starts
@@ -272,36 +273,15 @@ if [ "$(uname -s)" = "Linux" ]; then
   echo "P&B Progress: ensuring build dependencies"
   echo "=========================================="
 
-  # Persist Quarto under /home/site (survives container recycle on the same worker).
-  _qver="1.6.42"
-  _quarto_home="/home/site/quarto"
-  _quarto_bin="${_quarto_home}/bin/quarto"
-  _qmarker="${_quarto_home}/.installed-version"
-  mkdir -p "$_quarto_home"
-  if [ ! -x "$_quarto_bin" ] || [ "$(cat "$_qmarker" 2>/dev/null)" != "$_qver" ]; then
-    echo "P&B: installing Quarto ${_qver} to ${_quarto_home}..."
-    _qtmp="$(mktemp -d)"
-    if curl -fsSL "https://github.com/quarto-dev/quarto-cli/releases/download/v${_qver}/quarto-${_qver}-linux-amd64.deb" \
-        -o "${_qtmp}/quarto.deb" \
-      && dpkg-deb -x "${_qtmp}/quarto.deb" "${_qtmp}/extract"; then
-      rm -rf "${_quarto_home:?}/"*
-      if [ -d "${_qtmp}/extract/opt/quarto" ]; then
-        cp -a "${_qtmp}/extract/opt/quarto/." "${_quarto_home}/"
-      else
-        cp -a "${_qtmp}/extract/." "${_quarto_home}/"
-      fi
-      echo "$_qver" > "$_qmarker"
-      echo "✓ Quarto $("${_quarto_bin}" --version)"
-    else
-      echo "WARN: Quarto install failed"
-    fi
-    rm -rf "$_qtmp"
-  else
-    echo "✓ Quarto already available ($("${_quarto_bin}" --version))"
-  fi
+  # OPS-7: Quarto is baked into the image at build time (Dockerfile `quarto` stage, pinned
+  # version + sha256 verification). Nothing is downloaded or installed at container start.
+  _quarto_bin="${PB_QUARTO_EXE:-/opt/quarto/bin/quarto}"
   if [ -x "$_quarto_bin" ]; then
-    export PATH="${_quarto_home}/bin:${PATH}"
+    echo "✓ Quarto available ($("${_quarto_bin}" --version))"
     export PB_QUARTO_EXE="$_quarto_bin"
+    export PATH="$(dirname "$_quarto_bin"):${PATH}"
+  else
+    echo "WARN: Quarto not found at ${_quarto_bin}; P&B Progress report builds will be unavailable (rebuild the image)"
   fi
 fi
 

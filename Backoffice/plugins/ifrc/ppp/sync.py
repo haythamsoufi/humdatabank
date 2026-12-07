@@ -1105,7 +1105,9 @@ def _resolve_owner(email: str | None):
     from app.models import RbacRole, RbacUserRole, User
 
     if email:
-        user = User.query.filter(User.email.ilike(email.strip())).first()
+        from app.utils.database.sql_utils import ilike_equals
+
+        user = User.query.filter(ilike_equals(User.email, email.strip())).first()
         if user is None:
             raise SystemExit(f"No user with email {email}")
         return user
@@ -1196,7 +1198,9 @@ def _find_previous(uid: str):
     from app.models import FormTemplateVersion
 
     marker = f"{MARKER_PREFIX}{uid}"
-    return FormTemplateVersion.query.filter(FormTemplateVersion.description.contains(marker)).first()
+    return FormTemplateVersion.query.filter(
+        FormTemplateVersion.description.contains(marker, autoescape=True)
+    ).first()
 
 
 def _store_answer(aes, item, field, row, *, submitted_at, stats) -> None:
@@ -1634,7 +1638,9 @@ def repair_existing() -> dict:
         upsert_reporting_period,
     )
 
-    versions = FormTemplateVersion.query.filter(FormTemplateVersion.description.contains(MARKER_PREFIX)).all()
+    versions = FormTemplateVersion.query.filter(
+        FormTemplateVersion.description.contains(MARKER_PREFIX, autoescape=True)
+    ).all()
     template_ids = sorted({version.template_id for version in versions})
     if not template_ids:
         raise SystemExit("No PPP Kobo templates found to repair.")

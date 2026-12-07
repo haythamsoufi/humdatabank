@@ -106,3 +106,34 @@ describe('chat response sources formatting', () => {
         expect(wrapper.querySelector('.chat-response-sources-chip-icon')).not.toBeNull();
     });
 });
+
+describe('source URL allow-list (AI-3)', () => {
+    it('rejects protocol-relative and backslash URLs in _safeSameOriginUrl', () => {
+        const host = makeHost();
+        expect(host._safeSameOriginUrl('//evil.example/x')).toBeNull();
+        expect(host._safeSameOriginUrl('/\\evil.example/x')).toBeNull();
+        expect(host._safeSameOriginUrl('/api/ai/documents/1/download')).toBe('/api/ai/documents/1/download');
+    });
+
+    it('only allows the document download endpoint for source links', () => {
+        const host = makeHost();
+        expect(host._safeSourceUrl('/api/ai/documents/12/download')).toBe('/api/ai/documents/12/download');
+        expect(host._safeSourceUrl('https://evil.example/phish')).toBeNull();
+        expect(host._safeSourceUrl('//evil.example/api/ai/documents/1/download')).toBeNull();
+        expect(host._safeSourceUrl('/admin/users')).toBeNull();
+        expect(host._safeSourceUrl('javascript:alert(1)')).toBeNull();
+    });
+
+    it('drops external data-source-url values when parsing structured rows', () => {
+        const host = makeHost();
+        const body = document.createElement('div');
+        body.innerHTML = [
+            '<ul>',
+            '<li data-source-title="Ext" data-source-url="https://evil.example/x">Ext</li>',
+            '<li data-source-title="Doc" data-source-url="/api/ai/documents/7/download">Doc</li>',
+            '</ul>',
+        ].join('');
+        const items = host._parseStructuredSourceRows(body);
+        expect(items.map((i) => i.url)).toEqual([null, '/api/ai/documents/7/download']);
+    });
+});

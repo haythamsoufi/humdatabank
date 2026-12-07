@@ -16,6 +16,7 @@ from app.services.monitoring.memory import memory_tracker
 from app.services.organization.authorization_service import AuthorizationService
 from app.services.platform.user_analytics_service import log_user_activity
 from app.utils.api.api_responses import json_bad_request, json_forbidden, json_not_found, json_ok
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.http.request_utils import is_json_request
 from plugins.upr.excel.country_reporting_excel_service import (
     UPR_COUNTRY_REPORTING_LABEL,
@@ -94,6 +95,9 @@ def _validate_assignment_editable_state(aes, *, is_ajax: bool):
 
 def _validate_excel_upload(excel_file, *, is_ajax: bool, aes_id: int):
     error_msg = assignment_excel_upload_error(excel_file)
+    if not error_msg:
+        # Malware scan before the workbook is read (fails closed outside DEBUG; SEC-2).
+        error_msg = check_upload_safe(excel_file, label=excel_file.filename)
     if not error_msg:
         return None
     flash(error_msg, "danger")

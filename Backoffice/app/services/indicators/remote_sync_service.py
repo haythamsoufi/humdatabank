@@ -22,8 +22,13 @@ from __future__ import annotations
 import logging
 from contextlib import nullcontext, suppress
 from datetime import datetime
+import json
+import secrets
 import threading
 from typing import Any
+
+from app.utils.auth.auth_state import AuthStateUnavailable, NS_REMOTE_SYNC
+from app.utils.common.datetime_helpers import utcnow as _aware_now
 
 
 logger = logging.getLogger(__name__)
@@ -35,6 +40,10 @@ SECTOR_NAME_ALIASES = {
     "wash": "Water, Sanitation, and Hygiene",
 }
 
+# Sync status lives in the shared auth-state store (Redis, or the ``auth_state_entry`` table), so
+# every Gunicorn worker reports the same status and only one worker can sync at a time (the lock
+# is an atomic set-if-absent with a TTL, so a crashed worker cannot block syncs forever).
+# ``_sync_state`` is only the in-process mirror / fallback used when the store is unreachable.
 _sync_lock = threading.Lock()
 _sync_state: dict[str, Any] = {
     "running": False,
@@ -43,6 +52,59 @@ _sync_state: dict[str, Any] = {
     "last_result": None,
     "last_error": None,
 }
+
+_STATE_KEY = "state"
+_LOCK_KEY = "lock"
+_STATE_TTL_SECONDS = 7 * 24 * 3600
+_LOCK_TTL_SECONDS = 30 * 60  # longer than any realistic sync (HTTP timeout alone is 180 s)
+# Clients only ever see this; the exception text goes to the server log.
+SYNC_FAILED_MESSAGE = "Sync failed"
+
+
+def _shared_store():
+    try:
+        from app.utils.auth.auth_state import get_auth_state
+
+        return get_auth_state()
+    except Exception:
+        return None
+
+
+def _dt_iso(value: Any) -> str | None:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, str) and value:
+        return value
+    return None
+
+
+def _local_snapshot() -> dict[str, Any]:
+    with _sync_lock:
+        return {
+            "running": bool(_sync_state.get("running")),
+            "started_at": _dt_iso(_sync_state.get("started_at")),
+            "finished_at": _dt_iso(_sync_state.get("finished_at")),
+            "last_result": _sync_state.get("last_result"),
+            "last_error": _sync_state.get("last_error"),
+        }
+
+
+def _persist_state(store, snapshot: dict[str, Any]) -> None:
+    if store is None:
+        return
+    try:
+        store.put(NS_REMOTE_SYNC, _STATE_KEY, json.dumps(snapshot), _STATE_TTL_SECONDS)
+    except AuthStateUnavailable:
+        pass
+
+
+def _release_lock(store) -> None:
+    if store is None:
+        return
+    try:
+        store.delete(NS_REMOTE_SYNC, _LOCK_KEY)
+    except AuthStateUnavailable:
+        pass
 
 
 def resolve_sector_alias(name: str, existing_names) -> str:
@@ -102,17 +164,30 @@ def rewrite_sector_levels(payload: Any, source_id: int, target_id: int) -> tuple
 
 def get_remote_sync_state() -> dict[str, Any]:
     """Get current/last sync state (safe to serialize to JSON)."""
-    with _sync_lock:
-        def _iso(dt: datetime | None):
-            return dt.isoformat() if isinstance(dt, datetime) else None
-
-        return {
-            "running": bool(_sync_state.get("running")),
-            "started_at": _iso(_sync_state.get("started_at")),
-            "finished_at": _iso(_sync_state.get("finished_at")),
-            "last_result": _sync_state.get("last_result"),
-            "last_error": _sync_state.get("last_error"),
-        }
+    local = _local_snapshot()
+    store = _shared_store()
+    if store is None:
+        return local
+    try:
+        raw = store.get(NS_REMOTE_SYNC, _STATE_KEY)
+        lock_held = store.exists(NS_REMOTE_SYNC, _LOCK_KEY)
+    except AuthStateUnavailable:
+        return local
+    data = local
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                data = parsed
+        except (TypeError, ValueError):
+            data = local
+    return {
+        "running": bool(lock_held),
+        "started_at": data.get("started_at"),
+        "finished_at": data.get("finished_at"),
+        "last_result": data.get("last_result"),
+        "last_error": data.get("last_error"),
+    }
 
 
 def start_remote_sync(app, api_url: str, api_key: str, limit: int | None = None) -> tuple[bool, str]:
@@ -123,14 +198,34 @@ def start_remote_sync(app, api_url: str, api_key: str, limit: int | None = None)
     if not api_key:
         return False, "Missing IFRC Indicator Bank API key."
 
+    store = _shared_store()
+    acquired_shared = False
+    if store is not None:
+        try:
+            acquired_shared = bool(
+                store.add_once(
+                    NS_REMOTE_SYNC,
+                    _LOCK_KEY,
+                    _LOCK_TTL_SECONDS,
+                    secrets.token_hex(16),
+                )
+            )
+            if not acquired_shared:
+                return False, "A sync is already running."
+        except AuthStateUnavailable:
+            store = None
+            acquired_shared = False
+
     with _sync_lock:
-        if _sync_state.get("running"):
+        if not acquired_shared and _sync_state.get("running"):
             return False, "A sync is already running."
         _sync_state["running"] = True
-        _sync_state["started_at"] = datetime.utcnow()
+        _sync_state["started_at"] = _aware_now()
         _sync_state["finished_at"] = None
         _sync_state["last_result"] = None
         _sync_state["last_error"] = None
+
+    _persist_state(store, _local_snapshot())
 
     def _runner():
         try:
@@ -138,13 +233,18 @@ def start_remote_sync(app, api_url: str, api_key: str, limit: int | None = None)
                 result = sync_remote_indicator_bank(api_url=api_url, api_key=api_key, limit=limit, apply=True)
             with _sync_lock:
                 _sync_state["last_result"] = result
-        except Exception as e:
+                _sync_state["last_error"] = None
+        except Exception:
+            logger.exception("Remote indicator bank sync failed")
             with _sync_lock:
-                _sync_state["last_error"] = f"Sync failed: {e}"
+                _sync_state["last_error"] = SYNC_FAILED_MESSAGE
         finally:
             with _sync_lock:
                 _sync_state["running"] = False
-                _sync_state["finished_at"] = datetime.utcnow()
+                _sync_state["finished_at"] = _aware_now()
+            _persist_state(store, _local_snapshot())
+            if acquired_shared:
+                _release_lock(store)
 
     t = threading.Thread(target=_runner, daemon=True)
     t.start()

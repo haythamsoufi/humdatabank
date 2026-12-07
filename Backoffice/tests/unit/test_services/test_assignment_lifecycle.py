@@ -67,7 +67,7 @@ class TestClosedAssignmentAuthorization:
             with patch.object(AuthorizationService, "can_access_assignment", return_value=True), \
                  patch.object(AuthorizationService, "_assignment_is_effectively_closed", return_value=False), \
                  patch.object(AuthorizationService, "is_system_manager", return_value=False), \
-                 patch.object(AuthorizationService, "is_admin", return_value=False):
+                 patch.object(AuthorizationService, "has_rbac_permission", return_value=False):
                 assert AuthorizationService.can_edit_assignment(aes, user) is False
 
     def test_admin_can_still_edit_upcoming_project_cycle(self, app):
@@ -89,7 +89,11 @@ class TestClosedAssignmentAuthorization:
             with patch.object(AuthorizationService, "can_access_assignment", return_value=True), \
                  patch.object(AuthorizationService, "_assignment_is_effectively_closed", return_value=False), \
                  patch.object(AuthorizationService, "is_system_manager", return_value=False), \
-                 patch.object(AuthorizationService, "is_admin", return_value=True):
+                 patch.object(
+                     AuthorizationService,
+                     "has_rbac_permission",
+                     side_effect=lambda _u, code, **kw: code == "admin.assignments.edit",
+                 ):
                 assert AuthorizationService.can_edit_assignment(aes, user) is True
 
     def test_focal_point_cannot_edit_closed_assignment(self, app):

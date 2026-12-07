@@ -19,6 +19,24 @@ SQL_IN_BATCH_SIZE = 2000
 # avoid runaway memory usage.  API-key callers are unaffected (they always paginate).
 MAX_USER_AUTH_ROWS = 50_000
 
+# Session (browser) callers of the list endpoints that do not ask for a page get this many rows at most;
+# `total_items` stays the real count and the response carries `truncated: true` when rows were cut.
+SESSION_UNPAGINATED_MAX_ROWS = 1000
+
+
+def wants_pagination(request_args) -> bool:
+    """True when the caller explicitly sent `page` or `per_page` (session callers may opt in)."""
+    return 'page' in request_args or 'per_page' in request_args
+
+
+def session_row_cap() -> int:
+    """Row ceiling for the unpaginated session path (config `API_SESSION_MAX_ROWS`, never above `MAX_USER_AUTH_ROWS`)."""
+    try:
+        configured = int(current_app.config.get('API_SESSION_MAX_ROWS') or SESSION_UNPAGINATED_MAX_ROWS)
+    except (TypeError, ValueError):
+        configured = SESSION_UNPAGINATED_MAX_ROWS
+    return max(1, min(configured, MAX_USER_AUTH_ROWS))
+
 
 def query_filter_in_batches(base_query, column, ids, batch_size=SQL_IN_BATCH_SIZE):
     """Run base_query.filter(column.in_(batch)) in chunks to avoid DB parameter limits."""

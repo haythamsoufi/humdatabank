@@ -118,8 +118,17 @@ class FormItem(db.Model):
         db.Index('ix_form_item_version_order', 'version_id', 'order'),
         db.Index('ix_form_item_section_order', 'section_id', 'order'),
         db.Index('ix_form_item_stable_key', 'template_id', 'stable_key'),
+        # pg_trgm GIN index for leading-wildcard ILIKE label search (DB-12).
+        db.Index('ix_form_item_label_trgm', 'label', postgresql_using='gin', postgresql_ops={'label': 'gin_trgm_ops'}),
         db.Index(
             'uq_form_item_version_stable_key', 'version_id', 'stable_key',
+            unique=True, postgresql_where=db.text('stable_key IS NOT NULL'),
+        ),
+        # Older partial unique index from migration add_stable_key_to_form_structure. It is implied
+        # by uq_form_item_version_stable_key (a version belongs to exactly one template) and is
+        # kept only so the model matches deployed databases (DB-2); safe to drop later.
+        db.Index(
+            'uq_form_item_stable_key', 'template_id', 'stable_key', 'version_id',
             unique=True, postgresql_where=db.text('stable_key IS NOT NULL'),
         ),
         db.Index('ix_form_item_item_type', 'item_type'),

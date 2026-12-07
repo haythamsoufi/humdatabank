@@ -390,6 +390,37 @@ def scan_file_for_viruses(file_storage: FileStorage) -> Dict[str, any]:
     return FileScanner.scan_file(file_storage)
 
 
+def check_upload_safe(file_storage: FileStorage, *, label: Optional[str] = None) -> Optional[str]:
+    """Scan an upload and return a user-facing rejection message, or ``None`` when it may proceed.
+
+    Single entry point for every upload route (AI documents, content management, guidance
+    documents, ...). Never raises: scanner failures follow the fail-open/fail-closed policy
+    (closed outside DEBUG unless ``FILE_SCANNER_FAIL_OPEN`` is explicitly enabled), infected or
+    indeterminate results are rejected. The stream is rewound afterwards.
+    """
+    name = label or getattr(file_storage, 'filename', None) or 'file'
+    try:
+        result = scan_file_for_viruses(file_storage)
+    except FileScanError as exc:
+        logger.warning("Upload '%s' rejected: scanner unavailable or failed closed (%s)", name, exc)
+        return "The file could not be scanned for malware, so the upload was rejected. Please try again later."
+    except Exception as exc:  # pragma: no cover - defensive: an unexpected scanner bug must not allow the upload
+        logger.error("Upload '%s' rejected: unexpected scanner error: %s", name, exc, exc_info=True)
+        return "The file could not be scanned for malware, so the upload was rejected."
+
+    if result.get('fail_open'):
+        logger.warning("Upload '%s' accepted unscanned (fail-open): %s", name, result.get('error'))
+        return None
+    if result.get('infected'):
+        threats = ', '.join(str(t) for t in (result.get('threats') or [])) or 'unknown threat'
+        logger.warning("Upload '%s' rejected: malware detected (%s)", name, threats)
+        return "The file was rejected because it may contain malware."
+    if not result.get('clean'):
+        logger.warning("Upload '%s' rejected: indeterminate scan result %s", name, result)
+        return "The file could not be verified as safe, so the upload was rejected."
+    return None
+
+
 def is_file_clean(file_storage: FileStorage) -> bool:
     """
     Quick check if file is clean (no viruses detected).

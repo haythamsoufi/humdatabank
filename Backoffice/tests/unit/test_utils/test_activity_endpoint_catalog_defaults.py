@@ -553,6 +553,8 @@ class TestCatalogDisplayDescription:
             # No wildcard entries; test by injecting one
             from unittest.mock import patch
 
+            from app.utils.activity.activity_endpoint_catalog.spec import ActivityEndpointSpec
+
             fake_spec = ActivityEndpointSpec(description="Wildcard Description")
             fake_overrides = {("*", "fake.wildcard_endpoint"): fake_spec}
             with patch(

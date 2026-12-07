@@ -1610,6 +1610,32 @@ class NotificationService:
         query = cls._exclude_user_hidden_types(query)
         return cls._safe_notification_count(query, 'all notification count')
 
+    _BULK_UPDATE_CHUNK = 500
+
+    @classmethod
+    def _bulk_update_owned(cls, label: str, notification_ids: List[int], user_id: int, values: Dict[str, Any]) -> int:
+        """One ``UPDATE ... WHERE id IN (chunk) AND user_id = :uid`` per chunk (no row loading).
+
+        ``synchronize_session=False``: nothing is loaded here, and callers commit right after
+        (``expire_on_commit`` refreshes any instance already in the session). Returns rows matched.
+        """
+        ids = list(dict.fromkeys(notification_ids))  # de-duplicate, keep order
+        matched = 0
+        for start in range(0, len(ids), cls._BULK_UPDATE_CHUNK):
+            chunk = ids[start:start + cls._BULK_UPDATE_CHUNK]
+            matched += Notification.query.filter(
+                and_(
+                    Notification.id.in_(chunk),
+                    Notification.user_id == user_id,
+                )
+            ).update(values, synchronize_session=False)
+        if matched != len(ids):
+            logger.debug(
+                f"{label}: {len(ids) - matched} requested ID(s) not found for user {user_id} "
+                f"(deleted or unauthorized)"
+            )
+        return matched
+
     @classmethod
     def mark_all_as_read(cls, user_id: int) -> bool:
         """
@@ -1643,30 +1669,15 @@ class NotificationService:
             True if successful, False otherwise
         """
         try:
-            # The user_id filter guarantees all returned rows belong to this user.
-            # A count mismatch means some IDs were already deleted or never existed —
-            # that is safe to proceed with; we operate on whatever was found.
-            notifications = Notification.query.filter(
-                and_(
-                    Notification.id.in_(notification_ids),
-                    Notification.user_id == user_id
-                )
-            ).all()
-
-            if len(notifications) != len(notification_ids):
-                missing = set(notification_ids) - {n.id for n in notifications}
-                logger.debug(
-                    f"mark_as_read: {len(missing)} requested ID(s) not found for user {user_id} "
-                    f"(deleted or unauthorized): {missing}"
-                )
-
-            if not notifications:
+            # The user_id filter guarantees only this user's rows are touched. IDs that were
+            # already deleted or never existed simply match nothing — safe to proceed.
+            if not notification_ids:
                 return True  # Nothing to do
 
-            for notification in notifications:
-                notification.is_read = True
-                notification.read_at = utcnow()
-
+            cls._bulk_update_owned(
+                'mark_as_read', notification_ids, user_id,
+                {'is_read': True, 'read_at': utcnow()},
+            )
             db.session.commit()
             return True
 
@@ -1688,27 +1699,13 @@ class NotificationService:
             True if successful, False otherwise
         """
         try:
-            notifications = Notification.query.filter(
-                and_(
-                    Notification.id.in_(notification_ids),
-                    Notification.user_id == user_id
-                )
-            ).all()
-
-            if len(notifications) != len(notification_ids):
-                missing = set(notification_ids) - {n.id for n in notifications}
-                logger.debug(
-                    f"mark_as_unread: {len(missing)} requested ID(s) not found for user {user_id} "
-                    f"(deleted or unauthorized): {missing}"
-                )
-
-            if not notifications:
+            if not notification_ids:
                 return True
 
-            for notification in notifications:
-                notification.is_read = False
-                notification.read_at = None
-
+            cls._bulk_update_owned(
+                'mark_as_unread', notification_ids, user_id,
+                {'is_read': False, 'read_at': None},
+            )
             db.session.commit()
             return True
 
@@ -1730,27 +1727,13 @@ class NotificationService:
             True if successful, False otherwise
         """
         try:
-            notifications = Notification.query.filter(
-                and_(
-                    Notification.id.in_(notification_ids),
-                    Notification.user_id == user_id
-                )
-            ).all()
-
-            if len(notifications) != len(notification_ids):
-                missing = set(notification_ids) - {n.id for n in notifications}
-                logger.debug(
-                    f"archive_notifications: {len(missing)} requested ID(s) not found for user {user_id} "
-                    f"(deleted or unauthorized): {missing}"
-                )
-
-            if not notifications:
+            if not notification_ids:
                 return True
 
-            for notification in notifications:
-                notification.is_archived = True
-                notification.archived_at = utcnow()
-
+            cls._bulk_update_owned(
+                'archive_notifications', notification_ids, user_id,
+                {'is_archived': True, 'archived_at': utcnow()},
+            )
             db.session.commit()
             return True
 

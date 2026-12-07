@@ -566,7 +566,7 @@ export const FormBuilderAiMixin = {
         attachBtn.hidden = !fbMode;
         attachBtn.style.display = fbMode ? 'flex' : 'none';
         if (fbMode) {
-            attachBtn.title = 'Attach questionnaire files or images (PDF, Word, PNG — paste multiple screenshots)';
+            attachBtn.title = window.t('Attach questionnaire files or images (PDF, Word, PNG — paste multiple screenshots)');
         }
     },
 
@@ -647,7 +647,7 @@ export const FormBuilderAiMixin = {
             lightbox.hidden = true;
             lightbox.setAttribute('aria-modal', 'true');
             lightbox.setAttribute('role', 'dialog');
-            lightbox.setAttribute('aria-label', 'Image preview');
+            lightbox.setAttribute('aria-label', window.t('Image preview'));
 
             const closeBtn = document.createElement('button');
             closeBtn.type = 'button';
@@ -1049,7 +1049,7 @@ export const FormBuilderAiMixin = {
         removeBtn.type = 'button';
         removeBtn.className = 'fb-ai-attach-card-remove';
         removeBtn.title = 'Remove';
-        removeBtn.setAttribute('aria-label', 'Remove attachment');
+        removeBtn.setAttribute('aria-label', window.t('Remove attachment'));
         removeBtn.innerHTML = '<i class="fas fa-times" aria-hidden="true"></i>';
         removeBtn.addEventListener('click', (e) => {
             e.preventDefault();

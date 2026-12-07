@@ -36,7 +36,7 @@ from app.services.security.api_authentication import (
     redact_request_params,
     _get_user_allowed_country_ids,
 )
-from app.utils.api.api_pagination import validate_pagination_params
+from app.utils.api.api_pagination import session_row_cap, validate_pagination_params, wants_pagination
 from app.utils.http.request_validation import enforce_csrf_json
 from app import db
 from app.services.assignments.access_service import apply_assignment_access
@@ -67,7 +67,8 @@ def get_assigned_forms():
         elevated_access, auth_user, api_key_record = auth_result
 
         # Key-authenticated callers (scoped or not) always get a bounded, paginated response
-        should_paginate = elevated_access or api_key_record is not None
+        # (session callers may opt in with page/per_page; otherwise they get a row-capped list)
+        should_paginate = elevated_access or api_key_record is not None or wants_pagination(request.args)
 
         # Validate pagination parameters
         if should_paginate:
@@ -159,9 +160,12 @@ def get_assigned_forms():
             total_items = paginated_forms.total
             total_pages = paginated_forms.pages
         else:
-            # User auth: get all accessible forms
-            forms = query.all()
-            total_items = len(forms)
+            # Session auth without paging params: bounded list (the real total stays in `total_items`)
+            cap = session_row_cap()
+            forms = query.limit(cap + 1).all()
+            truncated = len(forms) > cap
+            forms = forms[:cap]
+            total_items = query.order_by(None).count() if truncated else len(forms)
             total_pages = None
 
         visible_country_ids = key_country_ids if key_country_ids is not None else session_country_ids
@@ -243,6 +247,7 @@ def get_assigned_forms():
                 'total_pages': None,
                 'current_page': None,
                 'per_page': None,
+                'truncated': truncated,
                 'template_id_filter': template_id,
                 'assignment_id_filter': assignment_id,
                 'period_name_filter': period_name

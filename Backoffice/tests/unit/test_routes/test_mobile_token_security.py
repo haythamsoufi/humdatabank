@@ -13,6 +13,8 @@ from tests.factories import create_test_user
 pytestmark = [pytest.mark.unit, pytest.mark.auth_security]
 
 PASSWORD = "MobilePass123!"
+# Lockout counters are per (email, client IP); the Flask test client connects from this address.
+TEST_CLIENT_IP = "127.0.0.1"
 TOKEN_URL = "/api/mobile/v1/auth/token"
 REFRESH_URL = "/api/mobile/v1/auth/refresh"
 EXCHANGE_URL = "/api/mobile/v1/auth/oauth/exchange"
@@ -445,7 +447,7 @@ class TestMobileLoginAbuseControls:
 
         with app.app_context():
             for _ in range(ACCOUNT_LOCKOUT_THRESHOLD):
-                record_login_failure(mobile_user["email"])
+                record_login_failure(mobile_user["email"], ip=TEST_CLIENT_IP)
         resp = _login(client, mobile_user["email"])
         assert resp.status_code == 429
         assert resp.get_json()["error_code"] == "ACCOUNT_LOCKED"
@@ -455,7 +457,7 @@ class TestMobileLoginAbuseControls:
 
         with app.app_context():
             for _ in range(ACCOUNT_LOCKOUT_THRESHOLD):
-                record_login_failure(mobile_user["email"].upper())
+                record_login_failure(mobile_user["email"].upper(), ip=TEST_CLIENT_IP)
         assert _login(client, mobile_user["email"], PASSWORD).status_code == 429
 
     def test_lockout_covers_unknown_emails_uniformly(self, app, client):
@@ -463,7 +465,7 @@ class TestMobileLoginAbuseControls:
 
         with app.app_context():
             for _ in range(ACCOUNT_LOCKOUT_THRESHOLD):
-                record_login_failure("ghost@example.com")
+                record_login_failure("ghost@example.com", ip=TEST_CLIENT_IP)
         assert _login(client, "ghost@example.com", "x").status_code == 429
 
     def test_successful_login_clears_the_counter(self, app, client, mobile_user):

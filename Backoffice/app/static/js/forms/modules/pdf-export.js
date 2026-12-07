@@ -5,7 +5,7 @@ const MODULE_NAME = 'pdf-export';
 
 /**
  * PDF / validation export URLs must stay in the same WebView when the Humanitarian Databank
- * mobile app embeds the form: window.open(..., '_blank') opens the system browser, which has
+ * mobile app embeds the form: window.open(..., '_blank', ...) opens the system browser, which has
  * no session cookie and gets bounced to the login page.
  */
 function openAssignmentExportUrl(url, popupFeatures) {
@@ -25,11 +25,7 @@ function openAssignmentExportUrl(url, popupFeatures) {
     } catch (_e) {
         /* fall through */
     }
-    if (popupFeatures) {
-        window.open(url, '_blank', popupFeatures);
-    } else {
-        window.open(url, '_blank');
-    }
+    window.open(url, '_blank', (popupFeatures ? popupFeatures + ',' : '') + 'noopener,noreferrer');
 }
 
 // Professional color palette and branding
@@ -809,7 +805,7 @@ class ProfessionalPDFDocument {
         // Get table title. Matrix containers do not repeat the field label, so the
         // caller passes the form-item label when it has one.
         const titleElement = disaggregationElement.querySelector('p, label, h5');
-        const fallbackTitle = titleElement ? this.cleanTextForPDF(titleElement.textContent.trim()) : 'Disaggregated Data';
+        const fallbackTitle = titleElement ? this.cleanTextForPDF(titleElement.textContent.trim()) : window.t('Disaggregated Data');
         const tableTitle = titleOverride
             ? this.cleanTextForPDF(String(titleOverride).trim())
             : fallbackTitle;
@@ -1878,7 +1874,7 @@ function loadJsPDF() {
         };
         script.onerror = function() {
             debugLog(MODULE_NAME, '❌ Failed to load jsPDF script');
-            reject(new Error('Failed to load jsPDF script'));
+            reject(new Error(window.t('Failed to load jsPDF script')));
         };
 
         document.head.appendChild(script);
@@ -1908,7 +1904,7 @@ export async function exportToPDF(formId, title) {
             window.jsPDF = jsPDF;
         } catch (error) {
             debugLog(MODULE_NAME, '❌ jsPDF loading failed:', error.message);
-            throw new Error('PDF library could not be loaded. Please check your internet connection and try again.');
+            throw new Error(window.t('PDF library could not be loaded. Please check your internet connection and try again.'));
         }
 
         // Get the form element or a suitable fallback container in read-only views
@@ -2532,7 +2528,7 @@ export function initPDFExport(formId, buttonId, title) {
                 const container = document.querySelector('[data-aes-id]');
                 const aesId = container ? container.getAttribute('data-aes-id') : null;
                 if (!aesId) {
-                    throw new Error('Missing assignment id');
+                    throw new Error(window.t('Missing assignment id'));
                 }
 
                 // Collect current relevance-hidden sections/fields from the DOM so the server-side PDF export
@@ -2564,7 +2560,7 @@ export function initPDFExport(formId, buttonId, title) {
                 openAssignmentExportUrl(url);
             } catch (err) {
                 if (window.showAlert) {
-                    window.showAlert('Failed to start PDF export.', 'error');
+                    window.showAlert(window.t('Failed to start PDF export.'), 'error');
                 } else {
                     (window.__clientWarn || console.warn)('Failed to start PDF export.');
                 }
@@ -2613,13 +2609,13 @@ export function initValidationSummaryExport(formId, buttonId) {
         const spinner = document.createElement('i');
         spinner.className = 'fas fa-spinner fa-spin mr-2';
         button.appendChild(spinner);
-        button.appendChild(document.createTextNode('Opening…'));
+        button.appendChild(document.createTextNode(window.t('Opening…')));
 
         try {
             const container = document.querySelector('[data-aes-id]');
             const aesId = container ? container.getAttribute('data-aes-id') : null;
             if (!aesId) {
-                throw new Error('Missing assignment id');
+                throw new Error(window.t('Missing assignment id'));
             }
 
             // Match the user's current relevance-hidden state (like export_pdf)
@@ -2652,7 +2648,7 @@ export function initValidationSummaryExport(formId, buttonId) {
             openAssignmentExportUrl(url, 'noopener,noreferrer');
         } catch (err) {
             if (window.showAlert) {
-                window.showAlert('Failed to open validation details.', 'error');
+                window.showAlert(window.t('Failed to open validation details.'), 'error');
             } else {
                 // eslint-disable-next-line no-console
                 (window.__clientWarn || console.warn)('Failed to open validation details.');

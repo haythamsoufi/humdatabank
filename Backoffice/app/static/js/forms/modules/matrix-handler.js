@@ -195,7 +195,7 @@ class MatrixHandler {
         const rowId = providedId || rowData?._id || rowData?.id || rowLabel;
 
         if (!rowId || (typeof rowId !== 'string' && typeof rowId !== 'number')) {
-            debugError('matrix-handler', 'Cannot extract valid row ID', { rowData, rowLabel, providedId });
+            debugError('matrix-handler', window.t('Cannot extract valid row ID'), { rowData, rowLabel, providedId });
             throw new Error(`Invalid row ID: cannot determine ID for row "${rowLabel}"`);
         }
 
@@ -787,7 +787,7 @@ class MatrixHandler {
         debugLog('matrix-handler', `Handling input change for field ${fieldId}`, input);
 
         if (!fieldId) {
-            debugError('matrix-handler', 'Could not find fieldId for input', input);
+            debugError('matrix-handler', window.t('Could not find fieldId for input'), input);
             return;
         }
 
@@ -1024,7 +1024,7 @@ class MatrixHandler {
                 debugError('matrix-handler', `Hidden field not found for matrix ${fieldId} in container`, matrix.container);
             }
         } else {
-            debugWarn('matrix-handler', 'No cell key found for input', input);
+            debugWarn('matrix-handler', window.t('No cell key found for input'), input);
             debugWarn('matrix-handler', 'Input attributes:', {
                 cellKey: input.dataset.cellKey,
                 row: input.dataset.row,

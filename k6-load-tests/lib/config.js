@@ -36,6 +36,15 @@ export function aiToken() {
   return (__ENV.K6_AI_TOKEN || '').trim();
 }
 
+// Value of the Flask session cookie of a dedicated STAGING test account (admin pages scenario).
+export function sessionCookie() {
+  return (__ENV.K6_SESSION_COOKIE || '').trim();
+}
+
+export function sessionCookieName() {
+  return (__ENV.K6_SESSION_COOKIE_NAME || 'session').trim();
+}
+
 export function envFlag(name, defaultValue = false) {
   const raw = (__ENV[name] || '').toString().trim().toLowerCase();
   if (raw === '') return defaultValue;
@@ -107,6 +116,13 @@ const PROFILES = {
     aiChatP95: 30000,
     documentP95: 3000,
     documentP99: 8000,
+    // Server-rendered admin pages (DB-14). Heavier than JSON reads.
+    adminPageP95: 2500,
+    adminPageP99: 6000,
+    // Fraction of the SQLAlchemy pool in use (checked_out / (size + max_overflow))
+    // sampled from /health/ready. Sustained values near 1.0 mean requests are queueing for a connection.
+    poolUsageP95: 0.8,
+    poolUsageMax: 0.95,
   },
   local: {
     failedRate: 0.05,
@@ -120,6 +136,10 @@ const PROFILES = {
     aiChatP95: 60000,
     documentP95: 8000,
     documentP99: 20000,
+    adminPageP95: 8000,
+    adminPageP99: 20000,
+    poolUsageP95: 0.95,
+    poolUsageMax: 1.0,
   },
 };
 
@@ -184,6 +204,20 @@ export function aiHealthThresholds() {
       `p(95)<${p.aiHealthP95}`,
       `p(99)<${p.aiHealthP99}`,
     ],
+  };
+}
+
+// Thresholds for server-rendered admin pages plus DB pool usage (DB-14). The pool metric
+// `db_pool_usage_ratio` is a Trend fed from /health/ready (see scenarios/admin-pages-session.js).
+export function adminPageThresholds() {
+  const p = profileValues();
+  return {
+    http_req_failed: [`rate<${p.failedRate}`],
+    'http_req_duration{name:admin-page}': [
+      `p(95)<${p.adminPageP95}`,
+      `p(99)<${p.adminPageP99}`,
+    ],
+    db_pool_usage_ratio: [`p(95)<${p.poolUsageP95}`, `max<=${p.poolUsageMax}`],
   };
 }
 

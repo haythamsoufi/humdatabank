@@ -17,6 +17,7 @@ from flask import current_app
 
 from app.extensions import db
 from app.models.ai_chat import AIConversation, AIMessage
+from app.services.ai.chat import history_safety
 from app.services.ai.chat.dlp import mask_conversation_history
 from app.utils.common.datetime_helpers import utcnow
 from app.utils.ai.ai_utils import (
@@ -163,20 +164,36 @@ def load_conversation_history_for_llm(conversation_id: str, user_id: int) -> Lis
         for m in q:
             if m.role not in ("user", "assistant") or not (m.content or "").strip():
                 continue
-            if m.role == "assistant" and isinstance(m.meta, dict):
-                _tid = m.meta.get("trace_id")
-                if isinstance(_tid, int) or (isinstance(_tid, str) and _tid.isdigit()):
-                    trace_ids_by_index[len(entries)] = int(_tid)
-            entries.append({"isUser": (m.role == "user"), "message": (m.content or "")})
+            meta = m.meta if isinstance(m.meta, dict) else {}
+            client_supplied = bool(
+                meta.get("client_supplied") or meta.get("imported") or meta.get("untrusted_client_supplied")
+            )
+            if m.role == "assistant" and meta.get("is_error") and client_supplied:
+                continue  # client-side error notices are UI-only, never model context
+            entry: Dict[str, Any] = {"isUser": (m.role == "user"), "message": (m.content or "")}
+            if m.role == "assistant":
+                if client_supplied:
+                    entry["untrusted"] = True
+                else:
+                    # trace_id is only honoured on rows the server itself persisted (AI-1).
+                    _tid = meta.get("trace_id")
+                    if isinstance(_tid, int) or (isinstance(_tid, str) and _tid.isdigit()):
+                        trace_ids_by_index[len(entries)] = int(_tid)
+            entries.append(entry)
         # Give the agent a factual record of tools used/failed per assistant turn so follow-ups
         # ("what did you check?") and attribution ("the numbers I reported") stay accurate.
         try:
             from app.services.ai.runtime.turn_digest import attach_turn_digests
 
-            attach_turn_digests(entries, trace_ids_by_index)
+            attach_turn_digests(
+                entries,
+                trace_ids_by_index,
+                user_id=user_id,
+                conversation_id=conversation_id,
+            )
         except Exception as e_dig:
             logger.debug("AI chat: turn digest attach skipped: %s", e_dig)
-        return entries
+        return history_safety.label_untrusted_for_llm(history_safety.enforce_total_cap(entries))
     except Exception as e_hist:
         current_app.logger.debug("AI chat: failed to load conversation history: %s", e_hist, exc_info=True)
         return []
@@ -235,10 +252,17 @@ def replace_conversation_messages(
             if not isinstance(entry, dict):
                 continue
             role = "user" if entry.get("isUser") else "assistant"
-            content = (entry.get("message") or "").strip()
+            content = (entry.get("message") or "").strip()[: history_safety.item_max_chars()]
             if not content:
                 continue
             inserted_any = True
+            # Assistant rows that came from the client transcript (not DB-verified) are flagged
+            # so they never receive a trace/tool digest and are labelled when fed to the LLM.
+            row_meta = (
+                {"client_supplied": True, "untrusted_client_supplied": True}
+                if role == "assistant" and entry.get("untrusted")
+                else None
+            )
             db.session.add(
                 AIMessage(
                     conversation_id=conversation_id,
@@ -246,7 +270,7 @@ def replace_conversation_messages(
                     role=role,
                     content=content,
                     client_message_id=None,
-                    meta=None,
+                    meta=row_meta,
                 )
             )
 
@@ -358,13 +382,38 @@ def load_stored_chat_reply(
         return None
 
 
+def _form_builder_cap_authorized(data: Dict[str, Any], identity: Any) -> bool:
+    """True only when the request claims form-builder mode AND the server authorizes it."""
+    raw_page_ctx = data.get("page_context") or {}
+    claimed = raw_page_ctx.get("formBuilder") if isinstance(raw_page_ctx, dict) else None
+    if not isinstance(claimed, dict) or not claimed.get("enabled"):
+        return False
+    if identity is None or not getattr(identity, "is_authenticated", False):
+        return False
+    user = getattr(identity, "user", None)
+    if user is None:
+        return False
+    from app.utils.ai.ai_utils import authorize_form_builder_context
+
+    return authorize_form_builder_context(
+        sanitize_page_context(raw_page_ctx).get("formBuilder"),
+        user_id=int(user.id),
+        auth_source=getattr(identity, "auth_source", None),
+    ) is not None
+
+
 def parse_chat_request(
     data: Dict[str, Any],
     *,
     max_message_chars: Optional[int] = None,
+    identity: Any = None,
 ) -> Tuple[Optional[ChatRequestParsed], Optional[str], int]:
     """
     Parse and validate chat request payload.
+
+    ``identity`` is the resolved AI identity; the larger form-builder message cap is applied
+    only when it passes ``authorize_form_builder_context`` (AI-18) - a client-asserted
+    ``page_context.formBuilder.enabled`` alone never raises the cap.
 
     Returns:
         (parsed, error_message, status_code). If error_message is set, parsed is None.
@@ -373,13 +422,9 @@ def parse_chat_request(
         try:
             # Form-builder requests embed extracted document/image text and legitimately
             # need a much higher limit than the general chat UI.  Use a dedicated config
-            # key (AI_FORM_BUILDER_MAX_MESSAGE_CHARS) when the request comes from the
-            # form-builder panel; fall back to the general limit otherwise.
-            raw_page_ctx = data.get("page_context") or {}
-            is_form_builder = bool(
-                isinstance(raw_page_ctx, dict)
-                and raw_page_ctx.get("formBuilder", {}).get("enabled")
-            )
+            # key (AI_FORM_BUILDER_MAX_MESSAGE_CHARS) when the request comes from an
+            # AUTHORIZED form-builder panel; fall back to the general limit otherwise.
+            is_form_builder = _form_builder_cap_authorized(data, identity)
             if is_form_builder:
                 max_message_chars = int(
                     current_app.config.get("AI_FORM_BUILDER_MAX_MESSAGE_CHARS", 16000)
@@ -427,9 +472,11 @@ def parse_chat_request(
     conversation_history = data.get("conversationHistory") or []
     if not isinstance(conversation_history, list):
         conversation_history = []
-    if len(conversation_history) > MAX_CLIENT_CONVERSATION_HISTORY_ITEMS:
-        # Keep the most recent items (the client typically sends oldest->newest).
-        conversation_history = conversation_history[-MAX_CLIENT_CONVERSATION_HISTORY_ITEMS:]
+    # Keep the most recent items (the client typically sends oldest->newest) and bound the
+    # per-item and total size on every path (edit branch, anonymous, ...).
+    conversation_history = history_safety.bound_raw_history(
+        conversation_history, max_items=MAX_CLIENT_CONVERSATION_HISTORY_ITEMS
+    )
 
     client_message_id = data.get("client_message_id")
     if isinstance(client_message_id, str):
@@ -456,16 +503,49 @@ def parse_chat_request(
     return parsed, None, 0
 
 
-def _edit_branch_history(parsed: ChatRequestParsed) -> List[Dict[str, Any]]:
+def _load_stored_assistant_texts(conversation_id: str, user_id: int) -> List[str]:
+    """Server-persisted (non client-supplied) assistant replies, oldest first. Best effort."""
+    try:
+        rows = (
+            AIMessage.query.filter_by(conversation_id=conversation_id, user_id=user_id, role="assistant")
+            .order_by(AIMessage.created_at.asc(), AIMessage.id.asc())
+            .limit(MAX_CLIENT_CONVERSATION_HISTORY_ITEMS)
+            .all()
+        )
+    except Exception as e:
+        logger.debug("_load_stored_assistant_texts failed: %s", e)
+        return []
+    out: List[str] = []
+    for r in rows:
+        meta = r.meta if isinstance(r.meta, dict) else {}
+        if meta.get("client_supplied") or meta.get("imported") or meta.get("is_error"):
+            continue
+        out.append(r.content or "")
+    return out
+
+
+def _edit_branch_history(
+    parsed: ChatRequestParsed,
+    *,
+    stored_assistant_texts: Optional[List[str]] = None,
+) -> List[Dict[str, Any]]:
     """The client's transcript for an edit/retry branch, made safe to persist and send to the LLM.
 
     It ends with the message being (re)sent and was captured before DLP ran, so its user
     turns are masked and the trailing user turn becomes ``parsed.message``: the text the
     route's DLP gate already screened (and masked where needed).
+
+    Assistant turns are never trusted from the client (AI-4): where the conversation already
+    exists server-side a client assistant turn is trusted only if its text equals a reply the
+    server stored; any other assistant turn is DLP-masked, capped and flagged ``untrusted``. Only
+    ``isUser``/``message`` survive, so client-forged ``tool_digest``/``trace_id`` are dropped.
     """
-    history = mask_conversation_history(
+    history = history_safety.cap_history(
         parsed.conversation_history,
+        mask_user=True,
+        mask_assistant=True,
         form_builder_assistant=is_form_builder_assistant_context(parsed.page_context),
+        trusted_assistant_texts=stored_assistant_texts,
     )
     if history and is_user_history_entry(history[-1]):
         history[-1] = {**history[-1], "isUser": True, "message": parsed.message}
@@ -507,13 +587,17 @@ def resolve_conversation_and_history(
         except Exception as e:
             logger.debug("resolve_conversation_and_history debug log failed: %s", e)
     if parsed.branch_from_edit and conversation_id and history:
-        history = _edit_branch_history(parsed)
+        history = _edit_branch_history(
+            parsed,
+            stored_assistant_texts=_load_stored_assistant_texts(conversation_id, user_id),
+        )
         try:
             replace_conversation_messages(
                 conversation_id=conversation_id,
                 user_id=user_id,
                 history=history,
             )
+            history = history_safety.label_untrusted_for_llm(history)
         except Exception as e_replace:
             current_app.logger.debug(
                 "AI chat: failed to replace conversation on edit branch: %s", e_replace, exc_info=True
@@ -590,7 +674,9 @@ def apply_anonymous_rules(parsed: ChatRequestParsed) -> ChatRequestParsed:
         page_context=parsed.page_context,
         conversation_id=None,
         preferred_language=parsed.preferred_language,
-        conversation_history=mask_conversation_history(_sanitize_anonymous_history(parsed.conversation_history)),
+        conversation_history=mask_conversation_history(
+            _sanitize_anonymous_history(parsed.conversation_history), mask_assistant=True
+        ),
         client_message_id=None,
         branch_from_edit=False,
         sources_cfg=getattr(parsed, "sources_cfg", None),

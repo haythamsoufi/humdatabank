@@ -16,7 +16,7 @@ def sample_gold_set(*, per_locale: int = 400) -> Dict[str, Any]:
     """Build a commissioning file: English source + empty gold fields for humans."""
     from flask import current_app
 
-    from app.routes.admin.utilities.helpers import _translations_po_path
+    from app.utils.i18n.translation_paths import _translations_po_path
 
     try:
         import polib

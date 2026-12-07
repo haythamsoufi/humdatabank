@@ -13,8 +13,8 @@ const HIGHLIGHT_CLASS = 'completion-gap-highlight';
 const SECTION_HIGHLIGHT_CLASS = 'completion-gap-section';
 const BTN_ACTIVE_CLASS = 'completion-gap-active';
 
-const LABEL_SHOW = 'Show me what I missed';
-const LABEL_CLEAR = 'Clear highlights';
+const LABEL_SHOW = window.t('Show me what I missed');
+const LABEL_CLEAR = window.t('Clear highlights');
 
 const _t = (k) => (typeof window.t === 'function' ? window.t(k) : k);
 

@@ -96,7 +96,7 @@ function applyStaticFields(fields) {
         if (!block) {
             debugWarn(MODULE, `Static field block not found for item ${itemId}`);
             warnings.push({
-                message: 'Could not find this field on the form — its imported value was not applied.',
+                message: window.t('Could not find this field on the form — its imported value was not applied.'),
                 item_id: Number(itemId) || itemId,
             });
             continue;
@@ -104,7 +104,7 @@ function applyStaticFields(fields) {
         if (!applyFieldPayloadToBlock(block, fieldData)) {
             debugWarn(MODULE, `Failed to apply imported value for field ${itemId}`);
             warnings.push({
-                message: 'Could not apply the imported value for this field — please check it manually.',
+                message: window.t('Could not apply the imported value for this field — please check it manually.'),
                 item_id: Number(itemId) || itemId,
             });
             continue;
@@ -122,8 +122,8 @@ async function applyMatrices(matrices) {
 
     const handler = window.matrixHandler;
     if (!handler || typeof handler.setMatrixData !== 'function') {
-        debugWarn(MODULE, 'Matrix handler not available');
-        warnings.push('Could not apply imported matrix data — the matrix control is not available on this page.');
+        debugWarn(MODULE, window.t('Matrix handler not available'));
+        warnings.push(window.t('Could not apply imported matrix data — the matrix control is not available on this page.'));
         return { count, warnings };
     }
 
@@ -132,7 +132,7 @@ async function applyMatrices(matrices) {
         if (!applied) {
             debugWarn(MODULE, `Matrix ${itemId} not found on the page; imported data not applied`);
             warnings.push({
-                message: 'Could not apply imported data for this table — please check it manually.',
+                message: window.t('Could not apply imported data for this table — please check it manually.'),
                 item_id: Number(itemId) || itemId,
             });
             continue;
@@ -372,7 +372,7 @@ async function applyDynamicIndicators(dynamicEntries, repeatEntryMax = null) {
  */
 export async function applyUprExcelImportPayload(payload) {
     if (!payload || typeof payload !== 'object') {
-        throw new Error('Invalid import payload');
+        throw new Error(window.t('Invalid import payload'));
     }
 
     debugLog(MODULE, 'Applying UPR Excel import payload', payload);

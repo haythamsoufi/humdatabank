@@ -1,4 +1,6 @@
 // pages/api/health.js
+import { peekBackofficeApiKey } from '../../lib/serverApiKey';
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -7,7 +9,7 @@ export default async function handler(req, res) {
   try {
     // Test backend connectivity
     const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://backoffice-databank.fly.dev';
-    const API_KEY = process.env.NEXT_PUBLIC_API_KEY || '';
+    const apiKey = peekBackofficeApiKey(); // server-only; an empty key shows up as an unhealthy Backoffice (401)
 
     const testUrl = `${API_BASE_URL}/api/v1/countrymap?per_page=1`;
 
@@ -16,7 +18,7 @@ export default async function handler(req, res) {
       headers: {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
-        ...(API_KEY ? { Authorization: `Bearer ${API_KEY}` } : {}),
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       },
       signal: AbortSignal.timeout(10000), // 10 second timeout
     });

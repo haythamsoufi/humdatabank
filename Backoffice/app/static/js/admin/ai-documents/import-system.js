@@ -471,7 +471,7 @@ async function processSelectedDocuments() {
                 body: JSON.stringify({ submitted_document_ids: docIds }),
             });
             let result = null;
-            try { result = await response.json(); } catch (parseError) { throw new Error('Invalid response from server'); }
+            try { result = await response.json(); } catch (parseError) { throw new Error(window.t('Invalid response from server')); }
             if (!response.ok || !result || !result.success || !result.job_id) {
                 throw new Error((result && (result.error || result.message)) || ('HTTP ' + response.status));
             }

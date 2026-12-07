@@ -187,7 +187,7 @@ function refreshMultiSelectButtonTextFromContext(contextElement) {
         if (typedVal) labels.push(typedVal);
     }
 
-    parts.textSpan.textContent = labels.length > 0 ? labels.join(', ') : 'Select options...';
+    parts.textSpan.textContent = labels.length > 0 ? labels.join(', ') : window.t('Select options...');
 }
 
 function extractFieldId(name) {
@@ -210,7 +210,7 @@ export function appendOtherOptionToSelect(selectElement) {
     if (selectElement.querySelector(`option[value="${OTHER_SENTINEL}"]`)) return;
     const opt = document.createElement('option');
     opt.value = OTHER_SENTINEL;
-    opt.textContent = 'Other (please specify)...';
+    opt.textContent = window.t('Other (please specify)...');
     selectElement.appendChild(opt);
 }
 
@@ -231,7 +231,7 @@ export function appendOtherOptionToMultiDropdown(dropdown) {
 
     const span = document.createElement('span');
     span.className = 'ml-2 text-sm text-gray-500 italic';
-    span.textContent = 'Other (please specify)...';
+    span.textContent = window.t('Other (please specify)...');
 
     label.appendChild(cb);
     label.appendChild(span);

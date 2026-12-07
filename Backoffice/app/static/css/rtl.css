@@ -5,27 +5,28 @@ html[dir="rtl"] {
     font-family: 'Tajawal', sans-serif;
 }
 
-/* Preserve Font Awesome icons */
-html[dir="rtl"] .fas,
-html[dir="rtl"] .fa,
-html[dir="rtl"] .fab,
-html[dir="rtl"] .far,
-html[dir="rtl"] .fal {
-    font-family: "Font Awesome 6 Free", "Font Awesome 6 Pro", "Font Awesome 6 Brands" !important;
-}
-
 /* RTL positioning for Self-Reported label */
 html[dir="rtl"] .self-reported-label {
     right: auto !important;
     left: 0.5rem !important;
 }
 
-/* Ensure Tajawal is applied to all text elements in RTL */
-html[dir="rtl"] * {
+/* Tajawal on text elements in RTL (FE-19). This used to be a universal `html[dir="rtl"] *`
+   rule, which also overrode monospace blocks. :where() keeps the specificity at (0,1,1) like
+   before, so existing overrides keep working; code/pre/etc. are restored just below.
+   Faces are declared in fonts-tajawal.css (self-hosted woff2). */
+html[dir="rtl"] :where(body, div, span, p, a, label, li, td, th, small, strong, em, b,
+                       h1, h2, h3, h4, h5, h6, button, input, select, textarea, option) {
     font-family: 'Tajawal', sans-serif;
 }
 
-/* But preserve Font Awesome icons */
+html[dir="rtl"] :where(code, pre, kbd, samp, tt, .font-mono),
+html[dir="rtl"] :where(code, pre, kbd, samp, tt, .font-mono) * {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* Preserve Font Awesome icons. !important is required: other rules such as
+   `html[dir="rtl"] .chat-immersive *` set Tajawal with higher specificity. */
 html[dir="rtl"] .fas,
 html[dir="rtl"] .fa,
 html[dir="rtl"] .fab,

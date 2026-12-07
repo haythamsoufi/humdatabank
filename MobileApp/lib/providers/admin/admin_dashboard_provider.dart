@@ -73,8 +73,8 @@ class AdminDashboardProvider with ChangeNotifier {
           _error = null;
         } else {
           final error = _errorHandler.parseError(
-            error: Exception(
-                decoded['message'] ?? 'Failed to load dashboard stats'),
+            error: Exception(mobileErrorMessage(decoded,
+                fallback: 'Failed to load dashboard stats')),
             response: response,
             context: 'Admin Dashboard Stats',
           );
@@ -149,9 +149,8 @@ class AdminDashboardProvider with ChangeNotifier {
     if (response.statusCode == 400) {
       try {
         final decoded = decodeJsonObject(response.body);
-        if (decoded['error'] != null) {
-          return decoded['error'].toString();
-        }
+        final text = mobileErrorMessage(decoded);
+        if (text.isNotEmpty) return text;
       } catch (_) {}
       return 'Request could not be completed.';
     }
@@ -165,9 +164,8 @@ class AdminDashboardProvider with ChangeNotifier {
       if (mobileResponseIsSuccess(decoded)) {
         return null;
       }
-      if (decoded['error'] != null) {
-        return decoded['error'].toString();
-      }
+      final text = mobileErrorMessage(decoded);
+      if (text.isNotEmpty) return text;
     } catch (_) {}
 
     return 'Unable to send notification. Please try again.';

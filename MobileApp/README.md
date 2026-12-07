@@ -388,7 +388,7 @@ This URL is required when submitting the app to:
 - Google Play Store
 - Apple App Store
 
-For detailed information about data collection, usage, and user rights, please visit the Privacy Policy page or see [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
+For detailed information about data collection, usage, and user rights, please visit the Privacy Policy page or see [privacy-policy.md](docs/user-guide/privacy-policy.md).
 
 ## Architecture notes (routing, HTTP, shared UI)
 
@@ -402,8 +402,8 @@ For detailed information about data collection, usage, and user rights, please v
 
 **Proprietary — see repository LICENSE**
 
-This mobile app component is part of the Humanitarian Databank ecosystem. Licensing and authorized use are defined in [LICENSE](../../LICENSE); do not use or distribute outside the terms that apply to your deployment.
-This mobile app component is part of the IFRC Network Databank ecosystem, which is proprietary software developed by Haytham ALSOUFI as an individual and is licensed for use by the International Federation of Red Cross and Red Crescent Societies (IFRC) Secretariat and its network of National Societies. Use is restricted to the IFRC network only. See [LICENSE](../../LICENSE) for complete license terms.
+This mobile app component is part of the Humanitarian Databank ecosystem. Licensing and authorized use are defined in [LICENSE](../LICENSE); do not use or distribute outside the terms that apply to your deployment.
+This mobile app component is part of the IFRC Network Databank ecosystem, which is proprietary software developed by Haytham ALSOUFI as an individual and is licensed for use by the International Federation of Red Cross and Red Crescent Societies (IFRC) Secretariat and its network of National Societies. Use is restricted to the IFRC network only. See [LICENSE](../LICENSE) for complete license terms.
 
 For licensing inquiries, permissions, or questions about authorized use, please contact:
 Haytham ALSOUFI: haythamsoufi@outlook.com

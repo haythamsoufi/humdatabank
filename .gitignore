@@ -141,6 +141,10 @@ pnpm-debug.log*
 !.github/dependabot.yml
 !.github/ruleset-protect-main.json
 !.github/codeql/
+# Composite actions used by workflows (OPS-3): must be tracked or CI cannot resolve them
+!.github/actions/
+!.github/actions/**/*.yml
+!.github/actions/**/*.yaml
 
 # Root helper scripts (local only)
 /scripts/
@@ -154,6 +158,8 @@ pnpm-debug.log*
 # Exceptions — project-level config files that must be committed
 !pyproject.toml
 !.gitleaks.toml
+# Ruff config (OPS-9) - the *.toml rule above would otherwise hide it
+!Backoffice/ruff.toml
 /*.bat
 *.csv
 /*.py
@@ -216,3 +222,7 @@ Backoffice/azure/loadtest/logs/
 # Plugin-generated HTML reports (regenerated locally)
 Backoffice/plugins/pb_progress/visuals/report/output/*.html
 Backoffice/instance/uploads/pb_progress/**/output/*.html
+
+
+# P&B visuals debug output (OPS-18): regenerated locally, never commit
+Backoffice/plugins/ifrc/pb_progress/visuals/_debug_figures/

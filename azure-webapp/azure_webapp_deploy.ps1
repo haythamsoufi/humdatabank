@@ -1,13 +1,30 @@
-# Deploy IFRC Databank Backoffice container to Azure App Service (local CLI).
-# Mirrors .github/workflows/deploy-to-webapp.yml: build/push ACR image, update Web App, upload static assets.
+# Deploy IFRC Databank Backoffice container to Azure App Service from a workstation.
+#
+# BREAK-GLASS TOOL. The normal path is the GitHub workflow "Deploy to Webapp"
+# (.github/workflows/deploy-to-webapp.yml): it verifies CI, deploys by immutable SHA and smoke-tests.
+# This script follows the same rules unless you pass -BreakGlass:
+#   * deploys the immutable :<git sha> image (never the mutable staging|production tag), after
+#     recording the previous image so you can roll back;
+#   * refuses unless the working tree is clean and HEAD is pushed; PROD additionally needs the
+#     `main` branch, HEAD == origin/main, and a green "Backoffice CI gate" for HEAD (checked with gh);
+#   * STAGING may skip only the CI-gate check with -SkipCiCheck (same as the workflow's skip_ci_check).
+# -BreakGlass overrides every refusal above. It requires -Reason, an extra typed confirmation, prints a
+# warning and writes an AUDIT line (console + %TEMP%\azure_webapp_deploy_audit.log). Paste that line into the
+# incident ticket. It does NOT run the workflow's /health/ready smoke check: verify the deploy yourself.
 #
 # Usage (from repo root via azure_webapp_tools.bat or directly):
 #   .\azure-webapp\azure_webapp_deploy.ps1 -EnvironmentLabel STAGING -WebApp ifrc-databank-staging-2 `
 #       -ResourceGroup ifrctgo001rg -Subscription f585c1c3-801b-4641-8d7f-145aa50ffb04
+#   Exception path:  ... -BreakGlass -Reason "INC-1234: CI runners down, hotfix for login loop"
 #
-# Advanced: -ForceStaticUpload  -SkipBuild  -SkipStaticUpload  -ReleaseLabel v1.8
+# Advanced: -ForceStaticUpload  -SkipBuild (image :<sha> must already exist in ACR)  -SkipStaticUpload
+#           -ReleaseLabel v1.8  -EnableSshServer (SSH image variant :<sha>-ssh, staging troubleshooting only)
+#
+# Image build uses env var QUARTO_SHA256 (sha256 of the Quarto .deb, see Backoffice/Dockerfile); a warning is
+# printed when it is unset. Same value as the repository variable QUARTO_SHA256 used by the workflow.
 #
 # Optional: azure_webapp.local.env with AZURE_STORAGE_CONNECTION_STRING for static asset upload only.
+# Keep this file PowerShell 5.1 compatible and ASCII only (no ternary, ??, && or non-ASCII characters).
 
 param(
     [Parameter(Mandatory = $true)]
@@ -29,7 +46,15 @@ param(
     [string]$ReleaseLabel = '',
     [switch]$ForceStaticUpload,
     [switch]$SkipBuild,
-    [switch]$SkipStaticUpload
+    [switch]$SkipStaticUpload,
+
+    # Override the clean-tree / main / CI-gate refusals. Needs -Reason. Audited.
+    [switch]$BreakGlass,
+    [string]$Reason = '',
+    # STAGING only: skip just the "Backoffice CI gate" check (everything else still applies).
+    [switch]$SkipCiCheck,
+    # Build the image variant that includes sshd (tag :<sha>-ssh; the mutable tag is not moved).
+    [switch]$EnableSshServer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -299,6 +324,78 @@ function Invoke-BashScript {
     }
 }
 
+function Write-AuditLine {
+    param([string]$Mode, [string]$Detail)
+    $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $who = "$env:USERNAME@$([Environment]::MachineName)"
+    $line = "AUDIT azure_webapp_deploy mode=$Mode utc=$stamp user=$who env=$EnvironmentLabel webapp=$WebApp sha=$gitSha image=$imageDeploy $Detail"
+    Write-Host $line -ForegroundColor Magenta
+    try {
+        Add-Content -LiteralPath (Join-Path $env:TEMP 'azure_webapp_deploy_audit.log') -Value $line
+    } catch {
+        Write-Warn "Could not append to the local audit log: $($_.Exception.Message)"
+    }
+}
+
+function Get-CiGateConclusion {
+    # Returns 'success', another conclusion, 'none' (no such check run) or $null (could not query).
+    param([string]$Sha)
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { return $null }
+    $remote = Get-GitOutput -GitArgs @('remote', 'get-url', 'origin')
+    if ($remote -notmatch 'github\.com[:/](?<owner>[^/]+)/(?<repo>[^/.]+)') { return $null }
+    $slug = "$($Matches['owner'])/$($Matches['repo'])"
+    $oldEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $json = gh api "repos/$slug/commits/$Sha/check-runs?per_page=100" 2>$null
+        if ($LASTEXITCODE -ne 0) { return $null }
+        $parsed = ($json | Out-String) | ConvertFrom-Json
+    } catch {
+        return $null
+    } finally {
+        $ErrorActionPreference = $oldEap
+    }
+    $runs = @($parsed.check_runs | Where-Object { $_.name -eq 'Backoffice CI gate' } | Sort-Object -Property started_at -Descending)
+    if ($runs.Count -eq 0) { return 'none' }
+    if ($runs[0].status -ne 'completed') { return 'in_progress' }
+    return [string]$runs[0].conclusion
+}
+
+function Get-DeployGateViolations {
+    $violations = New-Object System.Collections.ArrayList
+    $branch = Get-GitOutput -GitArgs @('rev-parse', '--abbrev-ref', 'HEAD')
+    $dirty = Get-GitOutput -GitArgs @('status', '--porcelain')
+    if ($dirty) { [void]$violations.Add('working tree has uncommitted changes (the image would not match the SHA tag)') }
+
+    $fetchExit = Invoke-External { git -C $RepoRoot fetch --quiet origin }
+    if ($fetchExit -ne 0) { Write-Warn 'git fetch origin failed; remote comparisons below may be stale.' }
+
+    if ($EnvironmentLabel -eq 'PROD') {
+        if ($branch -ne 'main') { [void]$violations.Add("PROD deploys only from 'main' (current branch: $branch)") }
+        $originMain = Get-GitOutput -GitArgs @('rev-parse', 'origin/main')
+        if ($originMain -ne $gitSha) { [void]$violations.Add('HEAD is not origin/main (push/merge first, or pull)') }
+    } else {
+        $remoteBranches = Get-GitOutput -GitArgs @('branch', '-r', '--contains', $gitSha)
+        if (-not $remoteBranches) { [void]$violations.Add('HEAD is not on any remote branch (push it so CI can run)') }
+    }
+
+    $skipGate = ($SkipCiCheck.IsPresent -and $EnvironmentLabel -eq 'STAGING')
+    if ($SkipCiCheck.IsPresent -and $EnvironmentLabel -eq 'PROD') {
+        [void]$violations.Add('-SkipCiCheck is not allowed for PROD (use -BreakGlass with a -Reason)')
+    }
+    if ($skipGate) {
+        Write-Warn 'STAGING: skipping the "Backoffice CI gate" check (-SkipCiCheck).'
+    } else {
+        $gate = Get-CiGateConclusion -Sha $gitSha
+        if ($null -eq $gate) {
+            [void]$violations.Add('could not verify the "Backoffice CI gate" check (needs the gh CLI, signed in, and a GitHub origin)')
+        } elseif ($gate -ne 'success') {
+            [void]$violations.Add("the 'Backoffice CI gate' check for this commit is '$gate', not 'success'")
+        }
+    }
+    return $violations.ToArray()
+}
+
 Import-LocalEnvFile -Path $LocalEnvFile | Out-Null
 
 Write-Step 'Preflight'
@@ -329,6 +426,38 @@ Write-Ok "Git SHA: $gitSha"
 
 $imageTag = Get-EnvironmentImageTag -EnvironmentLabel $EnvironmentLabel
 
+# Immutable tag deployed to the Web App. The SSH variant has its own tag and never moves the mutable one.
+$shaTag = $gitSha
+if ($EnableSshServer) { $shaTag = "$gitSha-ssh" }
+$imageDeploy = "${AcrRegistry}/${ImageRepo}:$shaTag"
+
+Write-Step 'Deploy gates (same rules as the GitHub workflow)'
+$gateViolations = @(Get-DeployGateViolations)
+if ($gateViolations.Count -gt 0) {
+    foreach ($v in $gateViolations) { Write-Warn "gate: $v" }
+    if (-not $BreakGlass) {
+        Write-Err 'Refusing to deploy. Fix the points above, use the GitHub workflow "Deploy to Webapp", or - for a real emergency only - re-run with -BreakGlass -Reason "<ticket + why>".'
+        exit 1
+    }
+    if ([string]::IsNullOrWhiteSpace($Reason)) {
+        Write-Err '-BreakGlass requires -Reason "<ticket + why>".'
+        exit 1
+    }
+    Write-Host ''
+    Write-Warn '*** BREAK-GLASS DEPLOY: CI/main/clean-tree gates are being BYPASSED ***'
+    Write-Warn "Reason: $Reason"
+    $bg = Read-Host "Type 'BREAK-GLASS' to continue"
+    if ($bg -ne 'BREAK-GLASS') {
+        Write-Warn 'Break-glass deploy cancelled.'
+        exit 0
+    }
+    Write-AuditLine -Mode 'break-glass' -Detail ("bypassed=[" + ($gateViolations -join '; ') + "] reason=[" + $Reason + "]")
+} else {
+    if ($BreakGlass) { Write-Warn '-BreakGlass was set but no gate failed; deploying through the standard path.' }
+    Write-Ok 'All gates passed.'
+    Write-AuditLine -Mode 'standard' -Detail ''
+}
+
 if (-not $ReleaseLabel) {
     $ReleaseLabel = Read-Host "Release label for APP_VERSION [$DefaultReleaseLabel]"
     if ([string]::IsNullOrWhiteSpace($ReleaseLabel)) { $ReleaseLabel = $DefaultReleaseLabel }
@@ -349,7 +478,7 @@ if ($EnvironmentLabel -eq 'PROD') {
 
 $staticContainer = if ($EnvironmentLabel -eq 'PROD') { 'static' } else { 'static-staging' }
 $imageTagVersion = "${AcrRegistry}/${ImageRepo}:$imageTag"
-$imageTagSha = "${AcrRegistry}/${ImageRepo}:$gitSha"
+$imageTagSha = $imageDeploy
 $latestReleaseTag = Get-LatestReleaseTag -FallbackTag $ReleaseLabel
 
 $depsChanged = Test-FilesChangedSincePreviousCommit -Paths @(
@@ -368,16 +497,33 @@ if (-not $SkipBuild) {
     Invoke-AcrLogin -WebAppSubscription $Subscription
 
     Write-Step 'Build and push container image'
+    $quartoSha = [Environment]::GetEnvironmentVariable('QUARTO_SHA256')
+    if ([string]::IsNullOrWhiteSpace($quartoSha)) {
+        Write-Warn 'QUARTO_SHA256 is not set - the Quarto download in the image build is NOT checksum-verified (see Backoffice/Dockerfile).'
+        $quartoSha = ''
+    }
+    $sshFlag = 'false'
+    if ($EnableSshServer) {
+        $sshFlag = 'true'
+        Write-Warn "Building the SSH-enabled image variant ($shaTag); the mutable $imageTag tag is NOT updated."
+    }
     $buildArgs = @(
         'buildx', 'build',
         '--platform', 'linux/amd64',
         '--file', $Dockerfile,
-        '--tag', $imageTagVersion,
-        '--tag', $imageTagSha,
+        '--tag', $imageTagSha
+    )
+    if (-not $EnableSshServer) {
+        # Mutable convenience tag only; the Web App is pointed at the immutable SHA tag below.
+        $buildArgs += @('--tag', $imageTagVersion)
+    }
+    $buildArgs += @(
         '--build-arg', "ASSET_VERSION=$gitSha",
         '--build-arg', "GIT_SHA=$gitSha",
         '--build-arg', "RELEASE_VERSION=$ReleaseLabel",
         '--build-arg', "LATEST_RELEASE_TAG=$latestReleaseTag",
+        '--build-arg', "ENABLE_SSH_SERVER=$sshFlag",
+        '--build-arg', "QUARTO_SHA256=$quartoSha",
         '--build-arg', 'BUILDKIT_INLINE_CACHE=1',
         '--cache-from', "type=registry,ref=$BuildCacheRef",
         '--provenance=false',
@@ -395,16 +541,34 @@ if (-not $SkipBuild) {
         Write-Err 'Docker build/push failed.'
         exit 1
     }
-    Write-Ok "Pushed $imageTagVersion and $imageTagSha"
+    if ($EnableSshServer) {
+        Write-Ok "Pushed $imageTagSha"
+    } else {
+        Write-Ok "Pushed $imageTagSha and $imageTagVersion"
+    }
 } else {
-    Write-Warn 'SkipBuild set - assuming image already exists in ACR.'
+    Write-Warn 'SkipBuild set - checking that the SHA image already exists in ACR.'
+    $existsExit = Invoke-External { az acr repository show --name $AcrName --subscription $AcrSubscription --image "${ImageRepo}:$shaTag" --output none }
+    if ($existsExit -ne 0) {
+        Write-Err "Image ${ImageRepo}:$shaTag was not found in $AcrRegistry (or az is not signed in / lacks access). Build it first (omit -SkipBuild)."
+        exit 1
+    }
+    Write-Ok "Found ${ImageRepo}:$shaTag in ACR."
 }
 
 Write-Step 'Deploy container to Azure Web App'
+$previousImage = Get-AzCommandOutput -AzArgs @('webapp', 'config', 'show', '--name', $WebApp, '--resource-group', $ResourceGroup, '--query', 'linuxFxVersion', '--output', 'tsv')
+if ($previousImage) {
+    $previousImageName = $previousImage -replace '^DOCKER\|', ''
+    Write-Ok "Previous image (roll back to this if needed): $previousImageName"
+    Write-Host "  az webapp config container set --name $WebApp --resource-group $ResourceGroup --container-image-name $previousImageName" -ForegroundColor DarkGray
+} else {
+    Write-Warn 'Could not read the current image; note it from the portal before relying on rollback.'
+}
 az webapp config container set `
     --name $WebApp `
     --resource-group $ResourceGroup `
-    --container-image-name $imageTagVersion `
+    --container-image-name $imageTagSha `
     --output none
 if ($LASTEXITCODE -ne 0) {
     Write-Err 'Failed to set container image on Web App.'
@@ -416,7 +580,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Err 'Web App restart failed.'
     exit 1
 }
-Write-Ok "Web App '$WebApp' is pulling $imageTagVersion"
+Write-Ok "Web App '$WebApp' is pulling $imageTagSha"
 
 $shouldUploadStatic = $ForceStaticUpload.IsPresent
 if (-not $shouldUploadStatic -and -not $SkipStaticUpload) {
@@ -453,8 +617,9 @@ if ($shouldUploadStatic -and -not $SkipStaticUpload) {
 Write-Step 'Deploy complete'
 Write-Host "Environment : $EnvironmentLabel"
 Write-Host "Web App     : $WebApp"
-Write-Host "Image       : $imageTagVersion"
+Write-Host "Image       : $imageTagSha (immutable)"
 Write-Host "Git SHA     : $gitSha"
+Write-Host "Verify      : GET /health/ready must report git_sha=$gitSha (this script does not smoke-test)"
 Write-Host ''
 Write-Host 'Tail logs:' -ForegroundColor Cyan
 Write-Host "  az webapp log tail --name $WebApp --resource-group $ResourceGroup"

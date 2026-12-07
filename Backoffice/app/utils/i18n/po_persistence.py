@@ -35,7 +35,7 @@ def compile_po_to_mo(po_path: str) -> bool:
 
 def compile_locales(locales: list[str]) -> list[str]:
     """Compile MO files for *locales*. Returns locales successfully compiled."""
-    from app.routes.admin.utilities.helpers import _translations_po_path
+    from app.utils.i18n.translation_paths import _translations_po_path
 
     compiled: list[str] = []
     for locale in locales:
@@ -87,7 +87,7 @@ def finalize_translation_writes(
             logger.debug("bump_catalog_version failed: %s", exc)
 
     try:
-        from app.routes.admin.utilities.helpers import _translations_dir
+        from app.utils.i18n.translation_paths import _translations_dir
 
         touch_translation_sentinel(_translations_dir())
     except Exception as exc:

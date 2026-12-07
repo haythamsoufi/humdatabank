@@ -5,6 +5,10 @@ Paths, methods, path parameters, and authentication come from registered
 ``/api/v1`` routes and the ``_ep_auth`` / ``_ep_capability`` markers set by
 ``app.utils.auth``. Hand-written overlays (query parameters, response schemas)
 are merged on top so new routes show up without a manual spec edit.
+
+The same scanner builds the ``/api/mobile/v1`` document (``build_paths(...,
+prefix=MOBILE_API_PREFIX)``): mobile views carry ``_ep_auth`` of ``user`` / ``rbac``
+(set by ``mobile_auth_required``) and are public when the marker is absent.
 """
 from __future__ import annotations
 
@@ -14,6 +18,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 _SKIP_METHODS = frozenset({"HEAD", "OPTIONS"})
 _API_PREFIX = "/api/v1"
+MOBILE_API_PREFIX = "/api/mobile/v1"
 _CONVERTER = re.compile(r"<(?:([^:>]+):)?([^>]+)>")
 _AUTH_MENTION = re.compile(r"authentication|no auth|intentionally public|public read", re.I)
 
@@ -133,6 +138,17 @@ _OMITTED_PREFIXES = (
 )
 
 
+# Routes under an omitted prefix that nevertheless accept an API key (``_ep_auth`` of
+# api_key / api_key_or_session). They serve the first-party dashboard and are deliberately
+# not part of the integration contract. Every key-accepting ``/api/v1`` route must either
+# be in the generated spec or be listed here (guarded by tests/api/test_api_contracts.py).
+KEY_ROUTES_OMITTED_FROM_SPEC = frozenset({
+    "/users",
+    "/users/{user_id}",
+    "/quiz/leaderboard",
+})
+
+
 def is_omitted_from_spec(path: str) -> bool:
     """True when a live route is not part of the public integration contract."""
     for prefix in _OMITTED_PREFIXES:
@@ -141,11 +157,11 @@ def is_omitted_from_spec(path: str) -> bool:
     return False
 
 
-def flask_rule_to_openapi(rule: str) -> str:
+def flask_rule_to_openapi(rule: str, prefix: str = _API_PREFIX) -> str:
     """``/api/v1/indicator-bank/<int:indicator_id>`` -> ``/indicator-bank/{indicator_id}``."""
     path = rule
-    if path.startswith(_API_PREFIX):
-        path = path[len(_API_PREFIX):] or "/"
+    if path.startswith(prefix):
+        path = path[len(prefix):] or "/"
     path = _CONVERTER.sub(lambda match: "{" + match.group(2) + "}", path)
     if path != "/" and path.endswith("/"):
         path = path.rstrip("/")
@@ -168,8 +184,15 @@ def _path_parameters(rule: str) -> List[dict]:
 
 def _auth_mode(view) -> str:
     auth = _unwrap_attr(view, "_ep_auth")
+    # Explicit public wins over other wrappers (e.g. login_required around a marked view).
+    if auth == "public":
+        return "public"
     if auth in ("api_key", "api_key_or_session"):
         return auth
+    if auth == "rbac":
+        return "mobile_rbac"
+    if auth == "user":
+        return "mobile_user"
     if _has_login_required(view):
         return "session"
     return "public"
@@ -182,6 +205,9 @@ def _security_for(mode: str) -> List[dict]:
         return [{"BearerAuth": []}, {"ApiKeyAuth": []}, {"SessionAuth": []}]
     if mode == "session":
         return [{"SessionAuth": []}]
+    if mode in ("mobile_user", "mobile_rbac"):
+        # Bearer mobile JWT, or (see mobile_auth_required) a session cookie.
+        return [{"MobileBearerAuth": []}, {"SessionAuth": []}]
     return []
 
 
@@ -200,6 +226,19 @@ def _auth_blurb(view, mode: str, method: str) -> str:
             "Authentication: logged-in session cookie. An API key is not accepted, "
             "so Try it out on this page cannot call this route."
         )
+    elif mode in ("mobile_user", "mobile_rbac"):
+        text = (
+            "Authentication: `Authorization: Bearer <mobile access token>` from `POST /auth/token`, "
+            "or a logged-in session cookie (`mobile_auth_required` accepts both). "
+            "An API key is not accepted."
+        )
+        permissions = _unwrap_attr(view, "_ep_permissions")
+        if permissions:
+            codes = ", ".join(f"`{code}`" for code in permissions)
+            text += f" Requires RBAC permission: {codes}" + (" (any one of these)." if len(permissions) > 1 else ".")
+        if method not in ("get", "head"):
+            text += " Session-cookie writes also need `X-Mobile-Auth` or a CSRF token; Bearer requests skip CSRF."
+        return text
     else:
         text = "Authentication: none. This route is public."
     if capability:
@@ -270,11 +309,12 @@ def _base_responses(mode: str) -> Dict[str, Any]:
             "content": {"application/json": {"schema": {"type": "object"}}},
         },
         "400": {"$ref": "#/components/responses/BadRequest"},
+        "429": {"$ref": "#/components/responses/TooManyRequests"},
         "500": {"$ref": "#/components/responses/ServerError"},
     }
     if mode != "public":
         responses["401"] = {"$ref": "#/components/responses/Unauthorized"}
-    if mode in ("api_key", "api_key_or_session"):
+    if mode in ("api_key", "api_key_or_session", "mobile_rbac"):
         responses["403"] = {"$ref": "#/components/responses/Forbidden"}
     return responses
 
@@ -284,7 +324,7 @@ def _auto_operation(view, rule: str, method: str, path: str, operation_id: str) 
     mode = _auth_mode(view)
     description = doc.strip()
     blurb = _auth_blurb(view, mode, method)
-    if not _AUTH_MENTION.search(description):
+    if mode.startswith("mobile_") or not _AUTH_MENTION.search(description):
         description = (description + "\n\n" + blurb).strip()
     elif _unwrap_attr(view, "_ep_capability") and f"`{_unwrap_attr(view, '_ep_capability')}`" not in description:
         description = (description + "\n\n" + blurb).strip()
@@ -346,9 +386,9 @@ def _merge_operation(auto: dict, overlay: Optional[dict]) -> dict:
     return merged
 
 
-def iter_v1_rules(app):
+def iter_v1_rules(app, prefix: str = _API_PREFIX):
     for rule in app.url_map.iter_rules():
-        if not rule.rule.startswith(_API_PREFIX + "/") and rule.rule != _API_PREFIX:
+        if not rule.rule.startswith(prefix + "/") and rule.rule != prefix:
             continue
         methods = sorted(m.lower() for m in (rule.methods or set()) - _SKIP_METHODS)
         if not methods:
@@ -359,15 +399,21 @@ def iter_v1_rules(app):
         yield rule, view, methods
 
 
-def build_paths(app, overlays: Optional[Dict[str, dict]] = None) -> Dict[str, dict]:
-    """OpenAPI paths for documented ``/api/v1`` routes."""
+def build_paths(
+    app,
+    overlays: Optional[Dict[str, dict]] = None,
+    prefix: str = _API_PREFIX,
+    tag_for=None,
+) -> Dict[str, dict]:
+    """OpenAPI paths for documented routes under ``prefix`` (``/api/v1`` by default)."""
     overlays = overlays or {}
     paths: Dict[str, dict] = {}
     used_ids: set = set()
+    mobile = prefix == MOBILE_API_PREFIX
 
-    for rule, view, methods in iter_v1_rules(app):
-        path = flask_rule_to_openapi(rule.rule)
-        if is_omitted_from_spec(path):
+    for rule, view, methods in iter_v1_rules(app, prefix):
+        path = flask_rule_to_openapi(rule.rule, prefix)
+        if not mobile and is_omitted_from_spec(path):
             continue
         path_item = paths.setdefault(path, {})
         name = getattr(view, "__name__", None) or rule.endpoint.rsplit(".", 1)[-1]
@@ -375,6 +421,8 @@ def build_paths(app, overlays: Optional[Dict[str, dict]] = None) -> Dict[str, di
         for method in methods:
             operation_id = _operation_id(name, method, multi, used_ids)
             auto = _auto_operation(view, rule.rule, method, path, operation_id)
+            if tag_for is not None:
+                auto["tags"] = [tag_for(path)]
             key = f"{method.upper()} {path}"
             path_item[method] = _merge_operation(auto, overlays.get(key))
     return paths

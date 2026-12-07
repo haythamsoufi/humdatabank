@@ -99,7 +99,7 @@
                         {% set details_url = details_tpl|replace('{id}', field.source_indicator_from_bank.id|string) %}
                         <div class="indicator-link mt-2 pt-2 border-t border-gray-200">
                             <a href="{{ details_url }}"
-                               target="_blank"
+                               target="_blank" rel="noopener noreferrer"
                                class="inline-flex items-center text-blue-600 hover:text-blue-800 text-sm font-medium">
                                 <i class="fas fa-external-link-alt mr-1"></i>
                                 {{ _('View Full Details') }}
@@ -152,7 +152,7 @@
                             class="w-5 h-5 flex items-center justify-center text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition-colors propose-changes-btn"
                             data-indicator-id="{{ field.source_indicator_from_bank.id if field.source_indicator_from_bank else '' }}"
                             data-indicator-name="{{ field_display_label or field_label or _('Unknown Indicator')|forceescape }}"
-                            title="{{ _('Propose changes to this indicator')|forceescape }}">
+                            title="{{ _('Propose changes to this indicator')|forceescape }}" aria-label="{{ _('Propose changes to this indicator')|forceescape }}">
                         <i class="fas fa-lightbulb text-xs"></i>
                     </button>
                     {% endif %}
@@ -160,7 +160,7 @@
                             class="w-5 h-5 flex items-center justify-center text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition-colors delete-dynamic-indicator-btn"
                             data-assignment-id="{{ field.dynamic_assignment_id }}"
                             data-indicator-name="{{ field_display_label or field_label or _('Unknown Indicator')|forceescape }}"
-                            title="{{ _('Remove this indicator')|forceescape }}">
+                            title="{{ _('Remove this indicator')|forceescape }}" aria-label="{{ _('Remove this indicator')|forceescape }}">
                         <i class="fas fa-trash"></i>
                     </button>
                 </div>
@@ -198,15 +198,15 @@
             </div>
             <div class="disaggregation-inputs" data-parent-id="{{ field.id }}" data-item-type="dynamic" data-mode="sex" {% if 'sex' != current_reporting_mode %}style="display: none;"{% endif %}>
                 <p class="block text-sm font-medium text-gray-700 mb-2">{{ _('By Sex:') }}</p>
-                <table class="min-w-full border-collapse border border-gray-300 text-xs"><thead><tr>{% for sex_cat in field.effective_sex_categories %}<th class="border border-gray-300 px-2 py-1 bg-gray-100 text-center font-medium text-gray-600">{{ _(sex_cat) }}</th>{% endfor %}</tr></thead><tbody><tr>{% for sex_cat in field.effective_sex_categories %}{% set sex_slug = sex_cat|lower|replace(' ', '_')|replace('-', '_') %}<td class="border border-gray-300"><input type="number" name="dynamic_{{ field.dynamic_assignment_id }}_sex_{{ sex_slug }}" value="{{ current_values.get(sex_slug, '') |strip_commas }}" {% if not can_edit %}disabled{% endif %}></td>{% endfor %}</tr></tbody></table>
+                <table class="min-w-full border-collapse border border-gray-300 text-xs"><thead><tr>{% for sex_cat in field.effective_sex_categories %}<th scope="col" class="border border-gray-300 px-2 py-1 bg-gray-100 text-center font-medium text-gray-600">{{ _(sex_cat) }}</th>{% endfor %}</tr></thead><tbody><tr>{% for sex_cat in field.effective_sex_categories %}{% set sex_slug = sex_cat|lower|replace(' ', '_')|replace('-', '_') %}<td class="border border-gray-300"><input type="number" aria-label="{{ _(sex_cat)|forceescape }}" name="dynamic_{{ field.dynamic_assignment_id }}_sex_{{ sex_slug }}" value="{{ current_values.get(sex_slug, '') |strip_commas }}" {% if not can_edit %}disabled{% endif %}></td>{% endfor %}</tr></tbody></table>
             </div>
             <div class="disaggregation-inputs" data-parent-id="{{ field.id }}" data-item-type="dynamic" data-mode="age" {% if 'age' != current_reporting_mode %}style="display: none;"{% endif %}>
                 <p class="block text-sm font-medium text-gray-700 mb-2">{{ _('By Age:') }}</p>
-                <table class="min-w-full border-collapse border border-gray-300 text-xs"><thead><tr>{% for age_group in field.effective_age_groups %}{% set age_slug = slugify_age_group(age_group) %}<th class="border border-gray-300 px-2 py-1 bg-gray-100 text-center font-medium text-gray-600 whitespace-nowrap">{{ _(age_group) }}</th>{% endfor %}</tr></thead><tbody><tr>{% for age_group in field.effective_age_groups %}{% set age_slug = slugify_age_group(age_group) %}<td class="border border-gray-300"><input type="number" name="dynamic_{{ field.dynamic_assignment_id }}_age_{{ age_slug }}" value="{{ current_values.get(age_slug, '') |strip_commas }}" {% if not can_edit %}disabled{% endif %}></td>{% endfor %}</tr></tbody></table>
+                <table class="min-w-full border-collapse border border-gray-300 text-xs"><thead><tr>{% for age_group in field.effective_age_groups %}{% set age_slug = slugify_age_group(age_group) %}<th scope="col" class="border border-gray-300 px-2 py-1 bg-gray-100 text-center font-medium text-gray-600 whitespace-nowrap">{{ _(age_group) }}</th>{% endfor %}</tr></thead><tbody><tr>{% for age_group in field.effective_age_groups %}{% set age_slug = slugify_age_group(age_group) %}<td class="border border-gray-300"><input type="number" aria-label="{{ _(age_group)|forceescape }}" name="dynamic_{{ field.dynamic_assignment_id }}_age_{{ age_slug }}" value="{{ current_values.get(age_slug, '') |strip_commas }}" {% if not can_edit %}disabled{% endif %}></td>{% endfor %}</tr></tbody></table>
             </div>
             <div class="disaggregation-inputs" data-parent-id="{{ field.id }}" data-item-type="dynamic" data-mode="sex_age" {% if 'sex_age' != current_reporting_mode %}style="display: none;"{% endif %}>
                 <p class="block text-sm font-medium text-gray-700 mb-2">{{ _('By Sex and Age:') }}</p>
-                <table class="min-w-full border-collapse border border-gray-300 text-xs"><thead><tr><th class="border border-gray-300 px-2 py-1 bg-gray-100 text-left font-medium text-gray-600">{{ _('Sex') }}</th>{% for age_group in field.effective_age_groups %}{% set age_slug = slugify_age_group(age_group) %}<th class="border border-gray-300 px-2 py-1 bg-gray-100 text-center font-medium text-gray-600 whitespace-nowrap">{{ _(age_group) }}</th>{% endfor %}</tr></thead><tbody>{% for sex_cat in config.DEFAULT_SEX_CATEGORIES %}{% set sex_slug = sex_cat|lower|replace(' ', '_')|replace('-', '_') %}<tr><td class="border border-gray-300 px-2 py-1 font-medium text-gray-700 bg-gray-50">{{ _(sex_cat) }}</td>{% for age_group in field.effective_age_groups %}{% set age_slug = slugify_age_group(age_group) %}{% set field_name_sa = "dynamic_" ~ field.dynamic_assignment_id ~ "_sexage_" ~ sex_slug ~ "_" ~ age_slug %}{% set value_key_sa = sex_slug ~ "_" ~ age_slug %}<td class="border border-gray-300"><input type="number" name="{{ field_name_sa }}" value="{{ current_values.get(value_key_sa, '') |strip_commas }}" {% if not can_edit %}disabled{% endif %}></td>{% endfor %}</tr>{% endfor %}</tbody></table>
+                <table class="min-w-full border-collapse border border-gray-300 text-xs"><thead><tr><th scope="col" class="border border-gray-300 px-2 py-1 bg-gray-100 text-left font-medium text-gray-600">{{ _('Sex') }}</th>{% for age_group in field.effective_age_groups %}{% set age_slug = slugify_age_group(age_group) %}<th scope="col" class="border border-gray-300 px-2 py-1 bg-gray-100 text-center font-medium text-gray-600 whitespace-nowrap">{{ _(age_group) }}</th>{% endfor %}</tr></thead><tbody>{% for sex_cat in config.DEFAULT_SEX_CATEGORIES %}{% set sex_slug = sex_cat|lower|replace(' ', '_')|replace('-', '_') %}<tr><th scope="row" class="border border-gray-300 px-2 py-1 font-medium text-gray-700 bg-gray-50 text-left">{{ _(sex_cat) }}</th>{% for age_group in field.effective_age_groups %}{% set age_slug = slugify_age_group(age_group) %}{% set field_name_sa = "dynamic_" ~ field.dynamic_assignment_id ~ "_sexage_" ~ sex_slug ~ "_" ~ age_slug %}{% set value_key_sa = sex_slug ~ "_" ~ age_slug %}<td class="border border-gray-300"><input type="number" aria-label="{{ (_(sex_cat) ~ ', ' ~ _(age_group))|forceescape }}" name="{{ field_name_sa }}" value="{{ current_values.get(value_key_sa, '') |strip_commas }}" {% if not can_edit %}disabled{% endif %}></td>{% endfor %}</tr>{% endfor %}</tbody></table>
             </div>
 
             {% if field.indirect_reach %}

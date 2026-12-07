@@ -549,7 +549,7 @@ def compile_locale_from_db(locale: str) -> int:
     import polib
 
     from app.models.translation_quality import TranslationString
-    from app.routes.admin.utilities.helpers import (
+    from app.utils.i18n.translation_paths import (
         _translations_po_path,
         _translations_pot_path,
     )
@@ -664,7 +664,7 @@ def bump_catalog_version() -> Optional[int]:
 
 
 def _marker_path() -> str:
-    from app.routes.admin.utilities.helpers import _translations_dir
+    from app.utils.i18n.translation_paths import _translations_dir
 
     return os.path.join(_translations_dir(), CATALOG_VERSION_MARKER)
 
@@ -781,7 +781,7 @@ def load_pot_msgids() -> Tuple[set, Dict[str, str]]:
     """Return (msgid set, source-page map) from messages.pot. Obsolete POT rows are ignored."""
     import polib
 
-    from app.routes.admin.utilities.helpers import _extract_page_name, _translations_pot_path
+    from app.utils.i18n.translation_paths import _extract_page_name, _translations_pot_path
 
     pot_ids: set = set()
     sources: Dict[str, str] = {}
@@ -808,7 +808,7 @@ def load_catalog_grid(languages: Iterable[str], language_names: Dict[str, str]) 
     import polib
 
     from app.models.translation_quality import TranslationString
-    from app.routes.admin.utilities.helpers import _entry_to_display_msgstr, _extract_page_name, _translations_po_path
+    from app.utils.i18n.translation_paths import _entry_to_display_msgstr, _extract_page_name, _translations_po_path
 
     langs = [str(l) for l in languages if l]
     pot_ids, msgid_sources = load_pot_msgids()
@@ -893,7 +893,7 @@ def _catalog_locales() -> List[str]:
 def catalog_removed_msgids() -> set:
     """Msgids the manage-translations grid treats as removed (not in the current .pot)."""
     from app.models.translation_quality import TranslationString
-    from app.routes.admin.utilities.helpers import _translations_po_path
+    from app.utils.i18n.translation_paths import _translations_po_path
 
     pot_ids, _sources = load_pot_msgids()
     if not pot_ids:
@@ -933,7 +933,7 @@ def purge_removed_strings(msgid: Optional[str] = None) -> Dict[str, Any]:
     never deleted, even if a stale #~ copy exists.
     """
     from app.models.translation_quality import TranslationString
-    from app.routes.admin.utilities.helpers import _translations_po_path
+    from app.utils.i18n.translation_paths import _translations_po_path
     from app.utils.i18n.po_lock import po_file_lock
     from app.utils.i18n.po_persistence import finalize_translation_writes
 
@@ -1019,7 +1019,7 @@ def import_from_po_files(
     import polib
 
     from app.models.translation_quality import TranslationString
-    from app.routes.admin.utilities.helpers import _translations_po_path
+    from app.utils.i18n.translation_paths import _translations_po_path
 
     if locales is None:
         locales = current_app.config.get("SUPPORTED_LANGUAGES") or ["en", "fr", "es", "ar", "ru", "zh"]
@@ -1222,7 +1222,7 @@ def _sync_po_entry(
     msgstr_plural: Optional[dict] = None,
 ) -> None:
     """Keep the .po artifact in sync so Flask-Babel .mo compile stays unchanged."""
-    from app.routes.admin.utilities.helpers import _translations_po_path
+    from app.utils.i18n.translation_paths import _translations_po_path
     from app.utils.i18n.po_persistence import save_po_locked
 
     po_path = _translations_po_path(locale)
@@ -1261,7 +1261,7 @@ def _sync_po_entries_bulk(locale: str, msgid_to_msgstr: Dict[str, str]) -> int:
     Used by upsert_batch to avoid the O(n) load-mutate-save-per-item cost that
     calling _sync_po_entry in a loop would incur.
     """
-    from app.routes.admin.utilities.helpers import _translations_po_path
+    from app.utils.i18n.translation_paths import _translations_po_path
     from app.utils.i18n.po_persistence import save_po_locked
 
     po_path = _translations_po_path(locale)
@@ -1298,7 +1298,7 @@ def _read_po_fallback(msgid: str, locale: str) -> str:
     try:
         import polib
 
-        from app.routes.admin.utilities.helpers import _translations_po_path
+        from app.utils.i18n.translation_paths import _translations_po_path
 
         po_path = _translations_po_path(locale)
         if not os.path.exists(po_path):

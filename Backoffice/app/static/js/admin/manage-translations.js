@@ -1451,7 +1451,7 @@
 
             // Submit form using a base64-wrapped payload to avoid WAF false positives on msgid/msgstr content.
             var payloadObj = window.formDataToJson ? window.formDataToJson(form) : null;
-            if (!payloadObj) throw new Error('JSON payload helper is not available');
+            if (!payloadObj) throw new Error(window.t('JSON payload helper is not available'));
             var csrfToken = (payloadObj && payloadObj.csrf_token) ? String(payloadObj.csrf_token) : '';
             var payloadB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payloadObj))));
             var fetchFn = (window.getFetch && window.getFetch()) || fetch;

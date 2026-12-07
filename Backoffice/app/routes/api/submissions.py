@@ -36,7 +36,7 @@ from app.services.security.api_authentication import (
     redact_request_params,
     _get_user_allowed_country_ids,
 )
-from app.utils.api.api_pagination import validate_pagination_params
+from app.utils.api.api_pagination import session_row_cap, validate_pagination_params, wants_pagination
 from app.utils.api.api_formatting import format_form_data_response
 from app.utils.api.api_serialization import format_indicator_details
 from app.services import get_assignments_for_country
@@ -73,7 +73,8 @@ def get_submissions():
         elevated_access, auth_user, api_key_record = auth_result
 
         # Key-authenticated callers (scoped or not) always get a bounded, paginated response
-        should_paginate = elevated_access or api_key_record is not None
+        # (session callers may opt in with page/per_page; otherwise they get a row-capped list)
+        should_paginate = elevated_access or api_key_record is not None or wants_pagination(request.args)
 
         # Validate pagination parameters
         if should_paginate:
@@ -213,6 +214,9 @@ def get_submissions():
         if should_paginate:
             offset = (page - 1) * per_page
             base_ordered = base_ordered.offset(offset).limit(per_page)
+        else:
+            # Session auth without paging params: bounded list; `total_items` stays the real count.
+            base_ordered = base_ordered.limit(session_row_cap())
 
         page_rows = db.session.execute(base_ordered).mappings().all()
 
@@ -322,7 +326,8 @@ def get_submissions():
             'total_items': total_items,
             'total_pages': None,
             'current_page': None,
-            'per_page': None
+            'per_page': None,
+            'truncated': total_items > session_row_cap(),
         })
     except Exception as e:
         error_id = str(uuid.uuid4())

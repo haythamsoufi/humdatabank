@@ -176,8 +176,8 @@
     background: linear-gradient(
         90deg,
         transparent 0%,
-        color-mix(in srgb, var(--btn-primary, #0d9488) 55%, transparent) 35%,
-        color-mix(in srgb, var(--btn-primary, #0d9488) 55%, transparent) 65%,
+        color-mix(in srgb, var(--btn-primary, #0f766e) 55%, transparent) 35%,
+        color-mix(in srgb, var(--btn-primary, #0f766e) 55%, transparent) 65%,
         transparent 100%
     );
     opacity: 0.5;
@@ -880,7 +880,7 @@
 
 /* Color variants for professional action buttons (use theme.css variables for global customization) */
 .professional-action-btn-green {
-    background: var(--btn-success, #16a34a);
+    background: var(--btn-success, #15803d);
     color: white;
     border-color: transparent;
 }
@@ -979,7 +979,7 @@
 }
 
 .professional-action-btn-blue {
-    background: var(--btn-primary, #0d9488);
+    background: var(--btn-primary, #0f766e);
     color: white;
     border-color: transparent;
 }

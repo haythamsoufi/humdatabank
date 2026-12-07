@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Tuple
 
 from app import db
 from app.models import User
+from app.utils.database.sql_utils import ilike_equals, ilike_prefix
 from app.models.rbac import ROLE_KIND_GROUP, RbacRole, RbacUserRole
 
 from ..plugin import NSD_ADMIN_ROLE, NSD_PM_PERMISSION
@@ -71,7 +72,7 @@ def ensure_access_group(code: str, name: str, description: str = "") -> RbacRole
         group = (
             RbacRole.query.filter(
                 RbacRole.kind == ROLE_KIND_GROUP,
-                RbacRole.name.ilike(name.rstrip("s") + "%"),
+                ilike_prefix(RbacRole.name, name.rstrip("s")),
             ).first()
         )
     if group is None:
@@ -165,7 +166,7 @@ def ensure_contact_user(
     if not email_clean or "@" not in email_clean:
         raise ValueError("email required")
 
-    user = User.query.filter(User.email.ilike(email_clean)).first()
+    user = User.query.filter(ilike_equals(User.email, email_clean)).first()
     created = False
     if user is None:
         display = (name or "").strip() or email_clean.split("@", 1)[0]

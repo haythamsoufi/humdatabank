@@ -206,7 +206,10 @@ class TestLogPlatformError:
         from app.extensions import limiter
         previous = limiter.enabled
         limiter.enabled = False
-        yield
+        # Fingerprint dedupe lives in the shared auth-state store and would suppress
+        # repeats of the same URL across tests; it has its own tests below.
+        with patch("app.routes.api.error_log._platform_error_should_record", return_value=True):
+            yield
         limiter.enabled = previous
 
     def _post(self, client, payload, headers=None):
@@ -278,6 +281,30 @@ class TestLogPlatformError:
         assert "worker_metrics" in ctx
         assert "likely_causes" in ctx
         assert "HTTP 504" in captured.get("description", "")
+
+    def test_untrusted_report_is_medium_severity_and_never_notifies_admins(self, client, db_session):
+        """SEC-13: an unauthenticated report must not raise a high alert or email admins."""
+        captured = {}
+
+        with patch(
+            "app.services.security.monitoring.SecurityMonitor.log_security_event",
+            side_effect=lambda **kw: captured.update(kw),
+        ):
+            resp = self._post(client, {"error_code": 503, "url": "https://databank.ifrc.org/x"})
+        assert resp.status_code == 200
+        assert captured["severity"] == "medium"
+        assert captured["notify_admins"] is False
+        assert captured["context_data"]["untrusted_client_report"] is True
+
+    def test_duplicate_report_is_suppressed_and_not_logged(self, client, db_session):
+        """SEC-13: a repeat inside the window does not create another event."""
+        with patch("app.routes.api.error_log._platform_error_should_record", return_value=False), patch(
+            "app.services.security.monitoring.SecurityMonitor.log_security_event"
+        ) as log_event:
+            resp = self._post(client, {"error_code": 504, "url": "https://databank.ifrc.org/x"})
+        assert resp.status_code == 200
+        assert "suppressed" in resp.get_json()["message"].lower()
+        log_event.assert_not_called()
 
     def test_504_diagnostics_not_added_for_403(self, client, db_session):
         captured = {}

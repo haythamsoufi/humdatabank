@@ -20,11 +20,19 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app.py .
 
+# Unprivileged runtime user (SEC-16). /models is created and owned by it *in the image* so a
+# freshly created named volume inherits that ownership. If you reuse a volume created by an older
+# root-owned image, run once: docker run --rm -v <volume>:/models busybox chown -R 10001:10001 /models
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /home/app --create-home --shell /usr/sbin/nologin app
+
 # Model cache (downloaded HF weights + converted CTranslate2 model). Mount a
 # named volume here in docker-compose.yml so restarts skip the multi-minute
 # download/conversion step.
-RUN mkdir -p /models
+RUN mkdir -p /models && chown -R app:app /models
 ENV NLLB_CACHE_DIR=/models
+
+USER app
 
 EXPOSE 9100
 

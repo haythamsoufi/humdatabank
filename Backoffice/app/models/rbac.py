@@ -152,11 +152,10 @@ class RbacAccessGrant(db.Model):
         # Enforce valid scope payload shape.
         #
         # NOTE: True uniqueness for grants is enforced in PostgreSQL via partial
-        # unique indexes per scope_kind (see Alembic migration
-        # `fix_rbac_access_grant_integrity.py`). We intentionally do NOT model
-        # those partial indexes here to avoid misleading ORM-level constraints
-        # (the old "unique across nullable columns" approach is not correct in
-        # PostgreSQL).
+        # unique indexes per scope_kind (migrations `fix_rbac_access_grant_integrity.py`
+        # and `add_rbac_language_scope.py`). They are declared below with the same names
+        # and predicates so Alembic autogenerate does not propose dropping them (DB-2).
+        # (A plain unique-across-nullable-columns constraint would be wrong in PostgreSQL.)
         db.CheckConstraint(
             """
             (
@@ -190,6 +189,21 @@ class RbacAccessGrant(db.Model):
         db.Index("ix_rbac_access_grant_scope_assignment", "scope_kind", "assigned_form_id"),
         db.Index("ix_rbac_access_grant_scope_entity", "scope_kind", "entity_type", "entity_id"),
         db.Index("ix_rbac_access_grant_scope_language", "scope_kind", "language_code"),
+        # FK indexes (DB-3): ON DELETE CASCADE from form_template / assigned_form / user.
+        db.Index("ix_rbac_access_grant_template_id", "template_id"),
+        db.Index("ix_rbac_access_grant_assigned_form_id", "assigned_form_id"),
+        db.Index("ix_rbac_access_grant_created_by_user_id", "created_by_user_id"),
+        # Partial unique indexes (one grant per principal/permission/scope target).
+        db.Index("uq_rbac_access_grant_global", "principal_type", "principal_id", "permission_id",
+                 unique=True, postgresql_where=db.text("scope_kind = 'global'")),
+        db.Index("uq_rbac_access_grant_entity", "principal_type", "principal_id", "permission_id",
+                 "entity_type", "entity_id", unique=True, postgresql_where=db.text("scope_kind = 'entity'")),
+        db.Index("uq_rbac_access_grant_template", "principal_type", "principal_id", "permission_id",
+                 "template_id", unique=True, postgresql_where=db.text("scope_kind = 'template'")),
+        db.Index("uq_rbac_access_grant_assignment", "principal_type", "principal_id", "permission_id",
+                 "assigned_form_id", unique=True, postgresql_where=db.text("scope_kind = 'assignment'")),
+        db.Index("uq_rbac_access_grant_language", "principal_type", "principal_id", "permission_id",
+                 "language_code", unique=True, postgresql_where=db.text("scope_kind = 'language'")),
     )
 
     def __repr__(self) -> str:  # pragma: no cover

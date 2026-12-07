@@ -128,7 +128,13 @@
             delBtn.addEventListener('click', function () {
                 var u = delBtn.getAttribute('data-project-delete-url');
                 if (!u) return;
-                if (!window.confirm('Delete this project?')) return;
+                var confirmMsg = delBtn.getAttribute('data-confirm') || window.t('Delete this project?');
+                if (typeof window.showDangerConfirmation !== 'function') return;
+                window.showDangerConfirmation(confirmMsg, function () { doDeleteProject(u); });
+            });
+        }
+
+        function doDeleteProject(u) {
                 fetchFn()(u, {
                     method: 'POST',
                     headers: {
@@ -148,11 +154,10 @@
                             closeModalShell();
                             window.location.reload();
                         } else {
-                            var msg = (data && (data.error || data.message)) || 'Could not delete the project.';
+                            var msg = (data && (data.error || data.message)) || window.t('Could not delete the project.');
                             if (window.__clientWarn) window.__clientWarn(String(msg));
                         }
                     });
-            });
         }
     }
 

@@ -921,11 +921,11 @@
         function loadPreview() {
             if (!previewContainer) return;
             if (!userDeletionPreviewUrl) {
-                previewContainer.innerHTML = '<div class="text-red-600">' + cfg.t.couldNotLoadPreview + '</div>';
+                previewContainer.innerHTML = '<div class="text-red-600">' + escapeHtml(cfg.t.couldNotLoadPreview) + '</div>';
                 confirmBtn.disabled = false;
                 return;
             }
-            previewContainer.innerHTML = '<div>' + cfg.t.loadingText + '</div>';
+            previewContainer.innerHTML = '<div>' + escapeHtml(cfg.t.loadingText) + '</div>';
             if (unassignContainer) unassignContainer.innerHTML = '';
             confirmBtn.disabled = true;
 
@@ -933,7 +933,7 @@
             doFetch(userDeletionPreviewUrl)
                 .then(function(r) {
                     window.__clientLog && window.__clientLog('[user_form] delete preview status', r.status);
-                    if (!r.ok) throw new Error('Preview request failed with status ' + r.status);
+                    if (!r.ok) throw new Error(window.tf('Preview request failed with status %(status)s', { status: r.status }));
                     return r.json();
                 })
                 .then(function(resp) {
@@ -943,6 +943,9 @@
                         confirmBtn.disabled = false;
                         return;
                     }
+
+                    var tokenInput = document.getElementById('deleteUserConfirmationToken');
+                    if (tokenInput) tokenInput.value = resp.confirmation_token || '';
 
                     var del = (resp.preview && resp.preview.will_delete) || {};
                     var unassign = (resp.preview && resp.preview.will_unassign) || {};
@@ -954,7 +957,7 @@
                             listHtml += '<li>' + escapeHtml(String(k).replaceAll('_', ' ')) + ': ' + escapeHtml(String(del[k])) + '</li>';
                         }
                     }
-                    if (!hasItems) listHtml += '<li>' + cfg.t.noRelatedDeletions + '</li>';
+                    if (!hasItems) listHtml += '<li>' + escapeHtml(cfg.t.noRelatedDeletions) + '</li>';
                     listHtml += '</ul>';
                     previewContainer.innerHTML = listHtml;
 
@@ -964,18 +967,18 @@
                         for (var u in unassign) {
                             if (unassign[u] && unassign[u] > 0) {
                                 hasUnassign = true;
-                                unHtml += '<li>' + escapeHtml(String(u).replaceAll('_', ' ')) + ': ' + escapeHtml(String(unassign[u])) + ' ' + cfg.t.willBeUnassigned + '</li>';
+                                unHtml += '<li>' + escapeHtml(String(u).replaceAll('_', ' ')) + ': ' + escapeHtml(String(unassign[u])) + ' ' + escapeHtml(cfg.t.willBeUnassigned) + '</li>';
                             }
                         }
                         unassignContainer.innerHTML = hasUnassign
-                            ? '<div class="font-medium mb-1">' + cfg.t.followingUnassigned + '</div><ul class="list-disc pl-5 space-y-1">' + unHtml + '</ul>'
+                            ? '<div class="font-medium mb-1">' + escapeHtml(cfg.t.followingUnassigned) + '</div><ul class="list-disc pl-5 space-y-1">' + unHtml + '</ul>'
                             : '';
                     }
                     confirmBtn.disabled = false;
                 })
                 .catch(function(err) {
                     console.error('[user_form] delete preview failed', err);
-                    previewContainer.innerHTML = '<div class="text-red-600">' + cfg.t.failedToLoadPreview + '</div>';
+                    previewContainer.innerHTML = '<div class="text-red-600">' + escapeHtml(cfg.t.failedToLoadPreview) + '</div>';
                     confirmBtn.disabled = false;
                 });
         }
@@ -990,8 +993,15 @@
         if (backdrop) backdrop.addEventListener('click', closeModal);
         confirmBtn.addEventListener('click', function() {
             window.__clientLog && window.__clientLog('[user_form] delete confirm clicked, submitting form');
+            // The server re-validates the signed preview token and the typed email (PL-4).
+            var typedEmail = document.getElementById('deleteUserConfirmEmailInput');
+            var emailField = document.getElementById('deleteUserConfirmEmail');
+            var eraseBox = document.getElementById('deleteUserEraseCheckbox');
+            var eraseField = document.getElementById('deleteUserErase');
+            if (emailField && typedEmail) emailField.value = typedEmail.value.trim();
+            if (eraseField && eraseBox) eraseField.value = eraseBox.checked ? '1' : '0';
             confirmBtn.disabled = true;
-            confirmBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>' + cfg.t.deletingText;
+            confirmBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>' + escapeHtml(cfg.t.deletingText);
             closeModal();
             deleteForm.submit();
         });
@@ -1373,7 +1383,7 @@
                         url += (url.indexOf('?') !== -1 ? '&' : '?') + 'days=' + days;
                     }
                 }
-                analyticsPanel.innerHTML = '<div class="rounded-lg border border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center py-14 px-4"><i class="fas fa-spinner fa-spin text-blue-600 text-2xl mb-3"></i><span class="text-sm text-gray-600">' + cfg.t.loadingAnalytics + '</span></div>';
+                analyticsPanel.innerHTML = '<div class="rounded-lg border border-dashed border-gray-300 bg-gray-50 flex flex-col items-center justify-center py-14 px-4"><i class="fas fa-spinner fa-spin text-blue-600 text-2xl mb-3"></i><span class="text-sm text-gray-600">' + escapeHtml(cfg.t.loadingAnalytics) + '</span></div>';
                 var fetchFn = (window.getFetch && window.getFetch()) || fetch;
                 fetchFn(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
                     .then(function(r) {
@@ -1391,16 +1401,16 @@
                             analyticsPanel.innerHTML = [
                                 '<div class="rounded-lg border border-yellow-200 bg-yellow-50 text-center py-10 px-4">',
                                   '<i class="fas fa-lock text-yellow-500 text-2xl mb-3"></i>',
-                                  '<p class="text-sm font-semibold text-yellow-800 mb-1">' + cfg.t.sessionExpired + '</p>',
-                                  '<p class="text-xs text-yellow-700 mb-4">' + cfg.t.pleaseLogIn + '</p>',
+                                  '<p class="text-sm font-semibold text-yellow-800 mb-1">' + escapeHtml(cfg.t.sessionExpired) + '</p>',
+                                  '<p class="text-xs text-yellow-700 mb-4">' + escapeHtml(cfg.t.pleaseLogIn) + '</p>',
                                   '<a href="' + cfg.urls.loginUrl + '" target="_blank" rel="noopener"',
                                   '   class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-yellow-600 text-white rounded hover:bg-yellow-700 transition-colors">',
-                                  '  <i class="fas fa-sign-in-alt"></i> ' + cfg.t.logIn,
+                                  '  <i class="fas fa-sign-in-alt"></i> ' + escapeHtml(cfg.t.logIn),
                                   '</a>',
                                 '</div>'
                             ].join('');
                         } else {
-                            analyticsPanel.innerHTML = '<div class="rounded-lg border border-red-200 bg-red-50 text-center py-10 px-4"><i class="fas fa-exclamation-circle text-red-500 text-2xl mb-2"></i><p class="text-sm text-red-800">' + cfg.t.failedToLoadAnalytics + '</p></div>';
+                            analyticsPanel.innerHTML = '<div class="rounded-lg border border-red-200 bg-red-50 text-center py-10 px-4"><i class="fas fa-exclamation-circle text-red-500 text-2xl mb-2"></i><p class="text-sm text-red-800">' + escapeHtml(cfg.t.failedToLoadAnalytics) + '</p></div>';
                         }
                     });
             }
@@ -1908,7 +1918,7 @@
                 const userId = this.getAttribute('data-user-id');
 
                 if (!deviceId || !userId) {
-                    if (window.showAlert) window.showAlert('Error: Missing device or user information.', 'error');
+                    if (window.showAlert) window.showAlert(window.t('Error: Missing device or user information.'), 'error');
                     else window.__clientWarn && window.__clientWarn('Missing device or user information');
                     return;
                 }
@@ -1945,7 +1955,7 @@
 
                             statusCell.innerHTML = (
                                 (window.StatusLabels
-                                    ? window.StatusLabels.render('Logged Out', 'danger')
+                                    ? window.StatusLabels.render(window.t('Logged Out'), 'danger')
                                     : '<span class="status-label status-label--danger">Logged Out</span>') +
                                 `<div class="text-xs text-gray-500 mt-1">${formattedDate}</div>`
                             );
@@ -1962,7 +1972,7 @@
                                                 class="remove-device-btn inline-flex items-center px-3 py-1.5 border border-gray-300 shadow-sm text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 disabled:opacity-50 disabled:cursor-not-allowed"
                                                 data-device-id="${deviceId}"
                                                 data-user-id="${userId}"
-                                                title="Remove this device from registry">
+                                                title=window.t("Remove this device from registry")>
                                             <i class="fas fa-trash mr-1.5"></i>
                                             Remove
                                         </button>
@@ -1978,7 +1988,7 @@
                         row.classList.add('bg-gray-50', 'hover:bg-gray-100');
 
                         if (typeof window.showFlashMessage === 'function') {
-                            window.showFlashMessage('Device session ended successfully.', 'success');
+                            window.showFlashMessage(window.t('Device session ended successfully.'), 'success');
                         }
                     } else {
                         throw new Error(data.error || 'Failed to kick out device');
@@ -1997,7 +2007,7 @@
                 }
                 }
                 if (window.showConfirmation) {
-                    window.showConfirmation(kickMsg, doKickout, null, 'End Session', 'Cancel', 'End Device Session?');
+                    window.showConfirmation(kickMsg, doKickout, null, window.t('End Session'), 'Cancel', window.t('End Device Session?'));
                 } else {
                     doKickout();
                 }
@@ -2013,7 +2023,7 @@
                 const userId = this.getAttribute('data-user-id');
 
                 if (!deviceId || !userId) {
-                    if (window.showAlert) window.showAlert('Error: Missing device or user information.', 'error');
+                    if (window.showAlert) window.showAlert(window.t('Error: Missing device or user information.'), 'error');
                     else window.__clientWarn && window.__clientWarn('Missing device or user information');
                     return;
                 }
@@ -2058,7 +2068,7 @@
                         }, 300);
 
                         if (typeof window.showFlashMessage === 'function') {
-                            window.showFlashMessage('Device removed successfully.', 'success');
+                            window.showFlashMessage(window.t('Device removed successfully.'), 'success');
                         }
                     } else {
                         throw new Error(data.error || 'Failed to remove device');
@@ -2077,9 +2087,9 @@
                 }
                 }
                 if (window.showDangerConfirmation) {
-                    window.showDangerConfirmation(removeMsg, doRemove, null, 'Remove', 'Cancel', 'Remove Device?');
+                    window.showDangerConfirmation(removeMsg, doRemove, null, 'Remove', 'Cancel', window.t('Remove Device?'));
                 } else if (window.showConfirmation) {
-                    window.showConfirmation(removeMsg, doRemove, null, 'Remove', 'Cancel', 'Remove Device?');
+                    window.showConfirmation(removeMsg, doRemove, null, 'Remove', 'Cancel', window.t('Remove Device?'));
                 } else {
                     doRemove();
                 }

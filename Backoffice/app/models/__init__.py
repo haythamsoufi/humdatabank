@@ -20,6 +20,17 @@ from app.extensions import db
 # Import Config for utility functions
 from config import Config
 
+# pg_trgm is required by the GIN trigram indexes declared on User, IndicatorBank, AIDocument,
+# SubmittedDocument and FormItem (DB-12). Production gets it from migration f7d5e1a61849; this
+# hook makes metadata.create_all() (tests, fresh dev DBs) work the same way pgvector does.
+from sqlalchemy import DDL as _DDL, event as _sa_event
+
+_sa_event.listen(
+    db.metadata,
+    "before_create",
+    _DDL("CREATE EXTENSION IF NOT EXISTS pg_trgm").execute_if(dialect="postgresql"),
+)
+
 # Import all models to make them available
 from .core import (
     User,

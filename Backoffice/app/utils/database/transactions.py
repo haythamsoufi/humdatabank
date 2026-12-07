@@ -147,6 +147,36 @@ def request_transaction_rollback(*, reason: Optional[str] = None) -> None:
 
 
 @contextmanager
+def optional_db_block(label: str = "optional query", *, savepoint: bool = False) -> Generator[None, None, None]:
+    """Run an *optional* DB read; on failure log a WARNING, undo the failed statement, carry on.
+
+    Replaces ``contextlib.suppress(Exception)`` / ``except: logger.debug`` around queries: a failed
+    statement leaves a PostgreSQL transaction aborted, so without a rollback every later query in
+    the request fails (``InFailedSqlTransaction``) while the cause stays invisible.
+
+    - ``savepoint=False`` (default): zero cost on success; on failure ``session.rollback()``
+      (expires loaded ORM objects, so prefer savepoints when the caller keeps using them).
+    - ``savepoint=True``: wraps the block in ``begin_nested()`` (2 extra statements on success);
+      a failure rolls back only to the savepoint and the surrounding transaction stays usable.
+    """
+    from app.extensions import db
+
+    try:
+        if savepoint:
+            with db.session.begin_nested():
+                yield
+        else:
+            yield
+    except Exception:  # noqa: BLE001 - the page still renders without this piece of data
+        logger.warning("%s failed; continuing without it", label, exc_info=True)
+        if not savepoint:
+            try:
+                db.session.rollback()
+            except Exception:  # noqa: BLE001
+                logger.warning("Session rollback after '%s' failure also failed", label, exc_info=True)
+
+
+@contextmanager
 def atomic(*, remove_session: bool = False) -> Generator[None, None, None]:
     """
     Run an atomic DB transaction using Flask-SQLAlchemy's scoped session.

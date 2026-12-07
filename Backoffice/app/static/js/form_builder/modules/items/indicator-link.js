@@ -277,7 +277,7 @@ function renderPreview(p) {
     p.emptyHint.classList.toggle('hidden', linked);
     p.status.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
         linked ? 'bg-teal-100 text-teal-800' : 'bg-gray-100 text-gray-600'}`;
-    p.statusText.textContent = linked ? 'Linked' : 'Not linked';
+    p.statusText.textContent = linked ? window.t('Linked') : window.t('Not linked');
     const statusIcon = p.status.querySelector('i');
     if (statusIcon) statusIcon.className = linked ? 'fas fa-link' : 'fas fa-unlink';
 
@@ -605,8 +605,8 @@ function renderOpenButton(p) {
     p.openBtn.classList.toggle('border-gray-300', !linked);
     p.openBtn.classList.toggle('bg-white', !linked);
     p.openBtn.classList.toggle('text-gray-700', !linked);
-    if (p.openLabel) p.openLabel.textContent = linked ? (bank.name || 'Linked') : 'Link indicator';
-    p.openBtn.title = linked ? (bank.name || 'Linked') : 'Link a standard indicator';
+    if (p.openLabel) p.openLabel.textContent = linked ? (bank.name || window.t('Linked')) : window.t('Link indicator');
+    p.openBtn.title = linked ? (bank.name || window.t('Linked')) : window.t('Link a standard indicator');
     const icon = p.openBtn.querySelector('i');
     if (icon) icon.className = `fas ${linked ? 'fa-link' : 'fa-link'} ${linked ? 'text-teal-600' : 'text-gray-400'} shrink-0`;
 }

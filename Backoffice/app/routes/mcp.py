@@ -26,7 +26,9 @@ Access control — intentionally public. Do not default this back to a key.
 Only an allow-list of MCP protocol headers is forwarded upstream; inbound cookies, Authorization
 and API-key material never leave this process. The upstream host is validated with
 ``app.utils.http.outbound_url`` (https, no private / link-local / metadata addresses unless listed in
-``MCP_UPSTREAM_ALLOWED_NETWORKS``) and redirects are never followed.
+``MCP_UPSTREAM_ALLOWED_NETWORKS``) and redirects are never followed. The connection is pinned to the
+validated DNS answer (``build_pinned_session``), so the host cannot be re-resolved to an internal address
+between the check and the connect.
 """
 
 from __future__ import annotations
@@ -45,6 +47,7 @@ from app.extensions import limiter
 from app.services.security.api_key_permissions import MCP_USE
 from app.utils.auth.auth import api_capability
 from app.utils.http.outbound_url import (
+    build_pinned_session,
     is_local_dev_environment,
     parse_network_allowlist,
     validate_outbound_url,
@@ -91,21 +94,42 @@ _HOP_BY_HOP_RESPONSE = frozenset(
 
 _STRIPPED_QUERY_KEYS = frozenset({"api_key", "apikey", "access_token", "token", "key"})
 
-_PROXY_TIMEOUT = (10, 300)
-_upstream_verdict_cache: dict[str, tuple[float, bool]] = {}
+# (connect, read) seconds. ``read`` is the idle gap between upstream bytes (SSE keep-alives reset it),
+# not a total cap. Both can be tuned with MCP_UPSTREAM_CONNECT_TIMEOUT_SECONDS / MCP_UPSTREAM_READ_TIMEOUT_SECONDS.
+_DEFAULT_PROXY_TIMEOUT = (5, 60)
+# url -> (checked_at, ok, pinned_ip). The pinned IP is the validated DNS answer the proxy connects to.
+_upstream_verdict_cache: dict[str, tuple[float, bool, Optional[str]]] = {}
 
 
 def _upstream_base() -> str:
     return (current_app.config.get("MCP_UPSTREAM_URL") or "").strip().rstrip("/")
 
 
-def _validate_upstream(url: str) -> None:
-    """Abort 503 unless ``url`` passes the shared outbound URL policy (cached briefly)."""
+def _proxy_timeout() -> tuple[float, float]:
+    def _seconds(key: str, default: float) -> float:
+        try:
+            value = float(current_app.config.get(key) or default)
+        except (TypeError, ValueError):
+            return default
+        return value if value > 0 else default
+
+    return (
+        _seconds("MCP_UPSTREAM_CONNECT_TIMEOUT_SECONDS", _DEFAULT_PROXY_TIMEOUT[0]),
+        _seconds("MCP_UPSTREAM_READ_TIMEOUT_SECONDS", _DEFAULT_PROXY_TIMEOUT[1]),
+    )
+
+
+def _validate_upstream(url: str) -> Optional[str]:
+    """Abort 503 unless ``url`` passes the shared outbound URL policy (cached briefly).
+
+    Returns the validated IP the connection must be pinned to (closes the DNS-rebinding window
+    between validation and connect), or ``None`` when nothing was resolved (local dev).
+    """
     now = time.time()
     cached = _upstream_verdict_cache.get(url)
     if cached is not None and now - cached[0] < _UPSTREAM_VERDICT_TTL_SECONDS:
         if cached[1]:
-            return
+            return cached[2]
         abort(503)
 
     dev = is_local_dev_environment()
@@ -115,10 +139,27 @@ def _validate_upstream(url: str) -> None:
         allow_private_networks=dev,
         allowed_networks=parse_network_allowlist(current_app.config.get("MCP_UPSTREAM_ALLOWED_NETWORKS")),
     )
-    _upstream_verdict_cache[url] = (now, result.ok)
+    pinned_ip = str(result.resolved_ips[0]) if result.ok and result.resolved_ips else None
+    _upstream_verdict_cache[url] = (now, result.ok, pinned_ip)
     if not result.ok:
         current_app.logger.error("MCP_UPSTREAM_URL rejected by outbound policy: %s (%r)", result.reason, url)
         abort(503)
+    return pinned_ip
+
+
+def _send_upstream(*, pinned_ip: Optional[str] = None, **kwargs) -> requests.Response:
+    """Send the proxied request, connecting to the validated ``pinned_ip`` when one is known."""
+    if not pinned_ip:
+        return requests.request(**kwargs)
+    session = build_pinned_session(pinned_ip)
+    try:
+        resp = session.request(**kwargs)
+    except BaseException:
+        session.close()
+        raise
+    # The streamed body still needs the pooled connection: close the session with the response.
+    resp._mcp_pinned_session = session  # type: ignore[attr-defined]
+    return resp
 
 
 def _forward_headers(incoming, upstream_host: str) -> dict[str, str]:
@@ -151,6 +192,9 @@ def _proxy_response(upstream_resp: requests.Response) -> Response:
                     yield chunk
         finally:
             upstream_resp.close()
+            pinned_session = getattr(upstream_resp, "_mcp_pinned_session", None)
+            if pinned_session is not None:
+                pinned_session.close()
 
     response_headers = [
         (key, value)
@@ -306,7 +350,7 @@ def mcp_proxy(subpath: str = "") -> Response:
     if denied is not None:
         return denied
 
-    _validate_upstream(upstream_base)
+    pinned_ip = _validate_upstream(upstream_base)
 
     target = upstream_base + _safe_upstream_path(subpath)
     query = _safe_query_string()
@@ -318,13 +362,14 @@ def mcp_proxy(subpath: str = "") -> Response:
     body = _read_bounded_body() if request.method in ("POST", "PUT", "PATCH") else b""
 
     try:
-        upstream_resp = requests.request(
+        upstream_resp = _send_upstream(
+            pinned_ip=pinned_ip,
             method=request.method,
             url=target,
             headers=headers,
             data=body,
             stream=True,
-            timeout=_PROXY_TIMEOUT,
+            timeout=_proxy_timeout(),
             allow_redirects=False,
         )
     except requests.RequestException as exc:

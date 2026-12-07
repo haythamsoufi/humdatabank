@@ -1,5 +1,5 @@
 {# New Sector Modal #}
-<div id="newSectorModal" class="fixed inset-0 z-50 overflow-y-auto hidden">
+<div id="newSectorModal" class="fixed inset-0 z-50 overflow-y-auto hidden" role="dialog" aria-modal="true" aria-labelledby="newSectorModal-title" tabindex="-1">
     <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div class="fixed inset-0 transition-opacity" aria-hidden="true">
             <div class="absolute inset-0 bg-gray-500 opacity-75"></div>
@@ -9,7 +9,7 @@
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <div class="sm:flex sm:items-start">
                     <div class="w-full">
-                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">{{ _('Add New Sector') }}</h3>
+                        <h3 id="newSectorModal-title" class="text-lg leading-6 font-medium text-gray-900 mb-4">{{ _('Add New Sector') }}</h3>
                         <form id="newSectorForm" method="POST" enctype="multipart/form-data">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="space-y-4">
@@ -72,7 +72,7 @@
 </div>
 
 {# Edit Sector Modal #}
-<div id="editSectorModal" class="fixed inset-0 z-50 overflow-y-auto hidden">
+<div id="editSectorModal" class="fixed inset-0 z-50 overflow-y-auto hidden" role="dialog" aria-modal="true" aria-labelledby="editSectorModal-title" tabindex="-1">
     <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div class="fixed inset-0 transition-opacity" aria-hidden="true">
             <div class="absolute inset-0 bg-gray-500 opacity-75"></div>
@@ -82,7 +82,7 @@
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <div class="sm:flex sm:items-start">
                     <div class="w-full">
-                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">{{ _('Edit Sector') }}</h3>
+                        <h3 id="editSectorModal-title" class="text-lg leading-6 font-medium text-gray-900 mb-4">{{ _('Edit Sector') }}</h3>
                         <form id="editSectorForm" method="POST" action="" enctype="multipart/form-data">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="space-y-4">
@@ -156,7 +156,7 @@
 </div>
 
 {# New Subsector Modal #}
-<div id="newSubsectorModal" class="fixed inset-0 z-50 overflow-y-auto hidden">
+<div id="newSubsectorModal" class="fixed inset-0 z-50 overflow-y-auto hidden" role="dialog" aria-modal="true" aria-labelledby="newSubsectorModal-title" tabindex="-1">
     <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div class="fixed inset-0 transition-opacity" aria-hidden="true">
             <div class="absolute inset-0 bg-gray-500 opacity-75"></div>
@@ -166,7 +166,7 @@
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <div class="sm:flex sm:items-start">
                     <div class="w-full">
-                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">{{ _('Add New Sub-Sector') }}</h3>
+                        <h3 id="newSubsectorModal-title" class="text-lg leading-6 font-medium text-gray-900 mb-4">{{ _('Add New Sub-Sector') }}</h3>
                         <form id="newSubsectorForm" method="POST" enctype="multipart/form-data">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="space-y-4">
@@ -233,7 +233,7 @@
 </div>
 
 {# Edit Subsector Modal #}
-<div id="editSubsectorModal" class="fixed inset-0 z-50 overflow-y-auto hidden">
+<div id="editSubsectorModal" class="fixed inset-0 z-50 overflow-y-auto hidden" role="dialog" aria-modal="true" aria-labelledby="editSubsectorModal-title" tabindex="-1">
     <div class="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
         <div class="fixed inset-0 transition-opacity" aria-hidden="true">
             <div class="absolute inset-0 bg-gray-500 opacity-75"></div>
@@ -243,7 +243,7 @@
             <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <div class="sm:flex sm:items-start">
                     <div class="w-full">
-                        <h3 class="text-lg leading-6 font-medium text-gray-900 mb-4">{{ _('Edit Sub-Sector') }}</h3>
+                        <h3 id="editSubsectorModal-title" class="text-lg leading-6 font-medium text-gray-900 mb-4">{{ _('Edit Sub-Sector') }}</h3>
                         <form id="editSubsectorForm" method="POST" action="" enctype="multipart/form-data">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <div class="space-y-4">

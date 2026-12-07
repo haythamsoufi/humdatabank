@@ -68,7 +68,7 @@
             {% endif %}
         </div>
 
-        <div id="panel-project" class="settings-panel hidden" role="tabpanel"{% if can_edit %} data-inline-save="{{ url_for('project_assignments.project_inline_save', project_id=project.id) }}" data-apply-label="{{ _('Apply changes') }}"{% endif %}>
+        <div id="panel-project" class="settings-panel hidden" role="tabpanel"{% if can_edit %} data-inline-save="{{ url_for('project_assignments.project_inline_save', project_id=project.id) }}" data-apply-label="{{ _('Apply changes')|forceescape }}"{% endif %}>
             {% include "admin/assignments/_project_registry_fields.html" %}
         </div>
 

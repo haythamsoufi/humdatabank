@@ -396,7 +396,7 @@
 
     if (els.openPdf) {
       els.openPdf.addEventListener('click', () => {
-        if (cfg.pdfUrl) window.open(cfg.pdfUrl, '_blank');
+        if (cfg.pdfUrl) window.open(cfg.pdfUrl, '_blank', 'noopener,noreferrer');
       });
     }
     if (els.includeNonReported) {
@@ -422,8 +422,9 @@
         const missing = missingCount();
         const existing = existingOpinionCount();
         if (missing === 0 && existing > 0) {
-          if (!window.confirm(cfg.labels.rerunConfirm)) return;
-          startRun('all');
+          if (typeof window.showConfirmation === 'function') {
+            window.showConfirmation(cfg.labels.rerunConfirm, () => { startRun('all'); });
+          }
           return;
         }
         startRun('missing');
@@ -589,7 +590,7 @@
             good.innerHTML = items.map((t) => `<li>${escapeHtml(t)}</li>`).join('');
             goodWrap.open = false;
             goodWrap.hidden = !items.length;
-            if (goodCount) goodCount.textContent = `In good shape (${items.length})`;
+            if (goodCount) goodCount.textContent = window.tf('In good shape (%(count)s)', { count: items.length });
           }
 
           const comment = document.getElementById('assignment-review-comment');

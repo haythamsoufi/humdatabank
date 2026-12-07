@@ -113,16 +113,16 @@
                 {% if show_auto_translate %}
                 <div class="modal-action-group">
                     {{ auto_translate_split_button('auto-translate-' ~ css_prefix ~ '-btn', 'Auto Translate', 'Uses AI to automatically translate text') }}
-                    <button type="button" id="clear-{{ css_prefix }}-btn" class="btn btn-ghost-danger" title="Clear all translation fields">
+                    <button type="button" id="clear-{{ css_prefix }}-btn" class="btn btn-ghost-danger" title="{{ _('Clear all translation fields')|forceescape }}">
                         <i class="fas fa-trash"></i>
-                        Clear
+                        {{ _('Clear') }}
                     </button>
                 </div>
                 {% else %}
                 <div class="modal-action-group">
-                    <button type="button" id="clear-{{ css_prefix }}-btn" class="btn btn-ghost-danger" title="Clear all translation fields">
+                    <button type="button" id="clear-{{ css_prefix }}-btn" class="btn btn-ghost-danger" title="{{ _('Clear all translation fields')|forceescape }}">
                         <i class="fas fa-trash"></i>
-                        Clear Translations
+                        {{ _('Clear Translations') }}
                     </button>
                 </div>
                 {% endif %}
@@ -205,14 +205,10 @@
                     <thead>
                         <tr class="bg-gray-50">
                             <th class="sticky top-0 z-10 bg-gray-50 px-4 py-3 text-left text-sm font-medium text-gray-700 border-b border-gray-300 shadow-[0_1px_0_0_rgb(209_213_219)]">
-                                {% if context == 'pages' %}Page Name (English)
-                                {% elif context == 'options' %}Option Text (English)
-                                {% elif context == 'column_headers' %}Column Code
-                                {% elif context == 'row_headers' %}Row Text (English)
-                                {% else %}Text (English){% endif %}
+                                {% if context == 'pages' %}{{ _('Page Name (English) {%% elif context == \'options\' %%}Option Text (English) {%% elif context == \'column_headers\' %%}Column Code {%% elif context == \'row_headers\' %%}Row Text (English) {%% else %%}Text (English)') }}{% endif %}
                             </th>
                             {% if context == 'column_headers' %}
-                            <th class="sticky top-0 z-10 bg-gray-50 px-4 py-3 text-left text-sm font-medium text-gray-700 border-b border-gray-300 shadow-[0_1px_0_0_rgb(209_213_219)]">English</th>
+                            <th class="sticky top-0 z-10 bg-gray-50 px-4 py-3 text-left text-sm font-medium text-gray-700 border-b border-gray-300 shadow-[0_1px_0_0_rgb(209_213_219)]">{{ _('English') }}</th>
                             {% endif %}
                             {% for code in SUPPORTED_LANGUAGES %}
                                 {% if code != 'en' %}
@@ -231,16 +227,16 @@
                 {% if show_auto_translate %}
                 <div class="modal-action-group">
                     {{ auto_translate_split_button('auto-translate-' ~ css_prefix ~ '-btn', 'Auto Translate All', 'Uses AI to automatically translate all items') }}
-                    <button type="button" id="clear-{{ css_prefix }}-btn" class="btn btn-ghost-danger" title="Clear all translation fields">
+                    <button type="button" id="clear-{{ css_prefix }}-btn" class="btn btn-ghost-danger" title="{{ _('Clear all translation fields')|forceescape }}">
                         <i class="fas fa-trash"></i>
-                        Clear All
+                        {{ _('Clear All') }}
                     </button>
                 </div>
                 {% else %}
                 <div class="modal-action-group">
-                    <button type="button" id="clear-{{ css_prefix }}-btn" class="btn btn-ghost-danger" title="Clear all translation fields">
+                    <button type="button" id="clear-{{ css_prefix }}-btn" class="btn btn-ghost-danger" title="{{ _('Clear all translation fields')|forceescape }}">
                         <i class="fas fa-trash"></i>
-                        Clear All Translations
+                        {{ _('Clear All Translations') }}
                     </button>
                 </div>
                 {% endif %}

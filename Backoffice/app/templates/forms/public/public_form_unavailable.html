@@ -7,7 +7,7 @@
     <title>{{ title }} - {{ ORG_NAME }}</title>
     <link rel="stylesheet" href="{{ static_url('libs/fontawesome-6.5.0.min.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/output.css') }}">
-    <style>
+    <style nonce="{{ csp_nonce() }}">
         /* Basic styling to ensure the content is centered and takes up the viewport height */
         body {
             display: flex;

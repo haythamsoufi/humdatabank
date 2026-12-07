@@ -17,16 +17,16 @@
  */
 :root {
   /* Primary (Save draft, Edit, Reload) – teal */
-  --btn-primary: #0d9488;
-  --btn-primary-hover: #0f766e;
-  --btn-primary-active: #115e59;
-  --btn-primary-focus: rgba(13, 148, 136, 0.2);
+  --btn-primary: #0f766e; /* WCAG AA 5.47:1 with white text (was #0f766e, 3.74:1) */
+  --btn-primary-hover: #115e59;
+  --btn-primary-active: #134e4a;
+  --btn-primary-focus: rgba(15, 118, 110, 0.25);
 
   /* Success (Submit, Deploy, Confirm, Add, Approve) */
-  --btn-success: #16a34a;
-  --btn-success-hover: #15803d;
-  --btn-success-active: #166534;
-  --btn-success-focus: rgba(22, 163, 74, 0.2);
+  --btn-success: #15803d; /* WCAG AA 5.02:1 with white text (was #15803d, 3.30:1) */
+  --btn-success-hover: #166534;
+  --btn-success-active: #14532d;
+  --btn-success-focus: rgba(21, 128, 61, 0.25);
 
   /* Danger */
   --btn-danger: #dc2626;

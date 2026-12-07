@@ -1,0 +1,129 @@
+# Dependabot version updates (OPS-10 / OPS-13).
+#
+# Security advisories are surfaced by security-scan.yml (pip-audit, npm audit) and Dependabot
+# security updates; this file adds routine version-update PRs, grouped so they stay reviewable.
+#
+# Notes:
+# * Backoffice/requirements.txt pins `torch` through the CPU wheel index in the Dockerfile and CI;
+#   ignore it here so Dependabot does not propose the CUDA PyPI wheel.
+# * github-actions entries bump the SHA-pinned `uses:` refs and their `# vN` comments.
+# * Updates are weekly and capped to keep review load manageable.
+
+version: 2
+
+updates:
+  # ── Python ────────────────────────────────────────────────────────────────
+  - package-ecosystem: pip
+    directory: /Backoffice
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, python]
+    ignore:
+      - dependency-name: torch
+    groups:
+      backoffice-python-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: pip
+    directory: /humanitarian-databank-mcp
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: [dependencies, python]
+
+  - package-ecosystem: pip
+    directory: /services/nllb-sidecar
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: [dependencies, python]
+    ignore:
+      - dependency-name: torch
+
+  # ── JavaScript ────────────────────────────────────────────────────────────
+  - package-ecosystem: npm
+    directory: /Backoffice
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, javascript]
+    groups:
+      backoffice-npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /Website
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, javascript]
+    groups:
+      website-npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: [dependencies, javascript]
+    ignore:
+      # Pinned exactly to 0.0.78: 0.0.79 crashes on startup (see .cursor/rules/playwright-browser-testing.mdc).
+      - dependency-name: "@playwright/mcp"
+
+  # ── GitHub Actions ────────────────────────────────────────────────────────
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies, github-actions]
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # ── Docker base images ────────────────────────────────────────────────────
+  - package-ecosystem: docker
+    directory: /Backoffice
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, docker]
+
+  - package-ecosystem: docker
+    directory: /Website
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, docker]
+
+  - package-ecosystem: docker
+    directory: /humanitarian-databank-mcp
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, docker]
+
+  - package-ecosystem: docker
+    directory: /services/nllb-sidecar
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencies, docker]
+
+  # ── Flutter / Dart ────────────────────────────────────────────────────────
+  - package-ecosystem: pub
+    directory: /MobileApp
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: [dependencies, mobile]

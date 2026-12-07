@@ -197,6 +197,73 @@ export function shouldUsePublishedFdrsFeed(templateId, filters = {}) {
 }
 
 /**
+ * Page size for flat /api/v1/data pulls. Backoffice clamps `per_page` (10000 per key,
+ * 5000 on public routes), so one giant page (the old `per_page=100000`) silently truncates.
+ */
+export const DATA_PAGE_SIZE = 5000;
+
+function mergeById(target, extra) {
+  const seen = new Set(target.map((item) => (item && item.id != null ? String(item.id) : null)).filter(Boolean));
+  for (const item of Array.isArray(extra) ? extra : []) {
+    const key = item && item.id != null ? String(item.id) : null;
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    target.push(item);
+  }
+  return target;
+}
+
+/**
+ * Collect every page of the flat /api/v1/data feed by following `total_pages`.
+ * `fetchPage(page, perPage)` resolves to the JSON body and must throw on HTTP errors.
+ *
+ * Fails loudly (throws) when a page is unusable, when `maxPages` is exceeded, or when the
+ * rows received are fewer than the server's `total_items` (truncation). Returns the first page's
+ * body with `data` replaced by all rows and `form_items` / `countries` merged across pages.
+ */
+export async function collectPaginatedData(fetchPage, { perPage = DATA_PAGE_SIZE, maxPages = 200, label = 'data' } = {}) {
+  let first = null;
+  let declaredTotal = null;
+  let totalPages = 1;
+  let page = 1;
+  const rows = [];
+  const formItems = [];
+  const countries = [];
+  while (page <= totalPages) {
+    if (page > maxPages) {
+      throw new Error(`${label}: more than ${maxPages} pages of ${perPage}; refusing to continue`);
+    }
+    const json = await fetchPage(page, perPage);
+    if (!json || typeof json !== 'object' || Array.isArray(json)) {
+      throw new Error(`${label}: page ${page} returned an unusable body`);
+    }
+    if (!first) first = json;
+    rows.push(...(Array.isArray(json.data) ? json.data : []));
+    mergeById(formItems, json.form_items);
+    mergeById(countries, json.countries);
+    const reportedPages = Number(json.total_pages);
+    totalPages = Number.isFinite(reportedPages) && reportedPages >= 1 ? reportedPages : 1;
+    if (declaredTotal == null && json.total_items != null && Number.isFinite(Number(json.total_items))) {
+      declaredTotal = Number(json.total_items);
+    }
+    page += 1;
+  }
+  if (declaredTotal != null && rows.length < declaredTotal) {
+    throw new Error(`${label}: truncated, received ${rows.length} of ${declaredTotal} rows`);
+  }
+  return {
+    ...first,
+    data: rows,
+    form_items: formItems.length ? formItems : first.form_items,
+    countries: countries.length ? countries : first.countries,
+    total_items: declaredTotal ?? rows.length,
+    total_pages: 1,
+    current_page: 1,
+    per_page: rows.length,
+  };
+}
+
+/**
  * Page form items for a template. `fetchPage(page)` resolves to the JSON body,
  * or null when that page cannot be used.
  */

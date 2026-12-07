@@ -151,8 +151,35 @@ class TestApproveAccessRequest:
                  patch('app.routes.admin.shared.user_has_permission', return_value=True):
                 resp = approve_access_request(car.id)
 
+        # Replaying an approval is idempotent: the end state already matches -> 200.
         _, status = _unpack(resp)
+        assert status == 200
+
+    def test_approve_after_reject_is_a_conflict(self, app, db_session):
+        from app.models.system import CountryAccessRequest
+        from app.routes.api.mobile.admin_requests import approve_access_request
+
+        admin = create_test_admin(db_session, email='req-admin3b@example.com')
+        requester = create_test_user(db_session, email='req-user2b@example.com')
+        country = create_test_country(db_session)
+        car = CountryAccessRequest(user_id=requester.id, country_id=country.id, status='rejected')
+        db_session.add(car)
+        db_session.commit()
+
+        headers = _jwt_headers(app, admin.id)
+        with app.test_request_context(
+            f'/api/mobile/v1/admin/access-requests/{car.id}/approve',
+            method='POST',
+            headers=headers,
+        ):
+            login_user(admin)
+            with patch('app.utils.mobile.mobile_auth._try_jwt_auth', return_value=True), \
+                 patch('app.routes.admin.shared.user_has_permission', return_value=True):
+                resp = approve_access_request(car.id)
+
+        body, status = _unpack(resp)
         assert status == 400
+        assert body.get_json()['error_code'] == 'ALREADY_PROCESSED'
 
     def test_approve_user_or_country_not_found(self, app, db_session):
         from app.models.system import CountryAccessRequest
@@ -294,8 +321,9 @@ class TestRejectAccessRequest:
                  patch('app.routes.admin.shared.user_has_permission', return_value=True):
                 resp = reject_access_request(car.id)
 
+        # Replaying a rejection is idempotent: the end state already matches -> 200.
         _, status = _unpack(resp)
-        assert status == 400
+        assert status == 200
 
     def test_reject_success(self, app, db_session):
         from app.models.system import CountryAccessRequest

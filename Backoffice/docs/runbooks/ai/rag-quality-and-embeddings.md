@@ -139,6 +139,43 @@ So for questions like "volunteers in all countries" or "list branches by country
 
 ---
 
+## 5b. Vector index (HNSW) - verify and repair
+
+The vector indexes are HNSW (`vector_cosine_ops`, `m = 16`, `ef_construction = 64`), declared in
+`app/models/embeddings.py` / `ai_terminology.py` and created by migration `migrate_ivfflat_to_hnsw`
+(guarded repair: `a8e6f2b7295a`, which needs pgvector >= 0.5.0). Retrieval raises
+`hnsw.ef_search` per query from `AI_VECTOR_EF_SEARCH` (`compute_ef_search` in
+`app/services/ai/documents/vector_store.py`); on an IVFFlat index that setting is ignored, so recall
+would be governed by `ivfflat.probes` instead.
+
+Verify what the database really has:
+
+```sql
+SELECT extversion FROM pg_extension WHERE extname = 'vector';            -- HNSW needs >= 0.5.0
+SELECT tablename, indexname, indexdef FROM pg_indexes
+WHERE tablename IN ('ai_embeddings', 'indicator_bank_embeddings', 'ai_term_concept_embeddings')
+ORDER BY 1, 2;                                                           -- expect "USING hnsw", no "USING ivfflat"
+SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE NOT i.indisvalid;  -- 0 rows
+```
+
+If a legacy IVFFlat index is still listed next to the HNSW one, the migration only logs a warning;
+drop it manually once EXPLAIN shows the HNSW index in use:
+`DROP INDEX CONCURRENTLY IF EXISTS idx_ai_embeddings_vector_cosine;` (same for
+`idx_indicator_bank_embeddings_vector_cosine`, `idx_ai_term_concept_embeddings_vector_cosine`).
+If the HNSW build failed or was skipped (old pgvector), upgrade pgvector and run, outside a
+transaction (large tables need a high `maintenance_work_mem`):
+
+```sql
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_ai_embeddings_vector_cosine_hnsw
+  ON ai_embeddings USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+```
+
+`a8e6f2b7295a` also adds the btree `ix_ai_embeddings_model_dimensions (model, dimensions)` used
+when re-embedding by model. See [Migration policy](../data/migration-policy.md) for how these
+revisions are applied.
+
+---
+
 ## 6. Summary Table
 
 | Area | Current state | Recommendation |

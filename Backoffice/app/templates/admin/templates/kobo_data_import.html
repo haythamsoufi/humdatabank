@@ -3,6 +3,7 @@
 {% from "components/ag_grid_includes.html" import ag_grid_js, ag_grid_css, ag_grid_body_wrap, ag_grid_skeleton_inner %}
 {% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes %}
 
+{% from "macros/i18n_html.html" import strong, span, code %}
 {% from "macros/excel_import_dropzone.html" import excel_import_dropzone %}
 {% from "components/_page_header.html" import page_header %}
 {% block title %}{{ _('Import KoBo Data') }}{% endblock %}
@@ -388,7 +389,7 @@
             </details>
         </div>
 
-        <div id="preview-loading" class="flex flex-col bg-white border border-gray-200 rounded-lg overflow-hidden py-2" aria-live="polite" aria-busy="true" aria-label="{{ _('Loading preview...') }}">
+        <div id="preview-loading" class="flex flex-col bg-white border border-gray-200 rounded-lg overflow-hidden py-2" aria-live="polite" aria-busy="true" aria-label="{{ _('Loading preview...')|forceescape }}">
             {{ ag_grid_skeleton_inner(row_count=6) }}
         </div>
 
@@ -1162,6 +1163,14 @@ document.addEventListener('DOMContentLoaded', function() {
         sheetLabel: {{ _('Sheet') | tojson }},
     };
 
+    var koboColumnLabels = {
+        includeLabel: {{ _('Include') | tojson }},
+        valuesTitleTemplate: {{ _('%(count)s values', count='{count}') | tojson }},
+        countOfTemplate: {{ _('%(included)s/%(total)s columns', included='{included}', total='{total}') | tojson }},
+        ungrouped: {{ _('(Ungrouped)') | tojson }},
+        emptyHeader: {{ _('(empty)') | tojson }},
+    };
+
     function showDropzoneError(message) {
         uploadError.textContent = message;
         uploadError.classList.remove('hidden');
@@ -1301,12 +1310,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 '<div class="flex items-center justify-between px-4 py-2 bg-gray-50 cursor-pointer rounded-t-md group-header" data-group="' + escapeHtml(group.name) + '">' +
                     '<div class="flex items-center gap-2">' +
                         '<i class="fas fa-chevron-right text-gray-400 text-xs transition-transform group-chevron"></i>' +
-                        '<span class="font-medium text-sm text-gray-700">' + escapeHtml(group.name) + '</span>' +
-                        '<span class="text-xs text-gray-400">' + includedCount + '/' + totalCount + ' columns</span>' +
+                        '<span class="font-medium text-sm text-gray-700">' + escapeHtml(group.name === '(Ungrouped)' ? koboColumnLabels.ungrouped : group.name) + '</span>' +
+                        '<span class="text-xs text-gray-400">' + escapeHtml(koboColumnLabels.countOfTemplate.replace('{included}', includedCount).replace('{total}', totalCount)) + '</span>' +
                     '</div>' +
-                    '<label class="flex items-center gap-1 text-xs" onclick="event.stopPropagation()">' +
+                    '<label class="group-include-label flex items-center gap-1 text-xs">' +
                         '<input type="checkbox" class="group-toggle form-checkbox h-3.5 w-3.5 text-blue-600 rounded" ' + (includedCount > 0 ? 'checked' : '') + ' data-group="' + escapeHtml(group.name) + '">' +
-                        'Include' +
+                        escapeHtml(koboColumnLabels.includeLabel) +
                     '</label>' +
                 '</div>' +
                 '<div class="group-columns hidden px-4 py-2 space-y-1">' +
@@ -1319,7 +1328,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             '<div class="flex items-center gap-2 ml-2 shrink-0">' +
                                 (col.disagg_type ? '<span class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[10px]">' + escapeHtml(col.disagg_type) + '</span>' : '') +
                                 '<span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[10px]">' + escapeHtml(col.detected_type) + '</span>' +
-                                '<span class="text-gray-400" title="' + col.non_null_count + ' values">' + col.non_null_count + '/' + data.total_rows + '</span>' +
+                                '<span class="text-gray-400" title="' + escapeHtml(koboColumnLabels.valuesTitleTemplate.replace('{count}', col.non_null_count)) + '">' + col.non_null_count + '/' + data.total_rows + '</span>' +
                             '</div>' +
                         '</div>';
                     }).join('') +
@@ -1333,7 +1342,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         container.addEventListener('click', function(e) {
             var header = e.target.closest('.group-header');
-            if (header && !e.target.closest('input')) {
+            // The "Include" label (checkbox + text) must not toggle the group expander.
+            if (header && !e.target.closest('input') && !e.target.closest('.group-include-label')) {
                 var cols = header.nextElementSibling;
                 var chevron = header.querySelector('.group-chevron');
                 cols.classList.toggle('hidden');
@@ -1357,7 +1367,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('skipped-count').textContent = (data.skipped_columns || []).length;
         (data.skipped_columns || []).forEach(function(sc) {
             var d = document.createElement('div');
-            d.textContent = '[' + sc.category + '] ' + (sc.header || '(empty)') + ' — ' + sc.reason;
+            d.textContent = '[' + sc.category + '] ' + (sc.header || koboColumnLabels.emptyHeader) + ' — ' + sc.reason;
             skippedContainer.appendChild(d);
         });
 

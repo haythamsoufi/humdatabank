@@ -60,13 +60,21 @@ MAX_ASSIGNMENT_EXCEL_BYTES = 10 * 1024 * 1024
 
 
 def assignment_excel_upload_error(excel_file, *, max_bytes: int = MAX_ASSIGNMENT_EXCEL_BYTES) -> str | None:
-    """Return an error message when an assignment Excel upload is empty, not xlsx, or over ``max_bytes``."""
+    """Return an error message when an assignment Excel upload is empty, not xlsx, over ``max_bytes``
+    or rejected by the malware scanner (SEC-2).
+
+    This is the single validation gate for ``routes/excel.py`` and the structured
+    Excel routes (UPR / FDRS / PNS), so they all scan through here before reading
+    the workbook. The scan runs last so cheap checks reject first.
+    """
     if not excel_file or not getattr(excel_file, "filename", ""):
         return "No Excel file selected."
     if not excel_file.filename.lower().endswith(".xlsx"):
         return "Invalid file type. Please upload a .xlsx file."
+    # werkzeug reports 0 (not None) when the part has no Content-Length header, which is the
+    # normal browser case, so measure the stream whenever the header value is falsy.
     file_size = excel_file.content_length
-    if file_size is None:
+    if not file_size:
         excel_file.seek(0, 2)
         file_size = excel_file.tell()
         excel_file.seek(0)
@@ -75,7 +83,9 @@ def assignment_excel_upload_error(excel_file, *, max_bytes: int = MAX_ASSIGNMENT
         return (
             f"File size ({file_size / (1024 * 1024):.2f}MB) exceeds the maximum allowed size of {limit_mb:.0f}MB."
         )
-    return None
+    from app.utils.files.file_scanning import check_upload_safe
+
+    return check_upload_safe(excel_file, label=excel_file.filename)
 
 
 def assignment_excel_import_enabled(assigned_form) -> bool:

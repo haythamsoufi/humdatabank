@@ -31,6 +31,10 @@ ai_document_countries = db.Table(
     'ai_document_countries',
     Column('ai_document_id', Integer, ForeignKey('ai_documents.id', ondelete='CASCADE'), primary_key=True),
     Column('country_id', Integer, ForeignKey('country.id', ondelete='CASCADE'), primary_key=True),
+    # Names match migration add_ai_document_multi_country (DB-2). The doc_id index is redundant with
+    # the (ai_document_id, country_id) primary key prefix but exists in deployed databases.
+    Index('ix_ai_doc_countries_doc_id', 'ai_document_id'),
+    Index('ix_ai_doc_countries_country_id', 'country_id'),  # FK index (DB-3)
 )
 
 
@@ -130,6 +134,14 @@ class AIDocument(db.Model):
     # All countries this document covers (many-to-many)
     countries = relationship('Country', secondary=ai_document_countries, lazy='selectin',
                              backref=db.backref('ai_documents_multi', lazy='dynamic'))
+
+    __table_args__ = (
+        # pg_trgm GIN indexes for the leading-wildcard ILIKE document search (DB-12).
+        db.Index('ix_ai_documents_title_trgm', 'title', postgresql_using='gin',
+                 postgresql_ops={'title': 'gin_trgm_ops'}),
+        db.Index('ix_ai_documents_filename_trgm', 'filename', postgresql_using='gin',
+                 postgresql_ops={'filename': 'gin_trgm_ops'}),
+    )
 
     def __repr__(self):
         return f'<AIDocument {self.id}: {self.title}>'
@@ -238,6 +250,15 @@ class AIDocumentChunk(db.Model):
     # Relationships
     embedding = relationship('AIEmbedding', back_populates='chunk', uselist=False, cascade='all, delete-orphan')
 
+    __table_args__ = (
+        # Full-text search used by keyword_search (migration add_ai_document_chunks_fts_gin_index, DB-2).
+        Index(
+            'idx_ai_document_chunk_content_fts',
+            sa.text("to_tsvector('simple', content)"),
+            postgresql_using='gin',
+        ),
+    )
+
     def __repr__(self):
         return f'<AIDocumentChunk {self.id}: doc={self.document_id}, idx={self.chunk_index}>'
 
@@ -303,8 +324,18 @@ class AIEmbedding(db.Model):
         return f'<AIEmbedding {self.id}: chunk={self.chunk_id}, model={self.model}>'
 
     # Create indexes for vector similarity search
+    # HNSW (F3): migration migrate_ivfflat_to_hnsw replaced the IVFFlat index, and
+    # vector_store.py tunes ``hnsw.ef_search`` (AI_VECTOR_EF_SEARCH). The name/params below match
+    # that migration and ``ws5_vector_hnsw_guard`` exactly.
     __table_args__ = (
-        Index('idx_ai_embeddings_vector_cosine', 'embedding', postgresql_using='ivfflat', postgresql_with={'lists': 100}, postgresql_ops={'embedding': 'vector_cosine_ops'}),
+        Index(
+            'idx_ai_embeddings_vector_cosine_hnsw', 'embedding',
+            postgresql_using='hnsw',
+            postgresql_with={'m': 16, 'ef_construction': 64},
+            postgresql_ops={'embedding': 'vector_cosine_ops'},
+        ),
+        # Search filters by the current embedding model/dimensions (AI-7).
+        Index('ix_ai_embeddings_model_dimensions', 'model', 'dimensions'),
     )
 
 
@@ -332,7 +363,12 @@ class IndicatorBankEmbedding(db.Model):
         return f'<IndicatorBankEmbedding {self.id}: indicator_bank_id={self.indicator_bank_id}>'
 
     __table_args__ = (
-        Index('idx_indicator_bank_embeddings_vector_cosine', 'embedding', postgresql_using='ivfflat', postgresql_with={'lists': 50}, postgresql_ops={'embedding': 'vector_cosine_ops'}),
+        Index(
+            'idx_indicator_bank_embeddings_vector_cosine_hnsw', 'embedding',
+            postgresql_using='hnsw',
+            postgresql_with={'m': 16, 'ef_construction': 64},
+            postgresql_ops={'embedding': 'vector_cosine_ops'},
+        ),
     )
 
 

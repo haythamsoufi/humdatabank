@@ -16,6 +16,7 @@ from sqlalchemy.orm import sessionmaker
 from app.extensions import db
 from app.models.core import Country
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.database.sql_utils import safe_ilike_pattern
 from plugins.emergency_operations_monitoring.config_store import emergency_appeal_settings, go_appeal_url, go_base_url
 from plugins.emergency_operations_monitoring.constants import (
     APPEAL_STAGE_PREFIX,
@@ -213,7 +214,9 @@ def _hold_stored_appeals(rows: list[dict]) -> int:
         .join(DrefBaseline, DrefBaseline.operation_id == DrefOperation.id)
         .filter(
             DrefOperation.appeal_code.in_(sorted(loans)),
-            DrefBaseline.go_stage_id.like(f"{APPEAL_STAGE_PREFIX}%"),
+            DrefBaseline.go_stage_id.like(
+                safe_ilike_pattern(APPEAL_STAGE_PREFIX, prefix=False), escape="\\"
+            ),
         )
         .distinct()
         .all()

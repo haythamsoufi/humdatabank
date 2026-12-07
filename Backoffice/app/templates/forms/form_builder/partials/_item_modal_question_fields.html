@@ -14,7 +14,7 @@
                             </div>
                             <div>
                                 <label for="item-question-unit" class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Unit') }}</label>
-                                <input type="text" name="unit" id="item-question-unit" class="shadow-sm focus:ring-green-500 focus:border-green-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('e.g., People, %, Items, Days')|forceescape }}">
+                                <input type="text" name="unit" id="item-question-unit" class="shadow-sm focus:ring-green-500 focus:border-green-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('e.g., People, %%, Items, Days')|forceescape }}">
                             </div>
                         </div>
 
@@ -201,16 +201,16 @@
                             <template id="item-question-option-template">
                                 <div class="option-row flex items-center space-x-2">
                                     <input type="text" class="option-text shadow-sm focus:ring-green-500 focus:border-green-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('Enter option text')|forceescape }}">
-                                    <button type="button" class="move-up-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Up')|forceescape }}">
+                                    <button type="button" class="move-up-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Up')|forceescape }}" aria-label="{{ _('Move Up')|forceescape }}">
                                         <i class="fas fa-arrow-up w-4 h-4"></i>
                                     </button>
-                                    <button type="button" class="move-down-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Down')|forceescape }}">
+                                    <button type="button" class="move-down-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Down')|forceescape }}" aria-label="{{ _('Move Down')|forceescape }}">
                                         <i class="fas fa-arrow-down w-4 h-4"></i>
                                     </button>
-                                    <button type="button" class="remove-option-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Option')|forceescape }}">
+                                    <button type="button" class="remove-option-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Option')|forceescape }}" aria-label="{{ _('Remove Option')|forceescape }}">
                                         <i class="fas fa-trash w-4 h-4"></i>
                                     </button>
-                                    <button type="button" class="add-option-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-green-300" title="{{ _('Add Option')|forceescape }}">
+                                    <button type="button" class="add-option-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-green-300" title="{{ _('Add Option')|forceescape }}" aria-label="{{ _('Add Option')|forceescape }}">
                                         <i class="fas fa-plus w-4 h-4"></i>
                                     </button>
                                 </div>

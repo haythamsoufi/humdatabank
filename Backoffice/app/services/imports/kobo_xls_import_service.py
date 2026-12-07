@@ -30,7 +30,7 @@ hidden, barcode, background-audio, rank, acknowledge, select_one_from_file, sele
 from __future__ import annotations
 
 import io
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple
 from contextlib import suppress
 
 from flask import current_app

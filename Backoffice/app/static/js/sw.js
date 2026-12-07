@@ -4,82 +4,17 @@
 // This ensures users get fresh files after deployment. The old cache will be cleaned up automatically.
 const CACHE_VERSION = 'ASSET_VERSION_PLACEHOLDER'; // Replaced server-side with actual ASSET_VERSION
 const CACHE_NAME = `ifrc-forms-${CACHE_VERSION}`;
+const CACHE_PREFIX = 'ifrc-forms-';
 
-// Core assets to cache on service worker installation (keep this SMALL).
-// Note: These paths don't need version query parameters because the cache name (CACHE_VERSION)
-// changes when files are updated, which invalidates the entire cache automatically.
-const CORE_ASSETS = [
-  '/static/favicon.svg',
-  '/static/IFRC_logo_horizontal.svg',
-  '/static/IFRC_logo_square.svg',
-  '/static/css/output.css',
-  '/static/css/executive-header.css',
-  '/static/css/components.css',
-  '/static/css/chatbot.css',
-  '/static/css/responsive.css',
-  '/static/css/rtl.css',
-  '/static/css/layout.css',
-  '/static/libs/fontawesome-6.5.0.min.css',
-  '/static/libs/select2.min.css',
-  '/static/libs/jquery-3.7.1.min.js',
-  '/static/libs/select2.min.js',
-  '/static/js/lib/safe-dom.js',
-  '/static/js/lib/action-router.js',
-  '/static/js/core/layout.js',
-  '/static/js/core/page-header-pin.js',
-  '/static/js/core/confirm-dialogs.js',
-  '/static/js/core/components.js',
-  '/static/js/core/flash-messages.js',
-  '/static/js/core/robot-personality.js',
-  '/static/js/chatbot/messages.js',
-  '/static/js/core/csrf.js',
-  '/static/js/chatbot/main.js'
-];
-
-// Forms assets are relatively heavy; cache them ONLY when the user actually visits forms.
-const FORMS_ASSETS = [
-  '/static/css/forms.css',
-  '/static/js/forms/entry-form.js',
-  '/static/js/forms/main.js',
-  '/static/js/forms/modules/pagination.js',
-  '/static/js/forms/modules/matrix-handler.js',
-  '/static/js/forms/modules/calculated-lists-runtime.js',
-  '/static/js/forms/modules/conditions.js',
-  '/static/js/forms/modules/debug.js',
-  '/static/js/forms/modules/form-item-utils.js',
-  '/static/js/forms/modules/ajax-save.js',
-  '/static/js/forms/modules/form-validation.js',
-  '/static/js/forms/modules/layout.js',
-  '/static/js/forms/modules/field-management.js',
-  '/static/js/forms/modules/dynamic-indicators.js',
-  '/static/js/forms/modules/formatting.js',
-  '/static/js/forms/modules/public-drafts.js',
-  '/static/js/forms/modules/auth-drafts.js',
-  '/static/js/forms/modules/presence.js',
-  '/static/js/forms/modules/data-availability.js',
-  '/static/js/forms/modules/checkbox-handlers.js',
-  '/static/js/forms/modules/form-optimization.js',
-  '/static/js/forms/modules/disaggregation-calculator.js',
-  '/static/js/forms/modules/pdf-export.js',
-  '/static/js/forms/modules/repeat-sections.js',
-  '/static/js/forms/modules/document-upload.js',
-  '/static/js/forms/modules/tooltips.js',
-  '/static/js/forms/modules/form-events.js',
-  '/static/js/forms/modules/excel-export.js',
-  '/static/js/forms/modules/multi-select.js',
-  '/static/js/forms/modules/mobile-nav.js',
-  '/static/js/forms/plugin-field-loader.js'
-];
-
-const PUBLIC_URL_PREFIXES = [
-  '/public/',
-  '/resources/download/',
-  '/resources/thumbnail/',
-  '/public_submission_success/',
-  '/public_documents/download/',
-  '/landing',
-  '/forms/public-submission/'
-];
+// What this worker does (and deliberately does NOT do):
+//  - It only caches same-origin static code/assets (/static/..., plugin /<name>/static/...).
+//  - It NEVER stores HTML or any user-data response (public submission view/success pages,
+//    CSRF-bearing form pages, assignment forms, admin pages, API calls). Those requests are
+//    not intercepted at all, so the browser talks to the network directly.
+//  - There is no install-time precache: the former install-time asset lists used bare
+//    paths while pages request `?v=<deploy>.<content-hash>` URLs, so the entries never
+//    matched. Anything a page actually requests is cached at runtime under its exact URL.
+//    With STATIC_CDN_URL set, static files are cross-origin and are not intercepted at all.
 
 function toAbsoluteUrl(pathOrUrl) {
   try {
@@ -100,6 +35,12 @@ function isCodeAsset(pathname) {
   return /\.(m?js|css)$/i.test(pathname);
 }
 
+// `?v=<deploy>.<content-hash>` (see static_url() / static_version.py): the URL changes
+// whenever the bytes change, so a cached copy under that exact key can never be stale.
+function isVersionedUrl(url) {
+  return url.searchParams.has('v');
+}
+
 // Plugin static routes follow one shape: /<segment>/static/<path> (for example
 // /upr/static/js/x.js, /fdrs/static/css/y.css; see app/assets/plugin_static.py).
 // Matching the shape instead of plugin names means a new plugin is covered with no
@@ -109,50 +50,84 @@ function isPluginStaticCode(pathname) {
   return /^\/(?:[^/]+\/)+static\/.+\.(?:m?js|css)$/i.test(pathname);
 }
 
-async function respondStaticAsset(request, url) {
+// Cache only plain same-origin successes (no opaque / error / partial responses).
+function isCacheable(response) {
+  return !!response && response.ok && response.status === 200 && response.type !== 'opaque';
+}
+
+function isStaticPath(pathname) {
+  return pathname.startsWith('/static/') ||
+    (pathname.startsWith('/plugins/') && pathname.includes('/static/')) ||
+    isPluginStaticCode(pathname);
+}
+
+async function putInCache(key, response) {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put(key, response);
+  } catch (e) {
+    // Quota or storage errors must never break the page.
+  }
+}
+
+// Network fetch that also refreshes the cache. The cache write is tied to the event
+// lifetime (waitUntil) so the worker is not terminated before it finishes.
+async function fetchAndStore(event, request, key) {
+  const response = await fetch(request, { mode: 'same-origin' });
+  if (isCacheable(response)) {
+    event.waitUntil(putInCache(key, response.clone()));
+  }
+  return response;
+}
+
+async function respondStaticAsset(event, request, url) {
   const cache = await caches.open(CACHE_NAME);
   const key = cacheKeyForUrl(url);
-  // JS/CSS must track file bytes. Network-first + cache: 'reload' bypasses
-  // a leftover HTTP immutable copy of the same URL (same-origin fallback).
-  // Versioned ?v= tokens (deploy + content hash) are a different key anyway.
+
+  // Versioned URL: content-addressed, cache-first. No revalidation needed.
+  if (isVersionedUrl(url)) {
+    const cached = await cache.match(key);
+    if (cached) return cached;
+    return fetchAndStore(event, request, key);
+  }
+
+  // Unversioned JS/CSS must track file bytes: network-first, cache only as offline fallback.
+  // (The HTTP cache is not bypassed: the server's cache headers stay authoritative.)
   if (isCodeAsset(url.pathname)) {
     try {
-      const response = await fetch(request, { mode: 'same-origin', cache: 'reload' });
-      if (response && response.ok) {
-        cache.put(key, response.clone());
-      }
-      return response;
+      return await fetchAndStore(event, request, key);
     } catch (e) {
       const cached = await cache.match(key);
       if (cached) return cached;
       throw e;
     }
   }
+
+  // Unversioned non-code assets (logos, icons): stale-while-revalidate.
   const cached = await cache.match(key);
-  if (cached) return cached;
-  const response = await fetch(request, { mode: 'same-origin' });
-  if (response && response.ok) {
-    cache.put(key, response.clone());
+  const refresh = fetchAndStore(event, request, key).catch(() => null);
+  if (cached) {
+    event.waitUntil(refresh);
+    return cached;
   }
-  return response;
+  const fresh = await refresh;
+  if (fresh) return fresh;
+  throw new TypeError('SW: static asset unavailable offline');
 }
 
+// Optional warm-up: the page may send the exact versioned same-origin URLs it wants cached
+// (e.g. forms modules for offline use). Anything else is ignored.
 async function precacheUrls(cache, urls) {
   const results = await Promise.allSettled(
-    urls.map(async (url) => {
+    (urls || []).slice(0, 100).map(async (url) => {
       const abs = toAbsoluteUrl(url);
-      if (!abs) throw new Error(`precache failed: invalid url ${url}`);
+      if (!abs || abs.origin !== self.location.origin || !isStaticPath(abs.pathname)) {
+        throw new Error(`precache refused: ${url}`);
+      }
       const key = cacheKeyForUrl(abs);
-
-      // Skip if already cached (e.g., first page load already fetched it)
-      const existing = await cache.match(key);
-      if (existing) return;
-
-      // cache: 'reload' bypasses HTTP cache for this fetch, ensuring we store a fresh copy
-      // when the SW is (re)installed after a deployment.
-      const req = new Request(abs.href, { cache: 'reload' });
-      const res = await fetch(req);
-      if (!res || !res.ok) {
+      if (isVersionedUrl(abs) && (await cache.match(key))) return;
+      const res = await fetch(new Request(abs.href));
+      if (!isCacheable(res)) {
         throw new Error(`precache failed: ${url} (${res ? res.status : 'no response'})`);
       }
       await cache.put(key, res);
@@ -161,122 +136,86 @@ async function precacheUrls(cache, urls) {
 
   const failed = results.filter((r) => r.status === 'rejected');
   if (failed.length) {
-    // Do not fail SW install if some assets are missing or the network is flaky.
-    // This is critical for users on unstable connections.
+    // Do not fail on missing assets or flaky networks.
     console.warn(`SW: precache completed with ${failed.length} failures`);
-    for (const f of failed.slice(0, 10)) {
-      // Avoid spamming logs if many assets fail.
-      console.warn('SW: precache failure:', f.reason);
-    }
   }
 }
 
-function isPublicUrl(url) {
-  return PUBLIC_URL_PREFIXES.some(prefix => url.startsWith(self.location.origin + prefix));
-}
-
-function isPublicFormUrl(url) {
-  // Cache public form URLs (with UUID tokens) and public submission URLs
-  // BUT exclude pages that might contain CSRF tokens (like form pages)
-  return (url.includes('/forms/public/') && url.match(/\/forms\/public\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)) ||
-         (url.includes('/forms/public-submission/') && url.match(/\/forms\/public-submission\/\d+\/(edit|view|success)$/));
-}
-
-function shouldCachePage(url) {
-  // Don't cache pages that contain CSRF tokens or form submission pages
-  const noCachePatterns = [
-    /\/forms\/public\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, // Public form pages with CSRF tokens
-    /\/forms\/public-submission\/\d+\/edit$/i, // Public submission edit pages
-    /\/admin\//i, // Admin pages
-    /\/api\//i, // API endpoints
-  ];
-
-  return !noCachePatterns.some(pattern => pattern.test(url));
-}
-
-function isAssignmentFormNavigation(url, request) {
-  try {
-    if (!request || request.mode !== 'navigate') return false;
-    return url.origin === self.location.origin && /^\/forms\/assignment\/\d+/.test(url.pathname);
-  } catch (e) {
-    return false;
-  }
+// Remove everything that is not a static asset (older workers cached anonymous submission
+// view/success HTML). Used on activate and on logout.
+async function purgeUserData() {
+  const names = (await caches.keys()).filter((k) => k.startsWith(CACHE_PREFIX));
+  await Promise.all(
+    names.map(async (name) => {
+      const cache = await caches.open(name);
+      const requests = await cache.keys();
+      await Promise.all(
+        requests
+          .filter((req) => {
+            try {
+              return !isStaticPath(new URL(req.url).pathname);
+            } catch (e) {
+              return true;
+            }
+          })
+          .map((req) => cache.delete(req))
+      );
+    })
+  );
 }
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    (async () => {
-      try {
-        const cache = await caches.open(CACHE_NAME);
-
-        // Cache core assets (resilient: does not fail install if one file 404s)
-        await precacheUrls(cache, CORE_ASSETS);
-
-        self.skipWaiting();
-      } catch (error) {
-        console.error('SW: Installation failed:', error);
-        // Still allow the SW to install even if caching fails; users may be on unstable connections.
-        try { self.skipWaiting(); } catch (e) {}
-      }
-    })()
-  );
+  // Nothing to precache (see header). Activate immediately so fixes ship fast.
+  event.waitUntil(Promise.resolve().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => {
-        return caches.delete(k);
-      }));
-    }).then(() => {
-      // Clear any cached pages that might contain expired CSRF tokens
-      return caches.open(CACHE_NAME).then((cache) => {
-        return cache.keys().then((requests) => {
-          const deletePromises = requests
-            .filter(request => {
-              const url = new URL(request.url);
-              return !shouldCachePage(url.href);
-            })
-            .map(request => cache.delete(request));
-          return Promise.all(deletePromises);
-        });
-      });
-    }).then(() => {
-      self.clients.claim();
-    })
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map((k) => caches.delete(k))
+      );
+      await purgeUserData();
+      await self.clients.claim();
+    })()
   );
 });
 
-// Allow pages to ask the SW to activate immediately.
+// Pages talk to the worker with postMessage:
+//  - SKIP_WAITING: activate a waiting worker immediately.
+//  - PRECACHE_FORMS: optional `urls` (same-origin static URLs) to warm for offline use.
+//  - CLEAR_USER_DATA: sent on logout (see js/core/sw-session.js); drops any non-static entries.
 self.addEventListener('message', (event) => {
   try {
-    if (event.data && event.data.type === 'SKIP_WAITING') {
+    const data = event.data || {};
+    if (data.type === 'SKIP_WAITING') {
       self.skipWaiting();
     }
-    if (event.data && event.data.type === 'PRECACHE_FORMS') {
+    if (data.type === 'PRECACHE_FORMS' && Array.isArray(data.urls)) {
       event.waitUntil(
         (async () => {
           try {
             const cache = await caches.open(CACHE_NAME);
-            await precacheUrls(cache, FORMS_ASSETS);
+            await precacheUrls(cache, data.urls);
           } catch (e) {
             console.warn('SW: PRECACHE_FORMS failed', e);
           }
         })()
       );
     }
+    if (data.type === 'CLEAR_USER_DATA') {
+      event.waitUntil(purgeUserData().catch(() => {}));
+    }
   } catch (e) {
     // no-op
   }
 });
 
-// Simplified service worker for public forms
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-
-  // IMPORTANT:
   // Do not intercept cross-origin requests. If we call fetch() from the Service Worker,
   // the request becomes subject to the document's CSP `connect-src`, which can block
   // otherwise-valid <script>/<link> loads (e.g., CDN scripts or Google Fonts).
@@ -285,39 +224,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Skip API routes and language switching completely
-  // These should always go directly to the network without service worker interference
-  // Note: We allow static assets to be cached even on admin pages (handled below)
-  if (url.pathname.startsWith('/api/') ||
-      url.pathname.startsWith('/language/')) {
-    // Don't call respondWith() - let the browser handle these requests normally
-    return;
-  }
-
-  // Skip admin page navigations (HTML requests), but allow static assets
-  // Static assets under /static/ will be handled by the static asset handler below
-  if (url.pathname.startsWith('/admin/') && request.mode === 'navigate') {
-    // Don't intercept admin page navigations - let browser handle normally
-    return;
-  }
-
-  // Skip non-GET requests (after API/admin checks)
+  // Only GET is ever handled; HTML navigations, APIs, admin pages, public form / submission
+  // pages and every other dynamic route fall through to the browser untouched.
   if (request.method !== 'GET') {
-    // Don't intercept - let browser handle POST/PUT/DELETE/etc normally
     return;
   }
-
-  // Authenticated assignment forms: do not intercept navigations.
-  // These pages are large (~1.9 MB HTML) with per-assignment data and CSRF tokens.
-  // Intercepting forces an SW-proxied fetch (DevTools shows Referer: sw.js) and caches
-  // a stale copy with little offline benefit at this size.
-  if (isAssignmentFormNavigation(url, request)) {
-    return;
-  }
-
-  // (Removed: network-first assignment navigation handler that cloned ~1.9 MB HTML into SW cache.)
-
-  // (same-origin only from here on)
 
   // Favicon requests can happen very early and should never break the SW pipeline.
   // If offline and not cached, return an empty icon response instead of throwing.
@@ -330,81 +241,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // For public form pages, check if we should cache them
-  if (isPublicFormUrl(url.href)) {
-    // Don't cache pages with CSRF tokens - always fetch fresh
-    if (!shouldCachePage(url.href)) {
-      event.respondWith(
-        fetch(request, {
-          mode: 'same-origin',
-          cache: 'no-cache',
-          headers: {
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-            'Pragma': 'no-cache',
-            'Expires': '0'
-          }
-        })
-          .then((response) => {
-            if (response.ok) {
-              console.log('SW: Fetched fresh page (no cache):', url.href);
-            }
-            return response;
-          })
-          .catch((error) => {
-            console.warn('SW: Network error fetching form page:', url.href, error);
-            throw error;
-          })
-      );
-      return;
-    }
-
-    // For other public form URLs, use cache-first strategy
-    event.respondWith(
-      caches.match(request, { ignoreSearch: false })
-        .then((cached) => {
-          if (cached) {
-            return cached;
-          }
-          // If not in cache, fetch and cache it
-          return fetch(request, { mode: 'same-origin' })
-            .then((response) => {
-              if (response.ok) {
-                const copy = response.clone();
-                caches.open(CACHE_NAME).then((cache) => {
-                  cache.put(request, copy);
-                });
-              }
-              return response;
-            })
-            .catch((error) => {
-              console.warn('SW: Network error fetching form page:', url.href, error);
-              throw error;
-            });
-        })
-    );
+  if (request.mode === 'navigate') {
     return;
   }
 
-  // Static assets: JS/CSS network-first (new ?v= must not hit a stale body).
-  if (url.pathname.startsWith('/static/')) {
-    event.respondWith(respondStaticAsset(request, url));
-    return;
+  if (isStaticPath(url.pathname)) {
+    event.respondWith(respondStaticAsset(event, request, url));
   }
-
-  // Plugin static assets are served under /plugins/static/<plugin>/...
-  if (url.pathname.startsWith('/plugins/') && url.pathname.includes('/static/')) {
-    event.respondWith(respondStaticAsset(request, url));
-    return;
-  }
-
-  // Plugins that serve their own files (/<name>/static/...) get the same JS/CSS handling.
-  if (isPluginStaticCode(url.pathname)) {
-    event.respondWith(respondStaticAsset(request, url));
-    return;
-  }
-
   // All other requests: do not intercept.
-  // We intentionally avoid caching HTML/dynamic responses globally (auth pages, CSRF-bearing pages, etc).
-  // Static assets are handled above via the /static/ cache-first handler.
-  return;
 });

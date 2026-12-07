@@ -8,6 +8,8 @@ enabling features like:
 - Displaying referenced values in text fields (e.g., "You reported [planned_funding] last round")
 """
 
+from datetime import date
+
 from flask import current_app
 from app import db
 from app.models import (

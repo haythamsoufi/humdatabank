@@ -285,6 +285,9 @@ def is_json_request():
         or "application/json" in accept
         or request.headers.get("X-Requested-With") == "XMLHttpRequest"
         or request.args.get("ajax") == "1"
+        # Every /api/ route (v1, mobile, ai, ...) is machine-consumed: errors are JSON, never a redirect.
+        or path == "/api"
+        or path.startswith("/api/")
         or path.startswith("/admin/api/")
         or path.startswith("/admin/users/api/")
         or path.startswith("/admin/users/rbac/api/")

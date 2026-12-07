@@ -84,10 +84,42 @@ def _parse_bool(value, default: bool = False) -> bool:
     return default
 
 
+_TRUE_TOKENS = frozenset({"1", "true", "yes", "on"})
+_FALSE_TOKENS = frozenset({"0", "false", "no", "off"})
+
+
+def _parse_flexible_bool(value, default: bool = False) -> bool:
+    """Tolerant boolean (1/true/yes/on, 0/false/no/off; case-insensitive). Anything else -> ``default``.
+
+    Use for keys whose consumers historically accepted ``1``/``yes``/``on``; ``_parse_bool`` stays strict."""
+    normalized = str(value if value is not None else "").strip().lower()
+    if normalized in _TRUE_TOKENS:
+        return True
+    if normalized in _FALSE_TOKENS:
+        return False
+    return default
+
+
+def _parse_optional_int_env(name: str):
+    """Integer env var or ``None`` when unset, empty or unparsable (lets the consumer apply its own fallback)."""
+    try:
+        return int((os.environ.get(name) or "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
 def _parse_proxy_hops(name: str, default: int = 1) -> int:
     """Number of trusted proxy hops for a ProxyFix header (0-10)."""
     try:
         return max(0, min(10, int((os.environ.get(name) or str(default)).strip())))
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_int_env(name: str, default: int) -> int:
+    """Integer env var; unset, empty or unparsable values fall back to ``default`` (never raises)."""
+    try:
+        return int((os.environ.get(name) or "").strip())
     except (TypeError, ValueError):
         return default
 
@@ -483,6 +515,31 @@ class Config:
     SUGGESTION_PER_EMAIL_DAILY_LIMIT = int((os.environ.get("SUGGESTION_PER_EMAIL_DAILY_LIMIT") or "3").strip())
     SUGGESTION_GLOBAL_HOURLY_LIMIT = int((os.environ.get("SUGGESTION_GLOBAL_HOURLY_LIMIT") or "100").strip())
 
+    # API versioning / deprecation (app/utils/api/api_versioning.py, routes/api/mobile/__init__.py).
+    # SUNSET values: HTTP-date or YYYY-MM-DD; empty = no Deprecation/Sunset headers.
+    API_V1_SUNSET = (os.environ.get("API_V1_SUNSET") or "").strip()
+    MOBILE_API_SUNSET = (os.environ.get("MOBILE_API_SUNSET") or "").strip()
+    API_SUNSET_POLICY_URL = (os.environ.get("API_SUNSET_POLICY_URL") or "").strip()
+    # true: mobile requests without an X-App-Version header get 426 APP_VERSION_REQUIRED (default off).
+    MOBILE_REQUIRE_APP_VERSION_HEADER = _parse_flexible_bool(
+        os.environ.get("MOBILE_REQUIRE_APP_VERSION_HEADER"), default=False
+    )
+
+    # Azure AD B2C sign-in hardening (routes/auth.py, utils/auth/b2c_state.py).
+    # false blocks just-in-time user creation at B2C login. Default true (the long-standing behaviour).
+    AZURE_B2C_AUTO_PROVISION = _parse_flexible_bool(os.environ.get("AZURE_B2C_AUTO_PROVISION"), default=True)
+    # Lifetime of the server-side B2C ``state`` record (consumer enforces a 30 s minimum).
+    AZURE_B2C_STATE_TTL_SECONDS = _parse_int_env("AZURE_B2C_STATE_TTL_SECONDS", 600)
+    # On/off switch (> 0 on, 0 off) for the short "session not revoked" cache (services/platform/user_analytics_service.py).
+    SESSION_BLACKLIST_NEGATIVE_TTL_SECONDS = _parse_int_env("SESSION_BLACKLIST_NEGATIVE_TTL_SECONDS", 3)
+
+    # Push (FCM V1; services/notification/push.py) and the remote Indicator Bank sync
+    # (routes/admin/system_admin/indicator_bank.py). Consumers read app.config first, then the environment.
+    FCM_SERVICE_ACCOUNT_PATH = (os.environ.get("FCM_SERVICE_ACCOUNT_PATH") or "").strip()
+    FCM_PROJECT_ID = (os.environ.get("FCM_PROJECT_ID") or "").strip()
+    IFRC_INDICATORBANK_API_KEY = (os.environ.get("IFRC_INDICATORBANK_API_KEY") or "").strip()
+    IFRC_INDICATORBANK_API_URL = (os.environ.get("IFRC_INDICATORBANK_API_URL") or "").strip()
+
     # Comma-separated IPs that bypass all in-process rate limiting.
     # Useful for CI pipelines and dedicated load-test runner IPs so they never
     # see 429 responses regardless of request volume.
@@ -495,10 +552,11 @@ class Config:
     _database_url = os.environ.get("DATABASE_URL")
     if not _database_url:
         _config_logger.error("ERROR: DATABASE_URL environment variable is not set!")
-        _config_logger.error("Available environment variables:")
+        # Key names only: values may contain credentials (passwords, connection strings).
+        _config_logger.error("Database-related environment variable names present (values not logged):")
         for key in sorted(os.environ.keys()):
             if 'DATABASE' in key.upper() or 'DB' in key.upper():
-                _config_logger.error("  %s=%s", key, os.environ.get(key))
+                _config_logger.error("  %s", key)
         raise RuntimeError(
             "DATABASE_URL environment variable is required but not set. "
             "Please set DATABASE_URL in your environment or Fly.io secrets."
@@ -518,7 +576,8 @@ class Config:
     _config_logger.info("Using DATABASE_URL: %s", _masked_url)
     SQLALCHEMY_DATABASE_URI = _normalize_database_uri(_database_url)
     if not SQLALCHEMY_DATABASE_URI:
-        raise RuntimeError(f"Invalid DATABASE_URL format: {_database_url}")
+        # Do not echo the URL: it may contain the database password.
+        raise RuntimeError(f"Invalid DATABASE_URL format (masked: {_masked_url})")
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # Enhanced Security Configuration
@@ -559,14 +618,15 @@ class Config:
     # single worker's pool saturates. Overflow connections are opened on demand and
     # closed when idle, so raising the ceiling costs nothing at rest.
     # Override via env vars to tune per environment.
-    # pool_timeout < GUNICORN_TIMEOUT (25 s) so waiting for a slot fails fast.
+    # pool_timeout (15 s) stays below the gateway's ~30 s so waiting for a slot fails fast.
+    # Full connection math + checklist: docs/runbooks/data/connection-pool-sizing.md
     SQLALCHEMY_ENGINE_OPTIONS = {
         "pool_pre_ping": True,
         # recycle connections periodically to avoid stale connections on some providers
         "pool_recycle": int(os.environ.get("SQLALCHEMY_POOL_RECYCLE", "300")),
         "pool_size": int(os.environ.get("SQLALCHEMY_POOL_SIZE", "5")),
         "max_overflow": int(os.environ.get("SQLALCHEMY_MAX_OVERFLOW", "20")),
-        # Stop waiting for a pool slot well before Gunicorn's 25 s kill timeout.
+        # Stop waiting for a pool slot well before the gateway's ~30 s timeout.
         "pool_timeout": int(os.environ.get("SQLALCHEMY_POOL_TIMEOUT", "15")),
         "echo": False,
         # timestamp-without-time-zone columns store the UTC wall clock.
@@ -916,6 +976,52 @@ class Config:
         # Fallback to 25MB if invalid value provided
         MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024
 
+    # Upload malware scanning (SEC-2). Read by app/utils/files/file_scanning.py.
+    # FILE_SCANNER_TYPE: none | clamav | virustotal | cloud. With 'none' (default) every upload is
+    # REJECTED unless fail-open applies: FILE_SCANNER_FAIL_OPEN unset => fail-open only in DEBUG
+    # (and under FLASK_CONFIG=testing so fixtures can upload); set it to true/false to force.
+    FILE_SCANNER_TYPE = (os.environ.get('FILE_SCANNER_TYPE') or 'none').strip().lower() or 'none'
+    _file_scanner_fail_open_env = (os.environ.get('FILE_SCANNER_FAIL_OPEN') or '').strip()
+    if _file_scanner_fail_open_env:
+        FILE_SCANNER_FAIL_OPEN = _parse_bool(_file_scanner_fail_open_env, default=False)
+    elif (os.environ.get('FLASK_CONFIG') or '').strip().lower() == 'testing':
+        FILE_SCANNER_FAIL_OPEN = True
+    else:
+        FILE_SCANNER_FAIL_OPEN = None
+    CLAMAV_SCAN_PATH = (os.environ.get('CLAMAV_SCAN_PATH') or 'clamdscan').strip() or 'clamdscan'
+    VIRUSTOTAL_API_KEY = (os.environ.get('VIRUSTOTAL_API_KEY') or '').strip() or None
+    CLOUD_SCANNER_URL = (os.environ.get('CLOUD_SCANNER_URL') or '').strip() or None
+    CLOUD_SCANNER_API_KEY = (os.environ.get('CLOUD_SCANNER_API_KEY') or '').strip() or None
+    CLOUD_SCANNER_ALLOWED_NETWORKS = (os.environ.get('CLOUD_SCANNER_ALLOWED_NETWORKS') or '').strip() or None
+
+    # Anonymous public form abuse controls (SEC-3; services/public/public_form_guard.py).
+    PUBLIC_FORM_IP_RATE_LIMIT_PER_MIN = _parse_int_env('PUBLIC_FORM_IP_RATE_LIMIT_PER_MIN', 10)
+    PUBLIC_FORM_FORM_RATE_LIMIT_PER_MIN = _parse_int_env('PUBLIC_FORM_FORM_RATE_LIMIT_PER_MIN', 60)
+    PUBLIC_FORM_REQUIRE_CAPTCHA = _parse_flexible_bool(
+        os.environ.get('PUBLIC_FORM_REQUIRE_CAPTCHA'), default=False
+    )
+    PUBLIC_FORM_MAX_UPLOAD_BYTES_PER_SUBMISSION = _parse_int_env(
+        'PUBLIC_FORM_MAX_UPLOAD_BYTES_PER_SUBMISSION', 50 * 1024 * 1024
+    )
+    PUBLIC_FORM_MAX_UPLOAD_BYTES_PER_IP_DAY = _parse_int_env(
+        'PUBLIC_FORM_MAX_UPLOAD_BYTES_PER_IP_DAY', 200 * 1024 * 1024
+    )
+    try:
+        CLOUD_SCANNER_TIMEOUT = max(1, int(os.environ.get('CLOUD_SCANNER_TIMEOUT', '30')))
+    except (ValueError, TypeError):
+        CLOUD_SCANNER_TIMEOUT = 30
+
+    # AI document ingestion caps (AI-12): fail the document with a clear message instead of parsing /
+    # embedding without bound. 0 disables a cap.
+    try:
+        AI_DOC_MAX_PAGES = max(0, int(os.environ.get('AI_DOC_MAX_PAGES', '1500')))
+    except (ValueError, TypeError):
+        AI_DOC_MAX_PAGES = 1500
+    try:
+        AI_DOC_MAX_CHUNKS = max(0, int(os.environ.get('AI_DOC_MAX_CHUNKS', '10000')))
+    except (ValueError, TypeError):
+        AI_DOC_MAX_CHUNKS = 10000
+
     # DEBUG is automatically determined by environment (development = True, otherwise False)
     # This removes the need to explicitly set DEBUG in environment variables
     DEBUG = _is_development_mode()
@@ -971,6 +1077,15 @@ class Config:
     AI_EMBEDDING_PROVIDER = os.environ.get('AI_EMBEDDING_PROVIDER', 'openai')  # 'openai' or 'local'
     AI_EMBEDDING_MODEL = os.environ.get('AI_EMBEDDING_MODEL', 'text-embedding-3-small')
     AI_EMBEDDING_DIMENSIONS = int(os.environ.get('AI_EMBEDDING_DIMENSIONS', '1536'))
+    # Embedding provider HTTP timeout: None (unset) -> ai_settings falls back to AI_HTTP_TIMEOUT_SECONDS.
+    AI_EMBEDDING_TIMEOUT_SECONDS = _parse_optional_int_env('AI_EMBEDDING_TIMEOUT_SECONDS')
+    # Total attempts (first try + retries) of the embedding provider's retry loop (ai_settings clamps to 1-8).
+    AI_EMBEDDING_MAX_ATTEMPTS = _parse_int_env('AI_EMBEDDING_MAX_ATTEMPTS', 3)
+    # pgvector hnsw.ef_search base and the extra factor for filtered (ACL) searches (vector_store.py).
+    AI_VECTOR_EF_SEARCH = _parse_int_env('AI_VECTOR_EF_SEARCH', 40)
+    AI_VECTOR_FILTER_OVERFETCH = _parse_int_env('AI_VECTOR_FILTER_OVERFETCH', 8)
+    # Lifetime of the signed confirmation token for destructive AI tools (consumer enforces a 30 s minimum).
+    AI_DESTRUCTIVE_CONFIRM_TTL_SECONDS = _parse_int_env('AI_DESTRUCTIVE_CONFIRM_TTL_SECONDS', 600)
 
     # Document Processing
     AI_MAX_DOCUMENT_SIZE_MB = int(os.environ.get('AI_MAX_DOCUMENT_SIZE_MB', '50'))
@@ -1387,6 +1502,9 @@ class Config:
     # Set MCP_PROXY_AUTH_MODE=required only if that client grows a non-public call.
     # Blank keeps this default. Any other value fails closed to required in app/routes/mcp.py.
     MCP_PROXY_AUTH_MODE = (os.environ.get('MCP_PROXY_AUTH_MODE') or 'public').strip().lower()
+    # Proxy timeouts (seconds): TCP connect, and the idle gap between upstream bytes (SSE keep-alives reset it).
+    MCP_UPSTREAM_CONNECT_TIMEOUT_SECONDS = _parse_int_env('MCP_UPSTREAM_CONNECT_TIMEOUT_SECONDS', 5)
+    MCP_UPSTREAM_READ_TIMEOUT_SECONDS = _parse_int_env('MCP_UPSTREAM_READ_TIMEOUT_SECONDS', 60)
 
     # Shareable short link target for the IFRC Network Databank Custom GPT (GET /gpt, /assistant).
     CUSTOM_GPT_URL = (
@@ -1428,6 +1546,31 @@ class Config:
             os.environ.get('NOTIFICATION_CLEANUP_RETENTION_DAYS', '90'),
         )
     )
+
+    # Data retention job (PL-14; app/services/platform/data_retention.py, nightly 04:15).
+    # DRY RUN IS ON BY DEFAULT: the job only logs what it would remove until an operator sets
+    # DATA_RETENTION_DRY_RUN=false after reading one night of "[RETENTION] ... [dry-run]" logs.
+    # Per-policy days: 0 or negative disables that policy. See docs/runbooks/data-retention-and-bulk-send.md.
+    DATA_RETENTION_ENABLED = _parse_bool(os.environ.get('DATA_RETENTION_ENABLED'), default=True)
+    DATA_RETENTION_DRY_RUN = _parse_bool(os.environ.get('DATA_RETENTION_DRY_RUN'), default=True)
+    DATA_RETENTION_BATCH_SIZE = _parse_int_env('DATA_RETENTION_BATCH_SIZE', 5000)
+    DATA_RETENTION_MAX_BATCHES = _parse_int_env('DATA_RETENTION_MAX_BATCHES', 200)
+    RETENTION_LOGIN_LOG_DAYS = _parse_int_env('RETENTION_LOGIN_LOG_DAYS', 365)
+    RETENTION_ACTIVITY_LOG_DAYS = _parse_int_env('RETENTION_ACTIVITY_LOG_DAYS', 365)
+    RETENTION_SESSION_LOG_DAYS = _parse_int_env('RETENTION_SESSION_LOG_DAYS', 365)
+    RETENTION_SECURITY_EVENT_DAYS = _parse_int_env('RETENTION_SECURITY_EVENT_DAYS', 730)
+    RETENTION_ADMIN_ACTION_LOG_DAYS = _parse_int_env('RETENTION_ADMIN_ACTION_LOG_DAYS', 2555)
+    RETENTION_ENTITY_ACTIVITY_DAYS = _parse_int_env('RETENTION_ENTITY_ACTIVITY_DAYS', 2555)
+    RETENTION_READ_NOTIFICATION_DAYS = _parse_int_env('RETENTION_READ_NOTIFICATION_DAYS', 365)
+    RETENTION_PUBLIC_SUBMISSION_PII_DAYS = _parse_int_env('RETENTION_PUBLIC_SUBMISSION_PII_DAYS', 365)
+
+    # Communication Center bulk sends (BE-4 / PL-16): recipient cap per send and background push jobs.
+    COMMUNICATION_MAX_RECIPIENTS = _parse_int_env('COMMUNICATION_MAX_RECIPIENTS', 1000)
+    PUSH_JOB_MAX_WORKERS = _parse_int_env('PUSH_JOB_MAX_WORKERS', 2)
+    PUSH_JOB_BATCH_SIZE = _parse_int_env('PUSH_JOB_BATCH_SIZE', 50)
+
+    # Inline translation review (PL-22): max characters of one edited translation.
+    TRANSLATION_REVIEW_MAX_LENGTH = _parse_int_env('TRANSLATION_REVIEW_MAX_LENGTH', 5000)
 
     # Notification rate limiting
     MAX_NOTIFICATIONS_PER_USER_PER_HOUR = int(os.environ.get('MAX_NOTIFICATIONS_PER_USER_PER_HOUR', '100'))
@@ -1561,8 +1704,14 @@ class StagingConfig(ProductionConfig):
 class TestingConfig(Config):
     TESTING = True
     DEBUG = False
-    # Use TEST_DATABASE_URL or fallback to DATABASE_URL. No SQLite allowed.
-    SQLALCHEMY_DATABASE_URI = _normalize_database_uri(os.environ.get('TEST_DATABASE_URL') or os.environ.get('DATABASE_URL'))
+    # OPS-1: TEST_DATABASE_URL only - never fall back to DATABASE_URL (the test fixtures
+    # DROP SCHEMA). When unset we bind to an unreachable sentinel so importing config and
+    # DB-free tests keep working, while tests/shared_fixtures.py refuses to run DB tests
+    # (see tests/db_safety.py: db name must be *_test / test_* / test_db and host local).
+    SQLALCHEMY_DATABASE_URI = _normalize_database_uri(
+        os.environ.get('TEST_DATABASE_URL')
+        or 'postgresql://unconfigured:unconfigured@127.0.0.1:1/unconfigured_test_database'
+    )
     WTF_CSRF_ENABLED = False
     MEMORY_MONITORING_ENABLED = False
     SYSTEM_MONITORING_ENABLED = False

@@ -86,7 +86,12 @@ class FormIntegration:
         # Fallback: scan active plugins
         for plugin_id, plugin in getattr(self.plugin_manager, "plugins", {}).items():
             if plugin_id in getattr(self.plugin_manager, "active_plugins", set()):
-                for ft in plugin.get_field_types():
+                try:
+                    candidates = plugin.get_field_types()
+                except Exception as exc:
+                    logger.warning("get_field_types failed for plugin %s: %s", plugin_id, exc)
+                    continue
+                for ft in candidates:
                     if ft.type_name == field_type:
                         return plugin_id
         return None

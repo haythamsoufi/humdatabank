@@ -360,12 +360,12 @@ function addFirstRow() {
         } else {
             if (btn) btn.disabled = false;
             const msg = data?.message || 'Unknown error';
-            if (window.showAlert) window.showAlert('Failed to add first row: ' + msg, 'error');
+            if (window.showAlert) window.showAlert(window.tf('Failed to add first row: %(error)s', { error: msg }), 'error');
         }
     }).catch(error => {
         if (btn) btn.disabled = false;
         console.error('Error adding first row:', error);
-        if (window.showAlert) window.showAlert('Error adding first row: ' + (error.message || error), 'error');
+        if (window.showAlert) window.showAlert(window.tf('Error adding first row: %(error)s', { error: error.message || error }), 'error');
     });
 }
 
@@ -399,11 +399,11 @@ function addRowAtEnd() {
         } else {
             if (btn) btn.disabled = false;
             const msg = data?.message || 'Unknown error';
-            if (window.showAlert) window.showAlert('Failed to add row: ' + msg, 'error');
+            if (window.showAlert) window.showAlert(window.tf('Failed to add row: %(error)s', { error: msg }), 'error');
         }
     }).catch(error => {
         if (btn) btn.disabled = false;
         console.error('Error adding row:', error);
-        if (window.showAlert) window.showAlert('Error adding row: ' + (error.message || error), 'error');
+        if (window.showAlert) window.showAlert(window.tf('Error adding row: %(error)s', { error: error.message || error }), 'error');
     });
 }

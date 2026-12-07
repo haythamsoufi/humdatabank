@@ -4,7 +4,7 @@
         <button type="button" class="absolute top-3 right-3 btn btn-close-icon close-modal" aria-label="{{ _('Close modal')|forceescape }}"><i class="fas fa-times w-6 h-6"></i></button>
         <h3 id="section-modal-title" class="text-xl font-semibold mb-5 text-gray-800 flex items-center">
             <i id="section-modal-icon" class="fas w-6 h-6 mr-2"></i>
-            <span id="section-modal-text">Section</span>
+            <span id="section-modal-text">{{ _('Section') }}</span>
         </h3>
         {# no-submit-guard: JS submit handler in main.js manages its own button loading state
            (disable/spinner/restore); the global FormSubmitGuard would otherwise mutate the button

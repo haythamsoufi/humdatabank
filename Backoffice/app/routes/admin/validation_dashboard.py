@@ -24,6 +24,7 @@ from app.services.validation.dashboard_service import (
 from app.services.validation.tracker_service import build_tracker_data
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
+from app.utils.api.api_errors import client_error_message
 from app.utils.api.api_responses import json_bad_request, json_ok
 from app.utils.api.api_helpers import get_json_safe
 from app.utils.http.request_validation import enforce_csrf_json
@@ -154,7 +155,7 @@ def validation_dashboard_preview_api():
         preview = preview_country_validation(template_id, period, country_id)
         return json_ok(preview=preview)
     except ValueError as exc:
-        return json_bad_request(str(exc))
+        return json_bad_request(client_error_message(exc, context="validation_dashboard_preview"))
     except Exception as exc:
         return handle_json_view_exception(exc, GENERIC_ERROR_MESSAGE)
 

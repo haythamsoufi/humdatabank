@@ -14,6 +14,8 @@ from app.services.public.analytics_service import (
     resolve_indicator_query,
 )
 from app.services.public.document_service import (
+    PUBLIC_DOC_FULL_COVERAGE_MAX_DOCS,
+    PUBLIC_DOC_MAX_TOP_K,
     PublicDocumentScopeTooLarge,
     PublicDocumentSearchUnavailable,
     catalog_public_documents,
@@ -25,6 +27,7 @@ from app.services.public.document_service import (
 from app.services.public.report_service import build_country_report, get_report_template
 from app.utils.api.api_errors import GENERIC_NOT_FOUND_MESSAGE, client_error_message
 from app.utils.api.api_helpers import api_error, json_response
+from app.utils.http.pagination_params import clamp_int
 from app.utils.security.rate_limiting import api_rate_limit
 
 
@@ -172,7 +175,7 @@ def public_search_documents():
         if not query:
             return api_error("query is required", 400)
 
-        top_k = request.args.get("top_k", default=8, type=int)
+        top_k = clamp_int(request.args.get("top_k"), 8, minimum=1, maximum=PUBLIC_DOC_MAX_TOP_K)
         min_score = request.args.get("min_score", default=0.25, type=float)
         country_name = request.args.get("country_name", default="", type=str).strip() or None
         country_id = request.args.get("country_id", type=int)
@@ -182,8 +185,9 @@ def public_search_documents():
         search_mode = request.args.get("search_mode", default="hybrid", type=str)
         full_coverage_raw = request.args.get("full_coverage", default="false", type=str).strip().lower()
         full_coverage = full_coverage_raw in {"1", "true", "yes"}
-        page = request.args.get("page", default=1, type=int)
-        per_page = request.args.get("per_page", default=80, type=int)
+        # Clamp instead of trusting the client: a missing/negative/huge value must not reach the service.
+        page = clamp_int(request.args.get("page"), 1, minimum=1, maximum=10_000)
+        per_page = clamp_int(request.args.get("per_page"), 80, minimum=1, maximum=PUBLIC_DOC_FULL_COVERAGE_MAX_DOCS)
         latest_per_country_raw = request.args.get("latest_per_country", default="", type=str).strip().lower()
         latest_per_country = None
         if latest_per_country_raw in {"1", "true", "yes"}:

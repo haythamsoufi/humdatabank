@@ -5,6 +5,7 @@ import '../../models/indicator_bank/indicator.dart';
 import '../../models/indicator_bank/sector.dart';
 import '../../config/app_config.dart';
 import '../../utils/debug_logger.dart';
+import '../../utils/idempotency_key.dart';
 import '../../utils/mobile_api_json.dart';
 import '../../utils/network_availability.dart';
 import '../../di/service_locator.dart';
@@ -625,8 +626,22 @@ class IndicatorBankProvider with ChangeNotifier {
     return null;
   }
 
+  /// `retry_after` seconds from a 429 JSON body, or null when the body is not
+  /// the mobile error envelope.
+  Duration? _retryAfterFromBody(String body) {
+    try {
+      final seconds =
+          mobileRetryAfterSeconds(decodeJsonObject(body), fallbackSeconds: 0);
+      if (seconds > 0) return Duration(seconds: seconds);
+    } catch (_) {}
+    return null;
+  }
+
+  /// Wait applied when a 429 carries neither a header nor a body hint.
+  static const Duration _defaultRateLimitWait = Duration(seconds: 60);
+
   void _updateRateLimitState(Duration? retryAfter) {
-    final waitDuration = retryAfter ?? const Duration(hours: 1);
+    final waitDuration = retryAfter ?? _defaultRateLimitWait;
     _rateLimitResetAt = DateTime.now().add(waitDuration);
     final readable = _formatDuration(waitDuration);
     _rateLimitMessage =
@@ -871,7 +886,10 @@ class IndicatorBankProvider with ChangeNotifier {
       } else if (response.statusCode == 429) {
         final retryAfterHeader =
             response.headers['retry-after'] ?? response.headers['Retry-After'];
-        final retryAfter = _parseRetryAfter(retryAfterHeader);
+        // Header first (seconds or HTTP-date), then the mobile envelope's
+        // body `retry_after`, then a short default (never a long lock).
+        final retryAfter = _parseRetryAfter(retryAfterHeader) ??
+            _retryAfterFromBody(response.body);
         _updateRateLimitState(retryAfter);
         throw RateLimitException(
           _rateLimitMessage ??
@@ -1117,7 +1135,17 @@ class IndicatorBankProvider with ChangeNotifier {
     }
   }
 
+  /// One key per suggestion (kept while the same proposal is re-submitted after a
+  /// failure) so a retry never files it, and mails the team, twice.
+  final IdempotencyKeyHolder _proposalKey = IdempotencyKeyHolder();
+  Duration? _proposalRetryAfter;
+
+  /// After a 429 on [proposeNewIndicator]: how long the server asked to wait
+  /// (`Retry-After`; the per-email cap is an hour). `null` otherwise.
+  Duration? get proposalRetryAfter => _proposalRetryAfter;
+
   Future<bool> proposeNewIndicator(Map<String, dynamic> proposalData) async {
+    _proposalRetryAfter = null;
     try {
       final response = await _api.post(
         AppConfig.mobileIndicatorSuggestionsEndpoint,
@@ -1125,9 +1153,20 @@ class IndicatorBankProvider with ChangeNotifier {
           ...proposalData,
         },
         includeAuth: false,
+        additionalHeaders: {
+          idempotencyKeyHeader: _proposalKey.keyFor(proposalData),
+        },
       );
 
-      return response.statusCode == 200 || response.statusCode == 201;
+      if (response.statusCode == 429) {
+        _proposalRetryAfter = _parseRetryAfter(response.headers['retry-after']) ??
+            _retryAfterFromBody(response.body) ??
+            _defaultRateLimitWait;
+      }
+      final ok = response.statusCode == 200 || response.statusCode == 201;
+      // Done (filed, or rejected for good): the next submit is a new action.
+      if (ok || response.statusCode == 400) _proposalKey.clear();
+      return ok;
     } catch (e) {
       DebugLogger.logError('Error proposing indicator: $e');
       return false;

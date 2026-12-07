@@ -44,6 +44,31 @@ class TestStaticConfig:
         assert "FLASK_CONFIG=production" in text
         assert "FLASK_CONFIG=development" not in text
 
+    def test_default_image_is_non_root_with_healthcheck_and_no_ssh_server(self):
+        text = DOCKERFILE.read_text()
+        assert "ARG ENABLE_SSH_SERVER=false" in text
+        base = text.split("AS runtime-base", 1)[1].split("AS final-false", 1)[0]
+        assert "openssh-server" not in base
+        assert " curl" not in base
+        assert "libffi8" in base and "libffi-dev" not in base
+        default_variant = text.split("AS final-false", 1)[1].split("AS final-true", 1)[0]
+        assert "USER app" in default_variant
+        assert "HEALTHCHECK" in text and "/health/live" in text
+        assert "FROM final-${ENABLE_SSH_SERVER} AS final" in text
+        ssh_variant = text.split("AS final-true", 1)[1].split("FROM final-${ENABLE_SSH_SERVER}", 1)[0]
+        assert "openssh-server" in ssh_variant
+
+    def test_quarto_is_baked_with_checksum_verification_not_downloaded_at_runtime(self):
+        text = DOCKERFILE.read_text()
+        assert "ARG QUARTO_SHA256" in text and "sha256sum -c" in text
+        entry = ENTRYPOINT.read_text()
+        assert "curl" not in entry and "dpkg-deb" not in entry and "quarto-cli/releases" not in entry
+
+    def test_sshd_config_is_key_only_by_default(self):
+        d = _sshd_directives()
+        assert d["permitrootlogin"] == "prohibit-password"
+        assert d["passwordauthentication"] == "no"
+
     def test_entrypoint_starts_ssh_only_through_opt_in_helper(self):
         text = ENTRYPOINT.read_text()
         assert "/usr/sbin/sshd" not in text
@@ -167,6 +192,7 @@ class TestStartSsh:
         assert "-e" in sshd_calls[0].split()
         assert "ListenAddress=0.0.0.0" in sshd_calls[0]
         assert "PasswordAuthentication=no" not in sshd_calls[0]
+        assert "PasswordAuthentication=yes" in sshd_calls[0]
         assert fake_bin["passwd"].read_text().strip() == "root:Docker!"
         assert "Docker!" not in result.stdout + result.stderr
         assert "keygen -A" in fake_bin["log"].read_text()

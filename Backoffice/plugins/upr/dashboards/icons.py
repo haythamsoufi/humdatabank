@@ -217,6 +217,7 @@ def spef_icon_srcs(*, inline: bool | None = None) -> dict[str, str]:
     except Exception:
         logger.debug("UPR: could not load SPEF catalog icons", exc_info=True)
         try:
+            from app.extensions import db
             db.session.rollback()
         except Exception:
             pass

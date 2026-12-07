@@ -37,9 +37,9 @@ function updateCarryForwardPriorityHelp(modalElement) {
     if (!help || !select) return;
 
     if (select.value === 'assignment') {
-        help.textContent = 'Data sources: the most recently submitted assignment among all sources below wins.';
+        help.textContent = window.t('Data sources: the most recently submitted assignment among all sources below wins.');
     } else {
-        help.textContent = 'Data sources: checked in list order — first source with data wins.';
+        help.textContent = window.t('Data sources: checked in list order — first source with data wins.');
     }
 }
 
@@ -71,7 +71,7 @@ function buildCarryForwardSourceRow(source = {}) {
     templateWrap.className = 'flex flex-col gap-1';
     const templateLabel = document.createElement('label');
     templateLabel.className = 'text-xs text-gray-600';
-    templateLabel.textContent = 'Template ID';
+    templateLabel.textContent = window.t('Template ID');
     const templateInput = document.createElement('input');
     templateInput.type = 'number';
     templateInput.min = '1';
@@ -87,14 +87,14 @@ function buildCarryForwardSourceRow(source = {}) {
     useCurrentTemplate.type = 'checkbox';
     useCurrentTemplate.className = 'carry-forward-source-use-current-template form-checkbox h-3.5 w-3.5 text-orange-600 border-gray-300 rounded focus:ring-orange-500';
     useCurrentTemplate.checked = isCurrentSentinel(source.template_id);
-    useCurrentTemplateLabel.append(useCurrentTemplate, document.createTextNode('This template'));
+    useCurrentTemplateLabel.append(useCurrentTemplate, document.createTextNode(window.t('This template')));
     templateWrap.append(templateLabel, templateInput, useCurrentTemplateLabel);
 
     const itemWrap = document.createElement('div');
     itemWrap.className = 'flex flex-col gap-1';
     const itemLabel = document.createElement('label');
     itemLabel.className = 'text-xs text-gray-600';
-    itemLabel.textContent = 'Item ID';
+    itemLabel.textContent = window.t('Item ID');
     const itemInput = document.createElement('input');
     itemInput.type = 'number';
     itemInput.min = '1';
@@ -110,7 +110,7 @@ function buildCarryForwardSourceRow(source = {}) {
     useCurrentItem.type = 'checkbox';
     useCurrentItem.className = 'carry-forward-source-use-current-item form-checkbox h-3.5 w-3.5 text-orange-600 border-gray-300 rounded focus:ring-orange-500';
     useCurrentItem.checked = isCurrentSentinel(source.item_id);
-    useCurrentItemLabel.append(useCurrentItem, document.createTextNode('This item'));
+    useCurrentItemLabel.append(useCurrentItem, document.createTextNode(window.t('This item')));
     itemWrap.append(itemLabel, itemInput, useCurrentItemLabel);
 
     const removeBtn = document.createElement('button');

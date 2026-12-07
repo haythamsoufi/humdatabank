@@ -1,4 +1,9 @@
 #!/bin/bash
+# LEGACY - NOT USED IN PRODUCTION (OPS-15).
+# Production and staging run the container image (Backoffice/Dockerfile) whose ENTRYPOINT is
+# entrypoint.sh (migrations, RBAC seed, translations, Gunicorn). This script only applies to the
+# legacy Azure ZIP-deploy flow (azure/azure-deploy.sh, azure-deploy.ps1) and has diverged from
+# entrypoint.sh. Do not add new behaviour here; change entrypoint.sh instead.
 set -e
 
 echo "=========================================="

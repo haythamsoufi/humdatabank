@@ -2,11 +2,12 @@
 // API route for client-side access to indicators (data store first, then Backoffice)
 
 import { getIndicatorsFromStore } from '../../lib/dataStore';
+import { backofficeAuthHeaders } from '../../lib/serverApiKey';
+import { withRateLimit } from '../../lib/serverRateLimit';
 
 const BACKOFFICE_URL = (process.env.NEXT_PUBLIC_API_URL || process.env.INTERNAL_API_URL || 'http://localhost:5000').replace(/\/$/, '');
-const API_KEY = (process.env.NEXT_PUBLIC_API_KEY || process.env.API_KEY || 'databank2026').replace(/^Bearer\s+/i, '').trim();
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -41,7 +42,7 @@ export default async function handler(req, res) {
       if (archived !== null) params.set('archived', String(archived));
       const url = `${BACKOFFICE_URL}/api/v1/indicator-bank${params.toString() ? `?${params.toString()}` : ''}`;
       const response = await fetch(url, {
-        headers: API_KEY ? { Authorization: `Bearer ${API_KEY}` } : {},
+        headers: backofficeAuthHeaders(),
         signal: AbortSignal.timeout(60000),
       });
       if (response.ok) {
@@ -56,3 +57,5 @@ export default async function handler(req, res) {
     res.status(500).json({ error: error.message });
   }
 }
+
+export default withRateLimit(handler, 'api-indicators');

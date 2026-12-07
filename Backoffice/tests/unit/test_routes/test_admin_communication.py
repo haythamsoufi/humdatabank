@@ -23,15 +23,15 @@ class TestAdminCommunicationRoutes:
         mock_log = MagicMock(id=9001)
 
         with patch('app.routes.admin.communication.enforce_api_or_csrf_protection'), \
-             patch('app.routes.admin.communication.create_notification', return_value=[{'user_id': recipient_id}]), \
-             patch('app.routes.admin.communication._latest_admin_notifications_by_user', return_value={recipient_id: mock_notification}), \
+             patch('app.routes.admin.communication.create_notification', return_value=[mock_notification]), \
              patch('app.routes.admin.communication.send_email_message', return_value=True), \
              patch('app.routes.admin.communication.log_email_attempt', return_value=mock_log) as mock_log_attempt, \
              patch('app.routes.admin.communication.mark_email_sent') as mock_mark_sent, \
-             patch('app.routes.admin.communication.User') as mock_user_model:
+             patch('app.routes.admin.communication.resolve_active_recipients') as mock_resolve:
             mock_user = MagicMock()
+            mock_user.id = recipient_id
             mock_user.email = 'comm_user@test.com'
-            mock_user_model.query.get.return_value = mock_user
+            mock_resolve.return_value = [mock_user]
 
             resp = logged_in_client.post(
                 '/admin/api/notifications/send',

@@ -34,6 +34,7 @@ from app.services.validation.types import (
 )
 from .question_lifecycle import mark_drafted
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.api.api_errors import ClientInputError
 
 
 @dataclass
@@ -173,7 +174,7 @@ def evaluate_validation_checks(
     """Run validation rules without persisting questions (dashboard preview)."""
     template = FormTemplate.query.get(template_id)
     if not template:
-        raise ValueError(f"Template {template_id} not found.")
+        raise ClientInputError(f"Template {template_id} not found.")
 
     data_quality_on = _data_quality_enabled(template)
     scoped = packs_for_template(template_id)
@@ -184,7 +185,7 @@ def evaluate_validation_checks(
         elif scoped:
             pack = scoped[0].code
         elif require_rule_pack:
-            raise ValueError(validation_checks_disabled_message(template_id))
+            raise ClientInputError(validation_checks_disabled_message(template_id))
         else:
             pack = ""
 
@@ -192,7 +193,7 @@ def evaluate_validation_checks(
     if aes is None:
         available = list_assignment_periods(template_id, entity_type, entity_id)
         hint = ", ".join(available) if available else "none"
-        raise ValueError(
+        raise ClientInputError(
             f"No assignment found for period '{period_name}'. Available periods: {hint}."
         )
 
@@ -272,7 +273,7 @@ def run_validation_checks(
     )
     aes = AssignmentEntityStatus.query.get(evaluation.assignment_entity_status_id)
     if aes is None:
-        raise ValueError(f"Assignment entity status {evaluation.assignment_entity_status_id} not found.")
+        raise ClientInputError(f"Assignment entity status {evaluation.assignment_entity_status_id} not found.")
     ctx = _evaluation_to_context(evaluation, aes)
     return _upsert_questions(evaluation.drafts, ctx, aes)
 

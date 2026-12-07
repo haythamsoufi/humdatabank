@@ -356,7 +356,8 @@ export const ImageItem = {
             this._syncPanelFromConfig(lang);
         } catch (err) {
             try { (window.__clientWarn || console.warn)('[ImageItem] upload failed', err); } catch (_e) {}
-            alert(err.message || 'Image upload failed');
+            const failMsg = (err && err.message) || window.t('Image upload failed');
+            if (typeof window.showAlert === 'function') window.showAlert(failMsg, 'error');
         } finally {
             if (pasteZone) pasteZone.classList.remove('opacity-60');
         }

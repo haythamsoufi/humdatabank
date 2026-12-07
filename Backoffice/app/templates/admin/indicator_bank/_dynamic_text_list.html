@@ -18,7 +18,7 @@
             <textarea name="{{ field_name }}" rows="{{ field_rows }}" class="{{ input_class }} resize-y">{{ item }}</textarea>
             <button type="button"
                     class="dynamic-text-list-remove flex-shrink-0 mt-2 inline-flex items-center px-2 py-1 text-sm text-red-600 hover:text-red-800"
-                    title="{{ _('Remove')|forceescape }}">
+                    title="{{ _('Remove')|forceescape }}" aria-label="{{ _('Remove')|forceescape }}">
                 <i class="fas fa-times"></i>
             </button>
         </div>

@@ -1,6 +1,17 @@
 # Azure Deployment Script for Humanitarian Databank
 # PowerShell script to automate Azure resource creation and deployment
 #
+# LEGACY (OPS-14): this script provisions the original code-based (Oryx / ZIP / git push) App Service
+# and the Azure resources around it. Production and staging now run the Docker image built by
+# .github/workflows/deploy-to-webapp.yml (see docs/runbooks/deployment/azure-app-service.md). Use this
+# script only to bootstrap a NEW environment's resources; do not use it to deploy code.
+#
+# SECRETS: generated with System.Security.Cryptography.RandomNumberGenerator (not Get-Random) using a
+# URL-safe alphabet so the PostgreSQL password can be embedded in DATABASE_URL, and never printed.
+# Pass -KeyVaultName <existing vault> to also store them in Azure Key Vault (recommended), then
+# reference them from app settings with @Microsoft.KeyVault(SecretUri=...). Without it they are written
+# to an owner-only file.
+#
 # USAGE: Run this script from the Backoffice/azure directory
 #   cd Backoffice/azure
 #   .\azure-deploy.ps1
@@ -11,8 +22,25 @@
 param(
     [string]$ResourceGroup = "rg-ifrc-databank-prod",
     [string]$Location = "eastus",
-    [string]$Environment = "production"
+    [string]$Environment = "production",
+    [string]$KeyVaultName = $env:KEY_VAULT_NAME
 )
+
+# Cryptographically secure, URL-safe (A-Za-z0-9-_) secret of exactly $Length characters.
+function New-UrlSafeSecret([int]$Length) {
+    $bytes = New-Object byte[] ([int][Math]::Ceiling($Length * 3 / 4) + 3)
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $text = [Convert]::ToBase64String($bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=')
+    return $text.Substring(0, $Length)
+}
+
+# Alphanumeric-only secret (API keys).
+function New-AlphanumericSecret([int]$Length) {
+    $text = ''
+    while ($text.Length -lt $Length) { $text += (New-UrlSafeSecret 64) -replace '[^A-Za-z0-9]', '' }
+    return $text.Substring(0, $Length)
+}
 
 # Color output functions
 function Write-Success { Write-Host $args -ForegroundColor Green }
@@ -105,8 +133,11 @@ Write-Info ""
 Write-Info "Step 2: Creating PostgreSQL Flexible Server..."
 Write-Warning "This may take 5-10 minutes..."
 
-# Generate strong password
-$postgresPassword = -join ((33..126) | Get-Random -Count 16 | ForEach-Object {[char]$_})
+# Generate a strong, URL-safe password. PostgreSQL requires 3 of 4 character classes: regenerate until
+# upper, lower and digit are all present.
+do {
+    $postgresPassword = New-UrlSafeSecret 32
+} until ($postgresPassword -cmatch '[A-Z]' -and $postgresPassword -cmatch '[a-z]' -and $postgresPassword -match '[0-9]')
 $postgresAdmin = "ifrcadmin"
 
 az postgres flexible-server create `
@@ -127,7 +158,7 @@ az postgres flexible-server create `
 if ($LASTEXITCODE -eq 0) {
     Write-Success "✓ PostgreSQL Server created: $postgresServer"
     Write-Success "  Admin: $postgresAdmin"
-    Write-Warning "  Password: $postgresPassword (SAVE THIS!)"
+    Write-Info "  Password: generated (not displayed; see the credentials section at the end)"
 } else {
     Write-Error "✗ Failed to create PostgreSQL Server"
     exit 1
@@ -267,11 +298,9 @@ $appInsightsKey = az monitor app-insights component show `
 Write-Info ""
 Write-Info "Step 7: Configuring Web App Settings..."
 
-# Generate SECRET_KEY
-$secretKey = -join ((33..126) | Get-Random -Count 32 | ForEach-Object {[char]$_})
-
-# Generate API_KEY
-$apiKey = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 32 | ForEach-Object {[char]$_})
+# Generate SECRET_KEY (48 chars, URL-safe) and API_KEY (40 chars, alphanumeric) with a CSPRNG
+$secretKey = New-UrlSafeSecret 48
+$apiKey = New-AlphanumericSecret 40
 
 # Build DATABASE_URL
 $databaseUrl = "postgresql+psycopg2://${postgresAdmin}:${postgresPassword}@${postgresServer}.postgres.database.azure.com:5432/ifrc_databank?sslmode=require"
@@ -341,14 +370,8 @@ Write-Info ""
 Write-Info "Web App URL: https://$webAppName.azurewebsites.net"
 Write-Info ""
 Write-Warning "=========================================="
-Write-Warning "IMPORTANT: Save these credentials!"
-Write-Warning "=========================================="
-Write-Warning "PostgreSQL Admin: $postgresAdmin"
-Write-Warning "PostgreSQL Password: $postgresPassword"
-Write-Warning "SECRET_KEY: $secretKey"
-Write-Warning "API_KEY: $apiKey"
-Write-Warning ""
-Write-Warning "Save these to a secure location NOW!"
+Write-Warning "Credentials were generated but are NOT shown here."
+Write-Warning "They are written to a private file / Key Vault below."
 Write-Warning "=========================================="
 Write-Info ""
 Write-Info "Next steps:"
@@ -359,10 +382,43 @@ Write-Info "   cd .. (to Backoffice root)"
 Write-Info "   git push azure main:master"
 Write-Info "4. Create admin user: set ENABLE_SSH=true on the app, then 'az webapp ssh' and run 'flask create-admin' (see docs/runbooks/operations/container-ssh-access.md); unset ENABLE_SSH afterwards"
 Write-Info ""
-Write-Info "For detailed instructions, see azure/AZURE_DEPLOYMENT_GUIDE.md"
+Write-Info "For detailed instructions, see docs/runbooks/deployment/azure-app-service.md"
 Write-Info ""
 
-# Save credentials to file
+# Store credentials. Preferred: Azure Key Vault (an existing vault you can write to).
+if ($KeyVaultName) {
+    Write-Info "Storing secrets in Key Vault '$KeyVaultName'..."
+    $vaultSecrets = [ordered]@{
+        "$webAppName-postgres-password" = $postgresPassword
+        "$webAppName-secret-key"        = $secretKey
+        "$webAppName-api-key"           = $apiKey
+        "$webAppName-database-url"      = $databaseUrl
+    }
+    $vaultOk = $true
+    foreach ($name in $vaultSecrets.Keys) {
+        # The value goes through an owner-only temp file so it never appears in the process list.
+        $tmp = [System.IO.Path]::GetTempFileName()
+        try {
+            icacls $tmp /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+            [System.IO.File]::WriteAllText($tmp, [string]$vaultSecrets[$name])
+            az keyvault secret set --vault-name $KeyVaultName --name $name --file $tmp --encoding utf-8 --output none
+            if ($LASTEXITCODE -ne 0) { $vaultOk = $false }
+        } finally {
+            Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($vaultOk) {
+        Write-Success "Secrets stored in Key Vault '$KeyVaultName' (names prefixed with '$webAppName-')."
+    } else {
+        Write-Error "Could not write every secret to Key Vault '$KeyVaultName' - falling back to the local credentials file."
+    }
+    Write-Info "Next: enable a managed identity on the Web App, grant it 'Key Vault Secrets User', then replace the plain app settings"
+    Write-Info "with Key Vault references:  SECRET_KEY=@Microsoft.KeyVault(SecretUri=https://$KeyVaultName.vault.azure.net/secrets/$webAppName-secret-key/)"
+} else {
+    Write-Warning "-KeyVaultName / KEY_VAULT_NAME is not set: secrets will only be saved to a local file. Prefer Azure Key Vault (see header)."
+}
+
+# Local fallback file: owner-read/write only, secrets never echoed to the terminal.
 $credsFile = "azure-credentials-$timestamp.txt"
 @"
 ========================================
@@ -391,9 +447,10 @@ Storage Account: $storageAccount
 
 ========================================
 KEEP THIS FILE SECURE AND PRIVATE!
+Move these values to Azure Key Vault, then delete this file.
 ========================================
 "@ | Out-File -FilePath $credsFile -Encoding UTF8
 icacls $credsFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
 
-Write-Success "Credentials saved to: $credsFile"
-Write-Warning "Delete this file after saving credentials to a secure location!"
+Write-Success "Credentials saved to: $credsFile (owner-only)"
+Write-Warning "Move them to Azure Key Vault and delete this file (it is also gitignored via azure-credentials-*.txt)."

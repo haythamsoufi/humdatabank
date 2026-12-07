@@ -126,14 +126,26 @@ class _ProposeIndicatorScreenState extends State<ProposeIndicatorScreen> {
       if (success) {
         _submitSuccess = true;
       } else {
+        final retryAfter = provider.proposalRetryAfter;
+        final message = retryAfter != null
+            ? localizations.indicatorBankProposeRetryAfter(
+                _describeRetryAfter(retryAfter),
+              )
+            : localizations.indicatorBankProposeFailed;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(localizations.indicatorBankProposeFailed),
+            content: Text(message),
             backgroundColor: const Color(AppConstants.errorColor),
           ),
         );
       }
     });
+  }
+
+  static String _describeRetryAfter(Duration wait) {
+    if (wait.inMinutes >= 2) return '${wait.inMinutes} min';
+    final seconds = wait.inSeconds < 1 ? 1 : wait.inSeconds;
+    return seconds == 1 ? '1 s' : '$seconds s';
   }
 
   @override

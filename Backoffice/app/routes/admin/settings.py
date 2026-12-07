@@ -2,8 +2,10 @@ import json
 import base64
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, g
+from app.utils.api.api_errors import client_error_message
 from app.utils.api.api_helpers import get_json_safe, GENERIC_ERROR_MESSAGE
 from app.utils.http.request_utils import get_request_data
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.api.api_responses import json_bad_request, json_error, json_forbidden, json_ok, json_server_error
 from flask_login import login_required, current_user
 from app.routes.admin.shared import admin_required, admin_permission_required
@@ -936,7 +938,7 @@ def manage_settings():
                     user_id=user_id,
                 )
             except ValueError as e:
-                flash(str(e), "danger")
+                flash(client_error_message(e, context="mobile_min_app_version"), "danger")
                 mobile_min_ok = False
 
             # Chatbot display name
@@ -1399,25 +1401,34 @@ def branding_assets_upload():
     paths = {}
 
     logo_f = request.files.get("organization_logo_file")
+    fav_f = request.files.get("organization_favicon_file")
+
+    # SEC-2: scan both files before anything is uploaded, so a rejected favicon cannot leave a
+    # freshly stored logo behind. Small images, so the scan is cheap.
+    for _upload in (logo_f, fav_f):
+        if _upload and _upload.filename:
+            scan_error = check_upload_safe(_upload, label=_upload.filename)
+            if scan_error:
+                return json_bad_request(scan_error)
+
     if logo_f and logo_f.filename:
         try:
             current = (request.form.get("current_organization_logo_path") or "").strip()
             paths["organization_logo_path"] = upload_organization_logo(logo_f)
             delete_branding_object_if_present(current)
         except ValueError as e:
-            return json_bad_request(str(e))
+            return json_bad_request(client_error_message(e, context="branding_logo_upload"))
         except Exception:
             current_app.logger.exception("branding logo upload failed")
             return json_server_error("Could not upload logo.")
 
-    fav_f = request.files.get("organization_favicon_file")
     if fav_f and fav_f.filename:
         try:
             current_f = (request.form.get("current_organization_favicon_path") or "").strip()
             paths["organization_favicon_path"] = upload_organization_favicon(fav_f)
             delete_branding_object_if_present(current_f)
         except ValueError as e:
-            return json_bad_request(str(e))
+            return json_bad_request(client_error_message(e, context="branding_favicon_upload"))
         except Exception:
             current_app.logger.exception("branding favicon upload failed")
             return json_server_error("Could not upload favicon.")

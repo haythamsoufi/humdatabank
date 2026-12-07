@@ -29,3 +29,19 @@ function stubUnimplementedScroll() {
 
 stubUnimplementedScroll();
 beforeEach(stubUnimplementedScroll);
+
+// core/layout.html defines window.t / window.tf (UI translation lookup). Modules call them
+// directly, so give jsdom the same English-identity behaviour the layout has for locale "en".
+function installTranslationShim() {
+    if (typeof window === 'undefined') return;
+    if (typeof window.t !== 'function') {
+        window.t = (key, fallback) => (fallback !== undefined ? fallback : key);
+    }
+    if (typeof window.tf !== 'function') {
+        window.tf = (key, params) =>
+            String(window.t(key)).replace(/%\((\w+)\)s/g, (m, k) =>
+                params && Object.prototype.hasOwnProperty.call(params, k) ? String(params[k]) : m);
+    }
+}
+installTranslationShim();
+beforeEach(installTranslationShim);

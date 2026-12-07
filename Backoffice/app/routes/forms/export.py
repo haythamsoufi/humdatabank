@@ -39,6 +39,7 @@ from app.utils.forms.form_localization import (
     get_translation_key,
 )
 from app.utils.database.transactions import request_transaction_rollback
+from app.utils.files.file_scanning import check_upload_safe
 from config import Config
 
 from datetime import datetime
@@ -2436,7 +2437,7 @@ def _import_excel_impl(aes_id):
         return redirect(url_for("assignments.view_assignment", aes_id=aes_id))
 
     file_size = excel_file.content_length
-    if file_size is None:
+    if not file_size:  # werkzeug gives 0, not None, when the part has no Content-Length
         excel_file.seek(0, 2)
         file_size = excel_file.tell()
         excel_file.seek(0)
@@ -2456,6 +2457,12 @@ def _import_excel_impl(aes_id):
     except Exception as e:
         current_app.logger.warning(f"MIME validation error for Excel import: {e}", exc_info=True)
         flash("Unable to validate file type. Please try again.", "danger")
+        return redirect(url_for("assignments.view_assignment", aes_id=aes_id))
+
+    # SEC-2: malware scan before the workbook is parsed.
+    scan_error = check_upload_safe(excel_file, label=excel_file.filename)
+    if scan_error:
+        flash(scan_error, "danger")
         return redirect(url_for("assignments.view_assignment", aes_id=aes_id))
 
     try:

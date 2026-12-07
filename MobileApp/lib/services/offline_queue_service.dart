@@ -3,6 +3,52 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import '../utils/debug_logger.dart';
 
+/// Header names that are never persisted with a queued request: credentials
+/// and session material are re-derived by `ApiService._getHeaders` at replay.
+const Set<String> _neverQueuedHeaders = {
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-csrftoken',
+  'x-csrf-token',
+  'x-xsrf-token',
+  'x-device-token',
+  'x-api-key',
+  'x-mobile-auth',
+  'x-app-version', // re-derived so a replay reports the current build
+};
+
+/// Substrings that mark a header as secret-bearing (checked case-insensitively).
+const List<String> _secretHeaderFragments = [
+  'token',
+  'secret',
+  'password',
+  'passwd',
+  'auth',
+  'cookie',
+  'session',
+  'credential',
+  'signature',
+];
+
+/// Returns the subset of [headers] that is safe to store in the offline queue
+/// (e.g. `Idempotency-Key`), or null when nothing remains.
+///
+/// Auth/bearer tokens, cookies, CSRF/device tokens and anything whose name looks
+/// secret-bearing are dropped; they are re-derived when the request is replayed.
+Map<String, String>? sanitizeQueuedHeaders(Map<String, String>? headers) {
+  if (headers == null || headers.isEmpty) return null;
+  final safe = <String, String>{};
+  headers.forEach((name, value) {
+    final lower = name.trim().toLowerCase();
+    if (lower.isEmpty || _neverQueuedHeaders.contains(lower)) return;
+    if (_secretHeaderFragments.any(lower.contains)) return;
+    safe[name] = value;
+  });
+  return safe.isEmpty ? null : safe;
+}
+
 /// Represents a queued API request to be retried when online
 class QueuedRequest {
   final int? id;
@@ -12,6 +58,10 @@ class QueuedRequest {
   final Map<String, dynamic>? body;
   final bool includeAuth;
   final String? contentType;
+
+  /// Non-secret extra headers (e.g. `Idempotency-Key`) re-applied on replay.
+  /// Null for items queued before this field existed.
+  final Map<String, String>? headers;
   final String ownerKey;
   final DateTime createdAt;
   final int retryCount;
@@ -25,11 +75,13 @@ class QueuedRequest {
     this.body,
     this.includeAuth = true,
     this.contentType,
+    Map<String, String>? headers,
     required this.ownerKey,
     DateTime? createdAt,
     this.retryCount = 0,
     this.errorMessage,
-  }) : createdAt = createdAt ?? DateTime.now();
+  })  : headers = sanitizeQueuedHeaders(headers),
+        createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toMap() {
     return {
@@ -40,6 +92,7 @@ class QueuedRequest {
       'body': body != null ? jsonEncode(body) : null,
       'include_auth': includeAuth ? 1 : 0,
       'content_type': contentType,
+      'headers': headers != null ? jsonEncode(headers) : null,
       'owner_key': ownerKey,
       'created_at': createdAt.toIso8601String(),
       'retry_count': retryCount,
@@ -60,11 +113,28 @@ class QueuedRequest {
           : null,
       includeAuth: (map['include_auth'] as int) == 1,
       contentType: map['content_type'] as String?,
+      headers: _decodeQueuedHeaders(map['headers']),
       ownerKey: map['owner_key'] as String? ?? 'global',
       createdAt: DateTime.parse(map['created_at'] as String),
       retryCount: map['retry_count'] as int,
       errorMessage: map['error_message'] as String?,
     );
+  }
+}
+
+/// Decodes the stored `headers` column. Rows queued before the column existed
+/// (missing/null) and malformed values yield null rather than failing the row.
+Map<String, String>? _decodeQueuedHeaders(Object? raw) {
+  if (raw is! String || raw.isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return null;
+    return {
+      for (final e in decoded.entries)
+        if (e.value != null) e.key.toString(): e.value.toString(),
+    };
+  } catch (_) {
+    return null;
   }
 }
 
@@ -91,7 +161,7 @@ class OfflineQueueService {
 
     return await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE $_tableName (
@@ -102,6 +172,7 @@ class OfflineQueueService {
             body TEXT,
             include_auth INTEGER NOT NULL DEFAULT 1,
             content_type TEXT,
+            headers TEXT,
             owner_key TEXT NOT NULL DEFAULT 'global',
             created_at TEXT NOT NULL,
             retry_count INTEGER NOT NULL DEFAULT 0,
@@ -118,6 +189,9 @@ class OfflineQueueService {
         if (oldVersion < 2) {
           await db.execute(
               "ALTER TABLE $_tableName ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'global'");
+        }
+        if (oldVersion < 3) {
+          await db.execute("ALTER TABLE $_tableName ADD COLUMN headers TEXT");
         }
       },
     );

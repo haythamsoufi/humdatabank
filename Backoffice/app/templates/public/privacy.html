@@ -31,7 +31,7 @@
                 <img src="{{ org_visual_asset_url(_org_logo, 'favicon.svg') }}" alt="{{ ORG_NAME }}" class="h-9 w-auto">
                 <span class="hidden sm:inline">{{ ORG_NAME }}</span>
             </a>
-            <a href="{{ url_for('auth.login') }}" class="text-sm font-medium underline">Portal login</a>
+            <a href="{{ url_for('auth.login') }}" class="text-sm font-medium underline">{{ _('Portal login') }}</a>
         </div>
     </header>
 

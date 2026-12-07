@@ -168,19 +168,26 @@ class IndicatorResolutionService:
 
         texts = [_text_for_indicator(ind) for ind in indicators]
         try:
-            embeddings, total_cost = self.embedding_service.generate_embeddings_batch(texts, batch_size=batch_size)
+            # allow_blank: an indicator with no embeddable text yields a None slot (skipped
+            # below) instead of aborting the whole sync with EmbeddingError (AI-8 contract).
+            embeddings, total_cost = self.embedding_service.generate_embeddings_batch(
+                texts, batch_size=batch_size, allow_blank=True
+            )
         except EmbeddingError as e:
             logger.error("Indicator sync embeddings failed: %s", e)
             raise
 
-        dims = len(embeddings[0]) if embeddings else 0
+        real_vectors = [v for v in embeddings if v is not None]
+        dims = len(real_vectors[0]) if real_vectors else 0
         model = self.embedding_service.model
         stored = 0
         for i, ind in enumerate(indicators):
             if i >= len(embeddings):
                 break
             vec = embeddings[i]
-            cost_per = total_cost / len(embeddings) if embeddings else 0
+            if vec is None:
+                continue
+            cost_per = total_cost / len(real_vectors) if real_vectors else 0
             existing = db.session.query(IndicatorBankEmbedding).filter_by(indicator_bank_id=ind.id).first()
             if existing:
                 existing.embedding = vec

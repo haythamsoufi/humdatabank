@@ -324,7 +324,7 @@ function buildButton(field) {
     button.classList.add(field.tagName === 'TEXTAREA' ? 'is-textarea' : 'is-input');
     button.hidden = true;
     button.setAttribute('aria-expanded', 'false');
-    button.setAttribute('aria-label', i18n('show-translation', 'Show translation preview'));
+    button.setAttribute('aria-label', i18n('show-translation', window.t('Show translation preview')));
     button.appendChild(buildIcon());
     return button;
 }
@@ -343,7 +343,7 @@ function buildPanel() {
     body.className = 'field-translation-preview-body';
     const note = document.createElement('p');
     note.className = 'field-translation-preview-note';
-    note.textContent = i18n('preview-note', 'Preview only. This does not change the saved text.');
+    note.textContent = i18n('preview-note', window.t('Preview only. This does not change the saved text.'));
     panel.append(title, body, note);
     return panel;
 }
@@ -382,7 +382,7 @@ function closePanel(field, state) {
     if (!state || !state.panel) return;
     state.panel.hidden = true;
     state.button.setAttribute('aria-expanded', 'false');
-    state.button.setAttribute('aria-label', i18n('show-translation', 'Show translation preview'));
+    state.button.setAttribute('aria-label', i18n('show-translation', window.t('Show translation preview')));
     if (openField === field) openField = null;
 }
 
@@ -409,13 +409,13 @@ function showPanel(field, state, { title, body, truncated }) {
     const parts = panelParts(state.panel);
     parts.title.textContent = title || '';
     parts.body.textContent = body || '';
-    const note = i18n('preview-note', 'Preview only. This does not change the saved text.');
+    const note = i18n('preview-note', window.t('Preview only. This does not change the saved text.'));
     const extra = truncated ? ` ${i18n('truncated', 'Preview shows the beginning of this text.')}` : '';
     parts.note.textContent = `${note}${extra}`;
     state.panel.hidden = false;
     state.button.hidden = false;
     state.button.setAttribute('aria-expanded', 'true');
-    state.button.setAttribute('aria-label', i18n('hide-translation', 'Hide translation preview'));
+    state.button.setAttribute('aria-label', i18n('hide-translation', window.t('Hide translation preview')));
     field.classList.add('has-translation-icon');
     openField = field;
 }
@@ -476,7 +476,7 @@ export async function openFieldTranslationPreview(field, fetchImpl) {
         return cached;
     }
     showPanel(field, state, {
-        title: i18n('translating', 'Translating…'),
+        title: i18n('translating', window.t('Translating…')),
         body: '',
     });
     state.requestId += 1;
@@ -488,7 +488,7 @@ export async function openFieldTranslationPreview(field, fetchImpl) {
             if (data && data.show_preview === false) setIconVisible(field, state, false);
             else {
                 showPanel(field, state, {
-                    title: i18n('unavailable', 'Translation is unavailable right now.'),
+                    title: i18n('unavailable', window.t('Translation is unavailable right now.')),
                     body: '',
                 });
             }
@@ -508,7 +508,7 @@ export async function openFieldTranslationPreview(field, fetchImpl) {
     } catch (err) {
         if (state.requestId !== requestId) return null;
         showPanel(field, state, {
-            title: i18n('unavailable', 'Translation is unavailable right now.'),
+            title: i18n('unavailable', window.t('Translation is unavailable right now.')),
             body: '',
         });
         return null;

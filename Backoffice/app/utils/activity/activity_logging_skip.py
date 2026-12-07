@@ -14,6 +14,8 @@ SKIP_ACTIVITY_ENDPOINTS: frozenset[str] = frozenset(
         "api.heartbeat",
         "api.status",
         "public.health_check",
+        "public.health_live",
+        "public.health_ready",
         "forms_api.api_presence_sync",
         "forms_api.api_presence_leave",
         "forms_api.api_presence_active_users",

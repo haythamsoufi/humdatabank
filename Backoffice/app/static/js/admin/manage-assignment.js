@@ -4,6 +4,11 @@
 (function () {
     'use strict';
     var cfg = window.manageAssignmentConfig || {};
+    // CSRF-aware fetch (core/csrf.js getFetch) so every request refreshes expired tokens and shares one error path.
+    function hdFetch(url, options) {
+        var impl = (typeof window.getFetch === 'function' && window.getFetch()) || window.fetch.bind(window);
+        return impl(url, options);
+    }
     var perms = cfg.permissions || {};
     var canEditDetails = perms.canEditDetails !== false;
     var canManageEntities = !!perms.canManageEntities;
@@ -460,7 +465,7 @@
             chipBtn.className = 'entity-status-chip status-label status-label--' + variant +
                 ' inline-flex items-center gap-1 border-0';
             chipBtn.dataset.status = status || '';
-            chipBtn.setAttribute('aria-label', 'Change status: ' + getStatusDisplayLabel(status));
+            chipBtn.setAttribute('aria-label', window.tf('Change status: %(status)s', { status: getStatusDisplayLabel(status) }));
             chipBtn.setAttribute('aria-haspopup', 'listbox');
             while (chipBtn.firstChild) chipBtn.removeChild(chipBtn.firstChild);
             const label = document.createElement('span');
@@ -480,7 +485,7 @@
             chipBtn.disabled = true;
             chipBtn.classList.add('entity-status-chip--loading');
             chipBtn.setAttribute('aria-busy', 'true');
-            chipBtn.setAttribute('aria-label', 'Saving status');
+            chipBtn.setAttribute('aria-label', window.t('Saving status'));
             chipBtn.removeAttribute('aria-haspopup');
             chipBtn.className = 'entity-status-chip status-label status-label--' + variant +
                 ' inline-flex items-center justify-center gap-1 border-0';
@@ -618,7 +623,7 @@
             }
             setStatusChipLoading(chipBtn);
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            fetch(url, {
+            hdFetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -632,7 +637,7 @@
                     return res.json()
                         .then(function(data) { return { ok: res.ok, data: data }; })
                         .catch(function() {
-                            return { ok: false, data: { error: res.status === 404 ? 'Not found.' : 'Invalid server response.' } };
+                            return { ok: false, data: { error: res.status === 404 ? window.t('Not found.') : window.t('Invalid server response.') } };
                         });
                 })
                 .then(function(result) {
@@ -656,15 +661,15 @@
                         if (params && params.data) params.data.status = previousStatus;
                         if (renderer) applyStatusChip(chipBtn, previousStatus);
                         var m = (result.data && (result.data.error || result.data.message)) ||
-                            (result.data && result.data.updated === 0 ? 'Entity assignment not found.' : null) ||
-                            'Failed to update status.';
+                            (result.data && result.data.updated === 0 ? window.t('Entity assignment not found.') : null) ||
+                            window.t('Failed to update status.');
                         if (window.showAlert) window.showAlert(m, 'error');
                     }
                 })
                 .catch(function() {
                     if (params && params.data) params.data.status = previousStatus;
                     if (renderer) applyStatusChip(chipBtn, previousStatus);
-                    if (window.showAlert) window.showAlert('Request failed.', 'error');
+                    if (window.showAlert) window.showAlert(window.t('Request failed.'), 'error');
                 })
                 .finally(function() {
                     chipBtn.disabled = false;
@@ -781,7 +786,7 @@
         const entityColumnDefs = [
             {
                 field: 'entity_type_label',
-                headerName: 'Entity Type',
+                headerName: window.t('Entity Type'),
                 width: 150,
                 minWidth: 120,
                 maxWidth: 200,
@@ -794,7 +799,7 @@
             },
             {
                 field: 'entity_name',
-                headerName: 'Entity Name',
+                headerName: window.t('Entity Name'),
                 width: 300,
                 minWidth: 200,
                 maxWidth: 500,
@@ -825,7 +830,7 @@
                             emailField: 'fds_member_email',
                             activeField: 'fds_member_active',
                             profileColorField: 'fds_member_profile_color',
-                            fallbackLabel: 'Unknown User',
+                            fallbackLabel: window.t('Unknown User'),
                             showEmail: true
                         });
                     }
@@ -834,7 +839,7 @@
             },
             {
                 field: 'status',
-                headerName: 'Assignment Status',
+                headerName: window.t('Assignment Status'),
                 width: 200,
                 minWidth: 170,
                 maxWidth: 280,
@@ -887,7 +892,7 @@
                             emailField: 'status_changed_by_email',
                             activeField: 'status_changed_by_active',
                             profileColorField: 'status_changed_by_profile_color',
-                            fallbackLabel: 'Unknown User',
+                            fallbackLabel: window.t('Unknown User'),
                             showEmail: true
                         });
                     }
@@ -926,7 +931,7 @@
             },
             {
                 field: 'due_date',
-                headerName: 'Due Date',
+                headerName: window.t('Due Date'),
                 width: 150,
                 minWidth: 120,
                 maxWidth: 200,
@@ -944,7 +949,7 @@
             }
         ].concat(cfg.hasPublicUrl ? [{
                 field: 'is_public_available',
-                headerName: 'Public Reporting',
+                headerName: window.t('Public Reporting'),
                 width: 180,
                 minWidth: 150,
                 maxWidth: 250,
@@ -1107,10 +1112,12 @@
         document.getElementById('entity-grid-bulk-delete-btn')?.addEventListener('click', function() {
             const ids = getEntityGridSelectedIds();
             if (ids.length === 0) return;
-            const msg = 'Are you sure you want to remove ' + ids.length + ' selected entit' + (ids.length === 1 ? 'y' : 'ies') + ' from this assignment? This will delete their data.';
+            const msg = ids.length === 1
+                ? window.t('Are you sure you want to remove 1 selected entity from this assignment? This will delete their data.')
+                : window.tf('Are you sure you want to remove %(count)s selected entities from this assignment? This will delete their data.', { count: ids.length });
             function doRemove() {
                 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-                fetch(cfg.urls.assignmentBulkRemove, {
+                hdFetch(cfg.urls.assignmentBulkRemove, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken || '' },
                     body: JSON.stringify({ status_ids: ids })
@@ -1120,12 +1127,12 @@
                   .then(function(result) {
                       if (result.ok && result.data.success) { window.location.reload(); }
                       else {
-                        var m = result.data.error || 'Failed to remove entities.';
+                        var m = result.data.error || window.t('Failed to remove entities.');
                         if (window.showAlert) window.showAlert(m, 'error');
                       }
                   })
                   .catch(function() {
-                    if (window.showAlert) window.showAlert('Request failed.', 'error');
+                    if (window.showAlert) window.showAlert(window.t('Request failed.'), 'error');
                   });
             }
             if (window.showConfirmation) {
@@ -1139,11 +1146,19 @@
         function bulkUpdatePublicAvailability(enable) {
             const ids = getEntityGridSelectedIds();
             if (ids.length === 0) return;
-            const action = enable ? 'enable' : 'disable';
-            const msg = 'Are you sure you want to ' + action + ' public reporting for ' + ids.length + ' selected entit' + (ids.length === 1 ? 'y' : 'ies') + '?';
+            let msg;
+            if (enable) {
+                msg = ids.length === 1
+                    ? window.t('Are you sure you want to enable public reporting for 1 selected entity?')
+                    : window.tf('Are you sure you want to enable public reporting for %(count)s selected entities?', { count: ids.length });
+            } else {
+                msg = ids.length === 1
+                    ? window.t('Are you sure you want to disable public reporting for 1 selected entity?')
+                    : window.tf('Are you sure you want to disable public reporting for %(count)s selected entities?', { count: ids.length });
+            }
             function doUpdate() {
                 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-                fetch(cfg.urls.assignmentBulkUpdatePublic, {
+                hdFetch(cfg.urls.assignmentBulkUpdatePublic, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken || '' },
                     body: JSON.stringify({ status_ids: ids, enable: enable })
@@ -1155,12 +1170,12 @@
                           if (typeof Utils !== 'undefined' && Utils.showSuccess) Utils.showSuccess(result.data.message);
                           window.location.reload();
                       } else {
-                          var m = result.data.error || result.data.message || 'Failed to update public reporting.';
+                          var m = result.data.error || result.data.message || window.t('Failed to update public reporting.');
                           if (window.showAlert) window.showAlert(m, 'error');
                       }
                   })
                   .catch(function() {
-                    if (window.showAlert) window.showAlert('Request failed.', 'error');
+                    if (window.showAlert) window.showAlert(window.t('Request failed.'), 'error');
                   });
             }
             if (window.showConfirmation) {
@@ -1194,7 +1209,7 @@
             const note = document.getElementById('bulk-status-note')?.value || '';
             if (ids.length === 0 || !status) {
                 if (!status) {
-                    if (window.showAlert) window.showAlert('Please select a status.', 'warning');
+                    if (window.showAlert) window.showAlert(window.t('Please select a status.'), 'warning');
                 }
                 return;
             }
@@ -1202,7 +1217,7 @@
             if (form) form.dataset.submitting = '1';
             if (submitBtn) submitBtn.disabled = true;
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            fetch(cfg.urls.assignmentBulkUpdateStatus, {
+            hdFetch(cfg.urls.assignmentBulkUpdateStatus, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken || '' },
                 body: JSON.stringify({ status_ids: ids, status: status, note: note })
@@ -1214,14 +1229,14 @@
                   else {
                     if (form) form.dataset.submitting = '0';
                     if (submitBtn) submitBtn.disabled = false;
-                    var m = result.data.error || 'Failed to update status.';
+                    var m = result.data.error || window.t('Failed to update status.');
                     if (window.showAlert) window.showAlert(m, 'error');
                   }
               })
               .catch(function() {
                 if (form) form.dataset.submitting = '0';
                 if (submitBtn) submitBtn.disabled = false;
-                if (window.showAlert) window.showAlert('Request failed.', 'error'); else window.__clientWarn && window.__clientWarn('Request failed.');
+                if (window.showAlert) window.showAlert(window.t('Request failed.'), 'error'); else window.__clientWarn && window.__clientWarn('Request failed.');
               });
         });
 
@@ -1341,7 +1356,7 @@
             openModal(document.getElementById('status-notes-modal'));
             var url = statusNotesUrl(row.id);
             if (!url) return;
-            fetch(url, {
+            hdFetch(url, {
                 headers: {
                     'Accept': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest'
@@ -1356,14 +1371,14 @@
                     setStatusNotesMessage(
                         error,
                         (result.data && result.data.error) ||
-                            ((cfg.t && cfg.t.statusNotesLoadFailed) || 'Could not load notes.')
+                            ((cfg.t && cfg.t.statusNotesLoadFailed) || window.t('Could not load notes.'))
                     );
                 }
             }).catch(function() {
                 if (Number(statusNotesAesId) !== Number(row.id)) return;
                 setStatusNotesMessage(
                     document.getElementById('status-notes-error'),
-                    (cfg.t && cfg.t.statusNotesLoadFailed) || 'Could not load notes.'
+                    (cfg.t && cfg.t.statusNotesLoadFailed) || window.t('Could not load notes.')
                 );
             });
         }
@@ -1390,7 +1405,7 @@
             if (submitBtn) submitBtn.disabled = true;
             setStatusNotesMessage(error, '');
             var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            fetch(url, {
+            hdFetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -1406,7 +1421,7 @@
                     setStatusNotesMessage(
                         error,
                         (result.data && result.data.error) ||
-                            ((cfg.t && cfg.t.statusNotesSaveFailed) || 'Could not save the note.')
+                            ((cfg.t && cfg.t.statusNotesSaveFailed) || window.t('Could not save the note.'))
                     );
                     return;
                 }
@@ -1419,7 +1434,7 @@
             }).catch(function() {
                 setStatusNotesMessage(
                     document.getElementById('status-notes-error'),
-                    (cfg.t && cfg.t.statusNotesSaveFailed) || 'Could not save the note.'
+                    (cfg.t && cfg.t.statusNotesSaveFailed) || window.t('Could not save the note.')
                 );
             }).finally(function() {
                 form.dataset.submitting = '0';
@@ -1446,7 +1461,7 @@
             const dueDate = document.getElementById('bulk-duedate-selected-input')?.value;
             if (ids.length === 0 || !dueDate) {
                 if (!dueDate) {
-                    if (window.showAlert) window.showAlert('Please select a date.', 'warning');
+                    if (window.showAlert) window.showAlert(window.t('Please select a date.'), 'warning');
                 }
                 return;
             }
@@ -1454,7 +1469,7 @@
             if (form) form.dataset.submitting = '1';
             if (submitBtn) submitBtn.disabled = true;
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            fetch(cfg.urls.assignmentBulkUpdateDueDate, {
+            hdFetch(cfg.urls.assignmentBulkUpdateDueDate, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken || '' },
                 body: JSON.stringify({ status_ids: ids, due_date: dueDate })
@@ -1466,14 +1481,14 @@
                   else {
                     if (form) form.dataset.submitting = '0';
                     if (submitBtn) submitBtn.disabled = false;
-                    var m = result.data.error || 'Failed to update due date.';
+                    var m = result.data.error || window.t('Failed to update due date.');
                     if (window.showAlert) window.showAlert(m, 'error');
                   }
               })
               .catch(function() {
                 if (form) form.dataset.submitting = '0';
                 if (submitBtn) submitBtn.disabled = false;
-                if (window.showAlert) window.showAlert('Request failed.', 'error'); else window.__clientWarn && window.__clientWarn('Request failed.');
+                if (window.showAlert) window.showAlert(window.t('Request failed.'), 'error'); else window.__clientWarn && window.__clientWarn('Request failed.');
               });
         });
 
@@ -1507,8 +1522,8 @@
                         copyPublicUrlBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
                     }, 2000);
                 }).catch(function(err) {
-                    if (window.showAlert) window.showAlert('Failed to copy URL. Please try again.', 'error');
-                    else if (typeof Utils !== 'undefined' && Utils.showError) Utils.showError('Failed to copy URL. Please try again.');
+                    if (window.showAlert) window.showAlert(window.t('Failed to copy URL. Please try again.'), 'error');
+                    else if (typeof Utils !== 'undefined' && Utils.showError) Utils.showError(window.t('Failed to copy URL. Please try again.'));
                 });
             });
         }
@@ -2245,7 +2260,7 @@
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
 
             // Load categories list
-            fetch(cfg.urls.apiPartOfPrograms, {
+            hdFetch(cfg.urls.apiPartOfPrograms, {
                 method: 'GET',
                 headers: {
                     'Content-Type': 'application/json',
@@ -2273,7 +2288,7 @@
             const url = cfg.urls.organizationIndex + "?tab=nss";
             window.__clientLog && window.__clientLog('Fetching NSs data from:', url);
 
-            ((window.getFetch && window.getFetch()) || fetch)(url, {
+            hdFetch(url, {
                 method: 'GET',
                 headers: {
                     'Accept': 'application/json',
@@ -2773,12 +2788,15 @@
             if (addCountriesForm && countryAdds > 0) {
                 const fd = new FormData(addCountriesForm);
                 tasks.push(
-                    fetch(addCountriesForm.action, {
+                    hdFetch(addCountriesForm.action, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                         body: new URLSearchParams(fd)
                     })
-                    .then(() => { totalAdded += countryAdds; })
+                    .then((resp) => {
+                        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                        totalAdded += countryAdds;
+                    })
                     .catch(() => { hadError = true; })
                 );
             }
@@ -2814,7 +2832,8 @@
                 if (!this.targetAssignmentId) return;
 
                 try {
-                    const response = await fetch(cfg.urls.assignmentGetEntities);
+                    const response = await hdFetch(cfg.urls.assignmentGetEntities);
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
                     const data = await response.json();
 
                     // Clear pending changes when reloading
@@ -2841,6 +2860,7 @@
                     this._assignedLoaded = true;
                 } catch (error) {
                     console.error('Error loading assigned entities:', error);
+                    if (window.showAlert) window.showAlert(window.t('Could not load the assigned entities. Please try again.'), 'error');
                 }
             }
 
@@ -2848,7 +2868,7 @@
                 if (!this.targetAssignmentId || !canManageEntities) return;
 
                 try {
-                    const response = await fetch(cfg.urls.assignmentAddEntity, {
+                    const response = await hdFetch(cfg.urls.assignmentAddEntity, {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -2880,7 +2900,7 @@
                 if (!this.targetAssignmentId || !canManageEntities) return;
 
                 try {
-                    const response = await fetch(cfg.urls.assignmentRemoveEntityBase + statusId, {
+                    const response = await hdFetch(cfg.urls.assignmentRemoveEntityBase + statusId, {
                         method: 'DELETE',
                         headers: {
                             'X-CSRFToken': this.getCSRFToken()
@@ -2989,7 +3009,7 @@
 
             async savePendingChanges() {
                 if (!this.pendingAdditions && !this.pendingRemovals) {
-                    return {success: true, message: 'No changes to save'};
+                    return {success: true, message: window.t('No changes to save')};
                 }
 
                 const results = {
@@ -3513,7 +3533,7 @@
                 sourceSelect.disabled = true;
                 setCopyStatus(cfg.t.copyConfigLoading || 'Loading configuration…', false);
                 const url = String(cfg.urls.copyConfig).replace('99999', assignmentId);
-                fetch(url, {
+                hdFetch(url, {
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                     credentials: 'same-origin'
                 })
@@ -3713,7 +3733,7 @@
                         // Use prototype method to avoid shadowing by form elements named "submit"
                         HTMLFormElement.prototype.submit.call(mainForm);
                     } else {
-                        Utils.showError('Some entity changes could not be saved. Please try again.');
+                        Utils.showError(window.t('Some entity changes could not be saved. Please try again.'));
                         if (submitBtn) {
                             submitBtn.innerHTML = originalHTML;
                             submitBtn.disabled = originalDisabled;
@@ -3789,7 +3809,7 @@
 
                 try {
                     const url = `${DUPLICATE_CHECK_URL}?template_id=${encodeURIComponent(templateId)}&period_name=${encodeURIComponent(periodName)}`;
-                    const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                    const resp = await hdFetch(url, { headers: { 'Accept': 'application/json' } });
                     const data = await resp.json();
                     if (!data || !data.success || !data.exists) {
                         return { ok: true };
@@ -3999,7 +4019,7 @@
                     if (!cfg.urls || !cfg.urls.notificationPreview) return null;
                     try {
                         const params = buildNotifPreviewQueryParams(countryIds);
-                        const resp = await fetch(cfg.urls.notificationPreview + '?' + params.toString(), {
+                        const resp = await hdFetch(cfg.urls.notificationPreview + '?' + params.toString(), {
                             headers: { 'X-Requested-With': 'XMLHttpRequest' }
                         });
                         if (!resp.ok) return null;
@@ -4165,7 +4185,7 @@
 
                 try {
                     const params = buildNotifPreviewQueryParams(_lastPreviewCountryIds);
-                    const resp = await fetch(cfg.urls.notificationPreview + '?' + params.toString(), {
+                    const resp = await hdFetch(cfg.urls.notificationPreview + '?' + params.toString(), {
                         headers: { 'X-Requested-With': 'XMLHttpRequest' }
                     });
                     if (!resp.ok) throw new Error('preview fetch failed');
@@ -4358,7 +4378,7 @@
                 if (params.dueDate) qs.set('due_date', params.dueDate);
 
                 try {
-                    const resp = await fetch(cfg.urls.notificationEmailPreview + '?' + qs.toString(), {
+                    const resp = await hdFetch(cfg.urls.notificationEmailPreview + '?' + qs.toString(), {
                         headers: { 'X-Requested-With': 'XMLHttpRequest' }
                     });
                     const data = await resp.json();
@@ -4366,7 +4386,7 @@
 
                     if (!resp.ok || !data || data.success === false) {
                         if (emailPreviewEmpty) {
-                            emailPreviewEmpty.textContent = (data && data.message) || 'Preview failed.';
+                            emailPreviewEmpty.textContent = (data && data.message) || window.t('Preview failed.');
                             emailPreviewEmpty.classList.remove('hidden');
                         }
                         return;
@@ -4407,7 +4427,7 @@
                 } catch (e) {
                     if (emailPreviewLoading) emailPreviewLoading.classList.add('hidden');
                     if (emailPreviewEmpty) {
-                        emailPreviewEmpty.textContent = 'Preview failed.';
+                        emailPreviewEmpty.textContent = window.t('Preview failed.');
                         emailPreviewEmpty.classList.remove('hidden');
                     }
                 }
@@ -4501,379 +4521,6 @@
         });
     });
 
-// --- Template Data Owner Prefill ---
-(function () {
-    // Pre-fill data owner from template's owned_by when template selection changes
-    const templateSelect = document.querySelector('select[name="template_id"]');
-    const dataOwnerSelect = document.getElementById('data_owner_id_select');
-    const exportExcelCheckbox = document.getElementById('enable_export_excel');
-    const importExcelCheckbox = document.getElementById('enable_import_excel');
-    const exportPdfCheckbox = document.getElementById('enable_export_pdf');
-    if (!templateSelect || !(cfg.urls && cfg.urls.templateOwnedByBase)) return;
-
-    let exportExcelUserTouched = exportExcelCheckbox ? exportExcelCheckbox.checked : false;
-    let importExcelUserTouched = importExcelCheckbox ? importExcelCheckbox.checked : false;
-    let exportPdfUserTouched = exportPdfCheckbox ? exportPdfCheckbox.checked : false;
-    if (exportExcelCheckbox) {
-        exportExcelCheckbox.addEventListener('change', function () {
-            exportExcelUserTouched = true;
-        });
-    }
-    if (importExcelCheckbox) {
-        importExcelCheckbox.addEventListener('change', function () {
-            importExcelUserTouched = true;
-        });
-    }
-    if (exportPdfCheckbox) {
-        exportPdfCheckbox.addEventListener('change', function () {
-            exportPdfUserTouched = true;
-        });
-    }
-
-    function syncGenericExcelDefaults(templateMeta) {
-        if (cfg.isNew !== true && cfg.isNew !== 'true') {
-            return;
-        }
-        if (exportPdfCheckbox && !exportPdfUserTouched) {
-            exportPdfCheckbox.checked = Boolean(templateMeta && templateMeta.enable_export_pdf);
-        }
-        if (exportExcelCheckbox && !exportExcelUserTouched) {
-            exportExcelCheckbox.checked = Boolean(templateMeta && templateMeta.enable_export_excel);
-        }
-        if (importExcelCheckbox && !importExcelUserTouched) {
-            importExcelCheckbox.checked = Boolean(templateMeta && templateMeta.enable_import_excel);
-        }
-    }
-
-    const TEMPLATES_API = cfg.urls.adminBase;
-
-    async function prefillDataOwnerFromTemplate(templateId) {
-        // Runs even without a data-owner field on this form: the fetched template
-        // metadata also drives syncGenericExcelDefaults (Export/Import Excel, PDF).
-        if (!templateId) return;
-        try {
-            const resp = await fetch(cfg.urls.templateOwnedByBase + '/' + templateId + '/owned-by', {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            if (!resp.ok) return;
-            const data = await resp.json();
-            syncGenericExcelDefaults(data);
-            if (dataOwnerSelect && data && data.owned_by_user_id) {
-                // Only pre-fill if data owner is not already set
-                if (!dataOwnerSelect.value || dataOwnerSelect.value === '') {
-                    dataOwnerSelect.value = data.owned_by_user_id;
-                }
-            }
-        } catch (e) {
-            // Non-critical: silently ignore if API fails
-        }
-    }
-
-    // On template change (new assignment form). Absent on the project settings page.
-    if (templateSelect) {
-        templateSelect.addEventListener('change', function () {
-            prefillDataOwnerFromTemplate(this.value);
-        });
-        if (!cfg.assignmentId && templateSelect.value) {
-            prefillDataOwnerFromTemplate(templateSelect.value);
-        }
-    }
-})();
-
-// Live warning when the chosen template + period already has an assignment.
-(function initTemplatePeriodDuplicateWarning() {
-    var warningEl = document.getElementById('template-period-duplicate-warning');
-    var templateSelect = document.querySelector('select[name="template_id"]');
-    var periodField = document.querySelector('input[name="period_name"]');
-    if (!warningEl || !templateSelect || !periodField || !(cfg.urls && cfg.urls.checkDuplicate)) return;
-
-    var messageEl = warningEl.querySelector('[data-role="message"]');
-    var timer = null;
-    var requestSeq = 0;
-    var lastKey = null;
-
-    var blocked = false;
-    var blockedTitle = '';
-
-    // The Create/Update button lives in the page header (linked to the form via `form=`).
-    function submitButtons() {
-        var btn = document.getElementById('manageAssignmentSubmitBtn');
-        return btn ? [btn] : [];
-    }
-
-    function setBlocked(isBlocked) {
-        blocked = isBlocked;
-        submitButtons().forEach(function (btn) {
-            btn.disabled = isBlocked;
-            btn.setAttribute('aria-disabled', isBlocked ? 'true' : 'false');
-            btn.classList.toggle('opacity-50', isBlocked);
-            btn.classList.toggle('cursor-not-allowed', isBlocked);
-            if (isBlocked) {
-                if (btn.dataset.dupOrigTitle === undefined) btn.dataset.dupOrigTitle = btn.getAttribute('title') || '';
-                btn.setAttribute('title', blockedTitle);
-            } else if (btn.dataset.dupOrigTitle !== undefined) {
-                if (btn.dataset.dupOrigTitle) btn.setAttribute('title', btn.dataset.dupOrigTitle);
-                else btn.removeAttribute('title');
-                delete btn.dataset.dupOrigTitle;
-            }
-        });
-    }
-
-    // Enter-key submits bypass the disabled button; stop them before other handlers run.
-    document.addEventListener('submit', function (e) {
-        if (!blocked || e.target !== document.getElementById('manageAssignmentForm')) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        warningEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, true);
-
-    function hideWarning() {
-        warningEl.classList.add('hidden');
-        setBlocked(false);
-    }
-
-    function showWarning(assignment) {
-        var tpl = assignment && assignment.id != null
-            ? (cfg.t.templatePeriodTaken || '').replace('{id}', assignment.id)
-            : (cfg.t.templatePeriodTakenRestricted || '');
-        if (messageEl) messageEl.textContent = tpl;
-        warningEl.classList.remove('hidden');
-        blockedTitle = tpl;
-        setBlocked(true);
-    }
-
-    async function runCheck() {
-        var templateId = parseInt(templateSelect.value, 10);
-        var periodName = (periodField.value || '').trim();
-        if (!templateId || !periodName) {
-            lastKey = null;
-            hideWarning();
-            return;
-        }
-        var key = templateId + '|' + periodName;
-        if (key === lastKey) return;
-        lastKey = key;
-        var seq = ++requestSeq;
-        var url = cfg.urls.checkDuplicate +
-            '?template_id=' + encodeURIComponent(templateId) +
-            '&period_name=' + encodeURIComponent(periodName);
-        if (cfg.assignmentId) {
-            url += '&exclude_assignment_id=' + encodeURIComponent(cfg.assignmentId);
-        }
-        try {
-            var resp = await fetch(url, {
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            if (!resp.ok) { hideWarning(); return; }
-            var data = await resp.json();
-            if (seq !== requestSeq) return; // a newer selection superseded this response
-            if (data && data.success && data.exists) {
-                showWarning(data.assignment || {});
-            } else {
-                hideWarning();
-            }
-        } catch (e) {
-            // Non-critical: the server still guards on submit.
-            lastKey = null;
-        }
-    }
-
-    function scheduleCheck() {
-        // Defer so the period generator has refreshed the hidden period_name field.
-        clearTimeout(timer);
-        timer = setTimeout(runCheck, 300);
-    }
-
-    templateSelect.addEventListener('change', scheduleCheck);
-    // Capture phase: year pickers may dispatch non-bubbling events.
-    ['input', 'change'].forEach(function (evt) {
-        document.addEventListener(evt, function (e) {
-            var t = e.target;
-            if (t && t.closest && t.closest('#period-type, .period-fields')) scheduleCheck();
-        }, true);
-    });
-    scheduleCheck();
-})();
-
-(function initSubmissionReviewRecipientPicker() {
-    var reviewCfg = cfg.submissionReviewRecipient || {};
-    var searchInput = document.getElementById('submission-review-user-search');
-    var resultsBox = document.getElementById('submission-review-user-results');
-    var selectedWrap = document.getElementById('submission-review-selected-users');
-    var hiddenInput = document.getElementById('submission_review_recipient_user_ids');
-    var picker = document.getElementById('submission-review-user-picker');
-    if (!searchInput || !resultsBox || !selectedWrap || !hiddenInput || !picker) {
-        return;
-    }
-
-    var searchUrl = (cfg.urls && cfg.urls.reviewRecipientSearch) || '';
-    var modeRadios = document.querySelectorAll('input[name="submission_review_recipient_mode"]');
-    var searchTimer = null;
-    var selectedUsers = Array.isArray(reviewCfg.users) ? reviewCfg.users.slice() : [];
-
-    function currentMode() {
-        var checked = document.querySelector('input[name="submission_review_recipient_mode"]:checked');
-        return checked ? checked.value : 'fds_member';
-    }
-
-    function togglePickerVisibility() {
-        var show = currentMode() === 'specific_admin';
-        picker.classList.toggle('hidden', !show);
-        if (!show) {
-            resultsBox.classList.add('hidden');
-        }
-    }
-
-    function isSelected(userId) {
-        return selectedUsers.some(function (user) {
-            return String(user.id) === String(userId);
-        });
-    }
-
-    function syncHiddenInput() {
-        hiddenInput.value = selectedUsers.map(function (user) {
-            return String(user.id);
-        }).join(',');
-    }
-
-    function removeSelectedUser(userId) {
-        selectedUsers = selectedUsers.filter(function (user) {
-            return String(user.id) !== String(userId);
-        });
-        renderSelectedUsers();
-    }
-
-    function renderSelectedUsers() {
-        selectedWrap.innerHTML = '';
-        syncHiddenInput();
-        if (!selectedUsers.length) {
-            return;
-        }
-        selectedUsers.forEach(function (user) {
-            var chip = document.createElement('div');
-            chip.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-sm text-gray-800';
-            var chipMain = document.createElement('strong');
-            chipMain.textContent = user.name || user.email || '';
-            var chipWrap = document.createElement('span');
-            chipWrap.appendChild(chipMain);
-            if (user.email) {
-                var chipEmail = document.createElement('span');
-                chipEmail.className = 'text-gray-500';
-                chipEmail.textContent = ' (' + user.email + ')';
-                chipWrap.appendChild(chipEmail);
-            }
-            chip.appendChild(chipWrap);
-            var removeBtn = document.createElement('button');
-            removeBtn.type = 'button';
-            removeBtn.className = 'text-red-600 hover:text-red-800 text-xs font-medium';
-            removeBtn.textContent = (cfg.t && cfg.t.clearReviewer) || 'Remove';
-            removeBtn.addEventListener('click', function () {
-                removeSelectedUser(user.id);
-            });
-            chip.appendChild(removeBtn);
-            selectedWrap.appendChild(chip);
-        });
-    }
-
-    function hideResults() {
-        resultsBox.classList.add('hidden');
-        resultsBox.innerHTML = '';
-    }
-
-    function renderResults(users) {
-        resultsBox.innerHTML = '';
-        var availableUsers = (users || []).filter(function (user) {
-            return !isSelected(user.id);
-        });
-        if (!availableUsers.length) {
-            var empty = document.createElement('div');
-            empty.className = 'p-3 text-sm text-gray-500';
-            empty.textContent = (cfg.t && cfg.t.noUsersFound) || 'No users found.';
-            resultsBox.appendChild(empty);
-            resultsBox.classList.remove('hidden');
-            return;
-        }
-        availableUsers.forEach(function (user) {
-            var row = document.createElement('button');
-            row.type = 'button';
-            row.className = 'w-full text-left p-3 hover:bg-gray-100 border-b border-gray-200 last:border-b-0';
-            var rowName = document.createElement('div');
-            rowName.className = 'text-sm font-medium text-gray-900';
-            rowName.textContent = user.name || user.email || '';
-            var rowEmail = document.createElement('div');
-            rowEmail.className = 'text-xs text-gray-500';
-            rowEmail.textContent = user.email || '';
-            row.append(rowName, rowEmail);
-            row.addEventListener('click', function () {
-                if (!isSelected(user.id)) {
-                    selectedUsers.push(user);
-                    renderSelectedUsers();
-                }
-                searchInput.value = '';
-                hideResults();
-            });
-            resultsBox.appendChild(row);
-        });
-        resultsBox.classList.remove('hidden');
-    }
-
-    function searchUsers(query) {
-        if (!searchUrl) {
-            return;
-        }
-        fetch(searchUrl + '?q=' + encodeURIComponent(query), {
-            headers: { 'Accept': 'application/json' }
-        })
-            .then(function (resp) { return resp.json(); })
-            .then(function (data) {
-                renderResults((data && data.users) || []);
-            })
-            .catch(function () {
-                hideResults();
-            });
-    }
-
-    modeRadios.forEach(function (radio) {
-        radio.addEventListener('change', togglePickerVisibility);
-    });
-
-    window.applySubmissionReviewRecipients = function (mode, users) {
-        var allowed = mode === 'specific_admin' ? 'specific_admin' : 'fds_member';
-        modeRadios.forEach(function (radio) {
-            radio.checked = radio.value === allowed;
-        });
-        selectedUsers = (users || []).map(function (user) {
-            return {
-                id: user.id,
-                name: user.name || user.email || '',
-                email: user.email || ''
-            };
-        }).filter(function (user) {
-            return user.id != null && user.id !== '';
-        });
-        togglePickerVisibility();
-        renderSelectedUsers();
-    };
-
-    searchInput.addEventListener('input', function () {
-        var query = (searchInput.value || '').trim();
-        clearTimeout(searchTimer);
-        if (query.length < 2) {
-            hideResults();
-            return;
-        }
-        searchTimer = setTimeout(function () {
-            searchUsers(query);
-        }, 250);
-    });
-
-    document.addEventListener('click', function (evt) {
-        if (!picker.contains(evt.target)) {
-            hideResults();
-        }
-    });
-
-    togglePickerVisibility();
-    renderSelectedUsers();
-})();
+// Template data-owner prefill, duplicate-period warning and submission-review recipient picker
+// live in manage-assignment-form-extras.js (FE-22), loaded right after this file.
 }());

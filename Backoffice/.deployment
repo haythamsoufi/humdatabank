@@ -1,2 +1,4 @@
+; LEGACY - NOT USED IN PRODUCTION (OPS-15). Only read by Kudu on the legacy ZIP-deploy flow
+; (azure/azure-deploy.sh). Production/staging run the container image; see Backoffice/entrypoint.sh.
 [config]
 command = bash startup.sh

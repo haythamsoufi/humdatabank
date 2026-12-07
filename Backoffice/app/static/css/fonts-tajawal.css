@@ -1,0 +1,19 @@
+/* Self-hosted Tajawal (Arabic UI font), woff2 only. Linked from core/layout.html via url_for('static')
+   so the font is same-origin even when STATIC_CDN_URL is set (fonts are CORS-checked, like Font Awesome).
+   Two files cover the whole weight range; browsers only download a face when text uses it. */
+@font-face {
+  font-family: 'Tajawal';
+  font-style: normal;
+  font-weight: 200 500;
+  font-display: swap;
+  src: url('../fonts/Tajawal-Regular.woff2') format('woff2'),
+       url('../fonts/Tajawal-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Tajawal';
+  font-style: normal;
+  font-weight: 600 900;
+  font-display: swap;
+  src: url('../fonts/Tajawal-Bold.woff2') format('woff2'),
+       url('../fonts/Tajawal-Bold.ttf') format('truetype');
+}

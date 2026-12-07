@@ -34,6 +34,13 @@ except ImportError:
     )
 
 
+def _fcm_setting(name: str) -> str:
+    """FCM setting from ``app.config`` first (mapped by config/config.py), then the environment."""
+    if name in current_app.config:
+        return str(current_app.config.get(name) or "").strip()
+    return str(os.environ.get(name) or "").strip()
+
+
 class PushNotificationService:
     """Service for sending push notifications via FCM V1 API."""
 
@@ -55,8 +62,8 @@ class PushNotificationService:
             return None
 
         try:
-            # Get service account JSON path from environment
-            service_account_path = os.environ.get('FCM_SERVICE_ACCOUNT_PATH')
+            # Get service account JSON path from configuration
+            service_account_path = _fcm_setting('FCM_SERVICE_ACCOUNT_PATH')
             if not service_account_path:
                 current_app.logger.error("FCM_SERVICE_ACCOUNT_PATH not configured")
                 return None
@@ -146,10 +153,10 @@ class PushNotificationService:
                 }
 
             # Get project ID from service account or environment
-            project_id = os.environ.get('FCM_PROJECT_ID')
+            project_id = _fcm_setting('FCM_PROJECT_ID')
             if not project_id:
                 # Try to get from service account file
-                service_account_path = os.environ.get('FCM_SERVICE_ACCOUNT_PATH')
+                service_account_path = _fcm_setting('FCM_SERVICE_ACCOUNT_PATH')
                 if service_account_path and os.path.exists(service_account_path):
                     with open(service_account_path, 'r') as f:
                         service_account_info = json.load(f)
@@ -250,7 +257,7 @@ class PushNotificationService:
         """
         try:
             if not project_id:
-                project_id = os.environ.get('FCM_PROJECT_ID')
+                project_id = _fcm_setting('FCM_PROJECT_ID')
                 if not project_id:
                     return {
                         'success': False,
@@ -573,10 +580,17 @@ class PushNotificationService:
         title: str,
         body: str,
         data: Optional[Dict[str, Any]] = None,
-        priority: str = 'normal'
+        priority: str = 'normal',
+        batch_size: int = 50,
+        progress_callback=None,
     ) -> Dict[str, Any]:
         """
         Send push notifications to multiple users.
+
+        This blocks on FCM once per device, so request handlers must not call it inline for a
+        large audience: use :mod:`app.services.notification.push_jobs` instead. Users are
+        processed in batches of ``batch_size``; ``progress_callback(done, total)`` runs after each
+        batch and may return ``False`` to stop early.
 
         Args:
             user_ids: List of user IDs
@@ -584,6 +598,8 @@ class PushNotificationService:
             body: Notification body
             data: Optional data payload
             priority: Priority level
+            batch_size: Users per batch (>= 1)
+            progress_callback: Optional ``callable(done_users, total_users) -> bool | None``
 
         Returns:
             Dict with summary of results
@@ -593,26 +609,34 @@ class PushNotificationService:
         total_failure = 0
         user_results = []
 
-        for user_id in user_ids:
-            result = PushNotificationService.send_push_notification(
-                user_id=user_id,
-                title=title,
-                body=body,
-                data=data,
-                priority=priority
-            )
+        user_ids = list(user_ids)
+        batch_size = max(1, int(batch_size or 1))
+        processed = 0
+        for start in range(0, len(user_ids), batch_size):
+            for user_id in user_ids[start:start + batch_size]:
+                result = PushNotificationService.send_push_notification(
+                    user_id=user_id,
+                    title=title,
+                    body=body,
+                    data=data,
+                    priority=priority
+                )
+                processed += 1
 
-            user_results.append({
-                'user_id': user_id,
-                'result': result
-            })
+                user_results.append({
+                    'user_id': user_id,
+                    'result': result
+                })
 
-            if result.get('success'):
-                total_success += result.get('success_count', 0)
-                total_devices += result.get('devices_count', 0)
-            else:
-                total_failure += result.get('devices_count', 0)
-                total_devices += result.get('devices_count', 0)
+                if result.get('success'):
+                    total_success += result.get('success_count', 0)
+                    total_devices += result.get('devices_count', 0)
+                else:
+                    total_failure += result.get('devices_count', 0)
+                    total_devices += result.get('devices_count', 0)
+
+            if progress_callback is not None and progress_callback(processed, len(user_ids)) is False:
+                break
 
         return {
             'success': total_success > 0,

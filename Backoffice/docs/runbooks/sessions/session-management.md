@@ -56,7 +56,7 @@ CSRF tokens are tied to the session. They expire when the session expires. If a 
 - The next form submit will fail with a CSRF error.
 - User must refresh the page, log back in, and re-submit.
 
-This is expected behaviour, not a bug. If CSRF errors happen immediately after login (within seconds), investigate whether `SECRET_KEY` is inconsistent across slots or workers.
+This is expected behaviour, not a bug. If CSRF errors happen immediately after login (within seconds), investigate whether `SECRET_KEY` is inconsistent across instances or workers.
 
 ### HTTP-only cookies
 
@@ -160,7 +160,7 @@ There is no single-user session termination command. Options:
 | Users report being logged out frequently | Session timeout set too short, or affinity broken | Check `PERMANENT_SESSION_LIFETIME` in config; enable ARR Affinity |
 | Login succeeds, then the next admin/sidebar click flashes “Access denied. Please log in.” (more common on phones) | Session cookie dropped by the browser for being too large (e.g. an Azure ID token stuffed into the cookie) | Do not store JWTs in `session`; keep large per-login values (e.g. the B2C `id_token` used for logout) server-side via `store_oauth_logout_hint`/`pop_oauth_logout_hint`. Check logs for “Session cookie is … bytes”. |
 | Login works, first country/entity pick returns to `/login` with “session needed a refresh / changes were not saved” (phones) | CSRF failed on the context-switch POST *and* the handler replaced the login cookie with a fresh anonymous one, so the recoverable case became a real logout | Context switch is GET (no CSRF token to go stale). An unauthenticated CSRF failure must not emit a replacement session cookie — `g.suppress_session_cookie` stops `save_session` — so a browser that merely omitted the cookie can present it on the next request and stay logged in. |
-| CSRF errors immediately after login | `SECRET_KEY` inconsistent across slots | Ensure `SECRET_KEY` is a slot-sticky setting in Azure App Service |
+| CSRF errors immediately after login | `SECRET_KEY` inconsistent across instances/workers | Ensure the same `SECRET_KEY` is set on the app (all instances read the same app setting) |
 | CSRF errors after long idle on form | Session expired (2h timeout) | Expected — user must refresh and re-login |
 | Presence indicator stuck on departed user | Redis TTL not yet expired | Wait for TTL, or manually flush the Redis key |
 | `cleanup-sessions` removes 0 sessions | Sessions expiring naturally before cleanup runs | Normal — no action needed |

@@ -1,8 +1,9 @@
-from contextlib import suppress
 import json
 import logging
 import os
+import queue
 import threading
+import time
 import uuid as _uuid_mod
 
 from flask import current_app, flash, redirect, render_template, request, url_for
@@ -32,6 +33,7 @@ from app.utils.api.api_responses import json_bad_request, json_ok
 from app.utils.common.datetime_helpers import utcnow
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.database.transactions import request_transaction_rollback
 from app.services.indicators.measurement_sync import backfill_fk_from_strings_bank
 
@@ -44,6 +46,84 @@ def _get_import_temp_path(token: str) -> str:
     temp_dir = get_temp_upload_path()
     os.makedirs(temp_dir, exist_ok=True)
     return os.path.join(temp_dir, f"import_{token}.xlsx")
+
+
+_CLEANUP_QUEUE_MAXSIZE = 64
+_cleanup_queue: "queue.Queue[str]" = queue.Queue(maxsize=_CLEANUP_QUEUE_MAXSIZE)
+_cleanup_worker = None
+_cleanup_lock = threading.Lock()
+
+
+def _remove_quietly(path):
+    """Delete a temp import file; log OSError instead of raising."""
+    if not path:
+        return
+    try:
+        if os.path.isfile(path):
+            os.remove(path)
+    except OSError as exc:
+        logger.warning("Could not remove import temp file %s: %s", path, exc)
+
+
+def _cleanup_worker_loop():
+    while True:
+        path = _cleanup_queue.get()
+        try:
+            time.sleep(2)
+            _remove_quietly(path)
+        finally:
+            _cleanup_queue.task_done()
+
+
+def _ensure_cleanup_worker():
+    global _cleanup_worker
+    with _cleanup_lock:
+        alive = _cleanup_worker is not None and getattr(_cleanup_worker, "is_alive", lambda: False)()
+        if alive:
+            return
+        _cleanup_worker = threading.Thread(target=_cleanup_worker_loop, name="import-temp-cleanup", daemon=True)
+        _cleanup_worker.start()
+
+
+def _schedule_temp_cleanup(path):
+    """Enqueue a delayed delete; if the bounded queue is full, delete inline."""
+    if not path:
+        return
+    _ensure_cleanup_worker()
+    try:
+        _cleanup_queue.put_nowait(path)
+    except queue.Full:
+        _remove_quietly(path)
+
+
+def _sweep_stale_import_files(max_age_seconds=3600):
+    """Remove ``import_*`` files in the temp upload dir older than ``max_age_seconds``."""
+    from app.utils.files.file_paths import get_temp_upload_path
+
+    temp_dir = get_temp_upload_path()
+    cutoff = time.time() - max(0, int(max_age_seconds))
+    removed = 0
+    try:
+        names = os.listdir(temp_dir)
+    except OSError as exc:
+        logger.warning("Could not list import temp dir %s: %s", temp_dir, exc)
+        return 0
+    for name in names:
+        if not name.startswith("import_"):
+            continue
+        full = os.path.join(temp_dir, name)
+        try:
+            if not os.path.isfile(full):
+                continue
+            if os.path.getmtime(full) >= cutoff:
+                continue
+        except OSError as exc:
+            logger.warning("Could not stat import temp file %s: %s", full, exc)
+            continue
+        _remove_quietly(full)
+        if not os.path.exists(full):
+            removed += 1
+    return removed
 
 # === Import/Export Routes ===
 
@@ -78,6 +158,11 @@ def preview_indicator_import():
         if not valid:
             return json_bad_request(error_msg or 'Please upload an Excel file (.xlsx or .xls).')
 
+        # SEC-2: malware scan before the upload is written to the temp dir or parsed.
+        scan_error = check_upload_safe(file, label=file.filename)
+        if scan_error:
+            return json_bad_request(scan_error)
+
         token = str(_uuid_mod.uuid4())
         temp_path = _get_import_temp_path(token)
         file.save(temp_path)
@@ -88,9 +173,8 @@ def preview_indicator_import():
         return json_ok(import_token=token, summary=summary)
 
     except Exception as e:
-        if temp_path and os.path.exists(temp_path):
-            with suppress(Exception):
-                os.remove(temp_path)
+        if temp_path:
+            _remove_quietly(temp_path)
         return handle_json_view_exception(e, 'Error processing import file.', status_code=500)
 
 
@@ -152,13 +236,8 @@ def apply_indicator_import():
     except Exception as e:
         return handle_json_view_exception(e, 'Error applying import.', status_code=500)
     finally:
-        if temp_path and os.path.exists(temp_path):
-            def _cleanup(p):
-                import time
-                time.sleep(2)
-                with suppress(Exception):
-                    os.remove(p)
-            threading.Thread(target=_cleanup, args=(temp_path,), daemon=True).start()
+        if temp_path:
+            _schedule_temp_cleanup(temp_path)
 
 @bp.route("/indicator_bank/change_history", methods=["GET"])
 @permission_required('admin.audit.view')

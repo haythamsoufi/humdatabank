@@ -5,7 +5,7 @@ Runtime utility helpers for AI agent execution.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -16,12 +16,21 @@ def estimate_openai_cost(model: str, input_tokens: int, output_tokens: int) -> f
     return estimate_chat_cost(model, input_tokens, output_tokens)
 
 
-def synthesize_partial_answer(steps: List[Dict[str, Any]], client: Any, model: str) -> str:
+def synthesize_partial_answer(
+    steps: List[Dict[str, Any]],
+    client: Any,
+    model: str,
+    *,
+    cost_sink: Optional[Dict[str, float]] = None,
+) -> str:
     """
     Synthesize a partial answer from completed steps when agent stops early.
 
     Attempts a quick LLM call to summarize the tool observations into a
     human-readable answer. Falls back to a brief textual summary.
+
+    ``cost_sink`` (``{"cost": float}``) receives the USD cost of the synthesis call so the
+    caller can bill it to the turn / cost limit (AI-5).
     """
     if not steps:
         return "I was unable to complete the analysis."
@@ -59,6 +68,8 @@ def synthesize_partial_answer(steps: List[Dict[str, Any]], client: Any, model: s
     digest = "\n".join(digest_parts) if digest_parts else "Partial data collected."
 
     try:
+        from app.services.ai import ai_settings
+
         synthesis_messages = [
             {
                 "role": "system",
@@ -74,11 +85,23 @@ def synthesize_partial_answer(steps: List[Dict[str, Any]], client: Any, model: s
                 "content": f"Summarize these findings into a helpful answer:\n\n{digest}",
             },
         ]
-        resp = client.chat.completions.create(
+        call_kwargs: Dict[str, Any] = dict(
             model=model,
             messages=synthesis_messages,
-            max_completion_tokens=600,
+            **ai_settings.completion_token_kwargs(model, 600),
         )
+        # The caller's client carries the factory timeout (``ai_settings.get_timeout_seconds``).
+        resp = client.chat.completions.create(**call_kwargs)
+        usage = getattr(resp, "usage", None)
+        if cost_sink is not None and usage is not None:
+            try:
+                cost_sink["cost"] = float(cost_sink.get("cost") or 0.0) + estimate_openai_cost(
+                    model,
+                    int(getattr(usage, "prompt_tokens", 0) or 0),
+                    int(getattr(usage, "completion_tokens", 0) or 0),
+                )
+            except Exception as cost_exc:
+                logger.warning("synthesize_partial_answer cost accounting failed: %s", type(cost_exc).__name__)
         answer = (resp.choices[0].message.content or "").strip()
         if answer:
             return answer

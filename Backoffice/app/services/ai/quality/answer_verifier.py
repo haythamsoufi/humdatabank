@@ -53,6 +53,83 @@ def _extract_checkable_numbers(answer: str) -> List[str]:
     return out
 
 
+_ENTITY_STOPWORDS = frozenset({
+    "sources", "source", "note", "notes", "the", "this", "that", "these", "those", "there", "here",
+    "according", "however", "based", "total", "summary", "overview", "january", "february", "march",
+    "april", "may", "june", "july", "august", "september", "october", "november", "december",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "page", "pages",
+    "table", "figure", "yes", "no", "also", "please", "answer", "data", "databank", "document",
+    "documents", "ifrc", "red", "cross", "crescent", "federation", "national", "society", "societies",
+})
+_ENTITY_RE = re.compile(r"\b[A-Z][\w'’\-]{3,}(?:\s+[A-Z][\w'’\-]{3,}){0,3}\b")
+_SENTENCE_START_RE = re.compile(r"(?:^|[.!?:]\s+|\n\s*(?:[-*#>\d.)]+\s*)?)$")
+
+
+def _extract_checkable_entities(answer: str, max_entities: int = 12) -> List[str]:
+    """Capitalised names (countries, organisations, places) that could be fabricated.
+
+    Cheap, regex-only. Skips markdown links/URLs, document codes, sentence-initial single words and
+    common headings so ordinary prose does not look like a list of claims.
+    """
+    text = _MD_LINK_RE.sub(r"\1", answer or "")
+    text = _URL_RE.sub(" ", text)
+    text = _DOC_CODE_RE.sub(" ", text)
+    out: List[str] = []
+    seen: set = set()
+    for m in _ENTITY_RE.finditer(text):
+        phrase = m.group(0).strip()
+        words = phrase.split()
+        if len(words) == 1 and _SENTENCE_START_RE.search(text[: m.start()]):
+            continue
+        key = phrase.lower()
+        if key in seen or all(w.lower() in _ENTITY_STOPWORDS for w in words):
+            continue
+        seen.add(key)
+        out.append(phrase)
+        if len(out) >= max_entities:
+            break
+    return out
+
+
+def _unsupported_entities(entities: List[str], chunks: List[Dict[str, Any]]) -> List[str]:
+    """Entities none of whose significant words occur in the retrieved evidence."""
+    evidence = " ".join(
+        f"{c.get('document_title') or ''} {c.get('content') or ''}" for c in chunks if isinstance(c, dict)
+    ).lower()
+    missing: List[str] = []
+    for ent in entities:
+        words = [w.lower() for w in ent.split() if len(w) >= 4 and w.lower() not in _ENTITY_STOPWORDS]
+        if words and not any(w in evidence for w in words):
+            missing.append(ent)
+    return missing
+
+
+def reconcile_citations(
+    answer: str, retrieved_chunks: List[Dict[str, Any]]
+) -> Tuple[str, List[str], List[str]]:
+    """Intersect inline ``[Title, p.N]`` citations with the chunks retrieved this turn (AI-10).
+
+    * a citation whose document was not retrieved is stripped from the answer;
+    * a citation whose page contradicts the retrieved chunk pages loses the page.
+
+    Returns ``(answer, stripped_citations, page_corrected_citations)``. Pure; never raises.
+    """
+    try:
+        from app.utils.ai.ai_citation_parser import split_inline_citations, strip_unmatched_citations
+
+        matched, unmatched = split_inline_citations(answer, retrieved_chunks)
+        out = strip_unmatched_citations(answer, unmatched) if unmatched else answer
+        corrected: List[str] = []
+        for cit in matched:
+            if not cit.get("page_ok"):
+                out = out.replace(cit["citation_text"], f"[{cit['title']}]")
+                corrected.append(cit["citation_text"])
+        return out, [c["citation_text"] for c in unmatched], corrected
+    except Exception as exc:
+        logger.warning("reconcile_citations skipped: %s", type(exc).__name__)
+        return answer, [], []
+
+
 def _remove_unsupported_claims(answer: str, unsupported_claims: List[str]) -> str:
     """
     Remove sentences containing unsupported claims from the answer.
@@ -85,7 +162,8 @@ def _build_verification_prompt(answer: str, chunks: List[Dict[str, Any]], max_ch
 
     return (
         "You are an evidence verifier. Given an AI-generated answer and source excerpts, "
-        "identify any factual claims in the answer that are NOT supported by the provided sources.\n\n"
+        "identify any factual claims in the answer that are NOT supported by the provided sources. "
+        "Check numbers, dates, AND named entities (countries, organisations, places, people).\n\n"
         "Respond with a JSON object:\n"
         "{\n"
         '  "has_unsupported_claims": true/false,\n'
@@ -127,11 +205,31 @@ class AIAnswerVerifier:
         if not answer or not retrieved_chunks:
             return answer, False, []
 
+        # AI-10: citations must point at chunks retrieved this turn - strip/repair the rest first.
+        answer, _stripped_cites, _page_fixed_cites = reconcile_citations(answer, retrieved_chunks)
+        cites_modified = bool(_stripped_cites or _page_fixed_cites)
+        if cites_modified:
+            logger.warning(
+                "Answer verifier: stripped %d unmatched citation(s), corrected %d page(s)",
+                len(_stripped_cites), len(_page_fixed_cites),
+            )
+            if trace_steps is not None:
+                trace_steps.append({
+                    "step": len(trace_steps) + 1,
+                    "type": "verification",
+                    "thought": "Citation check: removed citations that match no retrieved source.",
+                    "action": "verify_answer",
+                    "observation": {
+                        "stripped_citations": _stripped_cites[:5],
+                        "page_corrected_citations": _page_fixed_cites[:5],
+                    },
+                })
+
         if trace_steps:
             try:
                 from app.services.ai.planning.query_intent_helpers import bulk_databank_tool_satisfied
                 if bulk_databank_tool_satisfied(trace_steps):
-                    return answer, False, []
+                    return answer, cites_modified, []
                 # Do not verify databank numeric claims against document chunks when
                 # this turn already has structured databank tool results.
                 if any(
@@ -144,56 +242,69 @@ class AIAnswerVerifier:
                     }
                     for s in trace_steps
                 ):
-                    return answer, False, []
+                    return answer, cites_modified, []
             except Exception as exc:
                 logger.debug("Answer verifier: bulk databank check skipped: %s", exc)
 
-        # Fast path: if answer has no numeric claims and is short, skip LLM check
+        # Fast path: if answer has no numeric/entity claims and is short, skip LLM check
         has_numeric = bool(_extract_checkable_numbers(answer))
-        if not has_numeric and len(answer) < 200:
-            return answer, False, []
+        entities = _extract_checkable_entities(answer)
+        if not has_numeric and not entities and len(answer) < 200:
+            return answer, cites_modified, []
 
         unsupported: List[str] = []
         recommendation = "ok"
 
         try:
-            from flask import current_app
-            from openai import OpenAI
-            api_key = current_app.config.get("OPENAI_API_KEY")
-            if not api_key:
-                raise ValueError("No API key")
+            from app.services.ai import ai_settings
+            from app.services.ai.providers.openai_client import get_openai_client
 
-            model = current_app.config.get("OPENAI_MODEL", "gpt-4o-mini")
-            client = OpenAI(api_key=api_key)
+            model = ai_settings.get_model("verifier")
+            client = get_openai_client(role="verifier")
 
             prompt = _build_verification_prompt(answer, retrieved_chunks)
             resp = client.chat.completions.create(
                 model=model,
                 messages=[{"role": "user", "content": prompt}],
-                max_tokens=300,
-                temperature=0.0,
                 response_format={"type": "json_object"},
+                # Reasoning models reject max_tokens/temperature and need headroom for hidden reasoning.
+                **ai_settings.completion_token_kwargs(model, 300),
+                **ai_settings.sampling_kwargs(model, temperature=0.0),
             )
+            try:
+                from app.services.ai.policies.usage_budget import record_untraced_usage
+
+                record_untraced_usage(getattr(resp, "usage", None), model)
+            except Exception:  # accounting must never break verification
+                pass
             import json
             result = json.loads(resp.choices[0].message.content or "{}")
-            has_unsupported = result.get("has_unsupported_claims", False)
-            unsupported = result.get("unsupported_claims", [])
+            claims = result.get("unsupported_claims", [])
+            unsupported = [str(c) for c in claims if c] if isinstance(claims, list) else []
             recommendation = result.get("recommendation", "ok")
+            if recommendation not in {"ok", "add_caveat", "remove_claim"}:
+                recommendation = "add_caveat" if unsupported else "ok"
 
         except Exception as exc:
-            logger.debug("Answer verification LLM call failed: %s", exc)
-            # Heuristic fallback: check if answer contains numeric claims not in sources
+            try:
+                from app.services.ai import ai_settings as _ai_settings
+
+                _ai_settings.log_fallback("answer_verifier", exc, detail="using heuristic check")
+            except Exception:  # pragma: no cover
+                logger.warning("Answer verification LLM call failed: %s", type(exc).__name__)
+            # Heuristic fallback: numeric claims and named entities absent from the sources
             chunk_combined = " ".join(
                 (c.get("content") or "")[:500] for c in retrieved_chunks[:5]
             ).lower()
             answer_nums = _extract_checkable_numbers(answer)
             unverified = [n for n in answer_nums if n.replace(",", "") not in chunk_combined]
-            if len(unverified) > 2:
+            unverified_entities = _unsupported_entities(entities, retrieved_chunks)
+            if len(unverified) > 2 or len(unverified_entities) >= 3:
                 recommendation = "add_caveat"
-                unsupported = unverified[:5]
+                unsupported = (unverified[:5] + unverified_entities[:5])[:8]
 
         final_answer = answer
-        modified = False
+        modified = cites_modified
 
         if recommendation == "remove_claim" and unsupported:
             cleaned = _remove_unsupported_claims(answer, unsupported)

@@ -338,7 +338,7 @@ export const TranslationModal = {
             : (!englishLabel);
           if (nothingToTranslate) {
             try { console.warn('[TranslationModal] Nothing to translate', { cssPrefix, hasTabbed: isTabbedModal, englishLabel, englishDefinition, englishDescription }); } catch (_) {}
-            if (window.showAlert) window.showAlert('Please enter text to translate', 'warning');
+            if (window.showAlert) window.showAlert(window.t('Please enter text to translate'), 'warning');
             return;
           }
 
@@ -369,7 +369,7 @@ export const TranslationModal = {
                 target_languages: targetLangs
               });
             }
-            return Promise.reject(new Error('AutoTranslateService not loaded'));
+            return Promise.reject(new Error(window.t('AutoTranslateService not loaded')));
           }
 
           // If not tabbed, single request using englishLabel
@@ -396,7 +396,7 @@ export const TranslationModal = {
                 {
                   const icon = document.createElement('i');
                   icon.className = 'fas fa-check w-4 h-4 mr-2';
-                  autoBtn.append(icon, document.createTextNode('Translated!'));
+                  autoBtn.append(icon, document.createTextNode(window.t('Translated!')));
                 }
                 setTimeout(() => {
                   restoreOriginal();
@@ -542,11 +542,11 @@ export const TranslationModal = {
               {
                 const icon = document.createElement('i');
                 icon.className = `fas ${hasPartialErrors ? 'fa-exclamation-circle' : 'fa-check'} w-4 h-4 mr-2`;
-                autoBtn.append(icon, document.createTextNode(hasPartialErrors ? 'Partially Translated' : 'Translated!'));
+                autoBtn.append(icon, document.createTextNode(hasPartialErrors ? 'Partially Translated' : window.t('Translated!')));
               }
               if (hasPartialErrors) {
                 const failedTabs = Object.keys(tabErrors).join(', ');
-                if (window.showAlert) window.showAlert(`Some tabs could not be translated: ${failedTabs}`, 'warning');
+                if (window.showAlert) window.showAlert(window.tf('Some tabs could not be translated: %(tabs)s', { tabs: failedTabs }), 'warning');
               }
               setTimeout(() => {
                 restoreOriginal();

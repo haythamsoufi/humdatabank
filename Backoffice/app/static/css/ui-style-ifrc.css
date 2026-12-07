@@ -16,9 +16,9 @@
   --dash-radius: 2px;
   --dash-dq-accent: #051C2C;
   --dash-dq-accent-soft: #e8eef3;
-  --dash-dq-ring: #0d9488;
+  --dash-dq-ring: #0f766e;
   --dash-dq-focus: rgba(13, 148, 136, 0.16);
-  --dash-focus: #0d9488;
+  --dash-focus: #0f766e;
   --dash-focus-ring: rgba(13, 148, 136, 0.16);
   --dash-cta: #C8102E;
   --dash-cta-hover: #a00d24;
@@ -81,7 +81,7 @@
 
 .ui-style-root[data-ui-style="ifrc"] .dashboard-assignment-card.border-purple-500,
 .ui-style-root[data-ui-style="ifrc"] .dashboard-assignment-card.bg-purple-50 {
-  border-inline-start-color: #0d9488 !important;
+  border-inline-start-color: #0f766e !important;
   background: #f4fbfa !important;
   border-color: var(--dash-border) !important;
 }
@@ -436,7 +436,7 @@
 .ui-style-root[data-ui-style="ifrc"] .form-item-block.border-l-green-300 {
   background: #ffffff !important;
   border: 1px solid #cfd6de !important;
-  border-inline-start: 3px solid #0d9488 !important;
+  border-inline-start: 3px solid #0f766e !important;
   margin-inline-start: 1rem !important;
 }
 
@@ -625,7 +625,7 @@
 }
 
 .ui-style-root[data-ui-style="ifrc"] .professional-action-btn-blue {
-  background: #0d9488;
+  background: #0f766e;
   color: #fff;
   border-color: transparent;
 }
@@ -637,7 +637,7 @@
 }
 
 .ui-style-root[data-ui-style="ifrc"] .btn-primary {
-  background-color: #0d9488;
+  background-color: #0f766e;
 }
 
 .ui-style-root[data-ui-style="ifrc"] .btn-primary:hover {
@@ -716,7 +716,7 @@
   color: #14532d;
   background: #f0fdf4;
   border-color: #bbf7d0;
-  border-inline-start-color: #16a34a;
+  border-inline-start-color: #15803d;
 }
 
 .ui-style-root[data-ui-style="ifrc"] .status-label--danger {
@@ -744,7 +744,7 @@
   color: #115e59;
   background: #f0fdfa;
   border-color: #99f6e4;
-  border-inline-start-color: #0d9488;
+  border-inline-start-color: #0f766e;
 }
 
 .ui-style-root[data-ui-style="ifrc"] .status-label--pending {
@@ -758,5 +758,5 @@
   color: var(--dash-navy);
   background: #e8eef3;
   border-color: #cbd5e1;
-  border-inline-start-color: #0d9488;
+  border-inline-start-color: #0f766e;
 }

@@ -148,8 +148,8 @@ class IndicatorBank(db.Model):
     # Canonical codes (kept in sync with indicator_bank_type / indicator_bank_unit for APIs & filters)
     type = db.Column(db.String(50), nullable=False)  # e.g., 'number', 'percentage'
     unit = db.Column(db.String(50), nullable=True)  # e.g., 'people'
-    indicator_type_id = db.Column(db.Integer, db.ForeignKey("indicator_bank_type.id"), nullable=True, index=True)
-    indicator_unit_id = db.Column(db.Integer, db.ForeignKey("indicator_bank_unit.id"), nullable=True, index=True)
+    indicator_type_id = db.Column(db.Integer, db.ForeignKey("indicator_bank_type.id"), nullable=True)
+    indicator_unit_id = db.Column(db.Integer, db.ForeignKey("indicator_bank_unit.id"), nullable=True)
     fdrs_kpi_code = db.Column(db.String(50), nullable=True)  # FDRS KPI Code
     definition = db.Column(db.Text, nullable=True)  # Changed from 'description' to 'definition'
 
@@ -166,7 +166,7 @@ class IndicatorBank(db.Model):
     # IFRC indicator bank metadata (area = remote SPEF code, e.g. EF2 / SP3)
     area = db.Column(db.String(16), nullable=True)
     indicator_spef_id = db.Column(
-        db.Integer, db.ForeignKey("indicator_bank_spef.id"), nullable=True, index=True
+        db.Integer, db.ForeignKey("indicator_bank_spef.id"), nullable=True
     )
     area_label = db.Column(db.Text, nullable=True)
     data_source = db.Column(db.Text, nullable=True)
@@ -201,6 +201,15 @@ class IndicatorBank(db.Model):
         db.Index('ix_indicator_bank_emergency', 'emergency'),
         db.Index('ix_indicator_bank_created_at', 'created_at'),
         db.Index('ix_indicator_bank_updated_at', 'updated_at'),
+        # Names match the migrations (add_indicator_bank_measurement_lookups / _spef_lookups /
+        # _metadata_fields) so Alembic autogenerate sees no drift (DB-2).
+        db.Index('ix_indicator_bank_type_fk', 'indicator_type_id'),
+        db.Index('ix_indicator_bank_unit_fk', 'indicator_unit_id'),
+        db.Index('ix_indicator_bank_spef_fk', 'indicator_spef_id'),
+        db.Index('ix_indicator_bank_area', 'area'),
+        # pg_trgm GIN indexes for leading-wildcard ILIKE search (DB-12).
+        db.Index('ix_indicator_bank_name_trgm', 'name', postgresql_using='gin', postgresql_ops={'name': 'gin_trgm_ops'}),
+        db.Index('ix_indicator_bank_definition_trgm', 'definition', postgresql_using='gin', postgresql_ops={'definition': 'gin_trgm_ops'}),
     )
 
     def __init__(self, *args, **kwargs):
@@ -472,6 +481,7 @@ class IndicatorBankHistory(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     indicator_bank_id = db.Column(db.Integer, db.ForeignKey('indicator_bank.id'), nullable=False)
+    # FK has no ON DELETE on purpose (DB-4): NOT NULL ownership; user_lifecycle re-points rows to the placeholder user first.
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
 
     # Store the complete state at the time of change
@@ -581,7 +591,7 @@ class IndicatorSuggestion(db.Model):
     )
     submitted_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     reviewed_at = db.Column(db.DateTime, nullable=True)
-    reviewed_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    reviewed_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
 
     # Related indicator (nullable for new indicator suggestions)
     indicator_id = db.Column(db.Integer, db.ForeignKey('indicator_bank.id'), nullable=True)
@@ -815,7 +825,7 @@ class CommonWord(db.Model):
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
-    created_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
 
     # Relationships
     created_by_user = db.relationship('User', backref='created_common_words')

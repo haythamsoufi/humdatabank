@@ -14,17 +14,26 @@ pytestmark = [pytest.mark.unit]
 
 
 class TestHasTable:
+    # has_table delegates to the memoised app.utils.database.table_exists helper (DB-1).
     def test_returns_true_when_table_exists(self, app):
+        from app.utils.database.table_exists import clear_table_exists_cache
+
+        clear_table_exists_cache()
         with app.app_context():
-            with patch('app.services.platform.user_analytics_query_service.inspect') as mock_inspect:
+            with patch('app.utils.database.table_exists.inspect') as mock_inspect:
                 mock_inspect.return_value.has_table.return_value = True
                 assert query_svc.has_table('user_login_log') is True
+        clear_table_exists_cache()
 
     def test_returns_false_on_exception(self, app):
+        from app.utils.database.table_exists import clear_table_exists_cache
+
+        clear_table_exists_cache()
         with app.app_context():
-            with patch('app.services.platform.user_analytics_query_service.inspect') as mock_inspect:
+            with patch('app.utils.database.table_exists.inspect') as mock_inspect:
                 mock_inspect.return_value.has_table.side_effect = RuntimeError('boom')
                 assert query_svc.has_table('missing') is False
+        clear_table_exists_cache()
 
 
 class TestDateParsing:

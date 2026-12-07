@@ -13,6 +13,7 @@ from app.models.core import Country
 from app.services.imports.kobo_data_import_service import KoboDataImportService
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS
+from app.utils.files.file_scanning import check_upload_safe
 from app.services.platform.user_analytics_service import log_admin_action
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
@@ -72,6 +73,16 @@ def kobo_data_import_validate():
             preview={'sheet_name': None, 'total_rows': 0, 'total_columns': 0},
         )
 
+    # SEC-2: malware scan before the workbook is read/parsed.
+    scan_error = check_upload_safe(f, label=f.filename)
+    if scan_error:
+        return json_ok(
+            valid=False,
+            message=scan_error,
+            errors=[scan_error],
+            preview={'sheet_name': None, 'total_rows': 0, 'total_columns': 0},
+        )
+
     file_bytes = f.read()
     current_app.logger.info(
         'kobo_validate: filename=%r ext=%r size=%d bytes',
@@ -123,6 +134,11 @@ def kobo_data_import_analyze():
             f.filename, ext, error_msg,
         )
         return json_bad_request(error_msg or 'Invalid file type')
+
+    # SEC-2: malware scan before the workbook is read/parsed or written to the temp dir.
+    scan_error = check_upload_safe(f, label=f.filename)
+    if scan_error:
+        return json_bad_request(scan_error)
 
     file_bytes = f.read()
     current_app.logger.info(

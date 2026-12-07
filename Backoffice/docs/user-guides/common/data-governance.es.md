@@ -291,7 +291,7 @@ Antes de usar: define quién puede enviar y cómo se comparte la URL, cómo se g
 
 Reducir el riesgo evitando identificadores personales innecesarios en envíos y archivos adjuntos, y definiendo quién puede acceder a datos sensibles, cuánto tiempo se conservan y cómo se comparten. La plataforma proporciona control de acceso y auditoría; Tu organización define qué recopilar y cómo almacenar y compartir las exportaciones.
 
-*Ver:* [Manejo de datos y privacidad](data-handling-and-privacy.md)
+*Ver:* [Manejo de datos y privacidad](../../data-reporting/data-handling-and-privacy.es.md)
 
 ### Resumen
 
@@ -422,7 +422,7 @@ Las siguientes prácticas ayudan a mantener la gobernanza en el uso diario.
 | Ciclo de vida | Status, reabrir | [Estados de envío](submission-statuses-and-permissions.md), [Revisar y aprobar](../admin/review-approve-submissions.md) |
 | Manejo seguro | Exportaciones | [Exportar y descargar datos](../admin/export-download-data.md) |
 | Manejo seguro | URLs públicas | [Envíos de URL públicas](../admin/public-url-submissions.md) |
-| Manejo seguro | Privacidad y sensibilidad | [Manejo de datos y privacidad](data-handling-and-privacy.md) |
+| Manejo seguro | Privacidad y sensibilidad | [Manejo de datos y privacidad](../../data-reporting/data-handling-and-privacy.es.md) |
 | Operaciones | Ciclo de extremo a extremo | [Ejecutar un ciclo de reportes](../admin/run-a-reporting-cycle.md) |
 
 ---
@@ -471,6 +471,6 @@ Para las organizaciones que utilizan o evalúan **Microsoft Purview**, el siguie
 
 ## Documentación relacionada
 
-- [Manejo de datos y privacidad](data-handling-and-privacy.md) — Prácticas para envíos, exportaciones y URLs públicas
-- [Cómo funciona la plataforma](../getting-started/how-it-works.md) — Plantillas, asignaciones y flujo de envío
+- [Manejo de datos y privacidad](../../data-reporting/data-handling-and-privacy.es.md) — Prácticas para envíos, exportaciones y URLs públicas
+- [Cómo funciona la plataforma](../../getting-started/how-it-works.es.md) — Plantillas, asignaciones y flujo de envío
 - [Buscando ayuda](getting-help.md)

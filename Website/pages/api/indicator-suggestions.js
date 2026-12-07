@@ -1,9 +1,10 @@
 // Same-origin proxy for POST /api/v1/indicator-suggestions (avoids CORS in the browser).
+import { backofficeAuthHeaders } from '../../lib/serverApiKey';
+import { withRateLimit } from '../../lib/serverRateLimit';
 
 const BACKOFFICE_URL = (process.env.NEXT_PUBLIC_API_URL || process.env.INTERNAL_API_URL || 'http://localhost:5000').replace(/\/$/, '');
-const API_KEY = (process.env.NEXT_PUBLIC_API_KEY || 'databank2026').replace(/^Bearer\s+/i, '').trim();
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -12,11 +13,7 @@ export default async function handler(req, res) {
     const url = `${BACKOFFICE_URL}/api/v1/indicator-suggestions`;
     const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        ...(API_KEY ? { Authorization: `Bearer ${API_KEY}` } : {}),
-      },
+      headers: backofficeAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(req.body || {}),
       signal: AbortSignal.timeout(30000),
     });
@@ -28,3 +25,6 @@ export default async function handler(req, res) {
     res.status(502).json({ error: error?.message || 'Backoffice proxy failed' });
   }
 }
+
+// Stricter than the read proxies: this is a write route reachable by anonymous visitors.
+export default withRateLimit(handler, 'api-indicator-suggestions', { limit: 10 });

@@ -1,9 +1,20 @@
 name: CodeQL
 
+# PRs, pushes to main/develop (so alerts exist for the merged code) and a weekly scan (OPS-10):
+# new CodeQL queries then flag old code even when nobody pushes.
 on:
   pull_request:
     branches: [main, develop]
+  push:
+    branches: [main, develop]
+  schedule:
+    # Mondays 04:00 UTC
+    - cron: '0 4 * * 1'
   workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -14,12 +25,13 @@ jobs:
   analyze:
     name: Analyze (CodeQL)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         with:
           languages: javascript-typescript, python
           config-file: ./.github/codeql/codeql-config.yml
@@ -37,7 +49,7 @@ jobs:
           python .github/codeql/write_pr_diff_ranges.py "$PR_BASE_SHA"
 
       - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
+        uses: github/codeql-action/autobuild@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3

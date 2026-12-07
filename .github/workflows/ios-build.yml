@@ -66,13 +66,14 @@ permissions:
 jobs:
   build-ios:
     runs-on: macos-latest
+    timeout-minutes: 90
     # Public Next.js site for WebViews (Disaggregation, etc.) — same as AppConfig.productionFrontendUrl
     env:
       MOBILE_FRONTEND_URL: https://website-databank.fly.dev
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Determine Flutter project path
         id: flutter_path
@@ -91,7 +92,7 @@ jobs:
       # cache: false on the action so only this step reads/writes the ~2GB SDK artifact.
       # Bump ...-v2 if you change flutter-version above.
       - name: Cache Flutter SDK (hostedtoolcache)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: /Users/runner/hostedtoolcache/flutter/stable-3.41.9-arm64
           key: flutter-sdk-3.41.9-stable-${{ runner.os }}-${{ runner.arch }}-v2
@@ -101,7 +102,7 @@ jobs:
       # Speed: avoid re-downloading Dart packages when lockfiles are unchanged (~10–20s per step).
       # hashFiles() only accepts workspace-relative literals; this repo uses MobileApp/ (see Determine path step).
       - name: Cache Pub (Dart packages)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.pub-cache
           key: ${{ runner.os }}-${{ runner.arch }}-pub-${{ hashFiles('MobileApp/pubspec.lock', 'MobileApp/pubspec.yaml') }}
@@ -111,7 +112,7 @@ jobs:
       # Cache workspace Pods AND CocoaPods download cache — Firebase binaries often land under
       # ~/Library/Caches/CocoaPods, so caching only ios/Pods stays tiny (~15MB) and pod install re-downloads.
       - name: Cache CocoaPods (Pods + CocoaPods cache)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             MobileApp/ios/Pods
@@ -121,13 +122,13 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-ios-pods-
 
       - name: Setup Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
         with:
           # Default image Xcode can lag; plugins may reference newer SDK APIs (e.g. device_info_plus 12+).
           xcode-version: latest-stable
 
       - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           # Keep in sync with MobileApp/pubspec.yaml. Flutter 3.41.9 stable ships Dart 3.11.4.
           # 3.41.7+ skips the broken Xcode 26.4 LLDB JIT breakpoint so a debug
@@ -294,16 +295,13 @@ jobs:
 
       - name: Import code signing certificate
         if: inputs.sign_app && steps.ios_target.outputs.target == 'device'
-        uses: apple-actions/import-codesign-certs@v2
+        uses: apple-actions/import-codesign-certs@8f3fb608891dd2244cdab3d69cd68c0d37a7fe93 # v2
         with:
           p12-file-base64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
           p12-password: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
 
       - name: Build iOS
         working-directory: ${{ steps.flutter_path.outputs.path }}
-        env:
-          IFRC_API_USER: ${{ secrets.IFRC_API_USER }}
-          IFRC_API_PASSWORD: ${{ secrets.IFRC_API_PASSWORD }}
         run: |
           # Compile-time flag must match .env (derived from BACKEND_URL in resolve_env step).
           case "${{ steps.resolve_env.outputs.profile }}" in
@@ -320,8 +318,6 @@ jobs:
             --dart-define=FRONTEND_URL="$MOBILE_FRONTEND_URL"
             --dart-define=MOBILE_APP_API_KEY="${{ steps.env_secrets.outputs.api_key }}"
             --dart-define=MAPBOX_ACCESS_TOKEN="${{ secrets.MAPBOX_ACCESS_TOKEN }}"
-            --dart-define=IFRC_API_USER="$IFRC_API_USER"
-            --dart-define=IFRC_API_PASSWORD="$IFRC_API_PASSWORD"
             --dart-define=SENTRY_DSN="${{ secrets.SENTRY_DSN }}"
           )
           if [ -n "${{ inputs.organization_config }}" ]; then
@@ -355,7 +351,7 @@ jobs:
 
       - name: Archive iOS build artifacts (device)
         if: steps.ios_target.outputs.target == 'device' && inputs.sign_app == false
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ios-build-ci-${{ inputs.build_mode == 'profile' && 'profile' || inputs.build_mode == 'debug' && 'debug' || 'release' }}
           path: |
@@ -365,7 +361,7 @@ jobs:
 
       - name: Archive signed IPA
         if: steps.ios_target.outputs.target == 'device' && inputs.sign_app
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ios-ipa-${{ github.run_number }}
           path: ${{ steps.flutter_path.outputs.path }}/build/ios/ipa/*.ipa
@@ -373,7 +369,7 @@ jobs:
 
       - name: Upload build logs
         if: failure() && inputs.sign_app
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: build-logs
           path: |
@@ -398,7 +394,7 @@ jobs:
 
       - name: Archive iOS Simulator build (Appetize .zip)
         if: steps.ios_target.outputs.target == 'simulator'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ios-simulator-ci
           path: ${{ steps.flutter_path.outputs.path }}/build/ios/iphonesimulator/Runner.zip

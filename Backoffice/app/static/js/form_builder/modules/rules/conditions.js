@@ -724,10 +724,10 @@ export const RuleBuilder = {
                     element.textContent = humanText;
                     element.title = humanText;
                 } catch (error) {
-                    element.textContent = 'Error parsing rule';
+                    element.textContent = window.t('Error parsing rule');
                 }
             } else {
-                element.textContent = 'No rule defined';
+                element.textContent = window.t('No rule defined');
             }
         });
         if (!countryCatalog) {
@@ -948,7 +948,7 @@ _setCountryCatalog(rows) {
         {
             const opt = document.createElement('option');
             opt.value = '';
-            opt.textContent = 'Select Condition...';
+            opt.textContent = window.t('Select Condition...');
             conditionTypeSelect.appendChild(opt);
         }
 
@@ -1298,7 +1298,7 @@ _setCountryCatalog(rows) {
         {
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select Condition...';
+            placeholder.textContent = window.t('Select Condition...');
             selectElement.appendChild(placeholder);
         }
         applicableConditionTypes.forEach(type => {
@@ -1335,7 +1335,7 @@ _setCountryCatalog(rows) {
             containerElement.replaceChildren();
             const span = document.createElement('span');
             span.className = 'text-gray-500 text-sm';
-            span.textContent = 'No value needed';
+            span.textContent = window.t('No value needed');
             containerElement.appendChild(span);
             return;
         }
@@ -1378,12 +1378,12 @@ _setCountryCatalog(rows) {
 
         const customValueOpt = document.createElement('option');
         customValueOpt.value = 'static';
-        customValueOpt.textContent = 'Static value';
+        customValueOpt.textContent = window.t('Static value');
         valueSourceSelect.appendChild(customValueOpt);
 
         const fieldRefOpt = document.createElement('option');
         fieldRefOpt.value = 'field';
-        fieldRefOpt.textContent = 'Field reference';
+        fieldRefOpt.textContent = window.t('Field reference');
         valueSourceSelect.appendChild(fieldRefOpt);
 
         // Create field reference dropdown (hidden initially)
@@ -1395,7 +1395,7 @@ _setCountryCatalog(rows) {
         const allItems = DataManager.getData('allTemplateItems') || [];
         const placeholderOpt = document.createElement('option');
         placeholderOpt.value = '';
-        placeholderOpt.textContent = 'Select field...';
+        placeholderOpt.textContent = window.t('Select field...');
         fieldRefSelect.appendChild(placeholderOpt);
 
         allItems.forEach(item => {
@@ -1464,7 +1464,7 @@ _setCountryCatalog(rows) {
 
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select Option...';
+            placeholder.textContent = window.t('Select Option...');
             valueInput.appendChild(placeholder);
 
             const yesOpt = document.createElement('option');
@@ -1485,7 +1485,7 @@ _setCountryCatalog(rows) {
 
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Select Option...';
+            placeholder.textContent = window.t('Select Option...');
             valueInput.appendChild(placeholder);
 
             // Retrieve question options
@@ -1502,14 +1502,14 @@ _setCountryCatalog(rows) {
             // Number input
             valueInput = document.createElement('input');
             valueInput.type = 'number';
-            valueInput.placeholder = 'Enter value...';
+            valueInput.placeholder = window.t('Enter value...');
             valueInput.className = 'form-input block w-full text-sm border-gray-300 rounded-md rule-value-input';
             if (existingValue !== null && existingValue !== undefined) valueInput.value = existingValue;
         } else {
             // Default text input
             valueInput = document.createElement('input');
             valueInput.type = 'text';
-            valueInput.placeholder = 'Enter value...';
+            valueInput.placeholder = window.t('Enter value...');
             valueInput.className = 'form-input block w-full text-sm border-gray-300 rounded-md rule-value-input';
             if (existingValue !== null && existingValue !== undefined) valueInput.value = existingValue;
         }

@@ -76,15 +76,21 @@ function loadServiceWorker(fetchImpl) {
 
 async function dispatchFetch(listeners, url) {
   let pending;
+  const lifetime = [];
   const event = {
     request: new Request(url, { method: 'GET', mode: 'cors' }),
     respondWith(value) {
       pending = Promise.resolve(value);
     },
+    waitUntil(value) {
+      lifetime.push(Promise.resolve(value));
+    },
   };
   for (const handler of listeners.fetch || []) handler(event);
   if (!pending) return { intercepted: false, response: null };
-  return { intercepted: true, response: await pending };
+  const response = await pending;
+  await Promise.all(lifetime);
+  return { intercepted: true, response };
 }
 
 describe('service worker: plugin static files', () => {

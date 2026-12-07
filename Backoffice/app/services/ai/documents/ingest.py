@@ -359,7 +359,7 @@ def _download_submitted_document_from_source_url(submitted_doc) -> Tuple[str, st
 
     Returns (temp_path, filename, file_size, content_hash, file_type).
     """
-    from app.routes.ai_documents.helpers import _download_ifrc_document
+    from app.services.ai.documents.pipeline_helpers import _download_ifrc_document
     from plugins.fdrs.services.fdrs_document_fetch_service import download_fdrs_document_to_temp
 
     source_url = (getattr(submitted_doc, "source_url", None) or "").strip()
@@ -479,7 +479,7 @@ def resolve_ai_document_source_for_processing(ai_doc) -> Dict[str, Any]:
     ``SubmittedDocument`` (FDRS / IFRC URL or storage) or standalone AI upload storage.
     """
     from app.models import SubmittedDocument
-    from app.routes.ai_documents.helpers import _ai_doc_source_ready, _download_ifrc_document
+    from app.services.ai.documents.pipeline_helpers import _ai_doc_source_ready, _download_ifrc_document
     from app.services.platform import storage_service as _ai_storage
 
     source_url = (getattr(ai_doc, "source_url", None) or "").strip()

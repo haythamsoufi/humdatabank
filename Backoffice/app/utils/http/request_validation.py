@@ -1,57 +1,43 @@
 """
-Mobile ↔ Backend Authentication Contract
-=========================================
+CSRF / client-authentication guards for JSON and mobile-facing routes
+=====================================================================
 
-The mobile app (Flutter) and the Backoffice (Flask) share the following auth model:
+How the Flutter app and other non-browser clients authenticate (current contract):
 
-**Authentication mechanisms (in order of preference):**
+**1. Mobile JWT -- the primary mechanism (``/api/mobile/v1``)**
 
-1. **JSON API login** (``POST /api/v1/auth/login``)
-   Returns a Flask session cookie and CSRF token as JSON. The mobile app stores
-   the session cookie in FlutterSecureStorage and sends it as a ``Cookie`` header
-   on subsequent requests. No HTML scraping required.
+   ``POST /api/mobile/v1/auth/token`` (email + password) or ``POST /api/mobile/v1/auth/oauth/exchange``
+   (single-use code from the Azure B2C / IFRC PKCE login) returns an access + refresh token pair;
+   ``POST /api/mobile/v1/auth/refresh`` rotates it and ``POST /api/mobile/v1/auth/logout`` revokes the
+   session. Requests send ``Authorization: Bearer <access token>``. Bearer-authenticated requests
+   skip CSRF entirely (the credential is not a cookie) and are only honoured under
+   ``MOBILE_JWT_BEARER_PATH_PREFIXES`` (plus the exact ``/api/ai/v1/token`` path).
+   ``POST /api/mobile/v1/auth/exchange-session`` trades an existing Flask session cookie for a
+   token pair (legacy Azure SSO bridge).
 
-2. **Azure B2C / IFRC login** (WebView to ``/login/azure``)
-   The mobile app opens a WebView, the user authenticates with Azure, and the
-   backend sets a session cookie which the app extracts from the WebView cookies.
+**2. Flask session cookie** (browsers, embedded WebViews)
 
-**Request authentication headers (sent by mobile on each request):**
+   ``@mobile_auth_required`` also accepts a Flask-Login session cookie. For unsafe methods
+   (POST/PUT/PATCH/DELETE) it then calls :func:`enforce_api_or_csrf_protection`, which accepts
+   either a valid ``X-Mobile-Auth`` header or a valid CSRF token (``X-CSRFToken``).
 
-- ``Cookie: session=<value>`` — Flask-Login session identity (required for all
-  authenticated routes).
-- ``X-Mobile-Auth: <MOBILE_APP_API_KEY>`` — shared API key (``api_keys`` table or
-  optional ``MOBILE_APP_API_KEY`` env when no DB row matches) that proves the
-  request originates from the mobile app. Used by
-  ``enforce_api_or_csrf_protection()`` to skip CSRF for non-browser clients.
-- ``Authorization: Bearer <MOBILE_APP_API_KEY>`` — same key, sent only on
-  ``/api/v1/...`` routes for unauthenticated public data reads.
-- ``X-CSRFToken: <token>`` — CSRF token for session-backed unsafe methods on
-  routes that do *not* use ``enforce_api_or_csrf_protection``.
+**3. API keys (``/api/v1``, server-to-server and public data reads)**
 
-**CSRF handling for mobile-facing POST/PUT/PATCH/DELETE routes:**
+   ``Authorization: Bearer <api key>`` or ``X-API-Key`` (``?api_key=`` only for keys that opt in).
+   ``X-Mobile-Auth: <key>`` carries a DB API key holding the ``mobile:client`` capability (or the
+   deprecated ``MOBILE_APP_API_KEY`` env value) purely to prove the caller is the mobile app, so
+   CSRF can be skipped on routes that call :func:`enforce_api_or_csrf_protection`. It does not
+   identify a user and does not set ``g.api_principal``.
 
-All mobile-facing mutation endpoints MUST use one of:
+**CSRF for mobile-facing session routes**
 
-  a) ``@csrf.exempt`` + ``enforce_api_or_csrf_protection()`` at the top of the
-     view.  This accepts either a valid ``X-Mobile-Auth`` header OR a valid CSRF
-     token, so both mobile and browser clients work.
+   Unsafe session-backed routes must use ``@csrf.exempt`` plus :func:`enforce_api_or_csrf_protection`
+   (accepts ``X-Mobile-Auth`` or a CSRF token), or normal Flask-WTF CSRF with a token from
+   ``GET /api/v1/csrf-token`` (session required). JSON session routes that return JSON errors use
+   :func:`enforce_csrf_json` and MUST return its result when it is not ``None``.
 
-  b) Normal Flask-WTF CSRF (the mobile app sends ``X-CSRFToken`` obtained from
-     ``GET /api/v1/csrf-token``).  This is acceptable but less reliable than (a).
-
-Option (a) is the standard pattern for all new mobile-facing routes.
-
-**Dedicated JSON API endpoints (Phase 1 -- no HTML scraping):**
-
-- ``POST /api/v1/auth/login`` — JSON login
-- ``POST /api/v1/auth/change-password`` — JSON password change
-- ``GET  /api/v1/auth/profile`` — JSON profile read
-- ``PUT  /api/v1/auth/profile`` — JSON profile update
-- ``GET  /api/v1/csrf-token`` — issue CSRF token for session
-
-**AI chat uses a separate JWT** issued by ``GET /api/ai/v1/token`` (session
-cookie, or a mobile access token as ``Authorization: Bearer`` on that exact path); it is
-independent of ``X-Mobile-Auth``.
+**AI chat** uses a separate short-lived JWT from ``GET /api/ai/v1/token`` (session cookie, or a mobile
+access token as ``Authorization: Bearer`` on that exact path); it is independent of ``X-Mobile-Auth``.
 """
 from __future__ import annotations
 

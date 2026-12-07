@@ -247,16 +247,16 @@
                         {# Hidden template for matrix row #}
                         <template id="matrix-row-template">
                             <div class="matrix-row flex items-center space-x-2">
-                                <input type="text" class="row-text shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('Enter row header')|forceescape }}" data-field-type="label">
+                                <input type="text" aria-label="{{ _('Row header')|forceescape }}" class="row-text shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('Enter row header')|forceescape }}" data-field-type="label">
                                 <input type="hidden" class="row-name-translations" value="{}">
-                                <button type="button" class="move-row-up-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Up')|forceescape }}">
-                                    <i class="fas fa-arrow-up w-4 h-4"></i>
+                                <button type="button" class="move-row-up-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Up')|forceescape }}" aria-label="{{ _('Move Up')|forceescape }}">
+                                    <i class="fas fa-arrow-up w-4 h-4" aria-hidden="true"></i>
                                 </button>
-                                <button type="button" class="move-row-down-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Down')|forceescape }}">
-                                    <i class="fas fa-arrow-down w-4 h-4"></i>
+                                <button type="button" class="move-row-down-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Down')|forceescape }}" aria-label="{{ _('Move Down')|forceescape }}">
+                                    <i class="fas fa-arrow-down w-4 h-4" aria-hidden="true"></i>
                                 </button>
-                                <button type="button" class="remove-row-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Row')|forceescape }}">
-                                    <i class="fas fa-trash w-4 h-4"></i>
+                                <button type="button" class="remove-row-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Row')|forceescape }}" aria-label="{{ _('Remove Row')|forceescape }}">
+                                    <i class="fas fa-trash w-4 h-4" aria-hidden="true"></i>
                                 </button>
                             </div>
                         </template>
@@ -268,9 +268,9 @@
                                     <span class="matrix-drag-handle inline-flex items-center justify-center p-1 text-gray-300 hover:text-gray-500 shrink-0 select-none" style="cursor:grab;" title="{{ _('Drag to reorder')|forceescape }}" draggable="false">
                                         <i class="fas fa-grip-vertical"></i>
                                     </span>
-                                    <input type="text" class="column-text shadow-sm focus:ring-orange-500 focus:border-orange-500 flex-1 min-w-[120px] sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('e.g. total_beneficiaries')|forceescape }}" data-enable-variables="true" title="{{ _('Type [ to insert a variable, e.g. [assignment_period]. Saved data uses the resolved value.')|forceescape }}">
+                                    <input type="text" aria-label="{{ _('Column code')|forceescape }}" class="column-text shadow-sm focus:ring-orange-500 focus:border-orange-500 flex-1 min-w-[120px] sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('e.g. total_beneficiaries')|forceescape }}" data-enable-variables="true" title="{{ _('Type [ to insert a variable, e.g. [assignment_period]. Saved data uses the resolved value.')|forceescape }}">
                                     <input type="hidden" class="column-name-translations" value="{}">
-                                    <select class="column-type shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-36 shrink-0 sm:text-sm border-gray-300 rounded-md">
+                                    <select aria-label="{{ _('Column type')|forceescape }}" class="column-type shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-36 shrink-0 sm:text-sm border-gray-300 rounded-md">
                                         <option value="number_whole">{{ _('Number (Whole)') }}</option>
                                         <option value="number_decimal">{{ _('Number (Decimal)') }}</option>
                                         <option value="tick">{{ _('Tick (✓)') }}</option>
@@ -278,13 +278,13 @@
                                     </select>
                                     <label class="column-decimals-label flex items-center text-xs text-gray-600 whitespace-nowrap shrink-0" style="display: none;">
                                         <span class="mr-1">{{ _('Decimals') }}</span>
-                                        <input type="number" class="column-decimals shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-14 sm:text-sm border-gray-300 rounded-md" min="0" max="6" step="1" value="2">
+                                        <input type="number" aria-label="{{ _('Decimals')|forceescape }}" class="column-decimals shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-14 sm:text-sm border-gray-300 rounded-md" min="0" max="6" step="1" value="2">
                                         <span class="custom-info-tooltip cursor-help inline-flex items-center justify-center ml-1" aria-label="{{ _('Help')|forceescape }}">
                                             <i class="fas fa-question-circle text-gray-400" aria-hidden="true"></i>
                                             <span class="tooltip-text">{{ _('Maximum decimal places accepted for this column. Values are rounded on save; use "." for decimals and "," for thousands when entering or pasting.') }}</span>
                                         </span>
                                     </label>
-                                    <select class="column-variable-select shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-36 shrink-0 sm:text-sm border-gray-300 rounded-md" style="display: none;">
+                                    <select aria-label="{{ _('Variable')|forceescape }}" class="column-variable-select shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-36 shrink-0 sm:text-sm border-gray-300 rounded-md" style="display: none;">
                                         <option value="">{{ _('Select Variable...') }}</option>
                                     </select>
                                     {# Kept inline next to the column code field instead of on its own row #}
@@ -306,8 +306,8 @@
                                             </span>
                                         </label>
                                     </div>
-                                    <button type="button" class="remove-column-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300 shrink-0 ml-auto" title="{{ _('Remove Column')|forceescape }}">
-                                        <i class="fas fa-trash w-4 h-4"></i>
+                                    <button type="button" class="remove-column-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300 shrink-0 ml-auto" title="{{ _('Remove Column')|forceescape }}" aria-label="{{ _('Remove Column')|forceescape }}">
+                                        <i class="fas fa-trash w-4 h-4" aria-hidden="true"></i>
                                     </button>
                                 </div>
                                 {# ── Selectable header config ── #}
@@ -328,7 +328,7 @@
                                     <div class="column-selectable-header-options hidden mt-2 p-2 bg-amber-50 rounded border border-amber-200 space-y-2">
                                         <div>
                                             <label class="block text-gray-600 mb-0.5">{{ _('Placeholder text') }}</label>
-                                            <input type="text" class="column-header-placeholder w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-400" placeholder="{{ _('Select...')|forceescape }}">
+                                            <input type="text" aria-label="{{ _('Placeholder text')|forceescape }}" class="column-header-placeholder w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-400" placeholder="{{ _('Select...')|forceescape }}">
                                         </div>
                                         <div class="flex items-center gap-4">
                                             <span class="text-gray-600 font-medium">{{ _('Source:') }}</span>
@@ -355,7 +355,7 @@
                                         <div class="column-header-list-library-section hidden space-y-2">
                                             <div>
                                                 <label class="block text-gray-600 mb-0.5">{{ _('Select List') }}</label>
-                                                <select class="column-header-list-select w-full py-1 pl-2 pr-6 border border-gray-300 bg-white rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-400">
+                                                <select aria-label="{{ _('Select List')|forceescape }}" class="column-header-list-select w-full py-1 pl-2 pr-6 border border-gray-300 bg-white rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-400">
                                                     <option value="">{{ _('Select List...') }}</option>
                                                     {% for lst in lookup_lists_for_js %}
                                                         <option value="{{ lst.id }}"
@@ -367,7 +367,7 @@
                                             </div>
                                             <div class="column-header-display-col-wrapper hidden">
                                                 <label class="block text-gray-600 mb-0.5">{{ _('Row Label Column') }}</label>
-                                                <select class="column-header-list-display-column w-full py-1 pl-2 pr-6 border border-gray-300 bg-white rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-400">
+                                                <select aria-label="{{ _('Row Label Column')|forceescape }}" class="column-header-list-display-column w-full py-1 pl-2 pr-6 border border-gray-300 bg-white rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-400">
                                                     <option value="">{{ _('Select Column...') }}</option>
                                                 </select>
                                             </div>
@@ -427,7 +427,7 @@
                                     </div>
                                     <div class="column-calc-formula-wrap hidden space-y-1">
                                         <label class="block text-gray-700" for="">{{ _('Formula') }}</label>
-                                        <textarea class="column-calc-formula w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-400" rows="2" placeholder="SUM(income, grant) - expenditure"></textarea>
+                                        <textarea aria-label="{{ _('Formula')|forceescape }}" class="column-calc-formula w-full px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-orange-400" rows="2" placeholder="{{ _('SUM(income, grant) - expenditure')|forceescape }}"></textarea>
                                         <p class="text-gray-500">{{ _('Write the column code directly, for example income + grant. Codes cannot contain spaces. Functions: SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, ABS, ROUND, IF, BLANK. Operators: + − × ÷ and comparisons. Blank numbers are skipped by SUM and AVERAGE. Ticks are 0 or 1. Division by zero is blank.') }}</p>
                                     </div>
                                     <div class="column-calc-bar">
@@ -472,17 +472,17 @@
                         {# Hidden template for a single "Selectable header" manual option row (mirrors the single/multi choice question options UI) #}
                         <template id="matrix-column-header-option-template">
                             <div class="column-header-option-row flex items-center space-x-1">
-                                <input type="text" class="column-header-option-text shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-full text-xs border-gray-300 rounded-md py-1 px-2" placeholder="{{ _('Enter option text')|forceescape }}">
-                                <button type="button" class="column-header-option-move-up-btn inline-flex items-center justify-center p-1 min-w-[1.5rem] min-h-[1.5rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Up')|forceescape }}">
-                                    <i class="fas fa-arrow-up w-3 h-3"></i>
+                                <input type="text" aria-label="{{ _('Option text')|forceescape }}" class="column-header-option-text shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-full text-xs border-gray-300 rounded-md py-1 px-2" placeholder="{{ _('Enter option text')|forceescape }}">
+                                <button type="button" class="column-header-option-move-up-btn inline-flex items-center justify-center p-1 min-w-[1.5rem] min-h-[1.5rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Up')|forceescape }}" aria-label="{{ _('Move Up')|forceescape }}">
+                                    <i class="fas fa-arrow-up w-3 h-3" aria-hidden="true"></i>
                                 </button>
-                                <button type="button" class="column-header-option-move-down-btn inline-flex items-center justify-center p-1 min-w-[1.5rem] min-h-[1.5rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Down')|forceescape }}">
-                                    <i class="fas fa-arrow-down w-3 h-3"></i>
+                                <button type="button" class="column-header-option-move-down-btn inline-flex items-center justify-center p-1 min-w-[1.5rem] min-h-[1.5rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Down')|forceescape }}" aria-label="{{ _('Move Down')|forceescape }}">
+                                    <i class="fas fa-arrow-down w-3 h-3" aria-hidden="true"></i>
                                 </button>
-                                <button type="button" class="column-header-option-remove-btn inline-flex items-center justify-center p-1 min-w-[1.5rem] min-h-[1.5rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Option')|forceescape }}">
-                                    <i class="fas fa-trash w-3 h-3"></i>
+                                <button type="button" class="column-header-option-remove-btn inline-flex items-center justify-center p-1 min-w-[1.5rem] min-h-[1.5rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Option')|forceescape }}" aria-label="{{ _('Remove Option')|forceescape }}">
+                                    <i class="fas fa-trash w-3 h-3" aria-hidden="true"></i>
                                 </button>
-                                <button type="button" class="column-header-option-add-btn inline-flex items-center justify-center p-1 min-w-[1.5rem] min-h-[1.5rem] text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-green-300" title="{{ _('Add Option')|forceescape }}">
+                                <button type="button" class="column-header-option-add-btn inline-flex items-center justify-center p-1 min-w-[1.5rem] min-h-[1.5rem] text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-green-300" title="{{ _('Add Option')|forceescape }}" aria-label="{{ _('Add Option')|forceescape }}">
                                     <i class="fas fa-plus w-3 h-3"></i>
                                 </button>
                             </div>
@@ -508,7 +508,7 @@
                                         <i class="fas fa-grip-vertical text-xs"></i>
                                         <i class="fas fa-layer-group text-xs"></i>
                                     </span>
-                                    <button type="button" class="matrix-group-toggle-btn inline-flex items-center justify-center shrink-0 p-1 min-w-[1.5rem] min-h-[1.5rem] rounded hover:bg-black/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-indigo-400" aria-expanded="true" title="{{ _('Collapse group')|forceescape }}" data-collapse-title="{{ _('Collapse group')|forceescape }}" data-expand-title="{{ _('Expand group')|forceescape }}">
+                                    <button type="button" class="matrix-group-toggle-btn inline-flex items-center justify-center shrink-0 p-1 min-w-[1.5rem] min-h-[1.5rem] rounded hover:bg-black/10 focus:outline-none focus-visible:ring-1 focus-visible:ring-indigo-400" aria-expanded="true" title="{{ _('Collapse group')|forceescape }}" aria-label="{{ _('Collapse group')|forceescape }}" data-collapse-title="{{ _('Collapse group')|forceescape }}" data-expand-title="{{ _('Expand group')|forceescape }}">
                                         <i class="fas fa-chevron-down matrix-group-toggle-icon text-xs transition-transform duration-200" aria-hidden="true"></i>
                                     </button>
                                     <input type="text" class="group-label-text shadow-sm focus:ring-indigo-500 focus:border-indigo-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('Group label, e.g. Male')|forceescape }}" data-enable-variables="true" title="{{ _('Type [ to insert a variable, e.g. [assignment_period].')|forceescape }}">
@@ -546,7 +546,7 @@
                                     <button type="button" class="duplicate-group-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Duplicate Group')|forceescape }}" aria-label="{{ _('Duplicate Group')|forceescape }}">
                                         <i class="fas fa-copy w-4 h-4"></i>
                                     </button>
-                                    <button type="button" class="remove-group-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Group')|forceescape }}">
+                                    <button type="button" class="remove-group-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Group')|forceescape }}" aria-label="{{ _('Remove Group')|forceescape }}">
                                         <i class="fas fa-trash w-4 h-4"></i>
                                     </button>
                                 </div>
@@ -612,8 +612,8 @@
                                 <label for="item-image-max-width" class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Max width') }}</label>
                                 <select id="item-image-max-width" class="block w-full sm:text-sm border-gray-300 rounded-md">
                                     <option value="100%" selected>{{ _('Full width') }}</option>
-                                    <option value="75%">{{ _('75%') }}</option>
-                                    <option value="50%">{{ _('50%') }}</option>
+                                    <option value="75%">{{ _('75%%') }}</option>
+                                    <option value="50%">{{ _('50%%') }}</option>
                                     <option value="auto">{{ _('Auto') }}</option>
                                 </select>
                             </div>

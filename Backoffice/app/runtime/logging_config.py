@@ -10,6 +10,10 @@ from app.utils.security.logging_security import redact_query_params_in_text
 _NOISY_ACCESS_REQUEST_FRAGMENTS = (
     '"GET /health ',
     '"HEAD /health ',
+    '"GET /health/live ',
+    '"HEAD /health/live ',
+    '"GET /health/ready ',
+    '"HEAD /health/ready ',
     '"GET /api/ai/v1/health ',
     '"HEAD /api/ai/v1/health ',
     '"GET /api/v1/health ',

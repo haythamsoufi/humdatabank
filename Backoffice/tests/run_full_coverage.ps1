@@ -17,8 +17,8 @@ $ErrorActionPreference = "Stop"
 
 $env:FLASK_CONFIG = "testing"
 
-if (-not $env:TEST_DATABASE_URL -and -not $env:DATABASE_URL) {
-    Write-Host "WARNING: TEST_DATABASE_URL or DATABASE_URL not set (check Backoffice\.env)." -ForegroundColor Yellow
+if (-not $env:TEST_DATABASE_URL) {
+    Write-Host "ERROR: TEST_DATABASE_URL is not set (check Backoffice\.env). The suite refuses to fall back to DATABASE_URL and only runs against a *_test / test_* database on a local host." -ForegroundColor Yellow
 }
 
 $parallelArgs = @()

@@ -6,6 +6,7 @@ from datetime import datetime
 
 from app.models.validation import ValidationQuestion
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.api.api_errors import ClientInputError
 
 VALID_ANSWER_OUTCOMES = frozenset({"changes_made_approved", "no_changes_approved"})
 
@@ -39,7 +40,7 @@ def clear_answer_received(question: ValidationQuestion) -> None:
 def apply_answer_outcome(question: ValidationQuestion, outcome: str | None) -> None:
     normalized = (outcome or "").strip().lower() or None
     if normalized and normalized not in VALID_ANSWER_OUTCOMES:
-        raise ValueError(f"Invalid answer outcome '{outcome}'.")
+        raise ClientInputError(f"Invalid answer outcome '{outcome}'.")
 
     question.answer_outcome = normalized
     now = utcnow()

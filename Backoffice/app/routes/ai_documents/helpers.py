@@ -18,7 +18,7 @@ from flask import current_app, g
 
 from app.extensions import db
 from app.models import Country
-from app.services.ai.documents.processor import DocumentProcessingError
+from app.services.ai.documents.processor import DocumentLimitError, DocumentProcessingError
 from app.services.ai.documents.embedding import EmbeddingError
 from app.services.ai.documents.vector_store import AIVectorStore
 from app.utils.ai.ai_utils import openai_model_supports_sampling_params
@@ -46,6 +46,22 @@ IFRC_APPEALS_TITLE_YEAR_RE = re.compile(r"(?<!\d)(20\d{2})(?!\d)")
 
 # RBAC: AI Knowledge Base and legacy document-admin API callers.
 AI_DOCUMENTS_MANAGE_PERMISSIONS = ("admin.ai.manage", "admin.documents.manage")
+
+
+def _can_manage_ai_documents(user=None) -> bool:
+    """True for admins and holders of ``admin.documents.manage`` / ``admin.ai.manage``.
+
+    Single definition for every AI-document route (management, upload, ...); defaults to
+    ``current_user`` when no user is passed.
+    """
+    from flask_login import current_user as _current_user
+
+    from app.services.organization.authorization_service import AuthorizationService
+
+    u = user if user is not None else _current_user
+    return AuthorizationService.is_admin(u) or any(
+        AuthorizationService.has_rbac_permission(u, perm) for perm in AI_DOCUMENTS_MANAGE_PERMISSIONS
+    )
 
 # ---------------------------------------------------------------------------
 # AI Knowledge Base list filters (shared by admin page + /api/ai/documents/)
@@ -444,6 +460,10 @@ def _summarize_processing_error(exc: Exception) -> str:
     msg = str(exc or "").strip()
     low = msg.lower()
 
+    # Size-cap failures (AI_DOC_MAX_PAGES / AI_DOC_MAX_CHUNKS) carry a deliberate, user-safe message.
+    if isinstance(exc, DocumentLimitError):
+        return msg
+
     if (
         "pdf processing error" in low
         or "mupdf" in low
@@ -491,6 +511,12 @@ def _openai_chat_completions_create(client, *, model_name: str, **kwargs):
         kwargs.pop("temperature", None)
         kwargs.pop("presence_penalty", None)
         kwargs.pop("frequency_penalty", None)
+        # Reasoning models spend completion tokens on hidden reasoning (AI-5): add headroom so a
+        # small budget does not come back as an empty answer.
+        if kwargs.get("max_completion_tokens"):
+            from app.services.ai import ai_settings
+
+            kwargs.update(ai_settings.completion_token_kwargs(model_name, int(kwargs["max_completion_tokens"])))
     return client.chat.completions.create(model=model_name, **kwargs)
 
 
@@ -761,21 +787,20 @@ def _plan_query_with_llm(
     if not q:
         return plan
 
-    openai_key = current_app.config.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
-    if not openai_key:
-        return plan
+    # AI-5: shared client factory (explicit timeout, no hidden SDK retries) + central model choice.
+    from app.services.ai import ai_settings
+    from app.services.ai.providers.openai_client import OpenAIClientUnavailable, get_openai_client
+
     try:
-        from openai import OpenAI
-    except Exception as e:
-        logger.debug("OpenAI import failed, returning plan as-is: %s", e)
+        client = get_openai_client(role="rewrite")
+    except OpenAIClientUnavailable as e:
+        logger.debug("OpenAI client unavailable, returning plan as-is: %s", e)
         return plan
 
     planner_model = (
-        current_app.config.get("OPENAI_QUERY_PLANNER_MODEL")
-        or current_app.config.get("OPENAI_MODEL")
-        or "gpt-5-mini"
+        str(current_app.config.get("OPENAI_QUERY_PLANNER_MODEL") or "").strip()
+        or ai_settings.get_model("chat")
     )
-    client = OpenAI(api_key=openai_key)
 
     system_prompt = (
         "You are a query planner for a country-tagged document library.\n"
@@ -815,12 +840,16 @@ def _plan_query_with_llm(
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "temperature": 0.1,
-            "max_completion_tokens": 300,
+            # AI-5: reasoning models reject temperature and need headroom in max_completion_tokens.
+            **ai_settings.sampling_kwargs(planner_model, temperature=0.1),
+            **ai_settings.completion_token_kwargs(planner_model, 300),
         }
         if _supports_kwarg(create_fn, "response_format"):
             kwargs["response_format"] = {"type": "json_object"}
         resp = create_fn(**kwargs)
+        from app.services.ai.policies.usage_budget import record_untraced_usage
+
+        record_untraced_usage(getattr(resp, "usage", None), planner_model)  # untraced call: bill it (AI-17)
         txt = (resp.choices[0].message.content or "").strip()
         if not txt:
             return plan
@@ -834,5 +863,6 @@ def _plan_query_with_llm(
         plan["notes"] = (str(data.get("notes")).strip() if isinstance(data.get("notes"), str) else None)
         return plan
     except Exception as e:
-        logger.debug("_rewrite_query_with_planner failed: %s", e)
+        # AI-6: degraded mode (no query rewrite) must be visible, not DEBUG-only.
+        ai_settings.log_fallback("qa_query_planner", e, detail="using original query")
         return plan

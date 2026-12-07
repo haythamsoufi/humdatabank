@@ -26,9 +26,11 @@ from app.services.validation.question_lifecycle import clear_answer_received, cl
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
+from app.utils.api.api_errors import client_error_message
 from app.utils.api.api_responses import json_bad_request, json_ok
 from app.utils.api.api_helpers import get_json_safe
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS
+from app.utils.files.file_scanning import check_upload_safe
 from flask_wtf import FlaskForm
 from app.utils.http.request_validation import enforce_csrf_json
 
@@ -108,7 +110,7 @@ def validation_questions_create_follow_up(question_id: int):
             severity=data.get("severity"),
         )
     except ValueError as exc:
-        return json_bad_request(str(exc))
+        return json_bad_request(client_error_message(exc, context="validation_questions_follow_up"))
     except Exception as exc:
         db.session.rollback()
         return handle_json_view_exception(exc, GENERIC_ERROR_MESSAGE)
@@ -144,7 +146,7 @@ def validation_questions_update(question_id: int):
             updated_by_user_id=current_user.id,
         )
     except ValueError as exc:
-        return json_bad_request(str(exc))
+        return json_bad_request(client_error_message(exc, context="validation_questions_update"))
     except Exception as exc:
         db.session.rollback()
         return handle_json_view_exception(exc, GENERIC_ERROR_MESSAGE)
@@ -257,6 +259,11 @@ def validation_questions_import():
     if not valid:
         return json_bad_request(error_msg or "Invalid file type. Please upload an Excel file (.xlsx or .xls).")
 
+    # SEC-2: malware scan before the workbook is parsed.
+    scan_error = check_upload_safe(file, label=filename)
+    if scan_error:
+        return json_bad_request(scan_error)
+
     try:
         result = import_question_updates(
             file,
@@ -264,7 +271,7 @@ def validation_questions_import():
             updated_by_user_id=current_user.id,
         )
     except ValueError as exc:
-        return json_bad_request(str(exc))
+        return json_bad_request(client_error_message(exc, context="validation_questions_import"))
     except Exception as exc:
         db.session.rollback()
         return handle_json_view_exception(exc, GENERIC_ERROR_MESSAGE)

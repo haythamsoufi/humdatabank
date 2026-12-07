@@ -45,36 +45,131 @@ def redact_secrets(config: Dict[str, Any], secret_paths) -> Dict[str, Any]:
     redacted = copy.deepcopy(config)
     declared = {tuple(path) for path in secret_paths}
 
-    def walk(node: Any, path: tuple) -> None:
-        if not isinstance(node, dict):
-            return
-        for key, value in node.items():
-            here = path + (key,)
-            if isinstance(value, dict):
-                walk(value, here)
-            elif value and (here in declared or (isinstance(value, str) and _is_secret_key(key))):
-                node[key] = REDACTED_SECRET
+    def walk(node: Any, path: tuple, secret_context: bool) -> Any:
+        # Lists are transparent for declared paths: ("providers", "api_key") covers every
+        # item of a ``providers`` list, and a list under a secret-looking key (``"tokens": [...]``)
+        # has every string masked. A dict resets the name rule to its own keys, so
+        # ``api_keys: {"public_id": ...}`` is only masked where declared or credential-named.
+        if isinstance(node, dict):
+            for key, value in list(node.items()):
+                node[key] = walk(value, path + (key,), _is_secret_key(key))
+            return node
+        if isinstance(node, list):
+            for index, value in enumerate(node):
+                node[index] = walk(value, path, secret_context)
+            return node
+        if node and (path in declared or (secret_context and isinstance(node, str))):
+            return REDACTED_SECRET
+        return node
 
-    walk(redacted, ())
-    return redacted
+    return walk(redacted, (), False)
 
 
 def restore_secrets(new_config: Dict[str, Any], current_config: Dict[str, Any], secret_paths) -> Dict[str, Any]:
-    """Replace ``REDACTED_SECRET`` placeholders in ``new_config`` with the stored values."""
+    """Replace ``REDACTED_SECRET`` placeholders in ``new_config`` with the stored values.
+
+    Dicts are matched by key and lists by index (a placeholder in a list item is restored from
+    the stored item at the same position, or becomes ``''`` when there is none).
+    """
     restored = copy.deepcopy(new_config)
 
-    def walk(node: Any, stored: Any) -> None:
-        if not isinstance(node, dict):
-            return
-        for key, value in node.items():
-            stored_value = stored.get(key) if isinstance(stored, dict) else None
-            if isinstance(value, dict):
-                walk(value, stored_value)
-            elif value == REDACTED_SECRET:
-                node[key] = stored_value if stored_value is not None else ''
+    def walk(node: Any, stored: Any) -> Any:
+        if isinstance(node, dict):
+            for key, value in list(node.items()):
+                stored_value = stored.get(key) if isinstance(stored, dict) else None
+                node[key] = walk(value, stored_value)
+            return node
+        if isinstance(node, list):
+            for index, value in enumerate(node):
+                stored_value = stored[index] if isinstance(stored, list) and index < len(stored) else None
+                node[index] = walk(value, stored_value)
+            return node
+        if node == REDACTED_SECRET:
+            return stored if stored is not None and not isinstance(stored, (dict, list)) else ''
+        return node
 
-    walk(restored, current_config)
-    return restored
+    return walk(restored, current_config)
+
+
+_AUDIT_MAX_KEYS = 50
+_AUDIT_MAX_VALUE_LEN = 200
+_AUDIT_MASK = '***'
+
+
+def _flatten_config(node: Any, path: tuple = ()) -> Dict[tuple, Any]:
+    """Leaf values of nested dicts/lists keyed by their key path (list items use their index)."""
+    if isinstance(node, dict):
+        leaves: Dict[tuple, Any] = {}
+        for key, value in node.items():
+            leaves.update(_flatten_config(value, path + (key,)))
+        return leaves
+    if isinstance(node, (list, tuple)):
+        leaves = {}
+        for index, value in enumerate(node):
+            leaves.update(_flatten_config(value, path + (index,)))
+        return leaves
+    return {path: node}
+
+
+def summarize_config_changes(before: Any, after: Any, secret_paths=()) -> Dict[str, Dict[str, Any]]:
+    """Changed keys between two plugin configs, secrets masked, for the admin audit trail.
+
+    Returns ``{"old": {key: value}, "new": {key: value}}`` with dotted key paths. Only keys whose
+    value differs are included. A value is masked when its path is declared in ``secret_paths`` or
+    any key on the path looks like a credential name.
+    """
+    declared = {tuple(p) for p in secret_paths}
+    flat_before = _flatten_config(before if before is not None else {})
+    flat_after = _flatten_config(after if after is not None else {})
+    old: Dict[str, Any] = {}
+    new: Dict[str, Any] = {}
+
+    def render(path: tuple, value: Any) -> Any:
+        if value is None:
+            return None
+        key_path = tuple(part for part in path if not isinstance(part, int))
+        if key_path in declared or any(_is_secret_key(part) for part in path):
+            return _AUDIT_MASK if value not in ('', None) else ''
+        text = value if isinstance(value, (bool, int, float)) else str(value)
+        if isinstance(text, str) and len(text) > _AUDIT_MAX_VALUE_LEN:
+            text = text[:_AUDIT_MAX_VALUE_LEN] + '...'
+        return text
+
+    for path in sorted(set(flat_before) | set(flat_after), key=lambda p: tuple(str(x) for x in p)):
+        if flat_before.get(path) == flat_after.get(path):
+            continue
+        if len(new) >= _AUDIT_MAX_KEYS:
+            new['...'] = 'more keys changed'
+            break
+        dotted = '.'.join(str(part) for part in path) or '(root)'
+        old[dotted] = render(path, flat_before.get(path))
+        new[dotted] = render(path, flat_after.get(path))
+    return {'old': old, 'new': new}
+
+
+def audit_plugin_settings_change(plugin_id: str, before: Any, after: Any, secret_paths=(), *, source: str = 'settings') -> None:
+    """Record a plugin settings/config change in the admin audit trail (changed keys only, secrets masked).
+
+    Never raises: auditing must not break the save. No entry is written when nothing changed.
+    """
+    try:
+        from app.services.platform.user_analytics_service import log_admin_action
+
+        summary = summarize_config_changes(before, after, secret_paths)
+        if not summary['new']:
+            return
+        touched_secret = any(value == _AUDIT_MASK for value in summary['new'].values())
+        log_admin_action(
+            'plugin_settings_update',
+            f'Plugin {plugin_id}: settings changed ({len(summary["new"])} key(s)) via {source}',
+            target_type='plugin',
+            target_description=plugin_id,
+            old_values=summary['old'],
+            new_values={'plugin_id': plugin_id, 'changed': summary['new']},
+            risk_level='high' if touched_secret else 'medium',
+        )
+    except Exception as exc:  # pragma: no cover - defensive
+        logging.getLogger(__name__).warning('Could not audit settings change of plugin %s: %s', plugin_id, exc)
 
 
 _SECRET_QUERY_PARAM_RE = re.compile(
@@ -278,11 +373,15 @@ class BasePluginRoutes:
             payload = restore_secrets(
                 _plugin_config_payload(), self.plugin_config.get_all_config(), self.secret_paths
             )
+            before = self.plugin_config.get_all_config()
             success = self.plugin_config.update_config(payload)
 
             if not success:
                 raise PluginConfigError("Failed to save configuration", self.display_name)
 
+            audit_plugin_settings_change(
+                self.plugin_id, before, self.plugin_config.get_all_config(), self.secret_paths, source='/api/config'
+            )
             return json_ok()
 
         @blueprint.route('/api/config/<section>', methods=['POST'])
@@ -296,11 +395,19 @@ class BasePluginRoutes:
             payload = restore_secrets(
                 _plugin_config_payload(), self.plugin_config.get_section(section), section_secrets
             )
+            before = {section: self.plugin_config.get_section(section)}
             success = self.plugin_config.update_section(section, payload)
 
             if not success:
                 raise PluginConfigError(f"Failed to save configuration section: {section}", self.display_name)
 
+            audit_plugin_settings_change(
+                self.plugin_id,
+                before,
+                {section: self.plugin_config.get_section(section)},
+                self.secret_paths,
+                source=f'/api/config/{section}',
+            )
             return json_ok()
 
         if template_renderer:

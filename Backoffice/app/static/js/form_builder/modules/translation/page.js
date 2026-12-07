@@ -557,7 +557,7 @@ function attachMatrixVariableTooltipLabelModals() {
     cssPrefix: 'matrix-variable-lookup-tooltip-label',
     textInputId: 'matrix-variable-lookup-tooltip-label',
     hiddenInputId: 'matrix-variable-lookup-tooltip-label-translations',
-    defaultText: 'Lookup value',
+    defaultText: window.t('Lookup value'),
   });
   attachOne({
     openButtonId: 'matrix-variable-submitted-tooltip-label-translations-btn',
@@ -565,7 +565,7 @@ function attachMatrixVariableTooltipLabelModals() {
     cssPrefix: 'matrix-variable-submitted-tooltip-label',
     textInputId: 'matrix-variable-submitted-tooltip-label',
     hiddenInputId: 'matrix-variable-submitted-tooltip-label-translations',
-    defaultText: 'Submitted value',
+    defaultText: window.t('Submitted value'),
   });
 }
 
@@ -603,7 +603,7 @@ function attachMatrixColumnHeadersModal() {
       enTextarea.rows = 2;
       enTextarea.setAttribute('data-language', 'en');
       enTextarea.dataset.enableVariables = 'true';
-      enTextarea.placeholder = 'English label (supports [assignment_period], etc.)';
+      enTextarea.placeholder = window.t('English label (supports [assignment_period], etc.)');
       enTextarea.value = translations['en'] || '';
       enCell.appendChild(enTextarea);
       cells.push(enCell);
@@ -648,7 +648,7 @@ function attachMatrixColumnHeadersModal() {
           if (toggle) {
             const isCollapsed = collapsedGroups.has(groupId);
             toggle.setAttribute('aria-expanded', String(!isCollapsed));
-            toggle.title = isCollapsed ? 'Expand group' : 'Collapse group';
+            toggle.title = isCollapsed ? 'Expand group' : window.t('Collapse group');
             const icon = toggle.querySelector('i');
             if (icon) icon.className = isCollapsed ? 'fas fa-chevron-right' : 'fas fa-chevron-down';
           }
@@ -692,7 +692,7 @@ function attachMatrixColumnHeadersModal() {
             toggle.type = 'button';
             toggle.className = 'matrix-translation-group-toggle mr-2 text-indigo-600 hover:text-indigo-800 focus:outline-none';
             toggle.setAttribute('aria-expanded', 'true');
-            toggle.title = 'Collapse group';
+            toggle.title = window.t('Collapse group');
             const toggleIcon = document.createElement('i');
             toggleIcon.className = 'fas fa-chevron-down';
             toggle.appendChild(toggleIcon);
@@ -799,7 +799,7 @@ function attachMatrixColumnHeadersModal() {
         const cell = document.createElement('td');
         cell.colSpan = 100;
         cell.className = 'px-4 py-3 text-sm text-gray-500 text-center';
-        cell.textContent = 'No columns or groups found. Please add at least one column or group first.';
+        cell.textContent = window.t('No columns or groups found. Please add at least one column or group first.');
         row.appendChild(cell);
         tbody.appendChild(row);
       }
@@ -904,7 +904,7 @@ function attachMatrixColumnHeadersModal() {
                 text,
                 target_languages: window.TranslationModalUtils ? window.TranslationModalUtils.getTargetLanguages() : []
               })
-            : Promise.reject(new Error('AutoTranslateService not loaded'))
+            : Promise.reject(new Error(window.t('AutoTranslateService not loaded')))
           ).catch(() => null)
         )).then(results => {
           const rows = Array.from(tbody.querySelectorAll('tr'));
@@ -1023,7 +1023,7 @@ function attachMatrixRowHeadersModal() {
         const cell = document.createElement('td');
         cell.colSpan = 100;
         cell.className = 'px-4 py-3 text-sm text-gray-500 text-center';
-        cell.textContent = 'No row headers found. Please add at least one row header first.';
+        cell.textContent = window.t('No row headers found. Please add at least one row header first.');
         row.appendChild(cell);
         tbody.appendChild(row);
       }
@@ -1118,7 +1118,7 @@ function attachMatrixRowHeadersModal() {
                 text,
                 target_languages: window.TranslationModalUtils ? window.TranslationModalUtils.getTargetLanguages() : []
               })
-            : Promise.reject(new Error('AutoTranslateService not loaded'))
+            : Promise.reject(new Error(window.t('AutoTranslateService not loaded')))
           ).catch(() => null)
         )).then(results => {
           const rows = Array.from(tbody.querySelectorAll('tr'));

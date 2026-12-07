@@ -108,10 +108,13 @@ start_app_service_ssh() {
   else
     # Azure's SSH proxy authenticates as root with this fixed, publicly documented value; it is set here
     # (not in the image) so it only exists in containers that explicitly opted in.
+    # sshd_config is key-only by default; password login is re-enabled here for this mode only.
+    echo "WARN: SSH: SSH_AUTH_MODE=platform enables root password login with Azure's fixed credential; prefer SSH_AUTH_MODE=key." >&2
     printf 'root:%s\n' 'Docker!' | "$_chpasswd_bin" || {
       echo "WARN: SSH: could not set the platform SSH credential; continuing without SSH." >&2
       return 0
     }
+    set -- "$@" -o PasswordAuthentication=yes -o PermitRootLogin=yes
   fi
   if _ssh_is_true "${SSH_LEGACY_CRYPTO:-}"; then
     echo "WARN: SSH: SSH_LEGACY_CRYPTO enabled (weaker CBC/SHA-1 algorithms accepted)." >&2

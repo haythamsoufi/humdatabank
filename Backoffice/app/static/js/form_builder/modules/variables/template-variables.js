@@ -105,7 +105,7 @@ export class TemplateVariablesManager {
             const td = document.createElement('td');
             td.colSpan = 6;
             td.className = 'px-4 py-8 text-center text-gray-500 text-sm italic';
-            td.textContent = 'No variables defined. Click "Add Variable" to create one.';
+            td.textContent = window.t('No variables defined. Click "Add Variable" to create one.');
             tr.appendChild(td);
             container.appendChild(tr);
             this._syncSortHeaders();
@@ -169,11 +169,11 @@ export class TemplateVariablesManager {
             typeDisplay = 'Metadata';
             const metadataType = varConfig.metadata_type || 'N/A';
             const metadataTypeLabels = {
-                'entity_name': 'Entity Name',
-                'entity_name_hierarchy': 'Entity Name (with hierarchy)',
+                'entity_name': window.t('Entity Name'),
+                'entity_name_hierarchy': window.t('Entity Name (with hierarchy)'),
                 'entity_id': 'Entity ID',
                 'entity_type': 'Entity Type',
-                'template_name': 'Template Name',
+                'template_name': window.t('Template Name'),
                 'assignment_period': 'Assignment Period',
                 'assignment_year': 'Assignment Year'
             };
@@ -262,7 +262,7 @@ export class TemplateVariablesManager {
         {
             const PERIOD_LABELS = {
                 '__same_year__': 'Same calendar year',
-                '__current__': 'Same period name',
+                '__current__': window.t('Same period name'),
                 '__previous__': 'Previous source period (by date)',
                 '__latest__': 'Latest source period',
             };
@@ -307,7 +307,7 @@ export class TemplateVariablesManager {
         duplicateBtn.type = 'button';
         duplicateBtn.className = 'duplicate-variable-btn inline-flex items-center px-2 py-1 bg-gray-600 hover:bg-gray-700 text-white text-xs rounded';
         duplicateBtn.dataset.variableName = String(varName);
-        duplicateBtn.title = 'Duplicate this variable';
+        duplicateBtn.title = window.t('Duplicate this variable');
         {
             const icon = document.createElement('i');
             icon.className = 'fas fa-copy w-3 h-3 mr-1';
@@ -347,7 +347,7 @@ export class TemplateVariablesManager {
         };
 
         // Create modal using centralized createModalShell (from confirm-dialogs.js)
-        const modalTitle = editVarName ? 'Edit Variable' : 'Add Variable';
+        const modalTitle = editVarName ? 'Edit Variable' : window.t('Add Variable');
         const { modal, contentDiv, closeModal } = window.createModalShell(modalTitle, { iconType: 'info', maxWidth: '2xl' });
         modal.id = 'variable-form-modal';
 
@@ -439,7 +439,7 @@ export class TemplateVariablesManager {
                                         <option value="__previous__" ${existingVar?.source_assignment_period === '__previous__' ? 'selected' : ''}>Previous source period (by date)</option>
                                         <option value="__latest__" ${existingVar?.source_assignment_period === '__latest__' ? 'selected' : ''}>Latest period on source template</option>
                                     </optgroup>
-                                    <optgroup label="Specific period" id="specific-periods-group">
+                                    <optgroup label=window.t("Specific period") id="specific-periods-group">
                                     </optgroup>
                                 </select>
                             </div>
@@ -530,7 +530,7 @@ export class TemplateVariablesManager {
                                 </label>
                                 <input type="text" name="default_value" value="${escAttr(existingVar?.default_value || '')}"
                                        class="w-full px-3 py-2 border border-gray-300 rounded-md"
-                                       placeholder="Value to use if lookup returns blank/not found">
+                                       placeholder=window.t("Value to use if lookup returns blank/not found")>
                             </div>
                         </div>
 
@@ -568,7 +568,7 @@ export class TemplateVariablesManager {
                                     <input type="number" name="specific_entity_id" id="specific-entity-id-input"
                                            value="${escAttr(existingVar?.specific_entity_id || '')}"
                                            class="w-full px-3 py-2 border border-gray-300 rounded-md"
-                                           placeholder="Enter entity ID (e.g., 61)"
+                                           placeholder=window.t("Enter entity ID (e.g., 61)")
                                            min="1"
                                            step="1">
                                 </div>
@@ -769,7 +769,7 @@ export class TemplateVariablesManager {
             {
                 const opt = document.createElement('option');
                 opt.value = '';
-                opt.textContent = 'Select form item...';
+                opt.textContent = window.t('Select form item...');
                 sourceFormItemSelect.appendChild(opt);
             }
 
@@ -796,7 +796,7 @@ export class TemplateVariablesManager {
                 {
                     const opt = document.createElement('option');
                     opt.value = '';
-                    opt.textContent = 'Select form item...';
+                    opt.textContent = window.t('Select form item...');
                     sourceFormItemSelect.appendChild(opt);
                 }
                 items.forEach(item => {
@@ -992,7 +992,7 @@ export class TemplateVariablesManager {
                     scopeGuidance = 'Specific Entity: The source matrix is from a specific entity\'s submission. Important: For matrix lookups with specific scope, the variable uses the specific entity\'s ID (not the current row\'s entity ID) to find the cell. Example: If configured for Country C (ID: 62), and your current matrix row is for Country B (ID: 61), it will lookup 62_' + lookupCode + ' (using Country C\'s ID) in Country C\'s submission, not 61_' + lookupCode + '. This means all rows in your current matrix will get the same value from the specific entity\'s row.';
                 }
 
-                tooltipText = 'Matrix lookup configured. The variable will lookup values from the "' + lookupCode + '" column in the source matrix. How it works: entity_scope determines which entity\'s submission contains the source matrix. row_entity_id (from the current matrix row) is used to find the specific cell (e.g., "61_' + lookupCode + '"). Entity Scope for matrix lookups: ' + scopeGuidance + (warningText || '');
+                tooltipText = window.t('Matrix lookup configured. The variable will lookup values from the "') + lookupCode + '" column in the source matrix. How it works: entity_scope determines which entity\'s submission contains the source matrix. row_entity_id (from the current matrix row) is used to find the specific cell (e.g., "61_' + lookupCode + '"). Entity Scope for matrix lookups: ' + scopeGuidance + (warningText || '');
             } else if (isMatrix) {
                 tooltipText = 'Choose a column code from this matrix. Codes that contain [variables] (for example SP1_[assignment_year]) are stored as written and resolved for the source assignment. Example: Planned looks up values like 61_Planned, where the number is the row entity ID from the current matrix row. Leave unset to skip a column lookup. Total is listed when this matrix has its row total column enabled.';
             }
@@ -1018,7 +1018,7 @@ export class TemplateVariablesManager {
 
             const canChoose = !!(meta && meta.isMatrix);
             if (!canChoose) {
-                placeholder.textContent = 'Select a matrix item...';
+                placeholder.textContent = window.t('Select a matrix item...');
                 matrixColumnSelect.appendChild(placeholder);
                 matrixColumnSelect.disabled = true;
                 matrixColumnSelect.classList.add('opacity-60', 'cursor-not-allowed');
@@ -1026,7 +1026,7 @@ export class TemplateVariablesManager {
                 return;
             }
 
-            placeholder.textContent = 'Select column...';
+            placeholder.textContent = window.t('Select column...');
             matrixColumnSelect.appendChild(placeholder);
             matrixColumnSelect.disabled = false;
             matrixColumnSelect.classList.remove('opacity-60', 'cursor-not-allowed');
@@ -1141,7 +1141,7 @@ export class TemplateVariablesManager {
                     if (!isMatrix) {
                         const msg = 'Warning: ' + (useRowTotal
                                 ? 'Row total is only available for matrix form items.'
-                                : 'You have specified a matrix column name, but the selected form item is not a matrix type.') +
+                                : window.t('You have specified a matrix column name, but the selected form item is not a matrix type.')) +
                             '\n\nMatrix column / row total only work with matrix form items. The variable may not work as expected.\n\nDo you want to continue anyway?';
                         const confirmed = await new Promise((resolve) => {
                         if (window.showConfirmation) {
@@ -1315,7 +1315,7 @@ export class TemplateVariablesManager {
     async saveVariables() {
         try {
             if (!this.versionId) {
-                throw new Error('Version ID is required. Please refresh the page and try again.');
+                throw new Error(window.t('Version ID is required. Please refresh the page and try again.'));
             }
 
             // WAF: wrap body in { payload: b64 } so Azure OWASP CRS rules don't inspect

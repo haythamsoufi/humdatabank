@@ -7,6 +7,7 @@ import '../../providers/shared/language_provider.dart';
 import '../../config/app_config.dart';
 import '../../services/api_service.dart';
 import '../../utils/debug_logger.dart';
+import '../../utils/idempotency_key.dart';
 import '../../di/service_locator.dart';
 
 /// Quiz game provider that manages quiz state and logic
@@ -14,6 +15,7 @@ class QuizGameProvider with ChangeNotifier {
   IndicatorBankProvider _indicatorBankProvider;
   LanguageProvider? _languageProvider;
   final ApiService _apiService = sl<ApiService>();
+  final IdempotencyKeyHolder _scoreSubmissionKey = IdempotencyKeyHolder();
 
   // Quiz state
   bool _isQuizActive = false;
@@ -117,6 +119,7 @@ class QuizGameProvider with ChangeNotifier {
       _totalQuestions = _questions.length;
       _currentQuestionIndex = 0;
       _score = 0;
+      _scoreSubmissionKey.clear(); // a new run is a new user action
       _answerStreak = 0;
       _bestStreak = 0;
       _isQuizActive = true;
@@ -299,13 +302,19 @@ class QuizGameProvider with ChangeNotifier {
     if (_score <= 0) return; // Don't submit zero scores
 
     try {
+      // One key per finished run, reused if this submit is repeated, so the
+      // server adds the points once even when a response is lost.
       final response = await _apiService.post(
         AppConfig.mobileQuizSubmitScoreEndpoint,
         body: {'score': _score},
         includeAuth: true,
+        additionalHeaders: {
+          idempotencyKeyHeader: _scoreSubmissionKey.keyFor({'score': _score}),
+        },
       );
 
       if (response.statusCode == 200) {
+        _scoreSubmissionKey.clear();
         DebugLogger.logInfo(
           'QUIZ',
           'Score submitted successfully: $_score points',

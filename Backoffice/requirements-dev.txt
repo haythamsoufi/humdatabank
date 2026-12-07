@@ -5,11 +5,11 @@
 -r requirements.txt
 
 # Testing
-pytest==9.0.3
-pytest-cov==7.0.0
-coverage==7.14.1
+pytest==9.2.0
+pytest-cov==7.1.0
+coverage==7.18.0
 pytest-flask==1.3.0
-pytest-mock==3.15.1
+pytest-mock==3.17.0
 pytest-xdist==3.8.0
 # pytest.ini sets asyncio markers/strict mode for async tests.
 pytest-asyncio==0.23.8
@@ -17,7 +17,7 @@ pytest-asyncio==0.23.8
 # Linting / security (OPS-9, OPS-10). black and flake8 were unused (no config, no CI) and are
 # replaced by ruff - see ruff.toml and ../.pre-commit-config.yaml.
 ruff==0.17.6
-bandit==1.8.6
+bandit==1.9.4
 # pip-audit is installed on demand by the audit workflows (not pinned here: not installed locally,
 # version to be chosen by the coordinator after checking PyPI).
 

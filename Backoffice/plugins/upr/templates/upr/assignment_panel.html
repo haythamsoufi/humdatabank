@@ -7,7 +7,7 @@
      data-remaining="{{ _('{pending} remaining')|forceescape }}"
      data-failed="{{ _('Could not load visuals.')|forceescape }}">
     <div class="upr-embed__toolbar">
-        {% call scroll_tab_bar(inner_id='upr-tabs', aria_label=_('UPR'), wrapper_class='min-w-0 flex-1', chips=True) %}{% endcall %}
+        {% call scroll_tab_bar(inner_id='upr-tabs', aria_label=_('UPR'), wrapper_class='min-w-0 flex-1') %}{% endcall %}
         <div class="upr-embed__tools">
             {% include "plugins/upr/upr/_language_select.html" %}
             <div class="upr-download">

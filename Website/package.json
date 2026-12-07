@@ -54,7 +54,7 @@
     "@tailwindcss/typography": "^0.5.13",
     "autoprefixer": "^10.4.19",
     "dotenv": "^16.4.5",
-    "eslint": "^9",
+    "eslint": "^10",
     "eslint-config-next": "^16.2.11",
     "postcss": "^8.5.18",
     "tailwindcss": "^3.4.3"

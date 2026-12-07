@@ -44,5 +44,5 @@ ChatGPT can treat uploaded **Knowledge** as citable material. If the live GPT li
 
 - Public API skill (Cursor): [`.cursor/skills/humanitarian-databank-api/SKILL.md`](../../../../.cursor/skills/humanitarian-databank-api/SKILL.md)
 - FDRS reporting context: [`data-reporting/data-guidance-fdrs.md`](../../data-reporting/data-guidance-fdrs.md)
-- UPR reporting context: [`data-reporting/data-guidance-upr.md`](../../data-reporting/data-guidance-upr.md)
+- UPR reporting context: [`data-reporting/data-guidance-upr.md`](../../data-reporting/data-guidance-upr.md) (host National Society) and [`data-reporting/data-guidance-upr-pns.md`](../../data-reporting/data-guidance-upr-pns.md) (Participating National Societies)
 - Public privacy notice: [`privacy-policy.md`](../privacy-policy.md)

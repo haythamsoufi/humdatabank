@@ -18,11 +18,11 @@ They are created through `get_seed_permissions()` / `get_seed_roles()`. A few ro
 
 ## Settings
 
-Admin → Plugins → UPR → Settings (`/admin/plugins/upr/settings`) holds the Excel import panel, the global plan panel and the guidance tools. Web assets under `/upr/static/` are public so framed embeds work without a session; Excel templates stay authenticated. The PDF viewer, support-flow and documents gallery pages carry their own CSP overrides (`get_csp_overrides()`); the gallery allows scripts from its own origin only.
+Admin → Plugins → UPR → Settings (`/admin/plugins/upr/settings`) holds the assignment-form guidance switch, the secondary-data panel and the global plan panel. Links from that page open Excel import and uploaded guidance files on UPR Tools. Web assets under `/upr/static/` are public so framed embeds work without a session; Excel templates stay authenticated. The PDF viewer, support-flow and documents gallery pages carry their own CSP overrides (`get_csp_overrides()`); the gallery allows scripts from its own origin only.
 
 ## Configuration
 
-No plugin-level settings. The plugin adds pages to Admin → Embed Content (`get_embed_visuals()`). AI features use the platform AI configuration.
+`plugin_data` for `upr` stores `entry_form.show_data_guidance` (default on). When it is on, assignment forms for templates 24 and 33 link to the country data guidance, and templates 22 and 23 link to the Participating National Society guidance. Turn it off from the settings page. The plugin also adds pages to Admin → Embed Content (`get_embed_visuals()`). AI features use the platform AI configuration.
 
 ## How to test
 

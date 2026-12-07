@@ -507,6 +507,7 @@ FOCAL_POINT_USER_GUIDE_NAV_ORDER: Tuple[str, ...] = (
 
 DATA_REPORTING_NAV_ORDER: Tuple[str, ...] = (
     "data-reporting/data-guidance-upr.md",
+    "data-reporting/data-guidance-upr-pns.md",
     "data-reporting/data-guidance-fdrs.md",
     "data-reporting/supporting-documents.md",
     "data-reporting/data-handling-and-privacy.md",

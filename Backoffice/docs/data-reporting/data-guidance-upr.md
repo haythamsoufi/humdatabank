@@ -2,6 +2,8 @@
 
 Use this guide when you need to understand what quantitative data is required for unified planning and reporting, how the forms are structured, and how to fill in each section correctly.
 
+Participating National Societies use separate forms for the bilateral support they provide. See [Data Guidance, Participating National Societies (UPR)](data-guidance-upr-pns.md).
+
 ## Overview
 
 Unified planning and reporting adopts a results-based management approach: set objectives and targets during planning, then report against them. It also adopts a Federation-wide approach, representing all international support the partner network provides to National Societies, centered on their priorities.
@@ -208,6 +210,7 @@ For questions about this process or this guidance:
 
 ## Related
 
+- [Data Guidance, Participating National Societies (UPR)](data-guidance-upr-pns.md)
 - [Submit Form Data](../user-guides/focal-point/submit-data.md)
 - [View your assignments](../user-guides/focal-point/view-assignments.md)
 - [Troubleshooting](../user-guides/focal-point/troubleshooting.md)

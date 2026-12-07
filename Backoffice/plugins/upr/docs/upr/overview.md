@@ -24,4 +24,5 @@ Plans often cover a three-year horizon (for example a 2025 plan covering 2025–
 
 - [UPR Tools](upr-tools.md)
 - [Guidance documents](guidance.md)
-- [Data Guidance, Unified Planning and Reporting (UPR)](/admin/docs/data-reporting/data-guidance-upr)
+- [Data Guidance, Unified Planning and Reporting (UPR)](/admin/docs/data-reporting/data-guidance-upr) — host National Society plan and report
+- [Data Guidance, Participating National Societies (UPR)](/admin/docs/data-reporting/data-guidance-upr-pns) — PNS plan and report

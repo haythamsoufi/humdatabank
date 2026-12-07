@@ -102,6 +102,17 @@ def upr_analysis_ui() -> dict[str, str]:
     return analysis_ui_labels()
 
 
+@bp.app_template_global("upr_entry_guidance_doc")
+def upr_entry_guidance_doc(template_id=None) -> str:
+    """Data-guidance page for this assignment form, or empty when the notice is off."""
+    manager = getattr(current_app, "plugin_manager", None)
+    if manager is None or not manager.is_plugin_active("upr"):
+        return ""
+    from plugins.upr.config_store import entry_form_guidance_doc
+
+    return entry_form_guidance_doc(template_id)
+
+
 @bp.app_template_global("upr_asset_v")
 def upr_asset_v() -> str:
     """``?v=`` for ``/upr/fonts.css``: its stylesheet comes from ``upr.css`` plus typography and font files."""
@@ -241,8 +252,14 @@ def _aes_or_404(aes_id: int) -> AssignmentEntityStatus:
 
 
 def upr_settings_status() -> dict:
-    from plugins.upr.dashboards.catalog import PLAN_TEMPLATE_ID, REPORT_TEMPLATE_ID
     from plugins.upr.analysis.global_plan_overlay import load_overlay
+    from plugins.upr.config_store import show_data_guidance
+    from plugins.upr.dashboards.catalog import (
+        PLAN_TEMPLATE_ID,
+        PNS_PLAN_TEMPLATE_ID,
+        PNS_REPORT_TEMPLATE_ID,
+        REPORT_TEMPLATE_ID,
+    )
     from plugins.upr.secondary.registry import list_sources
 
     try:
@@ -260,7 +277,10 @@ def upr_settings_status() -> dict:
     return {
         "planning_template_id": PLAN_TEMPLATE_ID,
         "reporting_template_id": REPORT_TEMPLATE_ID,
+        "pns_planning_template_id": PNS_PLAN_TEMPLATE_ID,
+        "pns_reporting_template_id": PNS_REPORT_TEMPLATE_ID,
         "data_source": "GO-API / Excel",
+        "show_data_guidance": show_data_guidance(),
         "secondary_sources": secondary_sources,
         "secondary_by_id": {item.get("id"): item for item in secondary_sources if item.get("id")},
         "global_plan_overlay": global_plan_overlay,
@@ -278,6 +298,17 @@ def settings_page():
         settings=upr_settings_status(),
         plugin_info=settings_plugin_info("upr"),
     )
+
+
+@bp.route("/admin/plugins/upr/settings/entry-guidance", methods=["POST"])
+@login_required
+@permission_required("admin.plugins.manage")
+def save_entry_guidance():
+    from plugins.upr.config_store import save_show_data_guidance
+
+    enabled = (request.form.get("show_data_guidance") or "").strip().lower() in {"1", "on", "true", "yes"}
+    saved = save_show_data_guidance(enabled)
+    return redirect(url_for("upr.settings_page", saved="guidance" if saved else "guidance-error"))
 
 
 @bp.route("/admin/plugins/upr/secondary/status", methods=["GET"])

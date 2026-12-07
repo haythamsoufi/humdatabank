@@ -56,6 +56,7 @@ Flux de travail étape par étape et tutoriels pour utiliser le système Humanit
 ### Rapports de données
 
 - [Data Guidance, Unified Planning and Reporting (UPR)](../data-reporting/data-guidance-upr.md)
+- [Data Guidance, Participating National Societies (UPR)](../data-reporting/data-guidance-upr-pns.md)
 - [Data Guidance, FDRS](../data-reporting/data-guidance-fdrs.md)
 - [Supporting documents (Focal point)](../data-reporting/supporting-documents.md)
 - [Data handling and privacy](../data-reporting/data-handling-and-privacy.md)

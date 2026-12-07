@@ -425,9 +425,10 @@
             </div>
         {% endif %}
 
-        {# Data guidance banner for unified planning and reporting templates (temporarily disabled) #}
-        {% set _tpl_id = template_structure.id if template_structure else (template_id if template_id is defined else None) %}
-        {% if False and _tpl_id and _tpl_id|int in [24, 25] %}
+        {# Data guidance for UPR country (24, 33) and PNS (22, 23) templates. The UPR plugin settings turn it on. #}
+        {% set _guidance_tpl = template_structure.id if template_structure else (template_id if template_id is defined else none) %}
+        {% set _guidance_doc = upr_entry_guidance_doc(_guidance_tpl) if upr_entry_guidance_doc is defined else '' %}
+        {% if _guidance_doc %}
             <div id="data-guidance-banner" class="bg-green-50 border border-green-200 rounded-lg px-4 py-3 mb-6" role="status">
                 <div class="flex items-center gap-3">
                     <i class="fas fa-book-open text-green-600 flex-shrink-0"></i>
@@ -435,7 +436,7 @@
                         <strong>{{ _('Data Guidance') }}</strong> —
                         {{ _('Review key definitions and step-by-step instructions for this form.') }}
                         {% if not is_public_submission %}
-                            <a href="{{ url_for('help_docs.view_doc', doc_path='data-reporting/data-guidance-upr') }}"
+                            <a href="{{ url_for('help_docs.view_doc', doc_path=_guidance_doc) }}"
                                target="_blank" rel="noopener noreferrer"
                                class="inline-flex items-center gap-1 font-medium text-green-700 underline hover:text-green-900">{{ _('Open data guidance') }}<i class="fas fa-external-link-alt text-xs"></i></a>
                         {% endif %}

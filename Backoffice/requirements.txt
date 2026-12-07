@@ -35,7 +35,7 @@ google-auth==2.40.3
 google-auth-oauthlib==1.2.3
 google-auth-httplib2==0.2.0
 # AI Chatbot Services
-openai==1.109.1
+openai==3.63.0
 # google-generativeai removed (OPS-16/SEC-18): deprecated upstream and never imported in app/, plugins/, config/, scripts/, tests/.
 # Security Dependencies
 bleach==6.4.0                   # was 6.2.0 — GHSA-gj48-438w-jh9v (formaction URI sanitization)

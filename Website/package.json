@@ -16,13 +16,13 @@
     "sync:sectors": "node scripts/sync-sectors.js"
   },
   "dependencies": {
-    "critters": "^0.0.23",
+    "critters": "^0.0.25",
     "framer-motion": "^10.16.4",
     "html2canvas": "^1.4.1",
     "i18next": "^25.3.2",
     "leaflet": "^1.9.4",
-    "mapbox-gl": "^3.15.0",
-    "next": "^16.2.11",
+    "mapbox-gl": "^3.36.1",
+    "next": "^16.5.0",
     "react": "^18",
     "react-dom": "^18",
     "react-i18next": "^15.6.1",
@@ -49,13 +49,13 @@
   },
   "devDependencies": {
     "@tailwindcss/aspect-ratio": "^0.4.2",
-    "@tailwindcss/forms": "^0.5.7",
+    "@tailwindcss/forms": "^0.5.11",
     "@tailwindcss/line-clamp": "^0.4.4",
     "@tailwindcss/typography": "^0.5.13",
-    "autoprefixer": "^10.4.19",
+    "autoprefixer": "^10.7.1",
     "dotenv": "^16.4.5",
     "eslint": "^9",
-    "eslint-config-next": "^16.2.11",
+    "eslint-config-next": "^16.5.0",
     "postcss": "^8.5.18",
     "tailwindcss": "^3.4.3"
   }

@@ -5,7 +5,7 @@
 # model is downloaded/converted (see app.py::_load_model); it is not required
 # to import this module or run it with NLLB_DISABLE_MODEL_LOAD=true.
 fastapi>=0.110
-uvicorn[standard]>=0.27
+uvicorn[standard]>=0.55.0
 pydantic>=2.0
 ctranslate2>=4.3,<5
 transformers>=5.10.1,<6

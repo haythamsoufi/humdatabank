@@ -22,7 +22,7 @@ psutil==5.9.8
 email_validator==2.2.0
 alembic==1.15.2
 psycopg2-binary==2.9.10
-PyMuPDF==1.25.5
+PyMuPDF==2.2
 Pillow==13.0.0                  # was 12.3.0 — Pillow 13 security release (CVE-2026-96639 and related)
 openpyxl==3.1.2
 pandas==2.2.3

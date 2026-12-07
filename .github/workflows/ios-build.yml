@@ -73,7 +73,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Determine Flutter project path
         id: flutter_path
@@ -92,7 +92,7 @@ jobs:
       # cache: false on the action so only this step reads/writes the ~2GB SDK artifact.
       # Bump ...-v2 if you change flutter-version above.
       - name: Cache Flutter SDK (hostedtoolcache)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /Users/runner/hostedtoolcache/flutter/stable-3.41.9-arm64
           key: flutter-sdk-3.41.9-stable-${{ runner.os }}-${{ runner.arch }}-v2
@@ -102,7 +102,7 @@ jobs:
       # Speed: avoid re-downloading Dart packages when lockfiles are unchanged (~10–20s per step).
       # hashFiles() only accepts workspace-relative literals; this repo uses MobileApp/ (see Determine path step).
       - name: Cache Pub (Dart packages)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.pub-cache
           key: ${{ runner.os }}-${{ runner.arch }}-pub-${{ hashFiles('MobileApp/pubspec.lock', 'MobileApp/pubspec.yaml') }}
@@ -112,7 +112,7 @@ jobs:
       # Cache workspace Pods AND CocoaPods download cache — Firebase binaries often land under
       # ~/Library/Caches/CocoaPods, so caching only ios/Pods stays tiny (~15MB) and pod install re-downloads.
       - name: Cache CocoaPods (Pods + CocoaPods cache)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             MobileApp/ios/Pods
@@ -295,7 +295,7 @@ jobs:
 
       - name: Import code signing certificate
         if: inputs.sign_app && steps.ios_target.outputs.target == 'device'
-        uses: apple-actions/import-codesign-certs@8f3fb608891dd2244cdab3d69cd68c0d37a7fe93 # v2
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
         with:
           p12-file-base64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
           p12-password: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
@@ -351,7 +351,7 @@ jobs:
 
       - name: Archive iOS build artifacts (device)
         if: steps.ios_target.outputs.target == 'device' && inputs.sign_app == false
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-build-ci-${{ inputs.build_mode == 'profile' && 'profile' || inputs.build_mode == 'debug' && 'debug' || 'release' }}
           path: |
@@ -361,7 +361,7 @@ jobs:
 
       - name: Archive signed IPA
         if: steps.ios_target.outputs.target == 'device' && inputs.sign_app
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-ipa-${{ github.run_number }}
           path: ${{ steps.flutter_path.outputs.path }}/build/ios/ipa/*.ipa
@@ -369,7 +369,7 @@ jobs:
 
       - name: Upload build logs
         if: failure() && inputs.sign_app
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-logs
           path: |
@@ -394,7 +394,7 @@ jobs:
 
       - name: Archive iOS Simulator build (Appetize .zip)
         if: steps.ios_target.outputs.target == 'simulator'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-simulator-ci
           path: ${{ steps.flutter_path.outputs.path }}/build/ios/iphonesimulator/Runner.zip

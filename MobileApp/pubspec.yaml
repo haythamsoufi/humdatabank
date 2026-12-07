@@ -44,7 +44,7 @@ dependencies:
   json_annotation: ^4.9.0
 
   # Connectivity — stay on 6.x until CI/Xcode supports NWPath.isUltraConstrained (connectivity_plus 7+)
-  connectivity_plus: ">=6.1.0 <7.0.0"
+  connectivity_plus: ^7.3.1
 
   # Navigation and URLs
   url_launcher: ^6.2.0

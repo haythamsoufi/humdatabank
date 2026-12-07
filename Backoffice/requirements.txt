@@ -85,4 +85,4 @@ lxml==6.1.3                         # was 6.0.2 - CVE XXE via iterparse() defaul
 defusedxml==0.7.1                   # hardened XML parse for user-uploaded OOXML (UPR)
 
 # Performance and caching
-redis==7.1.0
+redis==8.2.0

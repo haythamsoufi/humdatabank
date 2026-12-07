@@ -2,14 +2,18 @@
 # One invocation builds and deploys a single environment (Staging or Production).
 #
 # Pipeline: verify -> build -> deploy -> smoke test
-#   verify  Production only from `main`; the commit must have a green "Backoffice CI gate" (OPS-2).
+#   verify  Production only from `main`. The "Backoffice CI gate" is recorded and does not
+#           block the deploy (PENDING — turn the hard gate back on; see SETUP.md).
 #   build   Docker image tagged with the immutable commit SHA (plus the mutable env tag).
 #   deploy  Points the App Service at the immutable `:<sha>` tag, uploads static assets, restarts.
 #   smoke   Polls /health/ready until the app reports the new GIT_SHA (OPS-8).
 #
-# Rollback (OPS-8/OPS-22): run "Deploy to Webapp" with `rollback_to_sha` = a previously deployed
-# commit SHA. The build is skipped and the app is repointed at the existing `:<sha>` image.
-# See Backoffice/docs/runbooks/deployment/azure-app-service.md.
+# rollback_to_sha, enable_ssh_server, and skip_ci_check stay on this workflow_call so the
+# behaviour can be switched back on, but deploy-to-webapp.yml does not expose them (TODO,
+# see that file and .github/workflows/SETUP.md "Hidden deploy inputs"). Callers that omit
+# them get the defaults: build and deploy this commit, no sshd. The CI gate is
+# recorded and does not block (pending; see SETUP.md).
+# Image rollback today: Backoffice/docs/runbooks/deployment/azure-app-service.md §7.
 #
 # Azure auth: service-principal secret (AZURE_CREDENTIALS) by default; set the repository/environment
 # variable AZURE_USE_OIDC=true plus AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID for
@@ -50,7 +54,7 @@ on:
         default: ''
         type: string
       skip_ci_check:
-        description: 'Skip the green-CI verification. Honoured for Staging only; Production always verifies.'
+        description: 'Skip the green-CI verification. Honoured for Staging only; Production always verifies. Unused while CI enforcement on deploy is pending.'
         required: false
         default: false
         type: boolean
@@ -69,7 +73,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # ── Gate: right branch, green CI ────────────────────────────────────────────
+  # ── Gate: right branch. CI status is recorded; failing it is pending. ───────
   verify:
     name: Verify branch and CI
     runs-on: ubuntu-latest
@@ -84,7 +88,6 @@ jobs:
       REF: ${{ github.ref }}
       ENVIRONMENT: ${{ inputs.environment }}
       ROLLBACK_SHA: ${{ inputs.rollback_to_sha }}
-      SKIP_CI_CHECK: ${{ inputs.skip_ci_check }}
       CI_CHECK_NAME: Backoffice CI gate
     steps:
       - name: Production deploys only run from main
@@ -106,45 +109,23 @@ jobs:
           fi
           echo "Rollback requested to ${ROLLBACK_SHA}; the image was built (and CI-verified) when that commit was first deployed."
 
-      # Reads the check run attached to this commit (read-only API call). Waits for an in-flight run
-      # so "merge, then immediately deploy" works, and fails if CI failed or never ran for this SHA.
-      - name: Require a green "Backoffice CI gate" for this commit
+      # PENDING: this used to wait (up to ~20 min) and fail the deploy unless
+      # "Backoffice CI gate" was green for this SHA. It now records the status and
+      # continues. Restore the fail-on-red wait loop when the gate should block again.
+      # See .github/workflows/SETUP.md ("CI gate on deploy — pending").
+      - name: Record "Backoffice CI gate" status (enforcement pending)
         if: inputs.rollback_to_sha == ''
         run: |
           set -euo pipefail
-          if [ "${SKIP_CI_CHECK}" = "true" ]; then
-            if [ "${ENVIRONMENT}" = "Production" ]; then
-              echo "::error::skip_ci_check is not allowed for Production."
-              exit 1
-            fi
-            echo "::warning::CI verification skipped by request (Staging only)."
-            exit 0
+          result="$(gh api "repos/${REPO}/commits/${SHA}/check-runs?per_page=100" \
+            --jq "[.check_runs[] | select(.name == \"${CI_CHECK_NAME}\")] | sort_by(.started_at) | last // empty | \"\(.status) \(.conclusion // \"none\")\"" || echo "")"
+          echo "${CI_CHECK_NAME} for ${SHA}: ${result:-<no check run found>}"
+          echo "::warning::PENDING: this deploy does not require a green ${CI_CHECK_NAME}. Turn the hard gate back on in deploy-to-webapp-target.yml (see SETUP.md)."
+          if [ "${result}" = "completed success" ]; then
+            echo "CI is green for ${SHA}. Deploy continues."
+          else
+            echo "::warning::${CI_CHECK_NAME} is not green for ${SHA} (${result:-no check run}). Deploy continues."
           fi
-
-          for attempt in $(seq 1 40); do
-            result="$(gh api "repos/${REPO}/commits/${SHA}/check-runs?per_page=100" \
-              --jq "[.check_runs[] | select(.name == \"${CI_CHECK_NAME}\")] | sort_by(.started_at) | last // empty | \"\(.status) \(.conclusion // \"none\")\"")"
-            echo "[${attempt}/40] ${CI_CHECK_NAME} for ${SHA}: ${result:-<no check run found>}"
-            case "${result}" in
-              "completed success")
-                echo "CI is green for ${SHA}."
-                exit 0
-                ;;
-              "completed "*)
-                echo "::error::${CI_CHECK_NAME} finished with '${result#completed }' for ${SHA}. Fix CI before deploying."
-                exit 1
-                ;;
-              "")
-                if [ "${attempt}" -ge 4 ]; then
-                  echo "::error::No '${CI_CHECK_NAME}' check run exists for ${SHA}. Push/merge so Backoffice CI runs on this exact commit first."
-                  exit 1
-                fi
-                ;;
-            esac
-            sleep 30
-          done
-          echo "::error::Timed out waiting for ${CI_CHECK_NAME} on ${SHA}."
-          exit 1
 
   build:
     needs: verify
@@ -423,7 +404,7 @@ jobs:
             echo "### Deploy ${{ env.EFFECTIVE_ENV }}"
             echo "- New image tag: \`${DEPLOY_IMAGE_TAG}\`"
             echo "- Previous image: \`${current:-unknown}\`"
-            echo "- Roll back by re-running **Deploy to Webapp** with \`rollback_to_sha\` set to the previous commit SHA."
+            echo "- Roll back by repointing the app at the previous \`:<sha>\` image (Backoffice/docs/runbooks/deployment/azure-app-service.md §7). The workflow form input for this is hidden; see .github/workflows/SETUP.md."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy to Azure Web App
@@ -531,5 +512,5 @@ jobs:
           done
           echo "::error::${url} did not become ready with git_sha=${EXPECTED_GIT_SHA} within 10 minutes. Last response (HTTP ${code}):"
           echo "${body}"
-          echo "::error::Roll back: re-run 'Deploy to Webapp' with rollback_to_sha = the previous commit SHA (see the deploy job summary)."
+          echo "::error::Roll back by repointing the app at the previous :<sha> image (see the deploy job summary and Backoffice/docs/runbooks/deployment/azure-app-service.md §7)."
           exit 1

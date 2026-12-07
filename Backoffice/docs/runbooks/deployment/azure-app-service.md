@@ -119,7 +119,7 @@ Production and staging must **not** share the same mutable ACR tag (for example 
 | Staging | `ifrcimage.azurecr.io/databank_backend:staging` | `ifrc-databank-staging-2` |
 | Production | `ifrcimage.azurecr.io/databank_backend:production` | `ifrc-databank-app` |
 
-Each build also pushes an immutable tag `ifrcimage.azurecr.io/databank_backend:<git-sha>`, and **the deploy step points the App Service at that immutable tag** (not at the mutable `staging` / `production` tag), so the running image is always traceable and a rollback is just "deploy the previous `<git-sha>`". Images built with `enable_ssh_server` are tagged `<git-sha>-ssh` and never move the mutable tag.
+Each build also pushes an immutable tag `ifrcimage.azurecr.io/databank_backend:<git-sha>`, and **the deploy step points the App Service at that immutable tag** (not at the mutable `staging` / `production` tag), so the running image is always traceable and a rollback is just "deploy the previous `<git-sha>`". An image built with `ENABLE_SSH_SERVER=true` (workstation script `-EnableSshServer`) is tagged `<git-sha>-ssh` and never moves the mutable tag.
 
 **`DOCKER_ENABLE_CI` on production must be `false`.** When it is `true`, Azure registers an ACR webhook and auto-pulls whenever the configured tag is pushed. If staging and production both used the same tag, a staging deploy would update production without an explicit production workflow run.
 
@@ -141,9 +141,9 @@ Deploys are driven by **Actions -> Deploy to Webapp** ([`deploy-to-webapp.yml`](
 the safe order is **staging first, verify, then production**.
 
 ```
-1. Merge to main and wait for "Backoffice CI gate" to be green on the exact commit
-   (the deploy workflow refuses to continue otherwise; Production only deploys from main).
-   Confirm a single migration head locally if migrations changed:
+1. Merge to main. Production only deploys from main. The deploy workflow records
+   "Backoffice CI gate" and continues even when it is not green (enforcement is pending;
+   see `.github/workflows/SETUP.md`). Confirm a single migration head locally if migrations changed:
    python -m flask db heads        → must be ONE head   (CI also checks this)
 
 2. Run "Deploy to Webapp" -> environment = Staging.
@@ -219,10 +219,7 @@ Run after every deployment to staging and production:
 Every deploy points the app at `ifrcimage.azurecr.io/databank_backend:<git-sha>`, and every `<git-sha>` image stays in ACR. To roll back:
 
 1. Find the previous good commit SHA: the **Record the currently deployed image** step in the previous deploy's job summary shows it (`DOCKER|ifrcimage.azurecr.io/databank_backend:<sha>`), or `git log` / the Actions run history.
-2. Run **Actions -> Deploy to Webapp**, choose the environment, and set **`rollback_to_sha`** to that full 40-character SHA. The build is skipped, the app is repointed at the existing image, and the smoke job confirms `/health/ready` reports that SHA.
-3. Run the smoke checklist (§6).
-
-Without GitHub (break-glass), repoint the container directly:
+2. Repoint the container at that image (the Actions form does not offer this; restoring a `rollback_to_sha` input is a TODO in `.github/workflows/SETUP.md`):
 
 ```bash
 az webapp config container set \
@@ -231,7 +228,11 @@ az webapp config container set \
 az webapp restart --name <webapp-name> --resource-group <rg-name>
 ```
 
-**Schema caveat:** a rollback does not revert the database. If migrations ran against the production DB, the previous image must be forward-compatible with the applied migrations, or you restore from a DB snapshot (see [Backup & restore](../data/backup-and-restore.md)). Static assets are uploaded from the ref the workflow runs on - run the rollback workflow from the ref that matches the image you are restoring so the blob `static` files match.
+3. Run the smoke checklist (§6). `/health/ready` should report the SHA you restored.
+
+From a workstation, `azure-webapp/azure_webapp_deploy.ps1 -SkipBuild` redeploys the image for the commit you have checked out, when that tag is already in ACR.
+
+**Schema caveat:** a rollback does not revert the database. If migrations ran against the production DB, the previous image must be forward-compatible with the applied migrations, or you restore from a DB snapshot (see [Backup & restore](../data/backup-and-restore.md)). The `az` commands above change only the running image. Blob static files stay as last uploaded; if the restored commit's JS/CSS differ, upload them from that commit (`azure_webapp_deploy.ps1 -SkipBuild -ForceStaticUpload` with that commit checked out).
 
 ---
 
@@ -266,7 +267,7 @@ Full sequence, RTO guidance, and verification checklist: **[Backup & restore](..
 
 | Scenario | Action |
 |----------|--------|
-| Bad code, no migration | Redeploy the previous `<git-sha>` via `rollback_to_sha` (§7) |
+| Bad code, no migration | Redeploy the previous `<git-sha>` (§7) |
 | Bad code, migration already applied | Restore DB from snapshot, then redeploy the previous `<git-sha>` |
 | Bad config change | Revert the changed setting in App Service configuration |
 | Bad migration only (code OK) | Restore DB from snapshot; re-deploy old migration set |

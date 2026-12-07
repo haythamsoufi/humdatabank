@@ -7,7 +7,8 @@
 #     recording the previous image so you can roll back;
 #   * refuses unless the working tree is clean and HEAD is pushed; PROD additionally needs the
 #     `main` branch, HEAD == origin/main, and a green "Backoffice CI gate" for HEAD (checked with gh);
-#   * STAGING may skip only the CI-gate check with -SkipCiCheck (same as the workflow's skip_ci_check).
+#   * STAGING may skip only the CI-gate check with -SkipCiCheck (the workflow's skip_ci_check
+#     input is hidden; see .github/workflows/SETUP.md "Hidden deploy inputs").
 # -BreakGlass overrides every refusal above. It requires -Reason, an extra typed confirmation, prints a
 # warning and writes an AUDIT line (console + %TEMP%\azure_webapp_deploy_audit.log). Paste that line into the
 # incident ticket. It does NOT run the workflow's /health/ready smoke check: verify the deploy yourself.

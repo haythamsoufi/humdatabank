@@ -8,10 +8,12 @@ SSH into the container is **off by default**. It is a break-glass path, not a st
 
 The standard image (`docker build Backoffice`) contains **no sshd** and runs as the non-root user `app` (uid 10001), so `ENABLE_SSH=true` on it only logs a warning. To get a shell you must deploy a separate **SSH variant** of the image, built with `--build-arg ENABLE_SSH_SERVER=true` (sshd needs root, so this variant runs as root):
 
-- GitHub: **Actions -> Deploy to Webapp**, environment **Staging**, tick **`enable_ssh_server`**. The image is tagged `:<sha>-ssh`, deployed by that immutable tag, and never moves the mutable `:staging` / `:production` tag. Production should not normally run the SSH variant; if it is unavoidable, deploy it, do the work, then redeploy the normal `:<sha>` build.
+- Workstation: `azure-webapp/azure_webapp_deploy.ps1 -EnableSshServer` (Staging). The image is tagged `:<sha>-ssh`, deployed by that immutable tag, and never moves the mutable `:staging` / `:production` tag. Production should not normally run the SSH variant; if it is unavoidable, deploy it, do the work, then redeploy the normal `:<sha>` build.
 - Local: `docker build --build-arg ENABLE_SSH_SERVER=true -t bo-ssh-test Backoffice`.
 
-After the session, **redeploy the standard image** (or roll back with `rollback_to_sha`) so the app returns to non-root and sshd-free.
+The **Deploy to Webapp** form does not offer this checkbox. The called workflow still accepts `enable_ssh_server`; putting it back on the form is a TODO in `.github/workflows/SETUP.md`.
+
+After the session, **redeploy the standard image** (or repoint the app at the previous `:<sha>`, [Azure App Service](../deployment/azure-app-service.md) §7) so the app returns to non-root and sshd-free.
 
 ## Security posture
 

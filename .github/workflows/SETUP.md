@@ -37,19 +37,43 @@ Third-party actions are pinned to full commit SHAs with the tag in a trailing co
 Run **Actions -> Deploy to Webapp -> Run workflow**. Deployment is manual only (there is no `release`
 trigger any more).
 
-1. **verify** - Production must run from `main`. The commit must have a green **Backoffice CI gate**
-   check run (the job waits up to ~20 min for an in-flight run). `skip_ci_check` is honoured for
-   Staging only.
+The Run workflow form asks for the target environment, a release label, and whether to restart
+after deploy. Nothing else.
+
+1. **verify** - Production must run from `main`. The **Backoffice CI gate** for this commit is
+   recorded in the log and does **not** block the deploy (pending; see below).
 2. **build** - builds `Backoffice/Dockerfile`, pushes `:<sha>` (immutable) and the mutable
-   `:staging` / `:production` tag. `enable_ssh_server` builds the sshd variant as `:<sha>-ssh` and does
-   **not** move the mutable tag.
+   `:staging` / `:production` tag.
 3. **deploy** - points the App Service at the immutable `:<sha>` image, uploads static assets to blob
    storage, restarts. The job summary records the *previous* image for rollback.
 4. **smoke** - polls `<base-url>/health/ready` until it returns 200 **and** reports the deployed `git_sha`.
 
-**Rollback:** run the same workflow with `rollback_to_sha` = the previously deployed full commit SHA.
-The build is skipped and the app is repointed at the existing `:<sha>` image. See
-`Backoffice/docs/runbooks/deployment/azure-app-service.md`.
+**Rollback:** repoint the App Service at the previous `:<sha>` image with `az webapp config container set`
+(then restart). Steps are in `Backoffice/docs/runbooks/deployment/azure-app-service.md` §7. From a
+workstation, `azure-webapp/azure_webapp_deploy.ps1 -SkipBuild` does the same thing for the commit you
+have checked out, as long as that image is already in ACR.
+
+### Hidden deploy inputs (TODO)
+
+`deploy-to-webapp-target.yml` still accepts three break-glass inputs. `deploy-to-webapp.yml` does not
+put them on the Run workflow form, so a normal deploy cannot set them. Put them back on
+`workflow_dispatch` and pass them through `with:` when they should show up again.
+
+| Input | What it does | Use it again for |
+|---|---|---|
+| `rollback_to_sha` | Skip the build and redeploy an existing immutable `:<sha>` image (full 40-character commit SHA). | Rolling back from the Actions page instead of the Azure CLI. |
+| `enable_ssh_server` | Build the image variant that includes sshd, tagged `:<sha>-ssh`. Staging troubleshooting only; it does not move the mutable `:staging` / `:production` tag. | A one-click Staging shell image. Until then: `azure_webapp_deploy.ps1 -EnableSshServer`, or `docker build --build-arg ENABLE_SSH_SERVER=true`. See `Backoffice/docs/runbooks/operations/container-ssh-access.md`. |
+| `skip_ci_check` | Skip the green **Backoffice CI gate** check. Honoured for Staging only; Production always verifies. | A Staging-only escape hatch once the hard gate is back on. The workstation script still enforces the gate unless you pass `-SkipCiCheck`. |
+
+While they stay hidden, every Actions deploy builds this commit and ships the image without sshd.
+
+### CI gate on deploy — pending
+
+**Deploy to Webapp** looks up **Backoffice CI gate** for the commit and continues whether that check is green, red, still running, or missing. Production still only deploys from `main`.
+
+Turn the hard gate back on in `deploy-to-webapp-target.yml` (step `Record "Backoffice CI gate" status`): wait for an in-flight run and fail the deploy unless the check is `completed success`. Staging may keep `skip_ci_check` as the only bypass; Production should always verify.
+
+The workstation script `azure-webapp/azure_webapp_deploy.ps1` still refuses a deploy when that check is not green (`-SkipCiCheck` is Staging only; `-BreakGlass` overrides it).
 
 ### Repository secrets and variables
 

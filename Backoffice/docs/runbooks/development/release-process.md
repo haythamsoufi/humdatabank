@@ -60,7 +60,7 @@ npm run build:css
 ## 3. Staging Deployment
 
 1. Merge feature branch → staging (or main, depending on your workflow).
-2. Run **Actions -> Deploy to Webapp -> Staging** once the merge commit's "Backoffice CI gate" is green (see `deployment/azure-app-service.md`). The workflow builds the image, deploys the immutable `:<sha>` tag, and its smoke job waits for `/health/ready` to report the new commit.
+2. Run **Actions -> Deploy to Webapp -> Staging** (see `deployment/azure-app-service.md`). The workflow builds the image, deploys the immutable `:<sha>` tag, and its smoke job waits for `/health/ready` to report the new commit. It records "Backoffice CI gate" and does not block on it (pending; see `.github/workflows/SETUP.md`).
 3. Migrations run automatically when the container starts (`entrypoint.sh` runs `flask db upgrade`). If you must run them by hand (break-glass; needs an SSH-enabled image):
    ```bash
    python -m flask db upgrade
@@ -135,7 +135,7 @@ In browser:
 ### Safe rollback (within same migration revision)
 
 If the new code has a bug but no schema change:
-Run **Actions -> Deploy to Webapp** with `rollback_to_sha` set to the previous good commit SHA (the build is skipped and the app is repointed at the existing `:<sha>` image; see [Azure App Service](../deployment/azure-app-service.md) §7 for the CLI break-glass variant).
+Repoint the app at the previous good `:<sha>` image with the Azure CLI in [Azure App Service](../deployment/azure-app-service.md) §7 (the Actions form does not take a rollback SHA; putting that input back is a TODO in `.github/workflows/SETUP.md`).
 
 ### Migration rollback (handle with extreme care)
 

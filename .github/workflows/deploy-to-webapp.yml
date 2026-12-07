@@ -5,17 +5,28 @@
 # so this file can call that workflow once per environment. Calling this file
 # from itself exceeds GitHub's reusable-workflow depth limit.
 #
-# Safety (OPS-2): Production only deploys from `main`, and every deploy requires a green
-# "Backoffice CI gate" for the exact commit (verified in deploy-to-webapp-target.yml).
-# Rollback (OPS-8): set `rollback_to_sha` to redeploy a previously built image.
+# Safety (OPS-2): Production only deploys from `main`. The "Backoffice CI gate" is
+# recorded on the deploy and does not block it (PENDING — see SETUP.md).
+#
+# TODO: deploy-to-webapp-target.yml still accepts three break-glass inputs. They are
+# intentionally not on this form, because a normal deploy never sets them and they
+# clutter the Run workflow page. Restore them under workflow_dispatch and pass them
+# in the `with:` block below when they should be visible again:
+#   rollback_to_sha   — skip the build and redeploy an existing :<sha> image
+#   enable_ssh_server — build the sshd variant (Staging only; does not move the mutable tag)
+#   skip_ci_check     — skip the green-CI gate (Staging only; Production always verifies)
+# Until then every run uses the called workflow's defaults (no rollback, no sshd image).
+# The same three switches exist today on
+# azure-webapp/azure_webapp_deploy.ps1 (-SkipBuild, -EnableSshServer, -SkipCiCheck).
+# Image rollback without a rebuild is also the `az webapp config container set` steps in
+# Backoffice/docs/runbooks/deployment/azure-app-service.md §7.
+# Write-up: .github/workflows/SETUP.md ("Hidden deploy inputs").
 
 name: Deploy to Webapp
 
 # Shown in the Actions run list instead of the default "Manually run by …" title.
 run-name: >-
-  ${{ inputs.rollback_to_sha != ''
-    && format('Rollback {0} to {1}', inputs.environment == 'Both' && 'Staging + Production' || inputs.environment, inputs.rollback_to_sha)
-    || format('Deploy to Webapp — {0} ({1})', inputs.environment == 'Both' && 'Staging + Production' || inputs.environment, inputs.release_label) }}
+  ${{ format('Deploy to Webapp — {0} ({1})', inputs.environment == 'Both' && 'Staging + Production' || inputs.environment, inputs.release_label) }}
 
 # Deploys are manual only (there is no `release` trigger; the old release auto-deploy logic was removed).
 on:
@@ -38,21 +49,6 @@ on:
         description: 'Restart the web app after deploy so it pulls the new image'
         required: false
         default: true
-        type: boolean
-      rollback_to_sha:
-        description: 'ROLLBACK: skip the build and redeploy the existing image :<sha> (full 40-char commit SHA of a previously deployed build). Leave empty for a normal deploy.'
-        required: false
-        default: ''
-        type: string
-      enable_ssh_server:
-        description: 'Build the image variant that includes sshd (Staging troubleshooting only; never moves the mutable env tag).'
-        required: false
-        default: false
-        type: boolean
-      skip_ci_check:
-        description: 'Skip the green-CI verification (honoured for Staging only; Production always verifies).'
-        required: false
-        default: false
         type: boolean
 
 jobs:
@@ -82,6 +78,5 @@ jobs:
       environment: ${{ matrix.environment }}
       release_label: ${{ inputs.release_label }}
       restart_after_deploy: ${{ inputs.restart_after_deploy }}
-      enable_ssh_server: ${{ inputs.enable_ssh_server }}
-      rollback_to_sha: ${{ inputs.rollback_to_sha }}
-      skip_ci_check: ${{ inputs.skip_ci_check }}
+      # rollback_to_sha, enable_ssh_server, and skip_ci_check are left at the
+      # called workflow's defaults. See the TODO at the top of this file.

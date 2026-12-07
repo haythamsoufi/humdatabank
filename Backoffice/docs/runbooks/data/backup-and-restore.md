@@ -240,7 +240,7 @@ The "proposed" columns are placeholders derived from what the Azure services bel
 | Scenario | Technical RTO | Proposed target | Approach |
 |----------|---------------|-----------------|----------|
 | Config change rollback | < 5 min | **TBD-OWNER** (placeholder: 15 min) | Revert App Service setting |
-| Code rollback (no migration) | < 10 min | **TBD-OWNER** (placeholder: 30 min) | Redeploy the previous `:<sha>` image (`rollback_to_sha`) |
+| Code rollback (no migration) | < 10 min | **TBD-OWNER** (placeholder: 30 min) | Redeploy the previous `:<sha>` image ([Azure App Service](../deployment/azure-app-service.md) §7) |
 | DB restore from snapshot (same day) | < 30 min | **TBD-OWNER** (placeholder: 2 hours) | pg_restore from daily backup (self-hosted or reachable host) |
 | DB restore with PITR | < 1 hr | **TBD-OWNER** (placeholder: 4 hours) | Managed Postgres PITR |
 | **Azure Flexible Server restore + private endpoints** | **Hours (plan with infra)** | **TBD-OWNER** (placeholder: 8 hours) | New server instance -> **infra recreates private endpoint / DNS** -> app team updates `DATABASE_URL` -> smoke tests - see **§2 - Azure Flexible Server restore and private networking** |

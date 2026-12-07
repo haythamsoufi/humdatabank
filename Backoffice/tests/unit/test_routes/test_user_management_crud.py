@@ -648,6 +648,59 @@ class TestApproveUserAccessRequests:
         assert country_b.name in notifications[0].message
         assert country_c.name in notifications[0].message
 
+    def test_prior_bulk_notification_does_not_undo_approval(
+        self, logged_in_client, db_session, admin_user
+    ):
+        """A previous bulk 'added to country teams' row must not roll back a new grant.
+
+        The old hash ignored which countries were in the batch, so the insert
+        hit uq_notification_user_hash and create_notification rolled back the
+        approval after the view had already flashed success.
+        """
+        from app.models import CountryAccessRequest, Notification, NotificationType
+        from app.services.notification.dedup import generate_notification_hash
+
+        user = create_test_user(db_session, email="repeat_bulk_grant@example.com")
+        country_a = create_test_country(db_session)
+        country_b = create_test_country(db_session)
+        _make_access_request(db_session, user, country_a, status="pending")
+        _make_access_request(db_session, user, country_b, status="pending")
+        old_hash = generate_notification_hash(
+            user.id,
+            NotificationType.user_added_to_country,
+            None,
+            "notification.user_added_to_country.title_bulk",
+            message="notification.user_added_to_country.message_bulk",
+        )
+        db_session.add(Notification(
+            user_id=user.id,
+            notification_type=NotificationType.user_added_to_country,
+            title="Added to 45 country teams",
+            message="You are now a focal point for 45 countries: Angola, Benin.",
+            title_key="notification.user_added_to_country.title_bulk",
+            message_key="notification.user_added_to_country.message_bulk",
+            notification_hash=old_hash,
+        ))
+        db_session.commit()
+
+        with patch("app.services.notification.emails.send_instant_notification_email"), \
+             patch("app.services.notification.push.PushNotificationService"), \
+             patch("app.utils.realtime.ws_manager.broadcast_notification"), \
+             patch("app.utils.realtime.ws_manager.broadcast_unread_count"):
+            resp = logged_in_client.post(
+                f"/admin/access-requests/user/{user.id}/approve-all", follow_redirects=False
+            )
+        assert resp.status_code == 302
+
+        requests = CountryAccessRequest.query.filter_by(user_id=user.id).all()
+        assert len(requests) == 2
+        assert {str(getattr(req.status, "value", req.status)) for req in requests} == {"approved"}
+        messages = [
+            note.message
+            for note in Notification.query.filter_by(user_id=user.id).all()
+        ]
+        assert any(country_a.name in message and country_b.name in message for message in messages)
+
     def test_handles_notify_exception(self, logged_in_client, db_session, admin_user):
         country = create_test_country(db_session)
         user = create_test_user(db_session, email="notify_exc_solo@example.com")

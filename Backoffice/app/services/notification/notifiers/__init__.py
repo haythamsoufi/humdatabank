@@ -16,6 +16,7 @@ from app.services.notification.notifiers.documents import (
 from app.services.notification.notifiers.digest import (
     notify_user_added_to_country,
     notify_user_added_to_countries,
+    queue_user_added_to_countries_notification,
     notify_public_submission_received,
 )
 
@@ -32,5 +33,6 @@ __all__ = [
     'notify_standalone_document_uploaded',
     'notify_user_added_to_country',
     'notify_user_added_to_countries',
+    'queue_user_added_to_countries_notification',
     'notify_public_submission_received',
 ]

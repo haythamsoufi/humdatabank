@@ -579,14 +579,8 @@ def api_approve_access_request(request_id):
 
         db.session.flush()
 
-        try:
-            from app.services.notification.core import notify_user_added_to_country
-
-            notify_user_added_to_country(user.id, country.id)
-        except Exception as e:
-            current_app.logger.error(
-                f"Error sending user added to country notification: {e}", exc_info=True
-            )
+        from app.services.notification.core import queue_user_added_to_countries_notification
+        queue_user_added_to_countries_notification(user.id, [country.id])
 
         return json_ok(request=_country_access_request_to_dict(req))
     except Exception as e:
@@ -692,20 +686,9 @@ def api_approve_all_access_requests():
         except Exception:
             errors += 1
 
-    # One notification (and one instant email) per user for this whole batch,
-    # instead of one per country approved.
+    from app.services.notification.core import queue_user_added_to_countries_notification
     for user_id, country_ids in approved_country_ids_by_user_id.items():
-        try:
-            if len(country_ids) == 1:
-                from app.services.notification.core import notify_user_added_to_country
-
-                notify_user_added_to_country(user_id, country_ids[0])
-            else:
-                from app.services.notification.core import notify_user_added_to_countries
-
-                notify_user_added_to_countries(user_id, country_ids)
-        except Exception as e:
-            current_app.logger.debug("notify_user_added_to_country(ies) failed: %s", e)
+        queue_user_added_to_countries_notification(user_id, country_ids)
 
     return json_ok(approved_count=approved_count, errors=errors)
 

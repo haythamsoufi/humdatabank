@@ -897,6 +897,33 @@ class TestNotifyUserAddedToCountries:
             assert notifications[0].message_key == 'notification.user_added_to_country.message_bulk'
             assert notifications[0].message_params.get('country_count') == 3
 
+    def test_later_batch_does_not_reuse_the_earlier_bulk_hash(self, app, db_session):
+        """Each country set needs its own hash.
+
+        A single hash for every bulk grant made the second 'approve all' hit
+        uq_notification_user_hash and roll back the new access.
+        """
+        from app.services.notification.notifiers.digest import notify_user_added_to_countries
+        from app.models import Notification
+
+        with app.app_context():
+            user = create_test_user(db_session, email='bulk_notify_second_batch@test.com')
+            first = [create_test_country(db_session), create_test_country(db_session)]
+            second = [create_test_country(db_session), create_test_country(db_session)]
+
+            with patch('app.services.notification.emails.send_instant_notification_email'), \
+                 patch('app.services.notification.push.PushNotificationService'), \
+                 patch('app.utils.realtime.ws_manager.broadcast_notification'), \
+                 patch('app.utils.realtime.ws_manager.broadcast_unread_count'):
+                notify_user_added_to_countries(user.id, [country.id for country in first])
+                notify_user_added_to_countries(user.id, [country.id for country in second])
+
+            notifications = Notification.query.filter_by(user_id=user.id).order_by(Notification.id).all()
+            assert len(notifications) == 2
+            assert notifications[0].notification_hash != notifications[1].notification_hash
+            assert first[0].name in notifications[0].message
+            assert second[0].name in notifications[1].message
+
     def test_single_country_matches_singular_notifier(self, app, db_session):
         """A one-country batch should look exactly like notify_user_added_to_country."""
         from app.services.notification.notifiers.digest import notify_user_added_to_countries

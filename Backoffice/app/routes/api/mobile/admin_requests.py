@@ -14,17 +14,9 @@ from app.routes.api.mobile import mobile_bp
 
 
 def _notify_added_to_countries(user_id, country_ids):
-    try:
-        if len(country_ids) == 1:
-            from app.services.notification.core import notify_user_added_to_country
+    from app.services.notification.core import queue_user_added_to_countries_notification
 
-            notify_user_added_to_country(user_id, country_ids[0])
-        else:
-            from app.services.notification.core import notify_user_added_to_countries
-
-            notify_user_added_to_countries(user_id, country_ids)
-    except Exception as e:
-        current_app.logger.error("notify_user_added_to_country(ies) failed: %s", e, exc_info=True)
+    queue_user_added_to_countries_notification(user_id, country_ids)
 
 
 @mobile_bp.route('/admin/access-requests', methods=['GET'])

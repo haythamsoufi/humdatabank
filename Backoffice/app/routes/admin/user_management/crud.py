@@ -415,13 +415,9 @@ def approve_access_request(request_id):
 
         db.session.flush()
 
-        # Send notification to user about being added to country
-        try:
-            from app.services.notification.core import notify_user_added_to_country
-            notify_user_added_to_country(user.id, country.id)
-        except Exception as e:
-            current_app.logger.error(f"Error sending user added to country notification: {e}", exc_info=True)
-            # Don't fail the approval if notification fails
+        # After commit: a notification hash collision rolls the session back.
+        from app.services.notification.core import queue_user_added_to_countries_notification
+        queue_user_added_to_countries_notification(user.id, [country.id])
 
         flash(f"Approved access for {user.email} to {country.name}.", "success")
     except Exception as e:
@@ -525,17 +521,11 @@ def approve_all_access_requests():
             errors.append("Validation error.")
 
     # One notification (and one instant email) per user for this whole batch,
-    # instead of one per country approved.
+    # after the approval commits. A duplicate notification hash rolls the
+    # session back, which used to erase the grant while the flash still said approved.
+    from app.services.notification.core import queue_user_added_to_countries_notification
     for user_id, country_ids in approved_country_ids_by_user_id.items():
-        try:
-            if len(country_ids) == 1:
-                from app.services.notification.core import notify_user_added_to_country
-                notify_user_added_to_country(user_id, country_ids[0])
-            else:
-                from app.services.notification.core import notify_user_added_to_countries
-                notify_user_added_to_countries(user_id, country_ids)
-        except Exception as e:
-            current_app.logger.debug("notify_user_added_to_country(ies) failed: %s", e)
+        queue_user_added_to_countries_notification(user_id, country_ids)
 
     if approved_count:
         flash(f"Approved {approved_count} request(s).", "success")
@@ -591,18 +581,12 @@ def approve_user_access_requests(user_id):
         except Exception:
             errors.append("Validation error.")
 
-    # One notification (and one instant email) for this whole batch, instead of
-    # one per country approved.
+    # After commit. See approve_all_access_requests: notifying inline rolls
+    # back the grant when this user already has a bulk "added to country teams"
+    # notification (same hash for every batch).
     if approved_country_ids:
-        try:
-            if len(approved_country_ids) == 1:
-                from app.services.notification.core import notify_user_added_to_country
-                notify_user_added_to_country(user.id, approved_country_ids[0])
-            else:
-                from app.services.notification.core import notify_user_added_to_countries
-                notify_user_added_to_countries(user.id, approved_country_ids)
-        except Exception as e:
-            current_app.logger.debug("notify_user_added_to_country(ies) failed: %s", e)
+        from app.services.notification.core import queue_user_added_to_countries_notification
+        queue_user_added_to_countries_notification(user.id, approved_country_ids)
 
     if approved_count:
         flash(f"Approved {approved_count} request(s) for {user.email}.", "success")

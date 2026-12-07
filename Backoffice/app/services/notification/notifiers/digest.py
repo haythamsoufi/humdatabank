@@ -109,6 +109,12 @@ def notify_user_added_to_countries(user_id, country_ids):
             )
 
         country_names = sorted(c.name for c in countries)
+        # The notification hash ignores rendered country names and uses the
+        # translation key plus related_object_id. A bulk grant has no single
+        # related id, so without this discriminator every bulk grant for a
+        # user collides with uq_notification_user_hash. That insert rolls the
+        # whole session back, including the approval that was only flushed.
+        batch_country_ids = ",".join(str(country.id) for country in sorted(countries, key=lambda c: c.id))
         return create_notification(
             user_ids=[user_id],
             notification_type=NotificationType.user_added_to_country,
@@ -118,6 +124,8 @@ def notify_user_added_to_countries(user_id, country_ids):
             message_params={
                 'country_count': len(country_names),
                 'countries': _format_country_names_for_message(country_names),
+                '_entity_type': 'country',
+                '_entity_id': batch_country_ids,
             },
             related_url=url_for('main.dashboard'),
             priority='high',  # High priority so one email is still sent even if user has digest preferences
@@ -129,6 +137,39 @@ def notify_user_added_to_countries(user_id, country_ids):
             exc_info=True
         )
         return []
+
+
+def queue_user_added_to_countries_notification(user_id, country_ids) -> None:
+    """Send the access-granted notification after the approval transaction commits.
+
+    ``create_notification`` rolls the session back when the insert hits
+    ``uq_notification_user_hash``. Running it while the approval is only
+    flushed undoes the grant and still lets the view report success.
+    """
+    ids = list(dict.fromkeys(int(cid) for cid in (country_ids or []) if cid is not None))
+    if not user_id or not ids:
+        return
+    from app.utils.database.transactions import register_post_commit
+
+    register_post_commit(_notify_user_added_to_countries_after_commit, int(user_id), ids)
+
+
+def _notify_user_added_to_countries_after_commit(user_id, country_ids) -> None:
+    try:
+        # Look up via core so tests that patch core.notify_* still apply.
+        from app.services.notification import core as notification_core
+
+        if len(country_ids) == 1:
+            notification_core.notify_user_added_to_country(user_id, country_ids[0])
+        else:
+            notification_core.notify_user_added_to_countries(user_id, country_ids)
+    except Exception as exc:
+        current_app.logger.error(
+            "notify_user_added_to_country(ies) failed for user %s: %s",
+            user_id,
+            exc,
+            exc_info=True,
+        )
 
 
 def notify_self_report_created(assignment_entity_status):

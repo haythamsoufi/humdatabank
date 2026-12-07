@@ -189,13 +189,14 @@ class TestBuildSectionItemsForTemplate:
         result = _build_section_items_for_template(section, [section], all_template_items_for_js)
 
         assert 'section' in result
-        assert 'indicators_with_forms' in result
+        assert 'indicators_with_forms' not in result
         assert 'questions_with_forms' in result
         assert 'document_fields_with_forms' in result
         assert 'form_items_with_forms' in result
         assert 'combined_sorted_items' in result
 
-    def test_indicator_item_creates_form_and_adds_to_list(self, app, db_session):
+    def test_legacy_indicator_item_is_listed_as_a_data_field(self, app, db_session):
+        # There is no separate indicator row kind: every data field uses the field form.
         template = create_test_template(db_session)
         section = create_test_section(db_session, template)
         item = create_test_item(db_session, section, template, item_type='indicator')
@@ -203,7 +204,7 @@ class TestBuildSectionItemsForTemplate:
         all_template_items = []
         result = _build_section_items_for_template(section, [section], all_template_items)
 
-        assert len(result['indicators_with_forms']) == 1
+        assert len(result['questions_with_forms']) == 1
         assert len(all_template_items) == 1
 
     def test_question_item_creates_form_and_adds_to_list(self, app, db_session):

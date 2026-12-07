@@ -1245,7 +1245,10 @@ def get_all_data():
         pagination required; see public_data_access module)
     Query Parameters:
         - template_id, assignment_id (single or comma-separated), submission_id, item_id, stable_key, version_scope, item_type,
-          country_id, country_iso2, country_iso3, submission_type, period_name, indicator_bank_id: filters
+          country_id, country_iso2, country_iso3, submission_type, period_name, indicator_bank_id, linked: filters.
+          item_type accepts legacy indicator/question and data types (number, yesno, ...).
+          linked=true keeps rows whose field is linked to a standard indicator. type and form_item_type
+          still report indicator/question; data_type is the canonical field type.
         - date_from, date_to, sort, order, page, per_page
         - related: scope of related form_items ('page' or 'all'); default 'page'
         - layout: ``flat`` (default) or ``star`` (dimensional tables for BI)
@@ -1355,6 +1358,8 @@ def get_all_data():
         )
 
         item_type = request.args.get('item_type', type=str)
+        linked_raw = (request.args.get('linked') or '').strip().lower()
+        linked = True if linked_raw in ('1', 'true', 'yes') else False if linked_raw in ('0', 'false', 'no') else None
         country_id = request.args.get('country_id', type=int)
         country_iso2 = request.args.get('country_iso2', type=str)
         if country_iso2:
@@ -1522,6 +1527,7 @@ def get_all_data():
             assignment_ids=assignment_ids,
             indicator_bank_id=indicator_bank_id,
             indicator_bank_ids=indicator_bank_ids,
+            linked=linked,
             submission_type=submission_type,
             preload=True,
             full_preload=False,

@@ -57,7 +57,7 @@ export const VariableHighlightMixin = {
         if (el.dataset && el.dataset.enableVariables === 'true') return true;
         const fieldType = el.getAttribute('data-field-type');
         if (fieldType === 'label' || fieldType === 'description') return true;
-        return ['item-indicator-label', 'item-question-label', 'item-document-label',
+        return ['item-question-label', 'item-document-label',
                 'item-matrix-label', 'item-plugin-label'].includes(el.id);
     },
 

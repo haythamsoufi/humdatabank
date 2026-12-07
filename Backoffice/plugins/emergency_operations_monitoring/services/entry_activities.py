@@ -203,7 +203,6 @@ def published_template_bank_ids() -> set[int] | None:
         FormItem.query.with_entities(FormItem.indicator_bank_id)
         .filter(
             FormItem.version_id == template.published_version_id,
-            FormItem.item_type == "indicator",
             FormItem.archived.is_(False),
             FormItem.indicator_bank_id.isnot(None),
         )
@@ -383,7 +382,6 @@ def _target_form_items(assignment, bank_ids: set[int]):
     return (
         FormItem.query.filter(
             FormItem.version_id == template.published_version_id,
-            FormItem.item_type == "indicator",
             FormItem.archived.is_(False),
             FormItem.indicator_bank_id.in_(bank_ids),
         )

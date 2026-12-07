@@ -101,6 +101,9 @@ class FormItemProcessor:
         # Add translation support
         cls._add_translation_support(form_item)
 
+        # Linked items can show the bank name/definition instead of custom text.
+        cls._apply_linked_indicator_text_display(form_item)
+
         # Add disaggregation support (for both indicators and questions)
         cls._add_disaggregation_support(form_item)
 
@@ -138,6 +141,18 @@ class FormItemProcessor:
     def _setup_indicator_properties(cls, form_item: FormItem):
         """Set up indicator-specific properties"""
         form_item.source_indicator_from_bank = form_item.indicator_bank
+
+        cfg = form_item.config if isinstance(form_item.config, dict) else {}
+        name_flag = cfg.get('use_indicator_name')
+        if name_flag is True and form_item.indicator_bank:
+            from app.utils.forms.form_localization import get_localized_indicator_name
+            form_item.has_custom_label = False
+            form_item.display_label = get_localized_indicator_name(form_item.indicator_bank)
+            return
+        if name_flag is False:
+            form_item.has_custom_label = bool(form_item.label and str(form_item.label).strip())
+            form_item.display_label = form_item.label or ''
+            return
 
         # Priority: Custom label > Indicator bank name (localized).
         # Determine whether the saved label is truly a custom override or merely equal to the bank's name.
@@ -264,6 +279,38 @@ class FormItemProcessor:
                     current_app.logger.warning(f"Invalid plugin config JSON for {form_item.item_type}")
             else:
                 form_item.plugin_config = {}
+
+    @classmethod
+    def _apply_linked_indicator_text_display(cls, form_item: FormItem):
+        """Show the bank name/definition when the item is bound to them."""
+        if not form_item.indicator_bank_id:
+            return
+        cfg = form_item.config if isinstance(form_item.config, dict) else {}
+        bank = getattr(form_item, 'indicator_bank', None) or getattr(form_item, 'source_indicator_from_bank', None)
+        if bank is None:
+            return
+        from app.utils.forms.form_localization import (
+            get_localized_indicator_name,
+            get_localized_indicator_definition,
+        )
+        if cfg.get('use_indicator_name'):
+            form_item.display_label = get_localized_indicator_name(bank)
+            form_item.has_custom_label = False
+        if cfg.get('use_indicator_definition'):
+            localized = get_localized_indicator_definition(bank)
+            form_item._display_definition = localized
+            if form_item.is_document_field or form_item.is_matrix or (
+                form_item.item_type and str(form_item.item_type).startswith('plugin_')
+            ):
+                # Templates read ``description`` for these kinds. Override the loaded value
+                # without marking the row dirty: a plain assignment would be flushed and
+                # store the visitor's language as the item's saved description.
+                from sqlalchemy.orm.attributes import set_committed_value
+                from sqlalchemy.orm.exc import UnmappedInstanceError
+                try:
+                    set_committed_value(form_item, 'description', localized)
+                except UnmappedInstanceError:
+                    form_item.description = localized
 
     @classmethod
     def _add_translation_support(cls, form_item: FormItem):
@@ -1081,6 +1128,9 @@ def _create_dynamic_indicator_object(dynamic_assignment, section_obj):
     dynamic_indicator = type('DynamicIndicator', (), {})()
     dynamic_indicator.id = f"dynamic_{dynamic_assignment.id}"
     dynamic_indicator.item_type = 'indicator'
+    dynamic_indicator.widget_family = 'indicator'
+    dynamic_indicator.is_field = True
+    dynamic_indicator.is_linked_indicator = True
 
     # Set label (custom or localized)
     if dynamic_assignment.custom_label:
@@ -1092,7 +1142,11 @@ def _create_dynamic_indicator_object(dynamic_assignment, section_obj):
         dynamic_indicator.display_label = localized_name
 
     # Copy indicator bank properties
-    dynamic_indicator.type = dynamic_assignment.indicator_bank.type
+    from app.models.item_types import canonical_field_type
+    dynamic_indicator.type = canonical_field_type(
+        dynamic_assignment.indicator_bank.type, fallback='number'
+    )
+    dynamic_indicator.data_type = dynamic_indicator.type
     dynamic_indicator.unit = dynamic_assignment.indicator_bank.unit
     dynamic_indicator.order = dynamic_assignment.order
     dynamic_indicator.display_order = int(dynamic_assignment.order)

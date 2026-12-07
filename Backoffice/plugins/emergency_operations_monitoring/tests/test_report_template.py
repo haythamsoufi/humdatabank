@@ -146,7 +146,7 @@ def test_selected_sectors_use_emergency_indicators_and_scripted_questions(seeded
     labels = [item.label for item in health_items]
     assert labels[:2] == ["Budget (CHF)", "People targeted"]
     indicator_item = next(item for item in health_items if item.indicator_bank_id == reached.id)
-    assert indicator_item.item_type == "indicator"
+    assert indicator_item.item_type == "number"
     assert indicator_item.config["indicator_entry"] == "target"
     assert indicator_item.config["allowed_disaggregation_options"] == ["total"]
     assert labels.index("Budget (CHF)") < labels.index(reached.name)
@@ -514,7 +514,7 @@ def test_the_assignment_form_omits_indicators_that_are_not_on_the_plan(seeded):
 
     limit_entry_fields(aes)
 
-    kept = [item.indicator_bank_id for item in health_section.fields_ordered if item.item_type == "indicator"]
+    kept = [item.indicator_bank_id for item in health_section.fields_ordered if item.indicator_bank_id]
     assert kept == [reached.id]
     assert shelter_section.fields_ordered == []
 
@@ -589,6 +589,6 @@ def test_a_generated_people_reached_plan_does_not_list_the_emergency_catalog(see
 
     limit_entry_fields(aes)
 
-    assert [item for item in health_section.fields_ordered if item.item_type == "indicator"] == []
-    assert any(item.item_type == "question" for item in health_section.fields_ordered)
+    assert [item for item in health_section.fields_ordered if item.indicator_bank_id] == []
+    assert any(item.indicator_bank_id is None for item in health_section.fields_ordered)
     assert shelter_section.fields_ordered == []

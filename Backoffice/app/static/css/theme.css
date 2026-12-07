@@ -269,6 +269,63 @@ a.modal-action-btn {
   margin-bottom: 0;
 }
 
+/* Chip tabs share the underline strip (scroll, role=tab) but read as selectable chips. */
+.tab-chip {
+  border: 1px solid #d1d5db;
+  border-radius: 9999px;
+  background: #fff;
+  color: #4b5563;
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.2rem 0.6rem;
+  line-height: 1.125rem;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.tab-chip:hover {
+  border-color: #9ca3af;
+  color: #1f2937;
+}
+
+.tab-chip[aria-selected="true"] {
+  border-color: #14b8a6;
+  color: var(--btn-primary, #0d9488);
+  background: #f0fdfa;
+  font-weight: 600;
+}
+
+.tab-chip[aria-selected="true"]:hover {
+  border-color: var(--btn-primary-hover, #0f766e);
+  color: var(--btn-primary-hover, #0f766e);
+}
+
+.scroll-tab-bar--chips .scroll-tab-bar__track > .flex {
+  gap: 0.5rem;
+  margin-bottom: 0;
+  padding-block: 0.35rem;
+  align-items: center;
+}
+
+.ui-style-root[data-ui-style="ifrc"] .tab-chip,
+.ui-style-root[data-ui-style="erp"] .tab-chip {
+  border-radius: var(--dash-radius, 0);
+}
+
+.ui-style-root[data-ui-style="go"] .tab-chip[aria-selected="true"],
+.ui-style-root[data-ui-style="ifrc"] .tab-chip[aria-selected="true"],
+.ui-style-root[data-ui-style="erp"] .tab-chip[aria-selected="true"] {
+  border-color: var(--dash-accent);
+  color: var(--dash-accent);
+  background: var(--dash-accent-soft);
+}
+
+.ui-style-root[data-ui-style="go"] .tab-chip[aria-selected="true"]:hover,
+.ui-style-root[data-ui-style="ifrc"] .tab-chip[aria-selected="true"]:hover,
+.ui-style-root[data-ui-style="erp"] .tab-chip[aria-selected="true"]:hover {
+  border-color: var(--dash-accent);
+  color: var(--dash-accent);
+}
+
 /*
  * Pretty-printed HTML can leave whitespace-only text nodes between flex children (extra flex items).
  * Only apply to nav strips that use .settings-tab (includes .email-lang-tab rows that reuse .settings-tab).
@@ -280,6 +337,11 @@ a.modal-action-btn {
 .scroll-tab-bar__track > nav.flex:has(> .settings-tab) > .settings-tab {
   font-size: 0.875rem; /* text-sm */
   line-height: 1.25rem;
+}
+
+.scroll-tab-bar__track > nav.flex:has(> .tab-chip) > .tab-chip {
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
 
 .scroll-tab-bar__track > nav.flex:has(> .email-lang-tab) > .settings-tab {

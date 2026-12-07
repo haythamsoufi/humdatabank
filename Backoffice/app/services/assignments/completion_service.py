@@ -289,14 +289,20 @@ def _exclude_from_completion_rate_filter():
 
 
 def _countable_form_item_filter():
-    """Exclude labels (blank), images, and items flagged optional for completion."""
+    """Exclude labels (blank), images, and items flagged optional for completion.
+
+    Blank notes are ``item_type='blank'`` after the data-type migration, and
+    ``item_type='question'`` with ``type='blank'`` on rows that have not been
+    rewritten yet.
+    """
     type_lower = func.lower(func.coalesce(FormItem.type, ''))
+    is_blank = or_(
+        FormItem.item_type == 'blank',
+        and_(FormItem.item_type == 'question', type_lower == 'blank'),
+    )
     return and_(
-        FormItem.item_type.notin_(['image', 'blank']),
-        or_(
-            FormItem.item_type != 'question',
-            type_lower != 'blank',
-        ),
+        FormItem.item_type != 'image',
+        ~is_blank,
         _exclude_from_completion_rate_filter(),
     )
 

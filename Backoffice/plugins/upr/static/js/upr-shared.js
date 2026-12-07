@@ -41,16 +41,11 @@
     return cache;
   }
 
-  function underlineTabClass(selected) {
+  function dashboardTabClass() {
     if (global.AdminUnderlineTabs && global.AdminUnderlineTabs.buttonClasses) {
-      return global.AdminUnderlineTabs.buttonClasses(!!selected);
+      return global.AdminUnderlineTabs.buttonClasses(false, "chip");
     }
-    return (
-      "settings-tab inline-flex items-center whitespace-nowrap text-sm font-medium border-b-2 py-3 px-4 cursor-pointer " +
-      (selected
-        ? "border-blue-500 text-blue-600"
-        : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300")
-    );
+    return "tab-chip settings-tab inline-flex items-center whitespace-nowrap cursor-pointer";
   }
 
   function renderDashboardTabs({ container, dashboards, activeId, onSelect, tablistId }) {
@@ -60,7 +55,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       const selected = dash.id === activeId;
-      btn.className = underlineTabClass(selected);
+      btn.className = dashboardTabClass();
       btn.textContent = dash.title;
       btn.dataset.dashboard = dash.id;
       btn.setAttribute("role", "tab");

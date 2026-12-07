@@ -586,6 +586,31 @@ class TestSetupIndicatorProperties:
                 FormItemProcessor._setup_indicator_properties(fi)
         assert fi.has_custom_label is False
 
+    def test_explicit_name_binding_uses_bank_even_if_stored_label_differs(self, app):
+        from app.services.forms.processing_service import FormItemProcessor
+        bank = MagicMock()
+        bank.name = "Bank Indicator"
+        fi = _make_form_item(item_type="number", label="Old snapshot", indicator_bank=bank)
+        fi.indicator_bank_id = 9
+        fi.config = {"use_indicator_name": True}
+        with app.app_context():
+            with patch("app.utils.forms.form_localization.get_localized_indicator_name", return_value="Localized Name"):
+                FormItemProcessor._setup_indicator_properties(fi)
+        assert fi.has_custom_label is False
+        assert fi.display_label == "Localized Name"
+
+    def test_explicit_custom_keeps_stored_label_even_if_it_matches_bank(self, app):
+        from app.services.forms.processing_service import FormItemProcessor
+        bank = MagicMock()
+        bank.name = "Bank Indicator"
+        fi = _make_form_item(item_type="number", label="Bank Indicator", indicator_bank=bank)
+        fi.indicator_bank_id = 9
+        fi.config = {"use_indicator_name": False}
+        with app.app_context():
+            FormItemProcessor._setup_indicator_properties(fi)
+        assert fi.has_custom_label is True
+        assert fi.display_label == "Bank Indicator"
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # FormItemProcessor._setup_question_properties
@@ -1822,3 +1847,181 @@ class TestSetDynamicIndicatorFieldType:
 
     def test_unknown_defaults_to_text(self):
         assert self._run("unknown_type") == "text"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# _apply_linked_indicator_text_display - bound text must stay display-only
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestApplyLinkedIndicatorTextDisplay:
+    def _bank(self):
+        bank = MagicMock()
+        bank.name = "People reached"
+        bank.name_translations = None
+        bank.definition = "People NS programmes reached."
+        bank.definition_translations = None
+        return bank
+
+    def test_bound_definition_on_a_document_is_shown_without_dirtying_the_row(self, app):
+        from sqlalchemy import inspect as sa_inspect
+        from app.services.forms.processing_service import FormItemProcessor
+
+        bank = self._bank()
+        item = _make_real_form_item(
+            item_type="document_field",
+            type=None,
+            indicator_bank=bank,
+            config={"use_indicator_definition": True},
+        )
+        item.indicator_bank_id = 10
+        item.description = "Saved description"
+        # Treat the stored text as already persisted.
+        from sqlalchemy.orm.attributes import set_committed_value
+        set_committed_value(item, "description", "Saved description")
+
+        with app.app_context():
+            with patch("app.utils.forms.form_localization.get_translation_key", return_value="en"), \
+                 patch("app.get_locale", return_value="en"):
+                FormItemProcessor._apply_linked_indicator_text_display(item)
+
+        assert item.description == "People NS programmes reached."
+        assert sa_inspect(item).attrs.description.history.has_changes() is False
+
+    def test_bound_name_overrides_the_display_label_only(self, app):
+        from app.services.forms.processing_service import FormItemProcessor
+
+        bank = self._bank()
+        item = _make_real_form_item(
+            item_type="number",
+            label="Stale snapshot",
+            indicator_bank=bank,
+            config={"use_indicator_name": True},
+        )
+        item.indicator_bank_id = 10
+        item.display_label = "Stale snapshot"
+
+        with app.app_context():
+            with patch("app.utils.forms.form_localization.get_translation_key", return_value="en"), \
+                 patch("app.get_locale", return_value="en"):
+                FormItemProcessor._apply_linked_indicator_text_display(item)
+
+        assert item.display_label == "People reached"
+        assert item.label == "Stale snapshot"
+
+    def test_unbound_item_is_left_alone(self, app):
+        from app.services.forms.processing_service import FormItemProcessor
+
+        item = _make_real_form_item(
+            item_type="number", indicator_bank=self._bank(), config={"use_indicator_name": False}
+        )
+        item.indicator_bank_id = 10
+        item.display_label = "Custom"
+
+        with app.app_context():
+            FormItemProcessor._apply_linked_indicator_text_display(item)
+
+        assert item.display_label == "Custom"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Dynamic indicators: not form items, but they must keep the indicator widget
+# and cap sex/age disaggregation by what the bank row can actually be split by.
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestCreateDynamicIndicatorObject:
+    def _build(self, *, bank_type="number", unit="People", section_options=None,
+               custom_label=None, measurement_unit=None, indicator_unit_id=None):
+        from app.services.forms.processing_service import _create_dynamic_indicator_object
+
+        bank = MagicMock()
+        bank.id = 77
+        bank.name = "People reached"
+        bank.type = bank_type
+        bank.unit = unit
+        bank.definition = "People NS programmes reached."
+        bank.indicator_unit_id = indicator_unit_id
+        bank.measurement_unit = measurement_unit
+        assignment = MagicMock()
+        assignment.id = 5
+        assignment.custom_label = custom_label
+        assignment.order = 2.0
+        assignment.indicator_bank = bank
+        assignment.indicator_bank_id = 77
+        section = MagicMock()
+        section.allowed_disaggregation_options_list = section_options
+        section.allow_data_not_available = False
+        section.allow_not_applicable = False
+        with patch(
+            "app.services.forms.processing_service.get_localized_indicator_name",
+            side_effect=lambda b: b.name,
+        ):
+            return _create_dynamic_indicator_object(assignment, section)
+
+    def test_keeps_the_indicator_widget_and_exposes_the_data_type(self):
+        di = self._build()
+
+        assert di.widget_family == "indicator"
+        assert di.is_indicator is True
+        assert di.is_question is False
+        assert di.is_linked_indicator is True
+        assert di.is_field is True
+        assert di.data_type == "number"
+        assert di.type == "number"
+        assert di.indicator_bank_id == 77
+        assert di.field_type_for_js == "number"
+
+    def test_uses_the_section_options_for_a_people_number(self):
+        di = self._build(section_options=["total", "sex"])
+
+        assert di.supports_disaggregation is True
+        assert di.allowed_disaggregation_options == ["total", "sex"]
+
+    def test_defaults_to_every_mode_when_the_section_sets_none(self):
+        di = self._build(section_options=[])
+
+        assert di.allowed_disaggregation_options == ["total", "sex", "age", "sex_age"]
+
+    @pytest.mark.parametrize("unit", ["Staff", "Volunteers"])
+    def test_staff_and_volunteers_numbers_can_be_split(self, unit):
+        di = self._build(unit=unit, section_options=["total", "age"])
+
+        assert di.supports_disaggregation is True
+        assert di.allowed_disaggregation_options == ["total", "age"]
+
+    def test_a_number_in_another_unit_is_total_only_whatever_the_section_allows(self):
+        di = self._build(unit="CHF", section_options=["total", "sex", "age", "sex_age"])
+
+        assert di.supports_disaggregation is False
+        assert di.allowed_disaggregation_options == ["total"]
+
+    @pytest.mark.parametrize("bank_type,js_type", [
+        ("percentage", "percentage"),
+        ("yesno", "yesno"),
+        ("text", "text"),
+        ("date", "date"),
+    ])
+    def test_non_number_rows_are_total_only_even_in_a_people_unit(self, bank_type, js_type):
+        di = self._build(bank_type=bank_type, unit="People", section_options=["total", "sex"])
+
+        assert di.supports_disaggregation is False
+        assert di.allowed_disaggregation_options == ["total"]
+        assert di.field_type_for_js == js_type
+        assert di.data_type == bank_type
+        assert di.widget_family == "indicator"
+
+    def test_measurement_unit_catalog_overrides_the_legacy_unit_text(self):
+        unit_row = MagicMock()
+        unit_row.allows_disaggregation = False
+        di = self._build(
+            unit="People", section_options=["total", "sex"],
+            indicator_unit_id=3, measurement_unit=unit_row,
+        )
+
+        assert di.supports_disaggregation is False
+        assert di.allowed_disaggregation_options == ["total"]
+
+    def test_a_custom_label_wins_over_the_bank_name(self):
+        di = self._build(custom_label="Reached this month")
+
+        assert di.display_label == "Reached this month"
+        assert self._build().display_label == "People reached"

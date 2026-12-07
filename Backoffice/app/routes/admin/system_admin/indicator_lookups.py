@@ -39,7 +39,7 @@ def _type_usage_count(tid: int) -> int:
     f = (
         db.session.query(func.count(FormItem.id))
         .filter(
-            FormItem.item_type == "indicator",
+            FormItem.indicator_bank_id.isnot(None),
             FormItem.indicator_type_id == tid,
         )
         .scalar()
@@ -62,7 +62,7 @@ def batch_type_usage_counts(ids: list[int]) -> dict[int, int]:
     for tid, cnt in (
         db.session.query(FormItem.indicator_type_id, func.count(FormItem.id))
         .filter(
-            FormItem.item_type == "indicator",
+            FormItem.indicator_bank_id.isnot(None),
             FormItem.indicator_type_id.in_(ids),
         )
         .group_by(FormItem.indicator_type_id)
@@ -81,7 +81,7 @@ def _unit_usage_count(uid: int) -> int:
     f = (
         db.session.query(func.count(FormItem.id))
         .filter(
-            FormItem.item_type == "indicator",
+            FormItem.indicator_bank_id.isnot(None),
             FormItem.indicator_unit_id == uid,
         )
         .scalar()
@@ -104,7 +104,7 @@ def batch_unit_usage_counts(ids: list[int]) -> dict[int, int]:
     for uid, cnt in (
         db.session.query(FormItem.indicator_unit_id, func.count(FormItem.id))
         .filter(
-            FormItem.item_type == "indicator",
+            FormItem.indicator_bank_id.isnot(None),
             FormItem.indicator_unit_id.in_(ids),
         )
         .group_by(FormItem.indicator_unit_id)
@@ -459,7 +459,7 @@ def edit_measurement_type(tid: int):
                 ind.type = (row.code or "")[:50]
             for it in (
                 FormItem.query.filter(
-                    FormItem.item_type == "indicator",
+                    FormItem.indicator_bank_id.isnot(None),
                     FormItem.indicator_type_id == row.id,
                 )
                 .all()
@@ -653,7 +653,7 @@ def edit_measurement_unit(uid: int):
                 ind.unit = ucode
             for it in (
                 FormItem.query.filter(
-                    FormItem.item_type == "indicator",
+                    FormItem.indicator_bank_id.isnot(None),
                     FormItem.indicator_unit_id == row.id,
                 )
                 .all()

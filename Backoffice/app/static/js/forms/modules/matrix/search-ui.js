@@ -542,7 +542,8 @@ selectRowOption(optionItem) {
         rowId,
         optionDataKeys: Object.keys(optionData)
     });
-    this.addDynamicRow(fieldId, optionValue, optionData, rowId, false);
+    const added = this.addDynamicRow(fieldId, optionValue, optionData, rowId, false);
+    if (added === false) return;
     debugLog('matrix-handler', '[SELECT ROW OPTION] addDynamicRow completed');
 
     // Sort rows alphabetically after manual add, then reposition dropdown after reflow

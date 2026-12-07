@@ -36,6 +36,47 @@
     #item-type-picker-tooltip.is-above .tooltip-arrow { bottom: -16px; border-top-color: #111827; }
     #item-type-picker-tooltip .item-type-picker-tooltip__body { display: block; line-height: 1.4; color: #fff; }
     .item-type-tile .item-type-tooltip-copy { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    .item-type-tile { position: relative; }
+    .item-type-tile.is-selected {
+        border-color: #16a34a;
+        box-shadow: 0 8px 16px -6px rgb(22 163 74 / 0.35);
+    }
+    .item-type-tile.is-selected[data-item-type="document_field"] {
+        border-color: #2563eb;
+        box-shadow: 0 8px 16px -6px rgb(37 99 235 / 0.35);
+    }
+    .item-type-tile.is-selected[data-item-type="matrix"] {
+        border-color: #d97706;
+        box-shadow: 0 8px 16px -6px rgb(217 119 6 / 0.35);
+    }
+    .item-type-tile.is-selected[data-item-type="image"] {
+        border-color: #0d9488;
+        box-shadow: 0 8px 16px -6px rgb(13 148 136 / 0.35);
+    }
+    .item-type-tile.is-selected[data-item-type^="plugin_"] {
+        border-color: #ea580c;
+        box-shadow: 0 8px 16px -6px rgb(234 88 12 / 0.35);
+    }
+    .item-type-tile-check {
+        position: absolute;
+        top: 0.45rem;
+        right: 0.45rem;
+        width: 1.35rem;
+        height: 1.35rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 9999px;
+        background: #16a34a;
+        color: #fff;
+        font-size: 0.65rem;
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+        pointer-events: none;
+    }
+    .item-type-tile.is-selected[data-item-type="document_field"] .item-type-tile-check { background: #2563eb; }
+    .item-type-tile.is-selected[data-item-type="matrix"] .item-type-tile-check { background: #d97706; }
+    .item-type-tile.is-selected[data-item-type="image"] .item-type-tile-check { background: #0d9488; }
+    .item-type-tile.is-selected[data-item-type^="plugin_"] .item-type-tile-check { background: #ea580c; }
 </style>
 
 <div id="item-type-picker-modal" class="fixed inset-0 bg-gray-900/70 backdrop-blur-sm overflow-y-auto h-full w-full hidden flex items-center justify-center p-4" aria-modal="true" aria-labelledby="item-type-picker-title">
@@ -54,15 +95,10 @@
             <input type="hidden" id="item-type-picker-section-name-input" value="">
 
             <div id="item-type-picker-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                <button type="button" class="{{ tile_base }} bg-gradient-to-br from-purple-50 to-white hover:border-purple-400 hover:shadow-purple-100 focus:ring-purple-500" data-item-type="indicator">
-                    <span class="item-type-tooltip-copy" aria-hidden="true">{{ _('Link an indicator from the indicator bank. Uses standard definitions and units.') }}</span>
-                    <span class="flex items-center justify-center w-12 h-12 rounded-xl bg-purple-100 text-purple-600 mb-2 group-hover:scale-110 transition-transform"><i class="fas fa-chart-line text-xl"></i></span>
-                    <span class="text-sm font-semibold text-gray-800 text-center leading-snug">{{ _('Indicator from Bank') }}</span>
-                </button>
                 {% for qvalue, qlabel in question_type_choices_for_js %}
                 {% set qicon = 'fa-font' if qvalue == 'text' else 'fa-align-left' if qvalue == 'textarea' else 'fa-hashtag' if qvalue == 'number' else 'fa-percent' if qvalue == 'percentage' else 'fa-check-square' if qvalue == 'yesno' else 'fa-dot-circle' if qvalue == 'single_choice' else 'fa-list-check' if qvalue == 'multiple_choice' else 'fa-calendar' if qvalue == 'date' else 'fa-calendar-alt' if qvalue == 'datetime' else 'fa-sticky-note' if qvalue == 'blank' else 'fa-question-circle' %}
                 {% set qdesc = _('Short text answer (one line).') if qvalue == 'text' else _('Long text answer (multiple lines).') if qvalue == 'textarea' else _('Numeric value. Can set unit (e.g. People, %).') if qvalue == 'number' else _('Percentage value (0–100).') if qvalue == 'percentage' else _('Yes or No answer.') if qvalue == 'yesno' else _('Pick one option from a list.') if qvalue == 'single_choice' else _('Pick one or more options from a list.') if qvalue == 'multiple_choice' else _('Date only.') if qvalue == 'date' else _('Date and time.') if qvalue == 'datetime' else _('Informational text or note (no answer).') if qvalue == 'blank' else _('Custom question.') %}
-                <button type="button" class="{{ tile_base }} bg-gradient-to-br from-green-50 to-white hover:border-green-400 hover:shadow-green-100 focus:ring-green-500" data-item-type="question" data-question-type="{{ qvalue }}">
+                <button type="button" class="{{ tile_base }} bg-gradient-to-br from-green-50 to-white hover:border-green-400 hover:shadow-green-100 focus:ring-green-500" data-item-type="{{ qvalue }}" data-question-type="{{ qvalue }}">
                     <span class="item-type-tooltip-copy" aria-hidden="true">{{ qdesc }}</span>
                     <span class="flex items-center justify-center w-12 h-12 rounded-xl bg-green-100 text-green-600 mb-2 group-hover:scale-110 transition-transform"><i class="fas {{ qicon }} text-xl"></i></span>
                     <span class="text-sm font-semibold text-gray-800 text-center leading-snug">{{ qlabel }}</span>

@@ -134,7 +134,7 @@ def _ifrc_new_total_attr(year: int) -> str:
 
 
 def _new_total_attr(year: int) -> str:
-    return f"{year} New Total"
+    return f"Total FR {year} (SPRM)"
 
 
 def compute_new_totals(
@@ -145,7 +145,7 @@ def compute_new_totals(
     pns_total: float | None,
     eas_sprm: float | None,
 ) -> tuple[float | None, float | None]:
-    """Return ``(IFRC New Total, Year New Total)`` matching the Power BI sheet."""
+    """Return ``(IFRC New Total, Total FR (SPRM))`` matching the Power BI sheet."""
     subtotal = ifrc_subtotal if ifrc_subtotal is not None else ifrc_total
     if eas_sprm is None:
         ifrc_new = ifrc_total
@@ -380,7 +380,7 @@ def pivot_master_wide(
             sprm = eas_value if plan_year == year else None
             if sprm:
                 cells[_eas_sprm_attr(year)] = _clean(sprm)
-            # New Total is the round's planning year only (P27 → 2027).
+            # Total FR (SPRM) and IFRC New Total are the planning year only (P27 → 2027).
             # Horizon years keep Total FR and the entity totals.
             if year == plan_year:
                 ifrc_new, year_new = compute_new_totals(
@@ -430,8 +430,9 @@ def pivot_master_wide(
     for year in years:
         columns.extend(_pns_attr(name, year) for name in sorted({n for (y, n) in pns_names if y == year}))
     columns.extend(f"Total PNSs {year}" for year in years)
-    columns.extend(f"Total FR {year}" for year in years)
-    columns.extend(_new_total_attr(year) for year in years)
+    for year in years:
+        columns.append(f"Total FR {year}")
+        columns.append(_new_total_attr(year))
 
     # Drop measure columns that never appear, keep identity.
     used = set(IDENTITY_COLUMNS)

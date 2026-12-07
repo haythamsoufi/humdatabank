@@ -4,6 +4,7 @@ from contextlib import suppress
 from flask import flash, current_app
 from app import db
 from app.models import FormItem, FormSection, QuestionType, LookupList, IndicatorBank
+from app.models.item_types import canonical_field_type, is_scalar_item_type
 from app.utils.database.transactions import request_transaction_rollback
 from config.config import Config
 from .item_updaters import is_conditions_meaningful, sanitize_blank_body_html
@@ -34,16 +35,23 @@ def _create_form_item(template, section, form_data, item_type):
 
     if item_type == 'indicator':
         return _create_indicator_form_item(template, section, form_data, order)
-    elif item_type == 'question':
-        return _create_question_form_item(template, section, form_data, order)
-    elif item_type == 'document_field':
-        return _create_document_field_form_item(template, section, form_data, order)
-    elif item_type == 'matrix':
-        return _create_matrix_form_item(template, section, form_data, order)
+    elif item_type == 'question' or is_scalar_item_type(item_type):
+        return _create_question_form_item(template, section, form_data, order, data_type=item_type if is_scalar_item_type(item_type) else None)
+    elif item_type in ('document_field', 'matrix') or item_type.startswith('plugin_'):
+        if item_type == 'document_field':
+            created = _create_document_field_form_item(template, section, form_data, order)
+        elif item_type == 'matrix':
+            created = _create_matrix_form_item(template, section, form_data, order)
+        else:
+            created = _create_plugin_form_item(template, section, form_data, item_type, order)
+        if created is not None:
+            # Optional standard-indicator link posted by the shared modal section.
+            from .item_updaters import _apply_optional_indicator_link, _apply_indicator_text_binding
+            _apply_optional_indicator_link(created, form_data)
+            _apply_indicator_text_binding(created, form_data)
+        return created
     elif item_type == 'image':
         return _create_image_form_item(template, section, form_data, order)
-    elif item_type.startswith('plugin_'):
-        return _create_plugin_form_item(template, section, form_data, item_type, order)
     else:
         flash(f"Unknown item type: {item_type}", "danger")
         return None
@@ -83,14 +91,18 @@ def _create_indicator_form_item(template, section, form_data, default_order):
         current_app.logger.debug("_custom_def_val parse failed: %s", e)
         _custom_def_val = None
 
-    # Create FormItem
+    stored_type = canonical_field_type(
+        indicator_bank.type if indicator_bank else None,
+        fallback='number',
+    )
+    # Create FormItem. item_type is the data type; the bank link is optional metadata.
     form_item = FormItem(
-        item_type='indicator',
+        item_type=stored_type,
         section_id=section.id,
         template_id=template.id,  # Add template_id
         version_id=section.version_id,
         label=(get_field_value('label', '') or (indicator_bank.name if indicator_bank else 'Indicator')),
-        type=indicator_bank.type if indicator_bank else 'number',
+        type=stored_type,
         unit=indicator_bank.unit if indicator_bank else '',
         indicator_type_id=indicator_bank.indicator_type_id if indicator_bank else None,
         indicator_unit_id=indicator_bank.indicator_unit_id if indicator_bank else None,
@@ -192,15 +204,18 @@ def _create_indicator_form_item(template, section, form_data, default_order):
     return form_item
 
 
-def _create_question_form_item(template, section, form_data, default_order):
+def _create_question_form_item(template, section, form_data, default_order, data_type=None):
     """Create a new question form item"""
     # Use the provided default order
     order = default_order
 
     get_field_value = make_field_reader(form_data, 'add_q_modal-')
 
-    # Get question type
-    question_type_str = get_field_value('question_type')
+    # Get question type. A data-type tile posts item_type='number' (and so on)
+    # without a separate question_type field.
+    question_type_str = get_field_value('question_type') or (
+        data_type if data_type and data_type != 'question' else None
+    )
     if not question_type_str:
         flash("Question type is required", "danger")
         return None
@@ -218,24 +233,25 @@ def _create_question_form_item(template, section, form_data, default_order):
             order = float(order_value)
 
     # Create FormItem
-    # For blank/note questions, allow empty label; for others, provide default
+    # Blank/note questions may keep an empty label. Others fall back to the linked
+    # indicator name (below) and then to a generic default.
     question_label = get_field_value('label', '')
-    if not question_label and question_type.value != 'blank':
-        question_label = 'Question'  # Only provide default for non-blank questions
 
     _raw_def = get_field_value('definition', '') or ''
     _definition = (
         sanitize_blank_body_html(_raw_def) if question_type.value == 'blank' else _raw_def
     )
+    stored_type = canonical_field_type(question_type.value, fallback='text')
     form_item = FormItem(
-        item_type='question',
+        item_type=stored_type,
         section_id=section.id,
         template_id=template.id,  # Add template_id
         version_id=section.version_id,
         label=question_label or '',  # Allow empty label for blank questions
-        type=question_type.value,  # Use 'type' field instead of 'question_type' property
+        type=stored_type,
+        unit=(get_field_value('unit', '') or '').strip() or None,
         order=order,
-        definition=_definition
+        definition=_definition,
     )
 
     # Initialize config with default values
@@ -252,6 +268,24 @@ def _create_question_form_item(template, section, form_data, default_order):
 
     # Set the consolidated config
     form_item.config = config
+
+    # Optional standard-indicator link and its reporting settings (disaggregation, default).
+    from .item_updaters import (
+        _apply_default_value,
+        _apply_indicator_reporting_settings,
+        _apply_indicator_text_binding,
+        _apply_optional_indicator_link,
+        _enforce_indicator_reporting_rules,
+        _use_bank_label_when_empty,
+    )
+    _apply_optional_indicator_link(form_item, form_data)
+    _apply_indicator_text_binding(form_item, form_data)
+    _use_bank_label_when_empty(form_item)
+    if not form_item.label and question_type.value != 'blank':
+        form_item.label = 'Question'
+    _apply_default_value(form_item, form_data)
+    _apply_indicator_reporting_settings(form_item, form_data)
+    _enforce_indicator_reporting_rules(form_item)
 
     # Handle options vs calculated lists
     options_source = get_field_value('options_source') or 'manual'

@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-_CACHE_GENERATION = "v9"  # IFRC SPRM/OPS after EAs; New Total after Total
+_CACHE_GENERATION = "v11"  # Year New Total renamed to Total FR (SPRM)
 _CACHE_KEY_PREFIX = "humdb:upr-api"
 _CACHE_TTL_SECONDS = 60 * 60
 _MEMORY_MAX_ENTRIES = 8

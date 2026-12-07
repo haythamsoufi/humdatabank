@@ -171,6 +171,16 @@ def test_fdrs_role_only_carries_bank_indicators():
     assert fdrs_role(_item(item_type="matrix", bank_id=None)) == "skip"
 
 
+def test_fdrs_role_reads_data_type_rows_after_the_item_type_migration():
+    """``item_type`` is the data type now; the standard indicator is the bank link."""
+    assert fdrs_role(_item(item_type="number", bank_id=724)) == "ns_data"
+    assert fdrs_role(_item(item_type="number", bank_id=733)) == "fdrs_funding"
+    assert fdrs_role(_item(item_type="percentage", bank_id=618, bank_name="Reach")) == "core"
+    assert fdrs_role(_item(item_type="number", bank_id=None)) == "skip"
+    # A linked choice field keeps the question widget, so it is not an indicator.
+    assert fdrs_role(_item(item_type="single_choice", bank_id=724)) == "skip"
+
+
 def _by_source(tagged):
     return {rank: row for row, rank in merge_facts(tagged)}
 

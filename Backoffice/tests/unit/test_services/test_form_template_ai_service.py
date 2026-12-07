@@ -241,7 +241,7 @@ class TestCreateTemplate:
         assert any("search_indicator_bank" in w for w in result["warnings"])
         item = FormItem.query.filter_by(version_id=result["version_id"]).first()
         assert item.indicator_bank_id is None
-        assert item.item_type == "indicator"
+        assert item.item_type == "number"
 
     def test_pages_enable_pagination(self, db_session, app, service, user, grant_all_rbac):
         schema = {
@@ -1139,3 +1139,166 @@ class TestDiscardDraft:
         template = create_test_template(db_session)  # published only
         with pytest.raises(FormTemplateAIError, match="no draft"):
             service.discard_draft(template.id, user)
+
+
+@pytest.mark.unit
+class TestIndicatorLinkBinding:
+    """item_type is the data type; the standard-indicator link and its text binding are optional."""
+
+    def _create(self, service, user, items):
+        return service.create_template(
+            {"name": "Link form", "sections": [{"name": "Main", "items": items}]}, user
+        )
+
+    def _items(self, result):
+        return (
+            FormItem.query.filter_by(version_id=result["version_id"], archived=False)
+            .order_by(FormItem.order)
+            .all()
+        )
+
+    def test_a_linked_field_named_like_the_bank_row_is_bound_to_it(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)
+        result = self._create(service, user, [{
+            "item_type": "question", "question_type": "number", "label": bank.name,
+            "label_translations": {"fr": "Personnes"}, "indicator_bank_id": bank.id,
+        }])
+
+        item = self._items(result)[0]
+        assert item.indicator_bank_id == bank.id
+        assert item.config["use_indicator_name"] is True
+        # No definition was given, so the bank definition is shown too.
+        assert item.config["use_indicator_definition"] is True
+        # Bound text is translated through the bank row, not stored on the item.
+        assert not item.label_translations
+
+    def test_custom_label_and_definition_stay_custom(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)
+        result = self._create(service, user, [{
+            "item_type": "question", "question_type": "number", "label": "Our own wording",
+            "definition": "Our own help", "indicator_bank_id": bank.id,
+        }])
+
+        item = self._items(result)[0]
+        assert item.indicator_bank_id == bank.id
+        assert item.config["use_indicator_name"] is False
+        assert item.config["use_indicator_definition"] is False
+        assert item.label == "Our own wording"
+        assert item.definition == "Our own help"
+
+    def test_a_missing_label_is_filled_from_the_bank_and_bound(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)
+        result = self._create(service, user, [{
+            "item_type": "number", "label": "x", "indicator_bank_id": bank.id,
+            "use_indicator_name": True,
+        }])
+
+        item = self._items(result)[0]
+        assert item.label == bank.name
+        assert item.config["use_indicator_name"] is True
+
+    def test_a_bank_row_of_another_measurement_type_is_not_linked(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)  # number
+        result = self._create(service, user, [{
+            "item_type": "question", "question_type": "yesno", "label": "Flag",
+            "indicator_bank_id": bank.id,
+        }])
+
+        assert self._items(result)[0].indicator_bank_id is None
+        assert any("not linked" in w for w in result["warnings"])
+
+    def test_documents_and_matrices_can_carry_the_link_without_a_unit(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)
+        result = self._create(service, user, [{
+            "item_type": "document_field", "label": "Evidence", "indicator_bank_id": bank.id,
+        }])
+
+        item = self._items(result)[0]
+        assert item.indicator_bank_id == bank.id
+        assert not item.unit
+
+    def test_disaggregation_is_reset_to_total_for_a_unit_that_cannot_be_split(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)
+        bank.unit = "CHF"
+        db_session.flush()
+        result = self._create(service, user, [{
+            "item_type": "question", "question_type": "number", "label": "Budget",
+            "indicator_bank_id": bank.id, "allowed_disaggregation_options": ["total", "sex_age"],
+        }])
+
+        item = self._items(result)[0]
+        assert item.config["allowed_disaggregation_options"] == ["total"]
+        assert any("reset to total" in w for w in result["warnings"])
+
+    def test_custom_text_on_a_bound_item_turns_the_binding_off(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)
+        template = _draft_template(db_session)
+        section = create_test_section(db_session, template)
+        item = create_test_item(
+            db_session, section, template, item_type="number", label=bank.name, type="number"
+        )
+        item.indicator_bank_id = bank.id
+        item.config = {"use_indicator_name": True, "use_indicator_definition": True}
+        db_session.flush()
+
+        service.apply_edits(
+            template.id,
+            [{"op": "update_item", "item_id": item.id, "label": "Reworded", "definition": "Custom"}],
+            user,
+        )
+
+        db_session.refresh(item)
+        assert item.label == "Reworded"
+        assert item.definition == "Custom"
+        assert item.config["use_indicator_name"] is False
+        assert item.config["use_indicator_definition"] is False
+
+    def test_update_can_link_a_data_type_row_and_bind_its_name(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)
+        template = _draft_template(db_session)
+        section = create_test_section(db_session, template)
+        item = create_test_item(
+            db_session, section, template, item_type="number", label=bank.name, type="number"
+        )
+
+        service.apply_edits(
+            template.id,
+            [{"op": "update_item", "item_id": item.id, "indicator_bank_id": bank.id}],
+            user,
+        )
+
+        db_session.refresh(item)
+        assert item.indicator_bank_id == bank.id
+        assert item.item_type == "number"  # linking never rewrites the data type
+        assert item.config["use_indicator_name"] is True
+
+    def test_serialized_item_exposes_the_link_and_its_binding(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        bank = _make_indicator_bank(db_session)
+        result = self._create(service, user, [{
+            "item_type": "question", "question_type": "number", "label": bank.name,
+            "indicator_bank_id": bank.id,
+        }])
+
+        data = service._serialize_item(self._items(result)[0])
+
+        assert data["question_type"] == "number"
+        assert data["indicator_bank_id"] == bank.id
+        assert data["use_indicator_name"] is True

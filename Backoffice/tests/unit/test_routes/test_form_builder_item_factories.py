@@ -100,7 +100,7 @@ class TestCreateFormItem:
         form_data = _form(('allowed_disaggregation_options', 'total'))
         item = _create_form_item(template, section, form_data, 'indicator')
         assert item is not None
-        assert item.item_type == 'indicator'
+        assert item.item_type == 'number'
 
     def test_dispatches_to_question(self, app, mock_db, mock_fi_query):
         template = _mock_template()
@@ -109,7 +109,7 @@ class TestCreateFormItem:
         form_data = _form(('add_q_modal-question_type', 'text'))
         item = _create_form_item(template, section, form_data, 'question')
         assert item is not None
-        assert item.item_type == 'question'
+        assert item.item_type == 'text'
 
     def test_dispatches_to_document_field(self, app, mock_db, mock_fi_query, mock_fs):
         template = _mock_template()
@@ -170,7 +170,7 @@ class TestCreateIndicatorFormItem:
         form_data = _form(('allowed_disaggregation_options', 'total'))
         item = _create_indicator_form_item(template, section, form_data, 1)
         assert item is not None
-        assert item.item_type == 'indicator'
+        assert item.item_type == 'number'
         assert item.label == 'Indicator'
         assert item.type == 'number'
 
@@ -358,7 +358,7 @@ class TestCreateQuestionFormItem:
         )
         item = _create_question_form_item(template, section, form_data, 1)
         assert item is not None
-        assert item.item_type == 'question'
+        assert item.item_type == 'text'
         assert item.type == 'text'
         assert item.label == 'My Question'
 

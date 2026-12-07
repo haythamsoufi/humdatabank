@@ -74,7 +74,7 @@ def entry_currency():
 
     currency_item_id = None
     for item in items:
-        if item.item_type == "question" and "reporting currency" in (item.label or "").lower():
+        if getattr(item, "is_field", item.item_type == "question") and "reporting currency" in (item.label or "").lower():
             currency_item_id = item.id
             break
     end_item = reporting_end_item(items)

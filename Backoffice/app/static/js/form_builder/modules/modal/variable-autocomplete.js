@@ -10,7 +10,7 @@ export const VariableAutocompleteMixin = {
                                 e.target.getAttribute('data-field-type') === 'label';
             const isDescriptionField = e.target.hasAttribute('data-field-type') &&
                                 e.target.getAttribute('data-field-type') === 'description';
-            const isLabelFieldById = ['item-indicator-label', 'item-question-label',
+            const isLabelFieldById = ['item-question-label',
                                      'item-document-label', 'item-matrix-label',
                                      'item-plugin-label'].includes(e.target.id);
 

@@ -2,7 +2,7 @@
 {% set upri_subtabs = ['data', 'flow', 'participation', 'global-plan'] %}
 {% set upri_requested_subtab = request.args.get('subtab', 'data') %}
 {% set upri_subtab = upri_requested_subtab if upri_requested_subtab in upri_subtabs else 'data' %}
-{% set upri_gp_sections = ['overview', 'secretariat', 'pns', 'yearly', 'regional', 'divisional', 'geo', 'people_reached', 'emergencies', 'countries', 'prioritisation'] %}
+{% set upri_gp_sections = ['executive', 'overview', 'secretariat', 'pns', 'yearly', 'regional', 'divisional', 'geo', 'people_reached', 'emergencies', 'countries', 'prioritisation'] %}
 {% set upri_requested_section = request.args.get('section', 'overview') if upri_subtab == 'global-plan' else 'overview' %}
 {% set upri_gp_section = upri_requested_section if upri_requested_section in upri_gp_sections else 'overview' %}
 <link rel="stylesheet" href="{{ upr_static_url('css/upr-analysis.css') }}">
@@ -148,7 +148,8 @@
 
     <div id="upri-pane-global-plan" class="upri-pane" role="tabpanel" aria-labelledby="upri-subtab-global-plan"{% if upri_subtab != 'global-plan' %} hidden{% endif %}>
     <section id="upri-global-plan" class="upri-gp" aria-labelledby="upri-gp-h"
-             data-global-plan-url="{{ url_for('upr.analysis_global_plan') }}">
+             data-global-plan-url="{{ url_for('upr.analysis_global_plan') }}"
+             data-executive-excel-url="{{ url_for('upr.analysis_global_plan_executive_xlsx') }}">
         <div class="upri-narr__head">
             <div class="upri-card__text">
                 <h3 id="upri-gp-h" class="upri-intro__title">{{ L.gp_title }}</h3>
@@ -161,6 +162,7 @@
         </div>
         <p class="upri-gp-year-hint">{{ _('Defaults to the immediate plan year (y0). Later years in the same Unified Plan are optional horizon figures.') }}</p>
         <div class="upri-seg" role="group" aria-label="{{ L.gp_title }}" id="upri-gp-sections">
+            <button type="button" class="upri-seg__btn{% if upri_gp_section == 'executive' %} is-active{% endif %}" data-upri-gp-section="executive" aria-pressed="{{ 'true' if upri_gp_section == 'executive' else 'false' }}">{{ L.gp_section_executive }}</button>
             <button type="button" class="upri-seg__btn{% if upri_gp_section == 'overview' %} is-active{% endif %}" data-upri-gp-section="overview" aria-pressed="{{ 'true' if upri_gp_section == 'overview' else 'false' }}">{{ L.gp_section_overview }}</button>
             <button type="button" class="upri-seg__btn{% if upri_gp_section == 'secretariat' %} is-active{% endif %}" data-upri-gp-section="secretariat" aria-pressed="{{ 'true' if upri_gp_section == 'secretariat' else 'false' }}">{{ L.gp_section_secretariat }}</button>
             <button type="button" class="upri-seg__btn{% if upri_gp_section == 'pns' %} is-active{% endif %}" data-upri-gp-section="pns" aria-pressed="{{ 'true' if upri_gp_section == 'pns' else 'false' }}">{{ L.gp_section_pns }}</button>
@@ -172,6 +174,10 @@
             <button type="button" class="upri-seg__btn{% if upri_gp_section == 'emergencies' %} is-active{% endif %}" data-upri-gp-section="emergencies" aria-pressed="{{ 'true' if upri_gp_section == 'emergencies' else 'false' }}">{{ L.gp_section_emergencies }}</button>
             <button type="button" class="upri-seg__btn{% if upri_gp_section == 'countries' %} is-active{% endif %}" data-upri-gp-section="countries" aria-pressed="{{ 'true' if upri_gp_section == 'countries' else 'false' }}">{{ L.gp_section_countries }}</button>
             <button type="button" class="upri-seg__btn{% if upri_gp_section == 'prioritisation' %} is-active{% endif %}" data-upri-gp-section="prioritisation" aria-pressed="{{ 'true' if upri_gp_section == 'prioritisation' else 'false' }}">{{ L.gp_section_prioritisation }}</button>
+        </div>
+        <div class="upri-exec-export" id="upri-exec-export"{% if upri_gp_section != 'executive' %} hidden{% endif %}>
+            <button type="button" class="upri-btn" data-upri-exec-pdf>{{ _('Download PDF') }}</button>
+            <a class="upri-btn" id="upri-exec-excel" href="{{ url_for('upr.analysis_global_plan_executive_xlsx') }}">{{ _('Download Excel') }}</a>
         </div>
 
         <div id="upri-gp-loading" class="upri-state upri-state--compact" hidden>
@@ -248,6 +254,7 @@ window.UprAnalysisConfig = {
     narrativeUrl: {{ url_for('upr.analysis_narrative')|tojson }},
     flowUrl: {{ url_for('upr.analysis_flows')|tojson }},
     globalPlanUrl: {{ url_for('upr.analysis_global_plan')|tojson }},
+    executiveExcelUrl: {{ url_for('upr.analysis_global_plan_executive_xlsx')|tojson }},
     logoUrl: {{ url_for('static', filename='IFRC_logo_square.svg')|tojson }},
     pdf: {
         html2canvas: {{ url_for('static', filename='libs/html2canvas.min.js')|tojson }},

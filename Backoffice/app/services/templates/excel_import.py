@@ -1164,7 +1164,8 @@ class TemplateExcelImportMixin(TemplateExcelMatrixMixin):
             row_data = cls._row_dict_from_sheet(headers, row)
             rows_buffer.append((row_idx, row_data))
             item_type = (row_data.get('item_type') or 'indicator')
-            if item_type == 'indicator':
+            raw_bank = row_data.get('indicator_bank_id')
+            if item_type == 'indicator' or _parse_int_like(raw_bank) is not None:
                 raw_ib = row_data.get('indicator_bank_id')
                 parsed_ib = _parse_int_like(raw_ib)
                 if parsed_ib is not None:
@@ -1214,7 +1215,18 @@ class TemplateExcelImportMixin(TemplateExcelMatrixMixin):
                     errors.append(error_msg)
                     continue
 
-                item_type = str(row_data.get('item_type') or 'indicator').strip().lower()
+                from app.models.item_types import normalize_legacy
+                raw_item_type = str(row_data.get('item_type') or 'indicator').strip().lower()
+                raw_data_type = row_data.get('type')
+                item_type = normalize_legacy(raw_item_type, raw_data_type) or raw_item_type
+                if item_type in (
+                    'text', 'textarea', 'number', 'percentage', 'yesno',
+                    'single_choice', 'multiple_choice', 'date', 'datetime', 'blank',
+                ):
+                    row_data['type'] = item_type
+                # Legacy indicator rows required a bank id. Linking is now optional,
+                # but a bank id that is present must still refer to a real row.
+                legacy_indicator = raw_item_type == 'indicator'
                 item_label = str(row_data.get('label') or '').strip()
                 item_order = float(row_data['order']) if row_data['order'] is not None else 0.0
                 parsed_ib_for_mismatch = _parse_int_like(row_data.get('indicator_bank_id'))
@@ -1281,7 +1293,7 @@ class TemplateExcelImportMixin(TemplateExcelMatrixMixin):
                     cls._apply_item_config_from_import(existing_item, item_type, row_data.get('config'))
 
                     # Validate indicator_bank_id (only meaningful for indicator items)
-                    if item_type == 'indicator':
+                    if legacy_indicator:
                         raw_ib = row_data.get('indicator_bank_id')
                         parsed_ib = _parse_int_like(raw_ib)
                         if parsed_ib is None:
@@ -1310,12 +1322,24 @@ class TemplateExcelImportMixin(TemplateExcelMatrixMixin):
                                 ['missing_or_invalid_indicator_bank_id', 'missing_indicator_bank_reference'],
                             )
                     else:
-                        # Non-indicator: clear any stale indicator import issues
-                        existing_item.config = _clear_import_issue_codes(
-                            existing_item.config,
-                            ['missing_or_invalid_indicator_bank_id', 'missing_indicator_bank_reference'],
-                        )
-                        existing_item.indicator_bank_id = _parse_int_like(row_data.get('indicator_bank_id'))
+                        parsed_optional = _parse_int_like(row_data.get('indicator_bank_id'))
+                        if parsed_optional is not None and parsed_optional not in existing_indicator_bank_ids:
+                            existing_item.indicator_bank_id = None
+                            existing_item.config = _ensure_import_issue(
+                                existing_item.config,
+                                code='missing_indicator_bank_reference',
+                                message=(
+                                    f'Item references missing Indicator Bank ID {parsed_optional}. '
+                                    'The standard-indicator link was not saved.'
+                                ),
+                                meta={'raw_indicator_bank_id': row_data.get('indicator_bank_id'), 'parsed_indicator_bank_id': parsed_optional},
+                            )
+                        else:
+                            existing_item.config = _clear_import_issue_codes(
+                                existing_item.config,
+                                ['missing_or_invalid_indicator_bank_id', 'missing_indicator_bank_reference'],
+                            )
+                            existing_item.indicator_bank_id = parsed_optional
                     existing_item.type = row_data.get('type')
                     existing_item.unit = row_data.get('unit')
                     existing_item.validation_condition = row_data.get('validation_condition')
@@ -1354,7 +1378,7 @@ class TemplateExcelImportMixin(TemplateExcelMatrixMixin):
                             f"row {row_idx} CREATE NEW label={item_label!r}: "
                             f"parsed_config={cls._summarize_matrix_config_for_log(config_payload if isinstance(config_payload, dict) else {})}"
                         )
-                    if item_type == 'indicator':
+                    if legacy_indicator:
                         raw_ib = row_data.get('indicator_bank_id')
                         parsed_ib = _parse_int_like(raw_ib)
                         if parsed_ib is None:
@@ -1380,7 +1404,20 @@ class TemplateExcelImportMixin(TemplateExcelMatrixMixin):
                                 ['missing_or_invalid_indicator_bank_id', 'missing_indicator_bank_reference'],
                             )
                     else:
-                        parsed_indicator_bank_id = _parse_int_like(row_data.get('indicator_bank_id'))
+                        parsed_optional = _parse_int_like(row_data.get('indicator_bank_id'))
+                        if parsed_optional is not None and parsed_optional not in existing_indicator_bank_ids:
+                            parsed_indicator_bank_id = None
+                            config_payload = _ensure_import_issue(
+                                config_payload,
+                                code='missing_indicator_bank_reference',
+                                message=(
+                                    f'Item references missing Indicator Bank ID {parsed_optional}. '
+                                    'The standard-indicator link was not saved.'
+                                ),
+                                meta={'raw_indicator_bank_id': row_data.get('indicator_bank_id'), 'parsed_indicator_bank_id': parsed_optional},
+                            )
+                        else:
+                            parsed_indicator_bank_id = parsed_optional
 
                     # Create new item
                     new_item = FormItem(

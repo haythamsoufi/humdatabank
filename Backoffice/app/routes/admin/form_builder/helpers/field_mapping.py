@@ -98,11 +98,18 @@ def _blocking_incompatibilities(
 ) -> List[str]:
     """Differences that make carrying data across impossible (different storage shape)."""
     if isinstance(draft_row, FormItem) and isinstance(published_row, FormItem):
+        from app.models.item_types import family
+
         draft_type = (draft_row.item_type or '').strip().lower()
         pub_type = (published_row.item_type or '').strip().lower()
-        if draft_type != pub_type:
+        draft_family = family(draft_type)
+        pub_family = family(pub_type)
+        # Number vs text is a data-type warning, not a block. Only a different
+        # storage shape (field vs matrix vs document vs plugin) blocks linking.
+        if draft_family != pub_family:
             return [
-                f"Item type mismatch: draft is '{draft_type}', published is '{pub_type}'. "
+                f"Item kind mismatch: draft is '{draft_type}' ({draft_family or 'unknown'}), "
+                f"published is '{pub_type}' ({pub_family or 'unknown'}). "
                 'Data of one kind of field cannot be carried onto another kind.'
             ]
     elif isinstance(draft_row, FormSection) and isinstance(published_row, FormSection):
@@ -123,8 +130,14 @@ def _type_mismatch_warnings(
     """Differences that still allow linking but need an explicit confirmation."""
     warnings: List[str] = []
     if isinstance(draft_row, FormItem) and isinstance(published_row, FormItem):
-        draft_dtype = (draft_row.type or '').strip().lower()
-        pub_dtype = (published_row.type or '').strip().lower()
+        from app.models.item_types import data_type_of
+
+        draft_dtype = (
+            data_type_of(draft_row.item_type, draft_row.type) or (draft_row.type or '')
+        ).strip().lower()
+        pub_dtype = (
+            data_type_of(published_row.item_type, published_row.type) or (published_row.type or '')
+        ).strip().lower()
         if draft_dtype != pub_dtype:
             warnings.append(
                 f"Data type differs: draft is '{draft_dtype or 'unset'}', "

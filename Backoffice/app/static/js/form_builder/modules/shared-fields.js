@@ -23,7 +23,6 @@ export const SharedFields = {
 		// `data-field-type="label"` input (e.g. matrix row headers) when multiple exist.
 		const resolveActiveLabelField = () => {
 			const t = (window.ItemModal && window.ItemModal.currentItemType) ? window.ItemModal.currentItemType : null;
-			if (t === 'indicator') return root.querySelector('#item-indicator-label');
 			if (t === 'question') return root.querySelector('#item-question-label');
 			if (t === 'document_field') return root.querySelector('#item-document-label');
 			if (t === 'matrix') return root.querySelector('#item-matrix-label');
@@ -43,7 +42,6 @@ export const SharedFields = {
 		};
 		const resolveActiveDefinitionField = () => {
 			const t = (window.ItemModal && window.ItemModal.currentItemType) ? window.ItemModal.currentItemType : null;
-			if (t === 'indicator') return root.querySelector('#item-indicator-definition');
 			if (t === 'question') return root.querySelector('#item-question-definition');
 			return null;
 		};
@@ -71,7 +69,6 @@ export const SharedFields = {
 
 		const resolveActiveLabelField = () => {
 			const t = (window.ItemModal && window.ItemModal.currentItemType) ? window.ItemModal.currentItemType : null;
-			if (t === 'indicator') return root.querySelector('#item-indicator-label:not([disabled])');
 			if (t === 'question') return root.querySelector('#item-question-label:not([disabled])');
 			if (t === 'document_field') return root.querySelector('#item-document-label:not([disabled])');
 			if (t === 'matrix') return root.querySelector('#item-matrix-label:not([disabled])');
@@ -89,7 +86,6 @@ export const SharedFields = {
 		};
 		const resolveActiveDefinitionField = () => {
 			const t = (window.ItemModal && window.ItemModal.currentItemType) ? window.ItemModal.currentItemType : null;
-			if (t === 'indicator') return root.querySelector('#item-indicator-definition:not([disabled])');
 			if (t === 'question') {
 				// Prefer the visible rich-text editor for Blank/Note; keep the
 				// carrier textarea in sync even if it was marked disabled.
@@ -112,19 +108,6 @@ export const SharedFields = {
 		if (activeLabelField && sharedLabel) {
 			sharedLabel.value = activeLabelField.value;
 		}
-		// Indicator custom label override: keep explicit override field in sync so AJAX form snapshots
-		// always include it (independent of submit-handler ordering).
-		try {
-			const t = (window.ItemModal && window.ItemModal.currentItemType) ? window.ItemModal.currentItemType : null;
-			if (t === 'indicator') {
-				const override = root.querySelector('#item-modal-indicator-label-override');
-				if (override && activeLabelField) {
-					override.value = activeLabelField.value || '';
-					// Ensure it submits under the expected name
-					override.setAttribute('name', 'indicator_label_override');
-				}
-			}
-		} catch (_e) {}
 		const activeDescriptionField = resolveActiveDescriptionField();
 		if (activeDescriptionField && sharedDescription) {
 			sharedDescription.value = activeDescriptionField.value;

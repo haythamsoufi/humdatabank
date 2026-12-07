@@ -1,6 +1,30 @@
 /** Shared matrix helpers used across submodules. */
 
 export const ROW_TOTAL_COLUMN_NAME = 'Total';
+export const EMERGENCY_LOOKUP_ID = 'emergency_operations';
+
+/**
+ * Appeal code from either catalogue form: "CODE Name" or the older "Name (CODE)".
+ * A trailing "(part of PARENT)" is ignored so it is not read as the appeal code.
+ */
+export function appealCodeFromLabel(value) {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    const part = text.match(/\(part of [A-Za-z0-9]+\)\s*$/i);
+    const body = part ? text.slice(0, part.index).trim() : text;
+    const codeFirst = body.match(/^([A-Z][A-Z0-9]{4,})\b/);
+    if (codeFirst) return codeFirst[1].toUpperCase();
+    const nameFirst = body.match(/\(([A-Z][A-Z0-9]{4,})\)\s*$/);
+    if (nameFirst) return nameFirst[1].toUpperCase();
+    return '';
+}
+
+/** Appeal code on a search option: explicit code, lookup id, then the display label. */
+export function optionEmergencyCode(option) {
+    return appealCodeFromLabel(option?.data?.code)
+        || appealCodeFromLabel(option?.id)
+        || appealCodeFromLabel(option?.value);
+}
 
 /**
  * Index among data columns where the row-total column is rendered.

@@ -151,7 +151,7 @@ def is_public_indicator(kobo_name: str, label: str, item_type: str, question_typ
         return False
     if is_overview_reach(kobo_name, label):
         return False
-    if item_type == "indicator":
+    if item_type in {"indicator", "number", "percentage", "integer", "currency", "yesno"}:
         return True
     if question_type == "yesno" and "_ind_" in (kobo_name or ""):
         return True

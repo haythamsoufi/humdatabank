@@ -24,9 +24,14 @@
 
   /**
    * Tab button without count badge (settings, account settings, secretariat sub-tabs).
+   * Chip tabs (.tab-chip) keep their border in CSS and only flip aria-selected.
    */
   function setStripButtonActive(btn, active) {
     if (!btn) return;
+    if (btn.classList.contains('tab-chip')) {
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      return;
+    }
     if (active) {
       removeAll(btn, C.inactive);
       addAll(btn, C.active);
@@ -37,9 +42,14 @@
   }
 
   /**
-   * Class string for tabs built in JS. Must match admin_underline_tab_btn_classes.
+   * Class string for tabs built in JS.
+   * size "chip" matches admin_chip_tab_btn_classes (selected state is aria-selected).
+   * Otherwise matches admin_underline_tab_btn_classes.
    */
   function buttonClasses(active, size) {
+    if (size === 'chip') {
+      return 'tab-chip settings-tab inline-flex items-center whitespace-nowrap cursor-pointer';
+    }
     var compact = size === 'compact';
     return 'settings-tab inline-flex items-center whitespace-nowrap text-sm font-medium border-b-2 transition-colors'
       + (compact ? ' py-2 px-3' : ' py-3 px-4 cursor-pointer')

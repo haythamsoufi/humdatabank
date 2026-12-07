@@ -1,0 +1,28 @@
+{# Toggle binding the item's label/description to the linked indicator (not a one-time copy). #}
+{% macro use_indicator_name_btn() %}
+<button type="button"
+        class="item-link-use-name-btn item-link-bind-btn hidden shrink-0"
+        title="{{ _('Use the linked indicator name as this label')|forceescape }}"
+        aria-pressed="false"
+        data-off-label="{{ _('Use indicator name')|forceescape }}"
+        data-on-label="{{ _('Using indicator name')|forceescape }}"
+        data-off-title="{{ _('Use the linked indicator name as this label')|forceescape }}"
+        data-on-title="{{ _('Using the indicator name. Click to enter custom text.')|forceescape }}">
+    <i class="fas fa-link" aria-hidden="true"></i>
+    <span class="item-link-bind-label">{{ _('Use indicator name') }}</span>
+</button>
+{% endmacro %}
+
+{% macro use_indicator_definition_btn() %}
+<button type="button"
+        class="item-link-use-definition-btn item-link-bind-btn hidden shrink-0"
+        title="{{ _('Use the linked indicator definition as this description')|forceescape }}"
+        aria-pressed="false"
+        data-off-label="{{ _('Use indicator description')|forceescape }}"
+        data-on-label="{{ _('Using indicator description')|forceescape }}"
+        data-off-title="{{ _('Use the linked indicator definition as this description')|forceescape }}"
+        data-on-title="{{ _('Using the indicator description. Click to enter custom text.')|forceescape }}">
+    <i class="fas fa-link" aria-hidden="true"></i>
+    <span class="item-link-bind-label">{{ _('Use indicator description') }}</span>
+</button>
+{% endmacro %}

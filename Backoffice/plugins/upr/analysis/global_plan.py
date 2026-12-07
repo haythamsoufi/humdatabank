@@ -42,6 +42,7 @@ UNDISAGG_THEME = "Total"
 THEME_CODES = (*THEME_BREAKDOWN, UNDISAGG_THEME)
 ENTITY_ORDER = ("HNS", "PNS", "IFRC Secretariat")
 SECTION_IDS = (
+    "executive",
     "overview",
     "secretariat",
     "pns",

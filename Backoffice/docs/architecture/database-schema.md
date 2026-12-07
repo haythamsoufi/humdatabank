@@ -532,7 +532,7 @@ flowchart LR
 | `section_id` | `INTEGER` | no |  | `form_section.id` |
 | `version_id` | `INTEGER` | no |  | `form_template_version.id` |
 | `template_id` | `INTEGER` | yes |  | `form_template.id` |
-| `item_type` | `VARCHAR(100)` | no |  | — |
+| `item_type` | `VARCHAR(100)` | no |  | — | Data type (`number`, `yesno`, `text`, ...) or a structural kind (`matrix`, `document_field`, `image`, `plugin_*`). Legacy rows may still say `indicator` or `question` until `data_type_form_items` runs. `type` mirrors the data type. `indicator_bank_id` is an optional standard-indicator link. |
 | `stable_key` | `VARCHAR(36)` | yes |  | — |
 | `label` | `TEXT` | no |  | — |
 | `order` | `FLOAT` | no |  | — |

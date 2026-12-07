@@ -27,6 +27,8 @@ Plugins are written by different people, teams and AI agents. Everything below i
 | 11 | The id is listed in `BUNDLED_PLUGIN_IDS` in `plugins/metadata.py` (any plugin folder committed to the repo ships with the image). Add it to `FIRST_PARTY_PLUGIN_IDS` only when it is first-party. | `bundled` | `test_first_party_plugins.py` |
 | 12 | Core code never imports `plugins.*`. Add an extension point on `BasePlugin` instead. | `test_core_plugin_boundary.py` | |
 
+Plugins that create template fields should store the data type on `FormItem.item_type` (`number`, `text`, `yesno`, ...) and set `type` to the same value. Use `app.models.item_types.canonical_field_type`. Put a standard indicator on `indicator_bank_id` when the measurement type matches. `plugin_*` item types are unchanged. Core does not import plugins; plugins may import `app.models.item_types`.
+
 Also required by repository-wide CI, not by this contract: no inline `<script>` / `onclick` in templates, no `|safe` on request or DB values, `SafeDom` for DOM writes, Tailwind rebuilt (`npm run build:css`) after adding utility classes, Alembic migrations for schema changes (plugin models under `plugins/` still need a migration in `Backoffice/migrations/`).
 
 ### Run the checks locally

@@ -319,6 +319,249 @@ def _update_indicator_fields(indicator, form, request_form):
         indicator.config['allowed_disaggregation_options'] = allowed_options if allowed_options else ["total"]
         indicator.config['age_groups_config'] = age_config
 
+    from app.models.item_types import canonical_field_type
+    stored = canonical_field_type(indicator.type, fallback='number')
+    indicator.type = stored
+    indicator.item_type = stored
+
+
+def _clear_indicator_link(item):
+    item.indicator_bank_id = None
+    item.indicator_type_id = None
+    item.indicator_unit_id = None
+
+
+def _apply_optional_indicator_link(item, request_form):
+    """Save or clear the standard-indicator link posted with any item.
+
+    Absent key leaves the current link alone (older clients). An empty value
+    unlinks. Data fields must match the bank measurement type; matrix, document
+    and plugin items accept any bank row. Display-only items (notes, images)
+    cannot be linked.
+    """
+    if 'indicator_bank_id' not in request_form:
+        return
+    from app.models.item_types import bank_link_compatible, can_link_indicator
+    raw = request_form.get('indicator_bank_id')
+    bank_id = None
+    with suppress(ValueError, TypeError):
+        if raw not in (None, '', 'None'):
+            bank_id = int(raw)
+    if not bank_id:
+        _clear_indicator_link(item)
+        return
+    if not can_link_indicator(item.item_type, getattr(item, 'type', None)):
+        _clear_indicator_link(item)
+        return
+    bank = IndicatorBank.query.get(bank_id)
+    if bank is None:
+        flash('Standard indicator was not found. The link was not saved.', 'warning')
+        return
+    if not bank_link_compatible(item.item_type, bank.type, getattr(item, 'type', None)):
+        _clear_indicator_link(item)
+        flash(
+            'The standard indicator was not linked because its measurement type '
+            'does not match this item.',
+            'warning',
+        )
+        return
+    item.indicator_bank_id = bank.id
+    item.indicator_type_id = bank.indicator_type_id
+    item.indicator_unit_id = bank.indicator_unit_id
+    # Only data fields carry a unit of their own.
+    from app.models.item_types import family as _family
+    if _family(item.item_type) == 'field' and not (item.unit or '').strip() and bank.unit:
+        item.unit = bank.unit
+
+
+def _apply_default_value(item, request_form):
+    """Save the optional default value of a number or percentage field.
+
+    A literal or a template variable like ``[var_name]``, used to prefill a blank,
+    never-saved assignment. It depends on the data type only, never on a standard-indicator
+    link. A missing key leaves the stored value alone (older clients); an empty value
+    clears it; a field whose type cannot carry a default drops any stored one.
+    """
+    from app.models.item_types import supports_default_value
+    cfg = dict(item.config) if isinstance(item.config, dict) else {}
+    if not supports_default_value(item.item_type, getattr(item, 'type', None)):
+        if cfg.get('default_value') is not None:
+            cfg['default_value'] = None
+            item.config = cfg
+        return
+    if 'default_value' in request_form:
+        raw_default = (request_form.get('default_value') or '').strip()
+        cfg['default_value'] = raw_default or None
+        item.config = cfg
+
+
+def _apply_indicator_reporting_settings(item, request_form):
+    """Save disaggregation and age groups of a linked field.
+
+    Only a field with a standard-indicator link whose data type the indicator
+    entry widget can render carries these settings. A missing key leaves the
+    stored value alone (older clients); a unit that cannot be disaggregated
+    forces ``total``. The default value is separate (``_apply_default_value``).
+    """
+    if getattr(item, 'widget_family', None) != 'indicator' or not item.indicator_bank_id:
+        return
+    from app.utils.indicators.indicator_utils import supports_disaggregation
+    bank = IndicatorBank.query.get(item.indicator_bank_id)
+    if bank is None:
+        return
+
+    cfg = dict(item.config) if isinstance(item.config, dict) else {}
+
+    if not supports_disaggregation(bank.unit, bank.type):
+        cfg['allowed_disaggregation_options'] = ['total']
+        cfg['age_groups_config'] = None
+    else:
+        options = request_form.getlist('allowed_disaggregation_options') if hasattr(request_form, 'getlist') else []
+        if options:
+            cfg['allowed_disaggregation_options'] = options
+        elif 'allowed_disaggregation_options' not in cfg:
+            cfg['allowed_disaggregation_options'] = ['total']
+        if 'age_groups_config' in request_form:
+            cfg['age_groups_config'] = (request_form.get('age_groups_config') or '').strip() or None
+    item.config = cfg
+
+
+def _enforce_indicator_reporting_rules(item):
+    """Keep a linked field's reporting options inside what its indicator can support.
+
+    Sex / age / sex-and-age modes and indirect reach are head-counts, so they exist only
+    for a ``number`` indicator measured in People, Staff or Volunteers. Age groups are
+    further limited to People. A percentage, yes/no, text or date indicator, or a number
+    in any other unit, reports a single value. The item modal already hides these controls;
+    this keeps a stale, forged or AI-written config from storing them anyway.
+
+    Runs after ``_update_item_config`` because that call rewrites ``indirect_reach``.
+    Unlinked items and items the indicator widget cannot render are not touched.
+    """
+    if getattr(item, 'widget_family', None) != 'indicator' or not item.indicator_bank_id:
+        return
+    bank = IndicatorBank.query.get(item.indicator_bank_id)
+    if bank is None:
+        return
+    from app.utils.indicators.indicator_utils import supports_disaggregation
+
+    cfg = dict(item.config) if isinstance(item.config, dict) else {}
+    if supports_disaggregation(bank.unit, bank.type):
+        if (bank.unit or '').strip().lower() != 'people':
+            cfg['age_groups_config'] = None
+    else:
+        cfg['allowed_disaggregation_options'] = ['total']
+        cfg['age_groups_config'] = None
+        cfg['indirect_reach'] = False
+    item.config = cfg
+
+
+_BREAKDOWN_MODES = frozenset({'sex', 'age', 'sex_age'})
+
+
+def widget_switch_notice(item, previous_widget):
+    """Tell the admin when linking or unlinking changed how existing answers are entered.
+
+    A data field with a standard-indicator link uses the indicator entry widget; without
+    one it uses the question widget. Saved answers are never rewritten here. The question
+    widget shows a field as one value, so a sex/age breakdown stays stored but is only
+    shown while the item is linked, and the next entry-form save of an unlinked item
+    replaces it with the total. Returns None when nothing needs saying.
+    """
+    current = getattr(item, 'widget_family', None)
+    if not item.id or not previous_widget or current == previous_widget:
+        return None
+    if current not in ('indicator', 'question') or previous_widget not in ('indicator', 'question'):
+        return None
+
+    from app.models.forms import FormData, RepeatGroupData
+
+    saved = 0
+    breakdowns = 0
+    for model in (FormData, RepeatGroupData):
+        saved += model.query.filter(model.form_item_id == item.id).count()
+        rows = (
+            model.query.with_entities(model.disagg_data)
+            .filter(model.form_item_id == item.id, model.disagg_data.isnot(None))
+            .limit(5000)
+            .all()
+        )
+        breakdowns += sum(
+            1 for (payload,) in rows
+            if isinstance(payload, dict) and payload.get('mode') in _BREAKDOWN_MODES
+        )
+    if not saved:
+        return None
+
+    if current == 'question':
+        message = (
+            f"{saved} saved answer(s) were kept. The item no longer uses the indicator widget, "
+            "so it is entered as a single value."
+        )
+        if breakdowns:
+            message += (
+                f" {breakdowns} of them have a sex/age breakdown that stays stored but is hidden, "
+                "and the next time that form is saved it is replaced by the total."
+            )
+        return message
+    return (
+        f"{saved} saved answer(s) were kept and are shown as totals. "
+        "Disaggregation applies to answers entered from now on."
+    )
+
+
+def _use_bank_label_when_empty(item):
+    """A linked field with no label of its own shows the standard indicator name."""
+    if (item.label or '').strip() or not item.indicator_bank_id:
+        return
+    bank = IndicatorBank.query.get(item.indicator_bank_id)
+    if bank is not None:
+        item.label = bank.name
+
+
+def _request_flag(request_form, key):
+    raw = request_form.get(key)
+    if isinstance(raw, bool):
+        return raw
+    return str(raw or '').strip().lower() in ('1', 'true', 'on', 'yes')
+
+
+def _apply_indicator_text_binding(item, request_form):
+    """Keep the item's label/description tied to the linked indicator, or custom.
+
+    ``use_indicator_name`` / ``use_indicator_definition`` are posted by the item
+    modal. When on, display uses the bank text (and its translations) instead of
+    a copied snapshot. Custom text in the modal turns the flag off.
+    """
+    if not isinstance(item.config, dict):
+        item.config = {}
+    cfg = item.config
+    linked = bool(item.indicator_bank_id)
+    if not linked:
+        cfg['use_indicator_name'] = False
+        cfg['use_indicator_definition'] = False
+        return
+    if 'use_indicator_name' in request_form:
+        cfg['use_indicator_name'] = _request_flag(request_form, 'use_indicator_name')
+    if 'use_indicator_definition' in request_form:
+        cfg['use_indicator_definition'] = _request_flag(request_form, 'use_indicator_definition')
+    if not cfg.get('use_indicator_name') and not cfg.get('use_indicator_definition'):
+        return
+    bank = getattr(item, 'indicator_bank', None) or IndicatorBank.query.get(item.indicator_bank_id)
+    if bank is None:
+        return
+    if cfg.get('use_indicator_name'):
+        item.label = bank.name or item.label or ''
+        item.label_translations = None
+    if cfg.get('use_indicator_definition'):
+        text = bank.definition or ''
+        if getattr(item, 'is_field', False):
+            item.definition = text
+            item.definition_translations = None
+        else:
+            item.description = text
+            item.description_translations = None
+
 
 def _update_question_fields(question, form, request_form):
     """Update question-specific fields"""
@@ -329,15 +572,21 @@ def _update_question_fields(question, form, request_form):
     else:
         question.definition = raw_definition
 
-    # For blank/note questions, allow empty label; for others, provide default
-    question_label = form.label.data
-    if not question_label and form.question_type.data != 'blank':
-        question_label = 'Question'  # Only provide default for non-blank questions
-    question.label = question_label or ''  # Allow empty label for blank questions
+    question.label = form.label.data or ''  # Allow empty label for blank questions
 
-    # Handle question type and unit
-    question.type = form.question_type.data
+    # Handle question type and unit. item_type stores the same data type.
+    from app.models.item_types import canonical_field_type
+    question.type = canonical_field_type(form.question_type.data, fallback='text')
+    question.item_type = question.type
     question.unit = form.unit.data if hasattr(form, 'unit') else None
+    _apply_optional_indicator_link(question, request_form)
+    # A linked field with no label takes the indicator name; otherwise non-blank
+    # questions fall back to a generic label (blank/note items may stay empty).
+    _use_bank_label_when_empty(question)
+    if not question.label and form.question_type.data != 'blank':
+        question.label = 'Question'
+    _apply_default_value(question, request_form)
+    _apply_indicator_reporting_settings(question, request_form)
 
     # Helper to read possibly-prefixed fields
     field_prefix = f"{form.prefix}-" if getattr(form, 'prefix', None) else ''

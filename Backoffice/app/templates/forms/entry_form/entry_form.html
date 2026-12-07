@@ -1246,22 +1246,18 @@
                                                     {# Render current non-document field #}
                                                     {% set is_sub_item = field.is_sub_item %}
                                                     {% set is_dynamic_indicator = (field.dynamic_assignment_id is defined) and field.dynamic_assignment_id %}
-                                                    {# Unified FormItem approach - determine field type using item_type or legacy hasattr checks #}
-                                                    {% if hasattr(field, 'item_type') %}
-                                                        {% set unified_item_type = field.item_type %}
-                                                        {% set unified_item_id = field.id %}
-                                                        {% set is_unified_indicator = unified_item_type == 'indicator' %}
-                                                        {% set is_unified_question = unified_item_type == 'question' %}
-                                                        {% set is_unified_document = unified_item_type == 'document_field' %}
-                                                        {% set is_unified_matrix = unified_item_type == 'matrix' %}
+                                                    {# data-item-type stays indicator/question so entry-form scripts keep their widget contract. The stored item_type is the data type. #}
+                                                    {% set unified_item_id = field.id %}
+                                                    {% set is_unified_indicator = field.is_indicator or is_dynamic_indicator %}
+                                                    {% set is_unified_question = field.is_question %}
+                                                    {% set is_unified_matrix = field.item_type == 'matrix' %}
+                                                    {% set is_unified_document = field.item_type == 'document_field' %}
+                                                    {% if is_unified_indicator %}
+                                                        {% set unified_item_type = 'indicator' %}
+                                                    {% elif is_unified_question %}
+                                                        {% set unified_item_type = 'question' %}
                                                     {% else %}
-                                                        {# Legacy approach for backward compatibility #}
-                                                        {% set unified_item_type = 'indicator' if (field.is_indicator or is_dynamic_indicator) else ('question' if field.is_question else ('matrix' if field.item_type == 'matrix' else 'document_field')) %}
-                                                        {% set unified_item_id = field.id %}
-                                                        {% set is_unified_indicator = field.is_indicator or is_dynamic_indicator %}
-                                                        {% set is_unified_question = field.is_question %}
-                                                        {% set is_unified_matrix = field.item_type == 'matrix' %}
-                                                        {% set is_unified_document = not is_unified_indicator and not is_unified_question and not is_unified_matrix %}
+                                                        {% set unified_item_type = field.item_type %}
                                                     {% endif %}
                                                     <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item else '' }} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
                                                          data-item-id="{{ unified_item_id }}"

@@ -17,6 +17,7 @@ export const HiddenControlsMixin = {
             if (el.tagName.toLowerCase() === 'input' && el.type === 'hidden') return;
             if (el.type === 'submit') return;
             if (el.classList && el.classList.contains('sr-only')) return;
+            if (el.closest('[data-fb-keep-enabled]')) return;
 
             const hidden = isActuallyHidden(el);
             if (hidden) {

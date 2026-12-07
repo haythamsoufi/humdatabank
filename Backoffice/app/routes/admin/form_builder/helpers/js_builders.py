@@ -5,7 +5,7 @@ from app import db
 from app.models import FormSection, FormItem, FormPage, IndicatorBank, LookupList, QuestionType, Sector, SubSector
 from app.models.core import Country
 from app.models.organization import NationalSociety
-from app.forms.form_builder import IndicatorForm, QuestionForm, DocumentFieldForm
+from app.forms.form_builder import QuestionForm, DocumentFieldForm
 from app.models import FormTemplateVersion
 from sqlalchemy import cast, String, inspect
 from config.config import Config
@@ -168,7 +168,7 @@ def _build_section_data_for_js(section_obj, all_sections):
             'archived': form_item_obj.archived,  # Include archived flag
             'allowed_disaggregation_options': form_item_obj.allowed_disaggregation_options if form_item_obj.is_indicator else None,
             'age_groups_config': form_item_obj.age_groups_config if form_item_obj.is_indicator else None,
-            'default_value': (form_item_obj.config.get('default_value') if (form_item_obj.is_indicator and isinstance(form_item_obj.config, dict)) else None),
+            'default_value': (form_item_obj.config.get('default_value') if isinstance(form_item_obj.config, dict) else None),
             'relevance_condition': form_item_obj.relevance_condition,
             'validation_condition': form_item_obj.validation_condition,
             'validation_message': form_item_obj.validation_message,
@@ -242,7 +242,6 @@ def _build_section_data_for_js(section_obj, all_sections):
 def _build_section_items_for_template(section_obj, all_sections, all_template_items_for_js):
     """Build section items for template rendering"""
     form_items_with_forms = []
-    indicators_with_forms = []
     questions_with_forms = []
     document_fields_with_forms = []
 
@@ -253,24 +252,9 @@ def _build_section_items_for_template(section_obj, all_sections, all_template_it
         if form_item_obj is None:
             continue
 
-        # Create edit forms based on item type
-        if form_item_obj.is_indicator:
-            edit_form_instance = IndicatorForm(obj=form_item_obj, prefix=f"edit_item_{form_item_obj.id}")
-            edit_form_instance.section_id.choices = [(s.id, s.name) for s in all_sections]
-            edit_form_instance.section_id.data = section_obj.id
-            if form_item_obj.allowed_disaggregation_options:
-                edit_form_instance.allowed_disaggregation_options.data = form_item_obj.allowed_disaggregation_options
-            else:
-                edit_form_instance.allowed_disaggregation_options.data = ["total"]
-            edit_form_instance.age_groups_config.data = form_item_obj.age_groups_config
-            edit_form_instance.indicator_bank_id.data = form_item_obj.indicator_bank_id
-
-            indicators_with_forms.append({
-                'indicator': form_item_obj,
-                'form': edit_form_instance
-            })
-
-        elif form_item_obj.is_question:
+        # Create edit forms based on item family. Every data field (number, yes/no, text,
+        # ...) is one kind of row; a standard-indicator link is an optional property of it.
+        if form_item_obj.is_field:
             edit_form_instance = QuestionForm(obj=form_item_obj, prefix=f"edit_item_{form_item_obj.id}")
             edit_form_instance.section_id.choices = [(s.id, s.name) for s in all_sections]
             edit_form_instance.section_id.data = section_obj.id
@@ -395,8 +379,6 @@ def _build_section_items_for_template(section_obj, all_sections, all_template_it
 
     # Build a combined, sorted list for simplified template rendering
     combined = []
-    for x in indicators_with_forms:
-        combined.append({'type': 'indicator', 'item': x['indicator'], 'form': x['form']})
     for x in questions_with_forms:
         combined.append({'type': 'question', 'item': x['question'], 'form': x['form']})
     for x in document_fields_with_forms:
@@ -414,7 +396,6 @@ def _build_section_items_for_template(section_obj, all_sections, all_template_it
 
     return {
         'section': section_obj,
-        'indicators_with_forms': indicators_with_forms,
         'document_fields_with_forms': document_fields_with_forms,
         'questions_with_forms': questions_with_forms,
         'form_items_with_forms': form_items_with_forms,
@@ -520,14 +501,17 @@ def _build_template_data_for_js(template, version_id: int):
                 'name': ib.name,
                 'definition': getattr(ib, 'definition', '') or '',
                 'type': ib.type,
-                'unit': ib.unit if ib.unit else ''
+                'unit': ib.unit if ib.unit else '',
+                # Extra context for the item modal's standard-indicator picker.
+                'code': getattr(ib, 'fdrs_kpi_code', '') or '',
+                'area': getattr(ib, 'area_label', '') or '',
+                'emergency': bool(getattr(ib, 'emergency', False)),
+                'archived': bool(getattr(ib, 'archived', False)),
             })
 
     # Build question type choices
-    question_type_choices_for_js = [
-        (qt.value, 'Blank / Note' if qt.value == 'blank' else qt.value.replace('_', ' ').title())
-        for qt in QuestionType
-    ]
+    from app.models.item_types import data_type_label
+    question_type_choices_for_js = [(qt.value, data_type_label(qt.value)) for qt in QuestionType]
 
     # Build indicator fields configuration
     indicator_fields_config = _build_indicator_fields_config()

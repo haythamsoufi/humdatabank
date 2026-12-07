@@ -2401,3 +2401,38 @@ class TestStableKeyExcelRoundTrip:
         assert item.stable_key is not None
         from app.utils.templates.stable_key import is_valid_stable_key
         assert is_valid_stable_key(item.stable_key)
+
+class TestBoundIndicatorTextExport:
+    """A bound item exports the bank's live text, not the stale stored snapshot."""
+
+    @staticmethod
+    def _item(name=False, definition=False, field=True, bank_id=7, bank=...):
+        from types import SimpleNamespace
+        if bank is ...:
+            bank = SimpleNamespace(name='Volunteers (renamed)', definition='Bank definition')
+        return SimpleNamespace(
+            indicator_bank_id=bank_id,
+            indicator_bank=bank,
+            uses_indicator_name=name,
+            uses_indicator_definition=definition,
+            is_field=field,
+        )
+
+    def test_bound_name_exports_the_current_bank_name(self):
+        out = TemplateExcelService._bound_indicator_text(self._item(name=True))
+        assert out == {'label': 'Volunteers (renamed)'}
+
+    def test_bound_definition_goes_to_definition_for_a_field(self):
+        out = TemplateExcelService._bound_indicator_text(self._item(definition=True))
+        assert out == {'definition': 'Bank definition'}
+
+    def test_bound_definition_goes_to_description_for_a_non_field(self):
+        out = TemplateExcelService._bound_indicator_text(self._item(definition=True, field=False))
+        assert out == {'description': 'Bank definition'}
+
+    def test_an_unbound_item_keeps_its_own_text(self):
+        assert TemplateExcelService._bound_indicator_text(self._item()) == {}
+
+    def test_an_unlinked_item_or_missing_bank_exports_nothing_extra(self):
+        assert TemplateExcelService._bound_indicator_text(self._item(name=True, bank_id=None)) == {}
+        assert TemplateExcelService._bound_indicator_text(self._item(name=True, bank=None)) == {}

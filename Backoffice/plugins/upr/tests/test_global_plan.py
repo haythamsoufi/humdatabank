@@ -284,7 +284,7 @@ def test_views_cover_all_sections():
     }
     assert views["overview"]["has_data"] is True
     assert views["overview"]["kpis"]
-    hero = views["overview"]["visuals"][0]
+    hero = next(item for item in views["overview"]["visuals"] if item["id"] == "gp_overview_hero")
     assert hero["id"] == "gp_overview_hero"
     assert hero["kind"] == "overview"
     assert hero["overview"]["year"] == 2027
@@ -375,3 +375,195 @@ def test_regional_bars_are_percent_stacked_and_nsif_splits_are_pies():
     assert share["chart"]["pie"] is True
     assert share["chart"]["series"][0]["format"] == "money"
     assert share["chart"]["series"][0]["data"] == [250, 0]
+
+
+def test_overview_matches_executive_summary_shapes():
+    payload = aggregate_global_plan(
+        [
+            _master(Entity="HNS", Attribute="SP Breakdown", Area="SP1", ValueNum=600_000_000, Region="Europe"),
+            _master(
+                ISO3="BBB",
+                Country="Benin",
+                Entity="HNS",
+                Attribute="SP Breakdown",
+                Area="SP2",
+                ValueNum=400_000_000,
+                Region="Africa",
+            ),
+            _master(Entity="IFRC Secretariat", Attribute="SP Breakdown", Area="SP1", ValueNum=250_000_000, Region="Europe"),
+            _master(
+                Section="Reach",
+                Indicator="People to be reached",
+                Attribute="SP Breakdown",
+                Area="SP1",
+                ValueNum=9_000_000,
+                Entity="HNS",
+                Region="Europe",
+            ),
+            _master(
+                ISO3="BBB",
+                Country="Benin",
+                Section="Reach",
+                Indicator="People to be reached",
+                Attribute="SP Breakdown",
+                Area="SP2",
+                ValueNum=1_000,
+                Entity="HNS",
+                Region="Africa",
+            ),
+        ],
+        [
+            {"Round": "P27", "ISO3": "AAA", "status": "approved"},
+            {"Round": "P27", "ISO3": "BBB", "status": "approved"},
+        ],
+        countries={
+            "AAA": {"name": "Aland", "region": "Europe"},
+            "BBB": {"name": "Benin", "region": "Africa"},
+        },
+        overlay={"years": {"2027": {"special_purpose_funds": 235_000_000, "new_emergency_appeals_estimate": 250_000_000}}},
+        year=2027,
+    )
+    views = build_global_plan_views(payload)
+    overview = views["overview"]["visuals"]
+    assert [item["id"] for item in overview[:4]] == [
+        "gp_people_share",
+        "gp_geo_million",
+        "gp_ifrc_network",
+        "gp_overview_hero",
+    ]
+
+    people = overview[0]
+    assert people["chart"]["horizontal"] is True
+    assert people["chart"]["stack_type"] == "100%"
+    assert people["chart"]["data_labels"] is True
+    assert people["chart"]["categories"][0][0] == "Response"
+    assert "Disasters" in people["chart"]["categories"][0][1]
+    assert [item["name"] for item in people["chart"]["series"]] == ["Africa", "Europe"]
+    assert people["chart"]["series"][0]["data"][0] == 1000
+
+    geo = _visual(views, "overview", "gp_geo_million")
+    assert geo["kind"] == "table"
+    assert all("Emergency" not in column for column in geo["table"]["columns"])
+    africa = next(row for row in geo["table"]["rows"] if row["cells"][0] == "Africa")
+    assert africa["cells"][1] == "400.0"
+    assert africa["cells"][-1] == "400.0"
+    assert geo["table"]["rows"][-1]["tone"] == "total"
+
+    bars = _visual(views, "overview", "gp_ifrc_network")
+    assert bars["chart"].get("stacked") is False
+    assert [item["format"] for item in bars["chart"]["series"]] == ["million", "million"]
+    assert bars["chart"]["data_labels"] is True
+    assert bars["chart"]["categories"][0] == ["Response", "Emergencies"]
+    assert bars["chart"]["series"][0]["data"][0] == 250_000_000
+    disasters_index = next(
+        index for index, category in enumerate(bars["chart"]["categories"]) if "Disasters" in category[-1]
+    )
+    assert bars["chart"]["series"][0]["data"][disasters_index] == 0
+    assert bars["chart"]["series"][1]["data"][disasters_index] == 400_000_000
+
+    hero = _visual(views, "overview", "gp_overview_hero")
+    assert hero["kind"] == "overview"
+    assert hero["overview"]["total_display"].endswith("B")
+    assert {row["id"] for row in hero["overview"]["rows"]} == {"ifrc", "hns", "pns"}
+
+    matrix = _visual(views, "overview", "gp_funding_matrix")
+    assert matrix["kind"] == "table"
+    assert matrix["wide"] is True
+    tones = [row.get("tone") for row in matrix["table"]["rows"]]
+    assert "section" in tones
+    assert "subtotal" in tones
+    assert tones[-1] == "total"
+    disasters = next(row for row in matrix["table"]["rows"] if "Disasters" in str(row["cells"][0]))
+    assert disasters["cells"][3] == "400.0"
+
+
+def test_executive_summary_is_one_ordered_exportable_view():
+    import io
+
+    from openpyxl import load_workbook
+
+    from plugins.upr.analysis.global_plan_excel import executive_summary_xlsx
+
+    masters = [
+        _master(Entity="HNS", Attribute="SP Breakdown", Area="SP2", ValueNum=400_000_000, Region="Africa"),
+        _master(
+            Section="Reach",
+            Indicator="People to be reached",
+            Attribute="SP Breakdown",
+            Area="SP2",
+            ValueNum=1_000,
+            Entity="HNS",
+            Region="Africa",
+        ),
+    ]
+    masters.extend(
+        _master(Entity="PNS", NS=f"Society {index:02d}", ValueNum=(index + 1) * 1_000_000)
+        for index in range(11)
+    )
+    payload = aggregate_global_plan(
+        masters,
+        [{"Round": "P27", "ISO3": "AAA", "status": "approved"}],
+        countries={"AAA": {"name": "Aland", "region": "Europe"}},
+        overlay={
+            "years": {"2027": {}},
+            "appeals": [
+                {"year": 2027, "name": "Cyclone", "amount_requested": 2_500_000, "amount_funded": 1_000_000},
+                {"year": 2027, "name": "Smaller", "amount_requested": 1_000_000, "amount_funded": 0},
+            ],
+        },
+        year=2027,
+    )
+    views = build_global_plan_views(payload)
+    executive = views["executive"]["visuals"]
+    assert [item["id"] for item in executive] == [
+        "gp_people_share",
+        "gp_geo_million",
+        "gp_ifrc_network",
+        "gp_overview_hero",
+        "gp_funding_matrix",
+        "gp_appeals",
+        "gp_pns_providers",
+        "gp_pns_recipients",
+    ]
+    assert [item["title"] for item in executive] == [
+        "People to be reached by the network in 2027",
+        "2027 IFRC Network Funding requirements geographically",
+        "IFRC and network funding requirement by thematic area for 2027 in CHF million",
+        "IFRC network total funding requirement for 2027 in CHF",
+        "2027 Funding requirements",
+        "Largest emergency operations rolling into 2027",
+        "2027 Top 10 participating National Societies providing support bilaterally",
+        "2027 Top 10 countries receiving support bilaterally from participating National Societies",
+    ]
+    assert all(item["table"]["title"] == item["title"] for item in executive)
+    assert "gp_submit_priority" not in {item["id"] for item in executive}
+    assert views["overview"]["visuals"][-1]["id"] == "gp_submit_priority"
+    assert "Network Funding" not in _visual(views, "overview", "gp_geo_million")["title"]
+
+    providers = executive[6]["table"]
+    assert len(providers["rows"]) == 10
+    assert providers["rows"][0]["cells"][0] == "Society 10"
+    assert providers["rows"][0]["cells"][1] == "11.0"
+    assert "CHF million" in providers["columns"][1]
+    assert "Society 00" not in {row["cells"][0] for row in providers["rows"]}
+
+    appeals = executive[5]["table"]
+    assert appeals["rows"][0]["cells"][0] == "Cyclone"
+    assert appeals["rows"][0]["cells"][3] == "2.5"
+    assert appeals["rows"][-1]["tone"] == "total"
+    assert appeals["rows"][-1]["cells"][3] == "3.5"
+
+    book = load_workbook(io.BytesIO(executive_summary_xlsx(views["executive"])))
+    assert book.sheetnames == [
+        "01 People reached",
+        "02 Funding by region",
+        "03 Thematic funding",
+        "04 Network total",
+        "05 Funding requirements",
+        "06 Emergencies",
+        "07 Top 10 PNS",
+        "08 Top 10 countries",
+    ]
+    assert book.worksheets[0]["A1"].value == executive[0]["title"]
+    assert book.worksheets[6]["A1"].value == executive[6]["title"]
+    assert book.worksheets[6]["A4"].value == "Society 10"

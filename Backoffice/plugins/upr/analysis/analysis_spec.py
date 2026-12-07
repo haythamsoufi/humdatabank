@@ -25,7 +25,7 @@ Visual::
 
     {
       "id", "title", "hint", "wide": bool,
-      "kind": "chart" | "panels" | "gaps" | "overview",
+      "kind": "chart" | "panels" | "gaps" | "overview" | "table",
       "chart":  Chart,                 # kind == "chart"
       "panels": [{"id", "name", "color", "value", "year", "chart": Chart}],   # "panels"
       "gaps":   [{"id", "label", "count", "table": Table}],                   # "gaps"

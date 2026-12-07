@@ -48,6 +48,7 @@ def query_form_data(
     assignment_ids: Optional[List[int]] = None,
     indicator_bank_id: Optional[int] = None,
     indicator_bank_ids: Optional[List[int]] = None,
+    linked: Optional[bool] = None,
     submission_type: Optional[str] = None,
     preload: bool = False,
     full_preload: bool = True,
@@ -124,8 +125,22 @@ def query_form_data(
             public_q = public_q.filter(FormData.form_item_id == item_id)
 
         if item_type:
-            assigned_q = assigned_q.join(FormItem, FormData.form_item).filter(FormItem.item_type == item_type)
-            public_q = public_q.join(FormItem, FormData.form_item).filter(FormItem.item_type == item_type)
+            from app.models.item_types import item_type_filter
+            type_clause = item_type_filter(
+                FormItem.item_type, FormItem.type, FormItem.indicator_bank_id, item_type
+            )
+            assigned_q = assigned_q.join(FormItem, FormData.form_item).filter(type_clause)
+            public_q = public_q.join(FormItem, FormData.form_item).filter(type_clause)
+
+        if linked is not None:
+            bank_clause = (
+                FormItem.indicator_bank_id.isnot(None)
+                if linked
+                else FormItem.indicator_bank_id.is_(None)
+            )
+            linked_ids = db.session.query(FormItem.id).filter(bank_clause).subquery()
+            assigned_q = assigned_q.filter(FormData.form_item_id.in_(linked_ids))
+            public_q = public_q.filter(FormData.form_item_id.in_(linked_ids))
 
         if indicator_bank_id:
             assigned_q = assigned_q.join(FormItem, FormData.form_item).join(IndicatorBank, FormItem.indicator_bank).filter(IndicatorBank.id == indicator_bank_id)

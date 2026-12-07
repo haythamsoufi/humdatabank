@@ -36,7 +36,6 @@ document.addEventListener('DOMContentLoaded', function() {
     FormSubmitUI.init && FormSubmitUI.init();
 
     // Initialize Select2
-    initializeSelect2();
 
     // Initialize page-specific functionality
     initializePageManagement();
@@ -88,62 +87,6 @@ document.addEventListener('DOMContentLoaded', function() {
     } catch (e) {
         // Optional on pages without document translation modal
     }
-
-    // Wire Indicator Translation modal (Labels/Definitions)
-    try {
-        TranslationModal.attach({
-            openButtonId: 'indicator-translations-btn',
-            modalId: 'translation-modal',
-            cssPrefix: 'translation',
-            resolveEnglishText: () => (document.getElementById('item-indicator-label')?.value || ''),
-            resolveTextsByTab: () => {
-                const lbl = document.getElementById('item-indicator-label')?.value || '';
-                const def = document.getElementById('item-indicator-definition')?.value || '';
-                if (window.formBuilderDebug && window.formBuilderDebug.isEnabled && window.formBuilderDebug.isEnabled('translation')) {
-                    window.formBuilderDebug.log('translation', '[IndicatorTranslate] resolveTextsByTab', { label: lbl, definition: def });
-                }
-                return { labels: lbl, definitions: def };
-            },
-            tabSuffixes: ['labels','definitions'],
-            defaultTabSuffix: 'labels',
-            autoTranslateType: 'form_item',
-            onModalOpen: () => {
-                if (window.ItemModal && typeof window.ItemModal.updateItemTranslationTabLabels === 'function') {
-                    window.ItemModal.updateItemTranslationTabLabels('indicator');
-                }
-                const labelTr = document.getElementById('item-modal-shared-label-translations');
-                const defTr = document.getElementById('item-modal-definition-translations');
-                let lt = {}; let dt = {};
-                try { if (labelTr && labelTr.value) lt = JSON.parse(labelTr.value); } catch(_) {}
-                try { if (defTr && defTr.value) dt = JSON.parse(defTr.value); } catch(_) {}
-                const lbl = document.getElementById('item-indicator-label')?.value || '';
-                const def = document.getElementById('item-indicator-definition')?.value || '';
-                try {
-                    if (window.formBuilderDebug && window.formBuilderDebug.isEnabled && window.formBuilderDebug.isEnabled('translation')) {
-                        window.formBuilderDebug.log('translation', '[IndicatorTranslate] onModalOpen', {
-                            englishLabel: lbl,
-                            englishDefinition: def,
-                            existingLabelTranslations: lt,
-                            existingDefinitionTranslations: dt
-                        });
-                    }
-                } catch (_) {}
-                if (window.TranslationModalUtils) {
-                    window.TranslationModalUtils.populateFields('translation', lt, '', 'labels');
-                    window.TranslationModalUtils.populateFields('translation', dt, '', 'definitions');
-                }
-            },
-            onSaveHiddenFields: (byTab) => {
-                const labelTr = document.getElementById('item-modal-shared-label-translations');
-                const defTr = document.getElementById('item-modal-definition-translations');
-                if (labelTr) labelTr.value = JSON.stringify(byTab.labels || {});
-                if (defTr) defTr.value = JSON.stringify(byTab.definitions || {});
-                if (window.formBuilderDebug && window.formBuilderDebug.isEnabled && window.formBuilderDebug.isEnabled('translation')) {
-                    window.formBuilderDebug.log('translation', '[IndicatorTranslate] onSaveHiddenFields', { saved: byTab });
-                }
-            }
-        });
-    } catch (e) {}
 
     // Wire Question Translation modal (Labels/Definitions)
     try {
@@ -230,28 +173,6 @@ document.addEventListener('DOMContentLoaded', function() {
     Utils.setDebugModule('form-builder-loader');
     Utils.debugLog('Form builder initialized');
 });
-
-// Initialize Select2 dropdowns
-function initializeSelect2() {
-    if (window.jQuery && window.jQuery.fn.select2) {
-        // Initialize Select2 for item modal
-        setTimeout(() => {
-            const $bank = $('#item-indicator-bank-select');
-            $bank.select2({
-                dropdownParent: $('#item-modal'),
-                width: '100%',
-                theme: "default"
-            })
-            // Ensure our change handler runs when a selection is made via Select2
-            .on('select2:select', function() {
-                const el = $bank.get(0);
-                if (el) {
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-            });
-        }, 100);
-    }
-}
 
 // Initialize page management
 function initializePageManagement() {
@@ -848,42 +769,6 @@ function initializeItemManagement() {
     if (!window.__fbItemEditDelegatesAttached) {
         window.__fbItemEditDelegatesAttached = true;
         document.addEventListener('click', function(e) {
-            const indBtn = e.target.closest('.edit-indicator-btn');
-            if (indBtn) {
-                e.preventDefault();
-                const dataset = indBtn.dataset;
-                const itemData = {
-                    id: dataset.indicatorId,
-                    indicator_bank_id: dataset.indicatorBankId,
-                    bank_label: dataset.indicatorBankLabel || '',
-                    bank_definition: dataset.indicatorBankDefinition || '',
-                    section_id: dataset.currentSectionId,
-                    order: dataset.indicatorOrder,
-                    is_required: dataset.isRequired === 'true',
-                    allowed_disaggregation_options: dataset.allowedDisaggregationOptions ? dataset.allowedDisaggregationOptions.split(',') : [],
-                    age_groups_config: dataset.ageGroupsConfig,
-                    unit: dataset.indicatorUnit,
-                    relevance_condition: dataset.relevanceCondition,
-                    validation_condition: dataset.validationCondition,
-                    validation_message: dataset.validationMessage,
-                    validation_message_translations: dataset.validationMessageTranslations ? JSON.parse(dataset.validationMessageTranslations) : {},
-                    allow_data_not_available: ['true','1','yes'].includes((dataset.allowDataNotAvailable || '').toLowerCase()),
-                    allow_not_applicable: ['true','1','yes'].includes((dataset.allowNotApplicable || '').toLowerCase()),
-                    allow_disability_questions: ['true','1','yes'].includes((dataset.allowDisabilityQuestions || '').toLowerCase()),
-                    indirect_reach: ['true','1','yes'].includes((dataset.indirectReach || '').toLowerCase()),
-                    layout_column_width: dataset.layoutColumnWidth,
-                    layout_break_after: dataset.layoutBreakAfter === 'true',
-                    label: dataset.indicatorLabel,
-                    definition: dataset.indicatorDefinition,
-                    privacy: dataset.privacy,
-                    label_translations: dataset.labelTranslations ? JSON.parse(dataset.labelTranslations) : {},
-                    definition_translations: dataset.definitionTranslations ? JSON.parse(dataset.definitionTranslations) : {},
-                    config: dataset.config ? JSON.parse(dataset.config) : {}
-                };
-                ItemModal.showEditModal(dataset.indicatorId, 'indicator', itemData);
-                return;
-            }
-
             const qBtn = e.target.closest('.edit-question-btn');
             if (qBtn) {
                 e.preventDefault();
@@ -916,6 +801,9 @@ function initializeItemManagement() {
                     label_translations: dataset.labelTranslations ? JSON.parse(dataset.labelTranslations) : {},
                     definition_translations: dataset.definitionTranslations ? JSON.parse(dataset.definitionTranslations) : {},
                     options_translations: dataset.optionsTranslations ? JSON.parse(dataset.optionsTranslations) : [],
+                    indicator_bank_id: dataset.indicatorBankId || '',
+                    allowed_disaggregation_options: dataset.allowedDisaggregationOptions ? dataset.allowedDisaggregationOptions.split(',') : null,
+                    age_groups_config: dataset.ageGroupsConfig || '',
                     config: dataset.config ? JSON.parse(dataset.config) : {}
                 };
                 ItemModal.showEditModal(dataset.questionId, 'question', itemData);
@@ -928,6 +816,7 @@ function initializeItemManagement() {
                 const dataset = docBtn.dataset;
                 const itemData = {
                     id: dataset.documentFieldId,
+                    indicator_bank_id: dataset.indicatorBankId || '',
                     label: dataset.documentFieldLabel,
                     description: dataset.documentFieldDescription,
                     section_id: dataset.currentSectionId || null,
@@ -951,6 +840,7 @@ function initializeItemManagement() {
                 const dataset = pluginBtn.dataset;
                 const itemData = {
                     id: dataset.pluginItemId,
+                    indicator_bank_id: dataset.indicatorBankId || '',
                     item_type: dataset.pluginItemType,
                     label: dataset.pluginItemLabel,
                     description: dataset.pluginItemDescription,
@@ -968,7 +858,8 @@ function initializeItemManagement() {
                     layout_column_width: dataset.layoutColumnWidth,
                     layout_break_after: dataset.layoutBreakAfter === 'true',
                     privacy: dataset.privacy,
-                    plugin_config: dataset.pluginConfig ? JSON.parse(dataset.pluginConfig) : {}
+                    plugin_config: dataset.pluginConfig ? JSON.parse(dataset.pluginConfig) : {},
+                    config: dataset.config ? JSON.parse(dataset.config) : {}
                 };
                 ItemModal.showEditModal(dataset.pluginItemId, dataset.pluginItemType, itemData);
                 return;
@@ -982,6 +873,7 @@ function initializeItemManagement() {
                 const matrixConfig = dataset.matrixConfig ? JSON.parse(dataset.matrixConfig) : { type: 'matrix', rows: [], columns: [] };
                 const itemData = {
                     id: dataset.matrixItemId,
+                    indicator_bank_id: dataset.indicatorBankId || '',
                     label: dataset.matrixItemLabel,
                     description: dataset.matrixItemDescription,
                     section_id: dataset.currentSectionId || null,
@@ -1221,10 +1113,15 @@ function initializeModalHandlers() {
                                 const itemType = window.ItemModal.currentItemType || 'question';
 
                                 // Convert to prefixed format based on item type
-                                if (itemType === 'indicator') {
-                                    currentItemId = `indicator_${numericId}`;
-                                } else if (itemType === 'question') {
-                                    currentItemId = `question_${numericId}`;
+                                if (itemType === 'question') {
+                                    // A data field is `indicator_<id>` or `question_<id>` in the item list
+                                    // depending on its standard-indicator link, so look it up there first.
+                                    const fieldItems = DataManager.getData('allTemplateItems') || [];
+                                    const fieldItem = fieldItems.find(item => {
+                                        const match = item.id && item.id.match(/^(?:indicator|question)_(\d+)$/);
+                                        return match && parseInt(match[1], 10) === parseInt(numericId, 10);
+                                    });
+                                    currentItemId = fieldItem ? fieldItem.id : `question_${numericId}`;
                                 } else if (itemType === 'document_field') {
                                     currentItemId = `document_field_${numericId}`;
                                 } else if (itemType === 'matrix') {
@@ -1288,6 +1185,71 @@ function initializeSectionFormSerialization() {
 // Stored on first init so we can restore picker title when switching back from change_type
 let itemTypePickerTitleOriginalHtml = '';
 
+function getCurrentItemTypePickerSelection() {
+    const host = window.ItemModal || ItemModal;
+    if (!host) return null;
+    const itemType = (host.currentItemType || '').trim();
+    if (!itemType) return null;
+    let questionType = (host.currentQuestionType || '').trim();
+    if (itemType === 'question' && !questionType && host.modalElement) {
+        const sel = host.modalElement.querySelector('#item-question-type-select');
+        questionType = sel ? (sel.value || '').trim() : '';
+        if (!questionType) {
+            const hidden = host.modalElement.querySelector('#item-question-type-input');
+            questionType = hidden ? (hidden.value || '').trim() : '';
+        }
+    }
+    return { itemType, questionType };
+}
+
+function findItemTypePickerTile(tiles, current) {
+    if (!current) return null;
+    const { itemType, questionType } = current;
+    for (const tile of tiles) {
+        const tileItemType = tile.getAttribute('data-item-type') || '';
+        const tileQuestionType = tile.getAttribute('data-question-type') || '';
+        if (itemType === 'question') {
+            if (questionType && (tileQuestionType === questionType || tileItemType === questionType)) {
+                return tile;
+            }
+        } else if (tileItemType === itemType) {
+            return tile;
+        }
+    }
+    return null;
+}
+
+function setItemTypePickerTileSelected(tile, selected) {
+    tile.classList.toggle('is-selected', selected);
+    tile.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    if (selected) {
+        tile.setAttribute('aria-current', 'true');
+        if (!tile.querySelector('.item-type-tile-check')) {
+            const check = document.createElement('span');
+            check.className = 'item-type-tile-check';
+            check.setAttribute('aria-hidden', 'true');
+            const icon = document.createElement('i');
+            icon.className = 'fas fa-check';
+            check.appendChild(icon);
+            tile.appendChild(check);
+        }
+    } else {
+        tile.removeAttribute('aria-current');
+        const check = tile.querySelector('.item-type-tile-check');
+        if (check) check.remove();
+    }
+}
+
+function syncItemTypePickerSelection(modal) {
+    const tiles = modal.querySelectorAll('.item-type-tile');
+    const context = modal.getAttribute('data-picker-context') || 'add';
+    const match = context === 'change_type'
+        ? findItemTypePickerTile(tiles, getCurrentItemTypePickerSelection())
+        : null;
+    tiles.forEach((tile) => setItemTypePickerTileSelected(tile, tile === match));
+    return match;
+}
+
 // Item type picker: show modal with section context; tile click opens item config or changes type
 // context: 'add' = adding new item (tile opens item modal); 'change_type' = item modal open (tile switches type)
 function showItemTypePickerModal(sectionId, sectionName, context) {
@@ -1309,7 +1271,11 @@ function showItemTypePickerModal(sectionId, sectionName, context) {
             if (sectionNameEl) sectionNameEl.textContent = sectionName || '';
         }
     }
+    const selectedTile = syncItemTypePickerSelection(modal);
     Utils.showElement(modal);
+    if (selectedTile && typeof selectedTile.focus === 'function') {
+        selectedTile.focus();
+    }
 }
 
 function closeItemTypePickerModal() {
@@ -1376,8 +1342,13 @@ function initializeItemTypePickerModal() {
 
         tile.addEventListener('click', function(e) {
             e.preventDefault();
-            const itemType = this.getAttribute('data-item-type');
-            const questionType = this.getAttribute('data-question-type');
+            const SCALAR_ITEM_TYPES = ['text', 'textarea', 'number', 'percentage', 'yesno', 'single_choice', 'multiple_choice', 'date', 'datetime', 'blank'];
+            let itemType = this.getAttribute('data-item-type');
+            let questionType = this.getAttribute('data-question-type');
+            if (SCALAR_ITEM_TYPES.indexOf(itemType) !== -1) {
+                questionType = questionType || itemType;
+                itemType = 'question';
+            }
             const context = modal.getAttribute('data-picker-context') || 'add';
             closeItemTypePickerModal();
             if (context === 'change_type') {
@@ -1928,7 +1899,7 @@ function closeAllModals() {
 }
 
 // Item modal handler - wrapper for ItemModal module
-function showItemModal(mode, sectionId, sectionName, itemType = 'indicator', itemData = null, initialQuestionType = null) {
+function showItemModal(mode, sectionId, sectionName, itemType = 'question', itemData = null, initialQuestionType = null) {
     if (mode === 'add') {
         ItemModal.showAddModal(sectionId, sectionName, itemType, initialQuestionType);
     } else if (mode === 'edit') {

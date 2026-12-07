@@ -1,4 +1,5 @@
                     {# Matrix Fields (Initially Hidden) #}
+                    {% from 'forms/form_builder/partials/_item_modal_indicator_apply.html' import use_indicator_name_btn, use_indicator_definition_btn %}
                     <div id="item-matrix-fields" class="hidden">
                         <div class="mb-4">
                             <div class="flex items-center gap-2 flex-wrap mb-2">
@@ -6,6 +7,7 @@
                                 <button type="button" id="matrix-translations-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
                                     <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                 </button>
+                                {{ use_indicator_name_btn() }}
                             </div>
                             <input type="text" data-field-type="label" id="item-matrix-label" class="shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('Matrix Title')|forceescape }}">
                         </div>
@@ -21,6 +23,7 @@
                                         <button type="button" class="item-description-translations-btn hidden inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
                                             <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                         </button>
+                                        {{ use_indicator_definition_btn() }}
                                     </div>
                                     <div class="item-description-content-wrapper hidden mt-4 basis-full w-full">
                                         <textarea data-field-type="description" data-enable-variables="true" id="item-matrix-description" class="shadow-sm focus:ring-orange-500 focus:border-orange-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="3" placeholder="{{ _('Description (Optional) — supports [assignment_period], etc.')|forceescape }}"></textarea>

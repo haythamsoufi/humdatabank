@@ -1594,16 +1594,20 @@ def _status_value(status) -> str:
 
 def _apply_indicator_link(item, bank, people_unit) -> None:
     """Point a form indicator at a bank row without dropping a sex/age grid."""
+    from app.models.item_types import canonical_field_type
     item.indicator_bank_id = bank.id
     item.indicator_type_id = bank.indicator_type_id
     disagg = bool((item.config or {}).get("allowed_disaggregation_options"))
     if disagg and not _unit_allows_people_disagg(bank) and people_unit is not None:
         item.type = "number"
+        item.item_type = "number"
         item.unit = people_unit.name
         item.indicator_unit_id = people_unit.id
         return
     if bank.type:
-        item.type = bank.type
+        stored = canonical_field_type(bank.type, fallback="number")
+        item.type = stored
+        item.item_type = stored
     if bank.unit:
         item.unit = bank.unit
     if bank.indicator_unit_id:
@@ -1737,12 +1741,21 @@ def _consolidate_template(template_id: int) -> tuple[int, int]:
 
 
 def _link_template_indicators(template_id: int, indicators, people_unit) -> tuple[int, int]:
+    from app.extensions import db
     from app.models import FormItem, IndicatorBank
 
     linked = 0
     created = 0
     before = {row.id for row in indicators}
-    items = FormItem.query.filter_by(template_id=template_id, item_type="indicator").all()
+    items = FormItem.query.filter(
+        FormItem.template_id == template_id,
+        FormItem.indicator_bank_id.is_(None),
+        db.or_(
+            FormItem.item_type == "indicator",
+            FormItem.item_type.in_(("number", "percentage")),
+            db.func.lower(FormItem.type).in_(("number", "percentage", "integer")),
+        ),
+    ).all()
     for item in items:
         if item.indicator_bank_id:
             continue

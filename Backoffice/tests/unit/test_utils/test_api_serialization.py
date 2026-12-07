@@ -379,6 +379,7 @@ class TestFormatIndicatorDetails:
     def test_non_indicator_returns_none(self):
         fi = _make_form_item(is_indicator=False)
         fi.is_indicator = False
+        fi.is_linked_indicator = False
         assert format_indicator_details(fi) is None
 
     def test_indicator_with_bank(self):

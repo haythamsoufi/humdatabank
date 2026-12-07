@@ -260,9 +260,9 @@ def _sync_items(template: FormTemplate, version: FormTemplateVersion, section: F
         cfg = item.config if isinstance(item.config, dict) else {}
         if not cfg.get("dref_managed"):
             continue
-        if item.item_type == "indicator" and item.indicator_bank_id:
+        if item.indicator_bank_id and not cfg.get("dref_question_key"):
             indicators_by_id[int(item.indicator_bank_id)] = item
-        elif item.item_type == "question" and cfg.get("dref_question_key"):
+        elif cfg.get("dref_question_key"):
             questions_by_key[str(cfg["dref_question_key"])] = item
 
     placements = _placements(spec)
@@ -350,23 +350,25 @@ def _customized(raw: list[dict], *, sector_key, indicator) -> list[dict]:
 
 def _upsert_indicator(template, version, section, item, indicator: IndicatorBank, order: float) -> None:
     # A single target. The back office total and sex/age split is not collected here.
+    from app.models.item_types import canonical_field_type
+    stored = canonical_field_type(indicator.type, fallback="number")
     managed = _managed_config(allowed_disaggregation_options=["total"], indicator_entry="target")
     if item is None:
         item = FormItem(
             section_id=section.id,
             version_id=version.id,
             template_id=template.id,
-            item_type="indicator",
+            item_type=stored,
             label=indicator.name,
             order=order,
             config=managed,
         )
         db.session.add(item)
-    item.item_type = "indicator"
+    item.item_type = stored
     item.label = indicator.name
     item.order = order
     item.archived = False
-    item.type = indicator.type
+    item.type = stored
     item.unit = indicator.unit or ""
     item.indicator_bank_id = indicator.id
     item.indicator_type_id = indicator.indicator_type_id
@@ -400,7 +402,7 @@ def _upsert_question(template, version, section, item, spec: dict, key: str, ord
             section_id=section.id,
             version_id=version.id,
             template_id=template.id,
-            item_type="question",
+            item_type=qtype,
             label=label,
             label_translations=_titled_translations(None, label, spec.get("label_translations")),
             type=qtype,
@@ -411,7 +413,7 @@ def _upsert_question(template, version, section, item, spec: dict, key: str, ord
         )
         db.session.add(item)
         return
-    item.item_type = "question"
+    item.item_type = qtype
     item.label = label
     item.label_translations = _titled_translations(item.label_translations, label, spec.get("label_translations"))
     item.type = qtype

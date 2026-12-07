@@ -2,9 +2,9 @@ import { DataManager } from '../data-manager.js';
 import { MatrixItem } from '../items/matrix.js';
 import { ImageItem } from '../items/image.js';
 import { QuestionItem } from '../items/question.js';
-import { IndicatorItem } from '../items/indicator.js';
 import { DocumentItem } from '../items/document.js';
 import { PluginItem } from '../items/plugin.js';
+import { IndicatorLink } from '../items/indicator-link.js';
 import { BlankBodyEditor, BlankTranslationEditor } from '../items/blank.js';
 import { mountEntryFormHintPanel } from './description-hint-ui.js';
 
@@ -12,31 +12,8 @@ export const ItemTypeUIMixin = {
     switchItemType: function(itemType, optionalQuestionType) {
         this.currentItemType = itemType;
 
-        try {
-            const row = this.modalElement ? this.modalElement.querySelector('#indirect-reach-row') : document.getElementById('indirect-reach-row');
-            const cb = row ? row.querySelector('#item-indirect-reach') : document.getElementById('item-indirect-reach');
-            if (cb) {
-                if (itemType !== 'indicator') {
-                    cb.checked = false;
-                    cb.disabled = true;
-                } else {
-                    cb.disabled = false;
-                }
-            }
-            const disabilityRow = this.modalElement ? this.modalElement.querySelector('#disability-questions-row') : document.getElementById('disability-questions-row');
-            const disabilityCb = disabilityRow ? disabilityRow.querySelector('#item-allow-disability-questions') : document.getElementById('item-allow-disability-questions');
-            if (disabilityRow) {
-                disabilityRow.style.display = itemType === 'indicator' ? '' : 'none';
-            }
-            if (disabilityCb) {
-                if (itemType !== 'indicator') {
-                    disabilityCb.checked = false;
-                    disabilityCb.disabled = true;
-                } else {
-                    disabilityCb.disabled = false;
-                }
-            }
-        } catch (_e) {}
+        // Indirect-reach / disability rows and reporting options follow the standard-indicator
+        // link (see IndicatorLink.sync at the end of toggleFieldsVisibility).
 
         if (itemType === 'question') {
             if (optionalQuestionType) {
@@ -92,6 +69,7 @@ export const ItemTypeUIMixin = {
         this.ensureAllowOver100Field(itemType);
         this.ensureUniqueOptionsInSectionField(itemType);
         this.ensureUseAsRepeatEntryTitleField(itemType);
+        this.ensureDefaultValueField(itemType);
         this.updateSubmitButton(itemType);
 
         try { this.enforceHiddenControlsDisabled(this.modalElement); } catch (_e) {}
@@ -110,7 +88,6 @@ export const ItemTypeUIMixin = {
     },
 
     toggleFieldsVisibility: function(itemType) {
-        const indicatorFields = Utils.getElementById('item-indicator-fields');
         const questionFields = Utils.getElementById('item-question-fields');
         const documentFields = Utils.getElementById('item-document-fields');
         const matrixFields = Utils.getElementById('item-matrix-fields');
@@ -125,13 +102,11 @@ export const ItemTypeUIMixin = {
             });
         };
 
-        Utils.hideElement(indicatorFields);
         Utils.hideElement(questionFields);
         Utils.hideElement(documentFields);
         Utils.hideElement(matrixFields);
         Utils.hideElement(imageFields);
         Utils.hideElement(pluginFieldsContainer);
-        setContainerDisabled(indicatorFields, true);
         setContainerDisabled(questionFields, true);
         setContainerDisabled(documentFields, true);
         setContainerDisabled(matrixFields, true);
@@ -153,11 +128,6 @@ export const ItemTypeUIMixin = {
             setContainerDisabled(pluginFields, true);
         }
 
-        if (indicatorFields) {
-            indicatorFields.querySelectorAll('[required]').forEach(field => {
-                field.removeAttribute('required');
-            });
-        }
         if (questionFields) {
             questionFields.querySelectorAll('[required]').forEach(field => {
                 field.removeAttribute('required');
@@ -184,16 +154,7 @@ export const ItemTypeUIMixin = {
             });
         }
 
-        if (itemType === 'indicator') {
-            try { PluginItem.teardown(this.modalElement); } catch (e) {}
-            Utils.showElement(indicatorFields);
-            setContainerDisabled(indicatorFields, false);
-            const indicatorBankSelect = indicatorFields.querySelector('#item-indicator-bank-select');
-            if (indicatorBankSelect) {
-                indicatorBankSelect.setAttribute('required', 'required');
-            }
-            this.setupIndicatorFields();
-        } else if (itemType === 'question') {
+        if (itemType === 'question') {
             try { MatrixItem.teardown(this.modalElement); } catch (e) {}
             try { PluginItem.teardown(this.modalElement); } catch (e) {}
             Utils.showElement(questionFields);
@@ -202,7 +163,6 @@ export const ItemTypeUIMixin = {
         } else if (itemType === 'document_field') {
             try { MatrixItem.teardown(this.modalElement); } catch (e) {}
             try { QuestionItem.teardown(this.modalElement); } catch (e) {}
-            try { IndicatorItem.teardown(this.modalElement); } catch (e) {}
             try { PluginItem.teardown(this.modalElement); } catch (e) {}
             try { DocumentItem.teardown(this.modalElement); } catch (e) {}
             Utils.showElement(documentFields);
@@ -214,7 +174,6 @@ export const ItemTypeUIMixin = {
             this.setupDocumentFields();
         } else if (itemType === 'matrix') {
             try { QuestionItem.teardown(this.modalElement); } catch (e) {}
-            try { IndicatorItem.teardown(this.modalElement); } catch (e) {}
             try { PluginItem.teardown(this.modalElement); } catch (e) {}
             Utils.showElement(matrixFields);
             setContainerDisabled(matrixFields, false);
@@ -238,7 +197,6 @@ export const ItemTypeUIMixin = {
         } else if (itemType === 'image') {
             try { MatrixItem.teardown(this.modalElement); } catch (e) {}
             try { QuestionItem.teardown(this.modalElement); } catch (e) {}
-            try { IndicatorItem.teardown(this.modalElement); } catch (e) {}
             try { PluginItem.teardown(this.modalElement); } catch (e) {}
             try { ImageItem.teardown(this.modalElement); } catch (e) {}
             Utils.showElement(imageFields);
@@ -247,7 +205,6 @@ export const ItemTypeUIMixin = {
         } else if (itemType.startsWith('plugin_')) {
             try { MatrixItem.teardown(this.modalElement); } catch (e) {}
             try { QuestionItem.teardown(this.modalElement); } catch (e) {}
-            try { IndicatorItem.teardown(this.modalElement); } catch (e) {}
             Utils.showElement(pluginFieldsContainer);
             setContainerDisabled(pluginFieldsContainer, false);
             PluginItem.setup(this.modalElement, itemType, this.pendingPluginData);
@@ -255,6 +212,14 @@ export const ItemTypeUIMixin = {
                 window.attachPluginTranslationModalLazy();
             }
         }
+
+        try {
+            IndicatorLink.sync(
+                this.modalElement,
+                itemType,
+                itemType === 'question' ? this.currentQuestionType : null,
+            );
+        } catch (e) { console.error('[ItemModal] indicator link sync failed', e); }
 
         const validationRuleToggle = Utils.getElementById('validation-rule-toggle-section');
         const hideValidation = itemType === 'document_field'
@@ -269,13 +234,6 @@ export const ItemTypeUIMixin = {
     setupImageFields: function() {
         ImageItem.setup(this.modalElement);
         this.updateItemTranslationTabLabels('image');
-    },
-
-    setupIndicatorFields: function() {
-        IndicatorItem.setup(this.modalElement);
-        this.updateItemTranslationTabLabels('indicator');
-        this.setupAllowOver100Listener();
-        setTimeout(() => this.ensureAllowOver100Field('indicator'), 100);
     },
 
     setupQuestionFields: function() {
@@ -425,9 +383,7 @@ export const ItemTypeUIMixin = {
             if (!tabBtn) return;
 
             let text;
-            if (itemContext === 'indicator') {
-                text = tabBtn.dataset.indicatorText;
-            } else if (questionType === 'blank') {
+            if (questionType === 'blank') {
                 text = tabBtn.dataset.questionBlankText || tabBtn.dataset.questionDefaultText;
             } else {
                 text = tabBtn.dataset.questionDefaultText;
@@ -453,8 +409,6 @@ export const ItemTypeUIMixin = {
             return 'fas fa-puzzle-piece w-6 h-6 mr-2 text-orange-600';
         }
         switch (itemType) {
-            case 'indicator':
-                return 'fas fa-chart-line w-6 h-6 mr-2 text-purple-600';
             case 'question':
                 return 'fas fa-question-circle w-6 h-6 mr-2 text-green-600';
             case 'document_field':
@@ -497,7 +451,6 @@ export const ItemTypeUIMixin = {
             };
         }
         const map = {
-            indicator: { wrapper: 'bg-purple-100 text-purple-600', icon: 'fas fa-chart-line text-lg' },
             document_field: { wrapper: 'bg-blue-100 text-blue-600', icon: 'fas fa-file-upload text-lg' },
             matrix: { wrapper: 'bg-amber-100 text-amber-600', icon: 'fas fa-table text-lg' },
             image: { wrapper: 'bg-teal-100 text-teal-600', icon: 'fas fa-image text-lg' }
@@ -548,8 +501,6 @@ export const ItemTypeUIMixin = {
             return this.getQuestionTypeLabel(value || '');
         }
         switch (itemType) {
-            case 'indicator':
-                return 'Indicator';
             case 'document_field':
                 return 'Document Field';
             case 'matrix':

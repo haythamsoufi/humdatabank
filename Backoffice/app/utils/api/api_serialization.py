@@ -1225,17 +1225,22 @@ def format_form_item_info(form_item, section=None, template=None, assignment=Non
     #   - 'type' is canonical; 'form_item_type' is a deprecated alias with the same value.
     #   - See serialize_*_data_item() below: '*_disaggregation_data' (normalized: {mode, values})
     #     is canonical; raw '*_disagg_data' (on-disk shape) is a deprecated alias.
+    # ``type`` and ``form_item_type`` stay ``indicator`` / ``question`` for fields
+    # so existing clients keep working. ``data_type`` is the canonical field type.
+    compat_type = getattr(form_item, 'legacy_api_item_type', None) or form_item.item_type
     form_item_info = {
         'id': form_item.id,
         'stable_key': form_item.stable_key,
         'version_id': getattr(form_item, 'version_id', None),
         'archived': bool(getattr(form_item, 'archived', False)),
-        'type': form_item.item_type,
+        'type': compat_type,
+        'data_type': getattr(form_item, 'data_type', None),
+        'indicator_bank_id': getattr(form_item, 'indicator_bank_id', None),
         'label': form_item.label,
         'order': form_item.order,
         'display_order': form_item.display_order,
         'is_required': form_item.is_required,
-        'form_item_type': form_item.item_type,  # deprecated alias of 'type', see NOTE above
+        'form_item_type': compat_type,  # deprecated alias of 'type', see NOTE above
         'layout_column_width': form_item.layout_column_width,
         'layout_break_after': form_item.layout_break_after,
         'section': section_info,
@@ -1243,7 +1248,24 @@ def format_form_item_info(form_item, section=None, template=None, assignment=Non
         'assignment': assignment_info
     }
     # Add type-specific information
-    if form_item.is_indicator:
+    is_linked = bool(getattr(form_item, 'is_linked_indicator', False))
+    if is_linked and not form_item.is_indicator and not getattr(form_item, 'is_field', True):
+        # Matrix, document and plugin items can link to a standard indicator too;
+        # they expose the bank row but none of the field-only settings.
+        bank = form_item.indicator_bank
+        form_item_info['bank_details'] = {
+            'id': bank.id,
+            'name': get_localized_indicator_name(bank),
+            'type': bank.type,
+            'unit': bank.unit,
+            'definition': bank.definition,
+            'sector': bank.sector,
+            'sub_sector': bank.sub_sector,
+            'emergency': bank.emergency,
+            'related_programs': bank.related_programs_list,
+            'archived': bank.archived,
+        } if bank else None
+    if form_item.is_indicator or (is_linked and getattr(form_item, 'is_field', True)):
         indicator_bank = form_item.indicator_bank
         form_item_info.update({
             'unit': form_item.unit,
@@ -1267,7 +1289,9 @@ def format_form_item_info(form_item, section=None, template=None, assignment=Non
                 'archived': indicator_bank.archived if indicator_bank else None
             } if indicator_bank else None
         })
-    elif form_item.is_question:
+    if form_item.is_question or (
+        getattr(form_item, 'data_type', None) in ('single_choice', 'multiple_choice', 'blank')
+    ):
         form_item_info.update({
             'question_type': form_item.type,
             'definition': form_item.definition,
@@ -1291,7 +1315,9 @@ def format_form_item_info(form_item, section=None, template=None, assignment=Non
 
 def format_indicator_details(form_item):
     """Helper function to format indicator details including bank information."""
-    if not form_item or not form_item.is_indicator:
+    if not form_item or not (
+        form_item.is_indicator or getattr(form_item, 'is_linked_indicator', False)
+    ):
         return None
 
     indicator_bank = form_item.indicator_bank

@@ -138,6 +138,10 @@ export const FormSubmitMixin = {
                 const value = (questionTypeSelect ? (questionTypeSelect.value || '').trim() : '') || (this.currentQuestionType || '') || '';
                 const questionTypeInput = form.querySelector('#item-question-type-input');
                 if (questionTypeInput) questionTypeInput.value = value;
+                // The stored item type is the data type. The server still accepts "question".
+                const storedType = value || 'text';
+                const itemTypeInput = form.querySelector('#item-modal-type') || form.querySelector('input[name="item_type"]');
+                if (itemTypeInput) itemTypeInput.value = storedType;
             }
         } catch (_e) {}
 
@@ -260,7 +264,9 @@ export const FormSubmitMixin = {
             }
         }
 
-        if (this.currentItemType === 'indicator') {
+        // Disaggregation options exist only on a linked data field whose indicator supports them.
+        const disaggWrapper = this.modalElement.querySelector('#add_item_indicator_disaggregation_options_wrapper');
+        if (this.currentItemType === 'question' && disaggWrapper && !disaggWrapper.classList.contains('hidden')) {
             const disaggContainer = this.modalElement.querySelector('#add_item_indicator_allowed_disaggregation_options_container');
             if (disaggContainer) {
                 const fromModal = Array.from(disaggContainer.querySelectorAll('input[type="checkbox"]:checked'))
@@ -336,7 +342,6 @@ export const FormSubmitMixin = {
 
             const canonical = {
                 label: '#item-modal-shared-label',
-                indicator_label_override: '#item-modal-indicator-label-override',
                 description: '#item-modal-shared-description',
                 definition: '#item-modal-definition',
                 label_translations: '#item-modal-shared-label-translations',

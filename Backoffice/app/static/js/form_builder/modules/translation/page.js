@@ -79,63 +79,6 @@ function attachQuestionModal() {
   });
 }
 
-function attachIndicatorModal() {
-  if (!window.TranslationModal || !document.getElementById('indicator-translations-btn')) return;
-  window.TranslationModal.attach({
-    openButtonId: 'indicator-translations-btn',
-    modalId: 'translation-modal',
-    cssPrefix: 'translation',
-    resolveEnglishText: () => (document.getElementById('item-indicator-label')?.value || ''),
-    resolveTextsByTab: () => ({
-      labels: document.getElementById('item-indicator-label')?.value || '',
-      definitions: document.getElementById('item-indicator-definition')?.value || ''
-    }),
-    onSaveHiddenFields: (collectedByTab) => {
-      const labelTranslationsInput = document.getElementById('item-modal-shared-label-translations');
-      const definitionTranslationsInput = document.getElementById('item-modal-definition-translations');
-      if (labelTranslationsInput) labelTranslationsInput.value = JSON.stringify(collectedByTab.labels || {});
-      if (definitionTranslationsInput) definitionTranslationsInput.value = JSON.stringify(collectedByTab.definitions || {});
-      const btn = document.getElementById('indicator-translations-btn');
-      if (btn) {
-        const originalNodes = Array.from(btn.childNodes).map((n) => n.cloneNode(true));
-        const restore = () => {
-          btn.replaceChildren(...originalNodes.map((n) => n.cloneNode(true)));
-        };
-        btn.replaceChildren();
-        {
-          const icon = document.createElement('i');
-          icon.className = 'fas fa-check w-4 h-4 mr-1';
-          btn.append(icon, document.createTextNode('Saved'));
-        }
-        btn.classList.add('text-green-600');
-        setTimeout(() => { restore(); btn.classList.remove('text-green-600'); }, 2000);
-      }
-    },
-    autoTranslateType: 'form_item',
-    tabSuffixes: ['labels', 'definitions'],
-    defaultTabSuffix: 'labels',
-    onModalOpen: () => {
-      if (window.ItemModal && typeof window.ItemModal.updateItemTranslationTabLabels === 'function') {
-        window.ItemModal.updateItemTranslationTabLabels('indicator');
-      }
-      const labelTranslationsInput = document.getElementById('item-modal-shared-label-translations');
-      const definitionTranslationsInput = document.getElementById('item-modal-definition-translations');
-      let labelTranslations = {};
-      let definitionTranslations = {};
-      if (labelTranslationsInput && labelTranslationsInput.value) {
-        try { labelTranslations = JSON.parse(labelTranslationsInput.value); } catch(e) {}
-      }
-      if (definitionTranslationsInput && definitionTranslationsInput.value) {
-        try { definitionTranslations = JSON.parse(definitionTranslationsInput.value); } catch(e) {}
-      }
-      if (window.TranslationModalUtils) {
-        window.TranslationModalUtils.populateFields('translation', labelTranslations, '', 'labels');
-        window.TranslationModalUtils.populateFields('translation', definitionTranslations, '', 'definitions');
-      }
-    }
-  });
-}
-
 function attachSectionModal() {
   if (!window.TranslationModal || !document.getElementById('section-translation-modal')) return;
   window.TranslationModal.attach({
@@ -1251,7 +1194,6 @@ export function attachFormBuilderTranslation() {
 
   document.addEventListener('DOMContentLoaded', function() {
     attachQuestionModal();
-    attachIndicatorModal();
     attachSectionModal();
     attachTemplateNameModal();
     attachDocumentModal();

@@ -28,6 +28,9 @@ from .helpers import (_create_form_item, _update_indicator_fields, _update_quest
     _update_item_config, _update_version_timestamp, _ensure_template_access_or_redirect,
     is_conditions_meaningful)
 from .helpers.field_parsing import coerce_single_text, parse_translations_json
+from .helpers.item_updaters import (
+    _apply_optional_indicator_link, _apply_indicator_text_binding, _enforce_indicator_reporting_rules,
+    widget_switch_notice)
 from config.config import Config
 import json
 
@@ -332,8 +335,19 @@ def edit_item(item_id):
             None,
         )
     submitted_item_type = (str(_item_type_raw or '')).strip() or form_item.item_type
-    if submitted_item_type not in ('indicator', 'question', 'document_field', 'matrix', 'image') and not (submitted_item_type and submitted_item_type.startswith('plugin_')):
+    from app.models.item_types import family, is_scalar_item_type
+    if (
+        submitted_item_type not in ('indicator', 'question', 'document_field', 'matrix', 'image')
+        and not is_scalar_item_type(submitted_item_type)
+        and not (submitted_item_type and submitted_item_type.startswith('plugin_'))
+    ):
         submitted_item_type = form_item.item_type
+
+    # Data-type tiles (number, yesno, ...) edit through the question form.
+    # The saved item_type is the data type, not the word "question".
+    scalar_question_type = submitted_item_type if is_scalar_item_type(submitted_item_type) else None
+    if scalar_question_type:
+        submitted_item_type = 'question'
 
     if submitted_item_type == 'indicator':
         from app.forms.form_builder import IndicatorForm
@@ -426,8 +440,9 @@ def edit_item(item_id):
         if 'age_groups_config' in data:
             form.age_groups_config.data = data['age_groups_config'] if data['age_groups_config'] else None
     elif submitted_item_type == 'question':
-        if 'question_type' in data and data['question_type']:
-            form.question_type.data = data['question_type']
+        question_type_value = data.get('question_type') or scalar_question_type
+        if question_type_value and hasattr(form, 'question_type'):
+            form.question_type.data = question_type_value
         # For JSON requests request.form is empty, so WTForms falls back to obj (DB) values.
         # Explicitly sync all question fields used by validators or _update_question_fields.
         if 'label' in data:
@@ -486,12 +501,14 @@ def edit_item(item_id):
         try:
             old_values_snapshot = _form_item_audit_snapshot(form_item)
             previous_exclude = AssignmentCompletionService._item_exclude_from_completion_rate(form_item)
+            previous_widget = form_item.widget_family
 
             form_item.section_id = form.section_id.data
             form_item.order = form.order.data if form.order.data is not None else form_item.order
 
-            if submitted_item_type != form_item.item_type:
-                form_item.item_type = submitted_item_type
+            incoming_kind = scalar_question_type or submitted_item_type
+            if family(incoming_kind) != family(form_item.item_type):
+                form_item.item_type = incoming_kind
                 if submitted_item_type == 'indicator':
                     form_item.definition = None
                     form_item.options_json = None
@@ -519,7 +536,15 @@ def edit_item(item_id):
             elif submitted_item_type and submitted_item_type.startswith('plugin_'):
                 _update_plugin_fields(form_item, form, data)
 
+            if submitted_item_type not in ('indicator', 'question'):
+                # Fields and the indicator widget save their own link; every other item
+                # kind uses the shared "Standard indicator" section of the item modal.
+                _apply_optional_indicator_link(form_item, data)
+
             _update_item_config(form_item, form, data)
+            _apply_indicator_text_binding(form_item, data)
+            _enforce_indicator_reporting_rules(form_item)
+            widget_notice = widget_switch_notice(form_item, previous_widget)
 
             matrix_migration = None
             if submitted_item_type == 'matrix' and isinstance(form_item.config, dict):
@@ -542,7 +567,9 @@ def edit_item(item_id):
             if isinstance(form_item.config, dict):
                 if submitted_item_type == 'image':
                     form_item.config['is_required'] = False
-                elif submitted_item_type == 'question' and getattr(form_item, 'type', None) == 'blank':
+                elif form_item.item_type == 'blank' or (
+                    submitted_item_type == 'question' and getattr(form_item, 'type', None) == 'blank'
+                ):
                     form_item.config['is_required'] = False
                     form_item.config['allow_data_not_available'] = False
                     form_item.config['allow_not_applicable'] = False
@@ -555,6 +582,7 @@ def edit_item(item_id):
 
             is_display_only = (
                 submitted_item_type == 'image'
+                or form_item.item_type == 'blank'
                 or (submitted_item_type == 'question' and getattr(form_item, 'type', None) == 'blank')
             )
             supported_codes = current_app.config.get('SUPPORTED_LANGUAGES', getattr(Config, 'LANGUAGES', ['en']))
@@ -635,6 +663,8 @@ def edit_item(item_id):
                 )
             if _completion_refresh_queued:
                 flash_message += " Completion rates are being recalculated in the background."
+            if widget_notice:
+                flash_message += f" {widget_notice}"
             target_version_id = data.get('version_id') or form_item.version_id
             redirect_url = url_for("form_builder.edit_template", template_id=form_item.template_id, version_id=target_version_id)
             if is_ajax:

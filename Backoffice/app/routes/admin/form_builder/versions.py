@@ -102,22 +102,8 @@ def deploy_template_version(template_id):
             flash(msg, 'warning')
             return redirect(url_for("form_builder.edit_template", template_id=template.id))
 
-        invalid_indicator_items = (
-            FormItem.query
-            .filter_by(template_id=template.id, version_id=version.id, item_type='indicator')
-            .filter(FormItem.indicator_bank_id.is_(None))
-            .count()
-        )
-        if invalid_indicator_items and invalid_indicator_items > 0:
-            msg = (
-                f"Cannot deploy this version: {invalid_indicator_items} indicator item(s) have missing/invalid indicator references. "
-                f"Open the form builder, fix the items marked with an issue, then try deploying again."
-            )
-            if is_ajax:
-                return json_bad_request(msg, success=False)
-            flash(msg, "danger")
-            return redirect(url_for("form_builder.edit_template", template_id=template.id, version_id=version.id))
-
+        # A standard-indicator link is optional on any field, so a field
+        # without indicator_bank_id does not block deploy.
         is_rollback = version.status == 'archived'
         prev = _previous_published_version(template, version.id)
         if prev and prev.id != version.id:

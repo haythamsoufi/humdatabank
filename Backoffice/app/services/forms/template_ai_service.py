@@ -58,7 +58,10 @@ CHOICE_QUESTION_TYPES = ("single_choice", "multiple_choice")
 
 SECTION_TYPES = {"standard", "repeat", "dynamic_indicators"}
 
-ITEM_TYPES = {"question", "indicator", "document_field", "matrix"}
+from app.models.item_types import SCALAR_ITEM_TYPES, canonical_field_type, is_scalar_item_type
+from app.utils.indicators.indicator_utils import supports_disaggregation
+
+ITEM_TYPES = {"question", "indicator", "document_field", "matrix", *SCALAR_ITEM_TYPES}
 
 DISAGGREGATION_OPTIONS = {"total", "sex", "age", "sex_age", "disability"}
 
@@ -350,8 +353,9 @@ class FormTemplateAIService:
             "is_required": item.is_required,
             "relevance_condition": item.relevance_condition,
         }
-        if item.is_question:
-            data["question_type"] = item.type
+        if item.is_field:
+            # item_type is the data type; a standard-indicator link is optional on any field.
+            data["question_type"] = item.data_type or item.type
             data["definition"] = item.definition
             data["definition_translations"] = item.definition_translations
             if item.options_json:
@@ -363,17 +367,20 @@ class FormTemplateAIService:
                 data["list_filters"] = item.list_filters_json
             data["validation_condition"] = item.validation_condition
             data["validation_message"] = item.validation_message
-        elif item.is_indicator:
-            data["indicator_bank_id"] = item.indicator_bank_id
-            data["indicator_bank_name"] = item.indicator_bank.name if item.indicator_bank else None
-            data["allowed_disaggregation_options"] = item.allowed_disaggregation_options
-            data["validation_condition"] = item.validation_condition
-            data["validation_message"] = item.validation_message
+            if item.is_indicator:
+                data["allowed_disaggregation_options"] = item.allowed_disaggregation_options
         elif item.is_document_field:
             data["description"] = item.description
             data["max_documents"] = (item.config or {}).get("max_documents")
         elif item.is_matrix:
             data["matrix_config"] = (item.config or {}).get("matrix_config")
+
+        if item.indicator_bank_id:
+            data["indicator_bank_id"] = item.indicator_bank_id
+            data["indicator_bank_name"] = item.indicator_bank.name if item.indicator_bank else None
+            # When on, label / definition follow the standard indicator and are not stored.
+            data["use_indicator_name"] = item.uses_indicator_name
+            data["use_indicator_definition"] = item.uses_indicator_definition
 
         cfg = item.config or {}
         if cfg.get("show_hint"):
@@ -698,7 +705,8 @@ class FormTemplateAIService:
             "validation_message": item.get("validation_message"),
         }
         item_type = schema["item_type"]
-        if item_type == "question":
+        from app.models.item_types import is_scalar_item_type
+        if item_type == "question" or is_scalar_item_type(item_type):
             for key in (
                 "question_type",
                 "definition",
@@ -708,9 +716,13 @@ class FormTemplateAIService:
                 "lookup_list_id",
                 "list_display_column",
                 "list_filters",
+                "indicator_bank_id",
+                "allowed_disaggregation_options",
             ):
                 if item.get(key) is not None:
                     schema[key] = item.get(key)
+            if is_scalar_item_type(item_type) and not schema.get("question_type"):
+                schema["question_type"] = item_type
         elif item_type == "indicator":
             for key in ("indicator_bank_id", "allowed_disaggregation_options",):
                 if item.get(key) is not None:
@@ -722,6 +734,12 @@ class FormTemplateAIService:
                 schema["max_documents"] = item.get("max_documents")
         elif item_type == "matrix" and item.get("matrix_config") is not None:
             schema["matrix_config"] = item.get("matrix_config")
+        # A standard-indicator link and its text binding apply to any data-holding item.
+        if item_type in ("document_field", "matrix") and item.get("indicator_bank_id") is not None:
+            schema["indicator_bank_id"] = item.get("indicator_bank_id")
+        for key in ("use_indicator_name", "use_indicator_definition"):
+            if item.get(key) is not None:
+                schema[key] = item.get(key)
         return schema
 
     # ------------------------------------------------------------------
@@ -845,20 +863,26 @@ class FormTemplateAIService:
             option_batches: List[Tuple[FormItem, Dict[str, Dict[str, str]]]] = []
             changed_option_item_ids: Set[int] = set()
             for item in items:
-                _queue(
-                    item.label_translations,
-                    item.label,
-                    lambda m, _item=item: setattr(_item, "label_translations", m),
-                )
+                # Text bound to a standard indicator is translated through the bank row.
+                if not item.uses_indicator_name:
+                    _queue(
+                        item.label_translations,
+                        item.label,
+                        lambda m, _item=item: setattr(_item, "label_translations", m),
+                    )
 
-                if item.definition:
+                if item.definition and not item.uses_indicator_definition:
                     _queue(
                         item.definition_translations,
                         item.definition,
                         lambda m, _item=item: setattr(_item, "definition_translations", m),
                     )
 
-                if item.is_document_field and item.description:
+                if (
+                    item.is_document_field
+                    and item.description
+                    and not item.uses_indicator_definition
+                ):
                     _queue(
                         item.description_translations,
                         item.description,
@@ -1221,16 +1245,18 @@ class FormTemplateAIService:
         default_order: float,
         deferred_rules: List[Dict[str, Any]],
     ) -> FormItem:
-        item_type = str(schema.get("item_type") or "question").strip().lower()
-        if item_type not in ITEM_TYPES:
+        raw_item_type = str(schema.get("item_type") or "question").strip().lower()
+        if raw_item_type not in ITEM_TYPES:
             raise FormTemplateAIError(
-                f"Invalid item_type '{item_type}'. Allowed: {sorted(ITEM_TYPES)}"
+                f"Invalid item_type '{raw_item_type}'. Allowed: {sorted(ITEM_TYPES)}"
             )
+        scalar = is_scalar_item_type(raw_item_type)
+        item_type = "question" if scalar else raw_item_type
 
         label = _clean_str(schema.get("label"), 4000)
         question_type = None
         if item_type == "question":
-            question_type = str(schema.get("question_type") or "").strip().lower()
+            question_type = raw_item_type if scalar else str(schema.get("question_type") or "").strip().lower()
             if question_type not in QUESTION_TYPES:
                 raise FormTemplateAIError(
                     f"Question '{label or '?'}': invalid question_type '{question_type}'. "
@@ -1241,8 +1267,13 @@ class FormTemplateAIService:
         elif not label:
             raise FormTemplateAIError(f"Every {item_type} item requires a 'label'.")
 
+        stored_item_type = (
+            canonical_field_type(question_type, fallback="text")
+            if item_type == "question"
+            else item_type
+        )
         item = FormItem(
-            item_type=item_type,
+            item_type=stored_item_type,
             section_id=section.id,
             template_id=template.id,
             version_id=draft.id,
@@ -1280,14 +1311,19 @@ class FormTemplateAIService:
 
         if item_type == "question":
             item.type = question_type
+            item.item_type = canonical_field_type(question_type, fallback="text")
             item.definition = _clean_str(schema.get("definition"), 4000) or ""
             self._apply_question_options(item, schema, question_type, warnings)
+            if schema.get("indicator_bank_id") is not None:
+                self._apply_indicator_fields(item, schema, config, warnings, link_only=True)
         elif item_type == "indicator":
             self._apply_indicator_fields(item, schema, config, warnings)
         elif item_type == "document_field":
             item.description = _clean_str(schema.get("description"), 4000) or ""
             max_docs = _as_int(schema.get("max_documents"))
             config["max_documents"] = max_docs
+            if schema.get("indicator_bank_id") is not None:
+                self._apply_indicator_fields(item, schema, config, warnings, link_only=True)
         elif item_type == "matrix":
             config["matrix_config"] = self._validate_matrix_config(
                 schema.get("matrix_config"), label or "matrix"
@@ -1297,14 +1333,21 @@ class FormTemplateAIService:
                 item.list_display_column = config["matrix_config"].get("list_display_column")
                 if config["matrix_config"].get("list_filters"):
                     item.list_filters_json = config["matrix_config"]["list_filters"]
+            if schema.get("indicator_bank_id") is not None:
+                self._apply_indicator_fields(item, schema, config, warnings, link_only=True)
 
         item.config = config
 
-        if schema.get("label_translations") is not None:
+        # Text bound to the standard indicator is translated through the bank row.
+        if schema.get("label_translations") is not None and not config.get("use_indicator_name"):
             item.label_translations = schema.get("label_translations")
-        if item.is_question and schema.get("definition_translations") is not None:
+        if (
+            item.is_field
+            and schema.get("definition_translations") is not None
+            and not config.get("use_indicator_definition")
+        ):
             item.definition_translations = schema.get("definition_translations")
-        if item.is_question and schema.get("options_translations") is not None:
+        if item.is_field and schema.get("options_translations") is not None:
             item.options_translations = schema.get("options_translations")
         if schema.get("relevance_condition") is not None:
             item.relevance_condition = schema.get("relevance_condition")
@@ -1408,33 +1451,141 @@ class FormTemplateAIService:
                 "add options before deploying."
             )
 
-    def _apply_indicator_fields(
-        self, item: FormItem, schema: Dict[str, Any], config: Dict[str, Any], warnings: List[str]
+    @staticmethod
+    def _bind_indicator_text(
+        item: FormItem,
+        bank: IndicatorBank,
+        schema: Dict[str, Any],
+        config: Dict[str, Any],
+        *,
+        label_was_blank: bool = False,
+        infer: bool = True,
     ) -> None:
+        """Set ``use_indicator_name`` / ``use_indicator_definition`` for a freshly linked item.
+
+        Mirrors the item modal: text equal to (or left empty in favour of) the standard
+        indicator is bound to it, so a later rename of the bank row shows up on the form.
+        Custom text stays custom. ``schema`` may force either flag; with ``infer=False``
+        a flag it does not mention keeps its current value in ``config``. A bound field
+        keeps no translation of its own, because display uses the bank's translations.
+        """
+        explicit_name = schema.get("use_indicator_name")
+        label = (item.label or "").strip()
+        if explicit_name is not None:
+            bind_name = _as_bool(explicit_name)
+        elif infer:
+            bind_name = bool(config.get("use_indicator_name")) or (
+                bool(bank.name) and (label_was_blank or label == (bank.name or "").strip())
+            )
+        else:
+            bind_name = bool(config.get("use_indicator_name"))
+        explicit_definition = schema.get("use_indicator_definition")
+        own_text = ((item.definition if item.is_field else item.description) or "").strip()
+        bank_definition = (bank.definition or "").strip()
+        if explicit_definition is not None:
+            bind_definition = _as_bool(explicit_definition)
+        elif infer:
+            bind_definition = bool(config.get("use_indicator_definition")) or (
+                bool(bank_definition) and (not own_text or own_text == bank_definition)
+            )
+        else:
+            bind_definition = bool(config.get("use_indicator_definition"))
+        config["use_indicator_name"] = bind_name
+        config["use_indicator_definition"] = bind_definition
+        if bind_name:
+            item.label = bank.name or item.label or ""
+            item.label_translations = None
+        if bind_definition:
+            if item.is_field:
+                item.definition = bank.definition or ""
+                item.definition_translations = None
+            else:
+                item.description = bank.definition or ""
+                item.description_translations = None
+
+    def _set_bind_flags(
+        self, item: FormItem, op: Dict[str, Any], config: Dict[str, Any], warnings: List[str]
+    ) -> None:
+        """update_item: switch name/definition binding on an item that is already linked."""
+        bank = IndicatorBank.query.get(item.indicator_bank_id) if item.indicator_bank_id else None
+        if bank is None:
+            warnings.append(
+                f"Item '{item.label}': use_indicator_name / use_indicator_definition need a linked "
+                "standard indicator — set indicator_bank_id first."
+            )
+            return
+        self._bind_indicator_text(item, bank, op, config, infer=False)
+
+    def _apply_indicator_fields(
+        self,
+        item: FormItem,
+        schema: Dict[str, Any],
+        config: Dict[str, Any],
+        warnings: List[str],
+        link_only: bool = False,
+    ) -> None:
+        from app.models.item_types import bank_link_compatible, can_link_indicator
         bank_id = _as_int(schema.get("indicator_bank_id"))
         bank = IndicatorBank.query.get(bank_id) if bank_id else None
         if bank:
+            if link_only and (
+                not can_link_indicator(item.item_type, item.type)
+                or not bank_link_compatible(item.item_type, bank.type, item.type)
+            ):
+                warnings.append(
+                    f"Item '{item.label}': indicator bank {bank.id} was not linked because "
+                    f"its measurement type does not match this item."
+                )
+                return
             item.indicator_bank_id = bank.id
-            item.type = bank.type or "number"
-            item.unit = bank.unit or ""
+            if not link_only:
+                stored = canonical_field_type(bank.type, fallback="number")
+                item.type = stored
+                item.item_type = stored
+            if item.is_field:
+                # Only data fields carry a unit of their own.
+                item.unit = bank.unit or item.unit or ""
             item.indicator_type_id = bank.indicator_type_id
             item.indicator_unit_id = bank.indicator_unit_id
-            if not item.label:
+            label_was_blank = not (item.label or "").strip()
+            if label_was_blank:
                 item.label = bank.name
+            self._bind_indicator_text(
+                item, bank, schema, config, label_was_blank=label_was_blank
+            )
+        elif link_only:
+            item.indicator_bank_id = None
+            item.indicator_type_id = None
+            item.indicator_unit_id = None
+            config["use_indicator_name"] = False
+            config["use_indicator_definition"] = False
         else:
-            item.type = "number"
+            stored = canonical_field_type("number", fallback="number")
+            item.type = stored
+            item.item_type = stored
             item.unit = ""
             warnings.append(
-                f"Indicator '{item.label}': no valid indicator_bank_id was provided "
-                f"(got {schema.get('indicator_bank_id')!r}). The item was created, but the "
-                "template cannot be deployed until a valid Indicator Bank reference is set. "
+                f"Item '{item.label}': no valid indicator_bank_id was provided "
+                f"(got {schema.get('indicator_bank_id')!r}). The item was created as a "
+                "number without a standard-indicator link. "
                 "Use search_indicator_bank to find the right indicator."
             )
         disagg = schema.get("allowed_disaggregation_options")
         if disagg is not None:
-            config["allowed_disaggregation_options"] = self._validate_disagg_options(
-                disagg, f"Indicator '{item.label}'"
-            )
+            options = self._validate_disagg_options(disagg, f"Indicator '{item.label}'")
+            linked_bank = IndicatorBank.query.get(item.indicator_bank_id) if item.indicator_bank_id else None
+            if linked_bank is not None and not supports_disaggregation(
+                linked_bank.unit, linked_bank.type
+            ):
+                # Sex/age breakdowns are head-counts: number + People/Staff/Volunteers only.
+                if options != ["total"]:
+                    warnings.append(
+                        f"Item '{item.label}': disaggregation was reset to total because "
+                        f"the standard indicator ({linked_bank.type}, {linked_bank.unit or 'no unit'}) "
+                        "cannot be broken down by sex or age."
+                    )
+                options = ["total"]
+            config["allowed_disaggregation_options"] = options
 
     @staticmethod
     def _validate_disagg_options(value: Any, owner: str) -> List[str]:
@@ -1705,7 +1856,7 @@ class FormTemplateAIService:
                 raise FormTemplateAIError("update_item: 'label' cannot be empty.")
             item.label = label or ""
             changed.append("label")
-        if op.get("definition") is not None and item.is_question:
+        if op.get("definition") is not None and item.is_field:
             item.definition = _clean_str(op.get("definition"), 4000) or ""
             changed.append("definition")
         if op.get("description") is not None and item.is_document_field:
@@ -1717,6 +1868,30 @@ class FormTemplateAIService:
 
         config = dict(item.config or {})
         config_changed = False
+        if item.indicator_bank_id and op.get("indicator_bank_id") is None:
+            # Custom text typed over a bound label/definition turns that binding off,
+            # otherwise display would keep showing the standard indicator's text.
+            bank = getattr(item, "indicator_bank", None)
+            bank_name = ((bank.name if bank else "") or "").strip()
+            bank_definition = ((bank.definition if bank else "") or "").strip()
+            if (
+                config.get("use_indicator_name")
+                and op.get("label") is not None
+                and op.get("use_indicator_name") is None
+                and (item.label or "").strip() != bank_name
+            ):
+                config["use_indicator_name"] = False
+                config_changed = True
+            own_definition = op.get("definition") if item.is_field else op.get("description")
+            if (
+                config.get("use_indicator_definition")
+                and own_definition is not None
+                and op.get("use_indicator_definition") is None
+                and ((item.definition if item.is_field else item.description) or "").strip()
+                != bank_definition
+            ):
+                config["use_indicator_definition"] = False
+                config_changed = True
         if op.get("is_required") is not None:
             config["is_required"] = _as_bool(op.get("is_required"))
             changed.append(f"is_required={config['is_required']}")
@@ -1739,7 +1914,7 @@ class FormTemplateAIService:
             changed.append("matrix_config")
             config_changed = True
 
-        if op.get("question_type") is not None and item.is_question:
+        if op.get("question_type") is not None and item.is_field:
             previous_type = item.type
             question_type = str(op.get("question_type")).strip().lower()
             if question_type not in QUESTION_TYPES:
@@ -1747,6 +1922,7 @@ class FormTemplateAIService:
                     f"update_item: invalid question_type '{question_type}'."
                 )
             item.type = question_type
+            item.item_type = canonical_field_type(question_type, fallback="text")
             changed.append(f"question_type={question_type}")
 
             # Moving away from a choice type leaves options_json/lookup_list_id
@@ -1765,13 +1941,24 @@ class FormTemplateAIService:
                 item.list_filters_json = None
                 changed.append("cleared stale options/lookup (no longer a choice type)")
 
-        if (op.get("options") is not None or op.get("lookup_list_id") is not None) and item.is_question:
+        if (op.get("options") is not None or op.get("lookup_list_id") is not None) and item.is_field:
             self._apply_question_options(item, op, item.type, warnings)
             changed.append("options")
 
-        if op.get("indicator_bank_id") is not None and item.is_indicator:
-            self._apply_indicator_fields(item, op, config, warnings)
-            changed.append("indicator_bank_id")
+        if op.get("indicator_bank_id") is not None:
+            from app.models.item_types import can_link_indicator
+            if can_link_indicator(item.item_type, item.type):
+                # item_type is the data type now, so a link never rewrites the type.
+                self._apply_indicator_fields(item, op, config, warnings, link_only=True)
+                changed.append("indicator_bank_id")
+                config_changed = True
+            else:
+                warnings.append(
+                    f"Item '{item.label}': display-only items cannot be linked to a standard indicator."
+                )
+        elif op.get("use_indicator_name") is not None or op.get("use_indicator_definition") is not None:
+            self._set_bind_flags(item, op, config, warnings)
+            changed.append("indicator binding")
             config_changed = True
 
         if op.get("allowed_disaggregation_options") is not None and item.is_indicator:
@@ -2120,10 +2307,9 @@ class FormTemplateAIService:
 
     @staticmethod
     def _target_type_name(item: FormItem) -> str:
-        if item.is_question:
-            return item.type or "text"
-        if item.is_indicator:
-            return "indicator"
+        if item.is_field:
+            # Linking a standard indicator does not change what the value is.
+            return item.data_type or item.type or "text"
         if item.is_document_field:
             return "document_field"
         return "matrix"

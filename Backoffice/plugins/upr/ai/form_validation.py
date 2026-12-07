@@ -95,7 +95,7 @@ def infer_upr_item_kind(context: Dict[str, Any]) -> str:
 
     if "comment" in text:
         return _KIND_COMMENTS
-    if item_type == "question" and field_js in ("textarea", "text", "long_text", "rich_text") and not context.get(
+    if item_type in ("question", "text", "textarea") and field_js in ("textarea", "text", "long_text", "rich_text") and not context.get(
         "disagg_values"
     ):
         if "comment" in text or "please include" in text:

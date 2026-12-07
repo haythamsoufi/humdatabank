@@ -721,10 +721,31 @@ class TestQuestionType:
         item.indicator_bank_id = 5
         assert item.indicator_bank_id_compat == 5
 
-    def test_indicator_bank_id_compat_for_non_indicator(self):
+    def test_indicator_bank_id_compat_for_linked_field(self):
+        # Any item can carry a standard-indicator link, not only indicator rows.
         item = _make_item(item_type="question")
         item.indicator_bank_id = 5
+        assert item.indicator_bank_id_compat == 5
+
+    def test_indicator_bank_id_compat_without_link(self):
+        item = _make_item(item_type="question")
+        item.indicator_bank_id = None
         assert item.indicator_bank_id_compat is None
+
+    def test_uses_indicator_name_requires_link_and_flag(self):
+        item = _make_item(item_type="number", indicator_bank_id=5, config={'use_indicator_name': True})
+        assert item.uses_indicator_name is True
+        item.config['use_indicator_name'] = False
+        assert item.uses_indicator_name is False
+        item.config['use_indicator_name'] = True
+        item.indicator_bank_id = None
+        assert item.uses_indicator_name is False
+
+    def test_uses_indicator_definition_requires_link_and_flag(self):
+        item = _make_item(item_type="number", indicator_bank_id=5, config={'use_indicator_definition': True})
+        assert item.uses_indicator_definition is True
+        item.indicator_bank_id = None
+        assert item.uses_indicator_definition is False
 
 
 # ---------------------------------------------------------------------------

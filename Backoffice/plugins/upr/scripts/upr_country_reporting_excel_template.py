@@ -3828,7 +3828,7 @@ def build_upr_country_reporting_export(aes_id: int, template_path: str, output_p
         .filter(
             FormItem.template_id == REPORTING_COUNTRY_TEMPLATE_ID,
             FormItem.archived == False,
-            FormItem.item_type == "indicator",
+            FormItem.indicator_bank_id.isnot(None),
             FormTemplateVersion.status == "published",
         )
         .all()

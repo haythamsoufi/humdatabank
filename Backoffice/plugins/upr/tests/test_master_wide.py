@@ -99,13 +99,13 @@ def test_pivot_builds_one_ordered_row_per_country():
     assert out["Austrian RC 2027"] == 570
     assert out["Total PNSs 2027"] == 1020
     assert out["Total FR 2027"] == 2220
-    assert out["2027 New Total"] == 1000 + 450 + 1020
+    assert out["Total FR 2027 (SPRM)"] == 1000 + 450 + 1020
     assert columns.index("HNS 2027 Total") < columns.index("IFRC 2027 Total")
     assert columns.index("IFRC 2027 EAs SPRM/OPS") == columns.index("IFRC 2027 EAs") + 1
     assert columns.index("IFRC 2027 EAs SPRM/OPS") < columns.index("IFRC 2027 SP1")
     assert columns.index("IFRC 2027 New Total") == columns.index("IFRC 2027 Total") + 1
     assert columns.index("IFRC 2027 New Total") < columns.index("Austrian RC 2027")
-    assert columns.index("Total FR 2027") < columns.index("2027 New Total")
+    assert columns.index("Total FR 2027 (SPRM)") == columns.index("Total FR 2027") + 1
 
 
 def test_melt_long_uses_combined_attribute_names():
@@ -165,16 +165,19 @@ def test_new_total_is_planning_year_only():
     out = wide[0]
 
     assert out["IFRC 2027 New Total"] == 200 + 250
-    assert out["2027 New Total"] == 1000 + 450
+    assert out["Total FR 2027 (SPRM)"] == 1000 + 450
     assert out["Total FR 2027"] == 1000 + 200
     assert out["Total FR 2028"] == 800 + 150
     assert out["HNS 2028 Total"] == 800
     assert out["IFRC 2028 Total"] == 150
     assert out["Total FR 2029"] == 600 + 40
     assert out["Danish RC 2029"] == 40
+    assert columns.index("Total FR 2027 (SPRM)") == columns.index("Total FR 2027") + 1
+    assert columns.index("Total FR 2027 (SPRM)") < columns.index("Total FR 2028")
+    assert columns.index("Total FR 2028") < columns.index("Total FR 2029")
     for column in (
-        "2028 New Total",
-        "2029 New Total",
+        "Total FR 2028 (SPRM)",
+        "Total FR 2029 (SPRM)",
         "IFRC 2028 New Total",
         "IFRC 2029 New Total",
     ):

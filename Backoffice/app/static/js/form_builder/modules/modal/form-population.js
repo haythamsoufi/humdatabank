@@ -2,8 +2,8 @@ import { attachRuleData } from '../rules/rule-builder-helpers.js';
 import { MatrixItem } from '../items/matrix.js';
 import { ImageItem } from '../items/image.js';
 import { QuestionItem } from '../items/question.js';
-import { IndicatorItem } from '../items/indicator.js';
 import { DocumentItem } from '../items/document.js';
+import { IndicatorLink } from '../items/indicator-link.js';
 import { populateCarryForwardFields } from './carry-forward.js';
 import { populateEntryFormHintFields } from './entry-form-hint.js';
 import {
@@ -18,6 +18,14 @@ function parseBool(val) {
 
 export const FormPopulationMixin = {
     populateForm: function(itemData) {
+        this.populateForm_(itemData);
+        // Saved standard-indicator link, for every item kind that supports one.
+        try { IndicatorLink.populate(this.modalElement, itemData); } catch (e) {
+            console.error('[ItemModal] indicator link populate failed', e);
+        }
+    },
+
+    populateForm_: function(itemData) {
         if (this.currentItemType.startsWith('plugin_')) {
             this.pendingPluginData = itemData;
             this.populateCommonFields(itemData);
@@ -33,9 +41,6 @@ export const FormPopulationMixin = {
             setTimeout(() => this.autoShowRuleSections(itemData), 0);
         } else {
             switch (this.currentItemType) {
-                case 'indicator':
-                    this.populateIndicatorForm(itemData);
-                    break;
                 case 'question':
                     this.currentQuestionType = itemData.question_type || null;
                     this.populateQuestionForm(itemData);
@@ -51,25 +56,6 @@ export const FormPopulationMixin = {
                     break;
             }
         }
-    },
-
-    populateIndicatorForm: function(itemData) {
-        const sharedDefinitionInd = document.querySelector(this.sharedFields.definition);
-        if (sharedDefinitionInd) {
-            sharedDefinitionInd.value = itemData.definition || '';
-        }
-        IndicatorItem.populateForm(this.modalElement, itemData);
-        this.ensureAllowOver100Field('indicator');
-        this.populateCommonFields(itemData);
-        const relevanceBuilderEl = this.modalElement.querySelector('#item-relevance-rule-builder');
-        if (relevanceBuilderEl) {
-            attachRuleData(relevanceBuilderEl, itemData.relevance_condition, 'relevance');
-        }
-        const validationBuilderEl = this.modalElement.querySelector('#item-validation-rule-builder');
-        if (validationBuilderEl) {
-            attachRuleData(validationBuilderEl, itemData.validation_condition, 'validation');
-        }
-        setTimeout(() => this.autoShowRuleSections(itemData), 200);
     },
 
     populateQuestionForm: function(itemData) {
@@ -89,6 +75,7 @@ export const FormPopulationMixin = {
         this.populateCommonFields(itemData);
         this.ensureUniqueOptionsInSectionField('question');
         this.ensureUseAsRepeatEntryTitleField('question');
+        this.ensureDefaultValueField('question');
         const translationsInput = this.modalElement.querySelector('#item-modal-shared-label-translations');
         if (translationsInput && itemData.label_translations) {
             translationsInput.value = JSON.stringify(itemData.label_translations);
@@ -306,6 +293,14 @@ export const FormPopulationMixin = {
                 : false;
             this._pendingLimitEntriesToOptionCount = limitVal;
             limitEntriesCheckbox.checked = limitVal;
+        }
+
+        // Default value: resolved by ensureDefaultValueField once the data type is known.
+        const defaultValueInput = this.modalElement.querySelector('#item-default-value');
+        if (defaultValueInput) {
+            const dv = itemData?.default_value ?? itemData?.config?.default_value;
+            this._pendingDefaultValue = (dv === null || dv === undefined) ? '' : String(dv);
+            defaultValueInput.value = this._pendingDefaultValue;
         }
 
         const excludeCompletionCheckbox = this.modalElement.querySelector('#item-exclude-from-completion-rate');

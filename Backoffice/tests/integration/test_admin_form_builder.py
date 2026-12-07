@@ -288,7 +288,7 @@ class TestItemCRUD:
                 .first()
             )
             assert created is not None
-            assert created.item_type == "question"
+            assert created.item_type == "text"
 
     def test_edit_item(self, logged_in_sm_client, db_session, app, system_manager_user):
         with app.app_context():

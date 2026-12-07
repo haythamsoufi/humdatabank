@@ -2337,25 +2337,19 @@ def api_bulk_update_translations():
                         continue
 
                     # Handle different item types (including plugin_* types)
+                    from app.models.item_types import is_scalar_item_type
                     is_form_item_type = (
                         item_type in ['indicator', 'question', 'document_field', 'matrix']
+                        or is_scalar_item_type(item_type)
                         or (isinstance(item_type, str) and item_type.startswith('plugin_'))
                     )
                     if is_form_item_type:
-                        # Map item type to string values (plugin_* types pass through as-is)
-                        if item_type == 'indicator':
-                            form_item_type = 'indicator'
-                        elif item_type == 'question':
-                            form_item_type = 'question'
-                        elif item_type == 'document_field':
-                            form_item_type = 'document_field'
-                        elif item_type == 'matrix':
-                            form_item_type = 'matrix'
+                        # Field rows are stored by data type. Look those up by id so a
+                        # payload that still says indicator or question finds the row.
+                        if item_type in ('indicator', 'question') or is_scalar_item_type(item_type):
+                            form_item = FormItem.query.filter_by(id=item_id).first()
                         else:
-                            form_item_type = item_type  # e.g. plugin_interactive_map
-
-                        # Find the form item
-                        form_item = FormItem.query.filter_by(id=item_id, item_type=form_item_type).first()
+                            form_item = FormItem.query.filter_by(id=item_id, item_type=item_type).first()
                         if not form_item:
                             error_count += 1
                             errors.append(f"Form item not found: {item_id}")

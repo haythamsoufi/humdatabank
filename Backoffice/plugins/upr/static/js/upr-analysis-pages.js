@@ -12,6 +12,7 @@
 
     var TRACKS = ['ALL', 'P', 'MYR', 'AR'];
     var GP_SECTIONS = [
+        'executive',
         'overview',
         'secretariat',
         'pns',
@@ -46,8 +47,8 @@
                 available: hasData(view)
             });
         });
-        GP_SECTIONS.forEach(function (sectionId) {
-            var view = source.globalPlan && source.globalPlan[sectionId];
+        if (source.globalPlan) GP_SECTIONS.forEach(function (sectionId) {
+            var view = source.globalPlan[sectionId];
             var label = ui['gp_section_' + sectionId] || sectionId;
             list.push({
                 id: 'global_plan:' + sectionId,
@@ -68,7 +69,7 @@
             var first = true;
             (view.visuals || []).forEach(function (visual) {
                 // Gap lists are already spelled out on the card itself.
-                if (!visual.table || visual.kind === 'gaps') return;
+                if (!visual.table || visual.kind === 'gaps' || visual.kind === 'table') return;
                 blocks.push({ type: 'table', section: id, visual: visual, first: first });
                 first = false;
             });

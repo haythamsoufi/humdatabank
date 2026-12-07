@@ -38,6 +38,82 @@ from app.utils.api.api_pagination import validate_pagination_params
 from app.utils.forms.form_localization import get_localized_indicator_name
 
 
+def _item_kind_fields(item):
+    """``type`` / ``data_type`` / link fields shared by every form-item payload.
+
+    ``type`` stays ``indicator`` / ``question`` for data fields so existing clients keep
+    working (``item_type`` is the data type now). ``data_type`` is the canonical field
+    type, and ``indicator_bank_id`` is present on any linked item, whatever its widget.
+    """
+    return {
+        'type': getattr(item, 'legacy_api_item_type', None) or item.item_type,
+        'data_type': getattr(item, 'data_type', None),
+        'indicator_bank_id': item.indicator_bank_id,
+        'use_indicator_name': item.uses_indicator_name,
+        'use_indicator_definition': item.uses_indicator_definition,
+    }
+
+
+def _add_item_type_fields(item_data, item):
+    """Add the fields that depend on the entry widget, then the bound indicator text."""
+    if item.is_indicator:
+        item_data.update({
+            'unit': item.unit,
+            'is_sub_indicator': item.is_sub_item,
+            'allowed_disaggregation_options': item.allowed_disaggregation_options,
+            'validation_condition': item.validation_condition,
+            'validation_message': item.validation_message,
+            'validation_message_translations': item.validation_message_translations,
+            'allow_data_not_available': item.allow_data_not_available,
+            'allow_not_applicable': item.allow_not_applicable,
+            'indicator_bank_id': item.indicator_bank_id,
+            'indicator_bank_name': get_localized_indicator_name(item.indicator_bank) if item.indicator_bank else None,
+        })
+    elif item.is_question:
+        item_data.update({
+            'definition': item.definition,
+            'definition_translations': item.definition_translations if hasattr(item, 'definition_translations') else None,
+            'options': item.options,
+            'options_translations': item.options_translations,
+            'lookup_list_id': item.lookup_list_id,
+            'list_display_column': item.list_display_column,
+            'list_filters_json': item.list_filters_json,
+        })
+    elif item.is_document_field:
+        item_data.update({
+            'description': item.description,
+            'description_translations': item.description_translations,
+        })
+    if item.is_linked_indicator and 'indicator_bank_name' not in item_data:
+        item_data['indicator_bank_name'] = (
+            get_localized_indicator_name(item.indicator_bank) if item.indicator_bank else None
+        )
+    _overlay_bound_indicator_text(item_data, item)
+    return item_data
+
+
+def _overlay_bound_indicator_text(item_data, item):
+    """A bound label/description is the indicator's own text, not the stored snapshot.
+
+    Saving a bound item keeps a snapshot in ``label`` / ``definition`` for fallback and
+    clears the item's translations, so API clients would read stale text. Send the
+    bank text and its translations instead.
+    """
+    bank = item.indicator_bank if item.is_linked_indicator else None
+    if bank is None:
+        return
+    if item.uses_indicator_name:
+        item_data['label'] = bank.name or item_data.get('label')
+        item_data['label_translations'] = bank.name_translations or None
+    if item.uses_indicator_definition:
+        if item.is_field:
+            item_data['definition'] = bank.definition or ''
+            item_data['definition_translations'] = bank.definition_translations or None
+        else:
+            item_data['description'] = bank.definition or ''
+            item_data['description_translations'] = bank.definition_translations or None
+
+
 @api_bp.route('/templates', methods=['GET'])
 @api_capability(TEMPLATES_READ, scope_aware=True)
 def get_templates():
@@ -230,7 +306,7 @@ def get_template_details(template_id):
                 item_data = {
                     'id': item.id,
                     'stable_key': item.stable_key,
-                    'type': item.item_type,
+                    **_item_kind_fields(item),
                     'label': item.label,
                     'order': item.order,
                     'display_order': item.display_order,
@@ -242,34 +318,7 @@ def get_template_details(template_id):
                 }
 
                 # Add type-specific fields
-                if item.is_indicator:
-                    item_data.update({
-                        'unit': item.unit,
-                        'is_sub_indicator': item.is_sub_item,
-                        'allowed_disaggregation_options': item.allowed_disaggregation_options,
-                        'validation_condition': item.validation_condition,
-                        'validation_message': item.validation_message,
-                        'validation_message_translations': item.validation_message_translations,
-                        'allow_data_not_available': item.allow_data_not_available,
-                        'allow_not_applicable': item.allow_not_applicable,
-                        'indicator_bank_id': item.indicator_bank_id,
-                        'indicator_bank_name': get_localized_indicator_name(item.indicator_bank) if item.indicator_bank else None
-                    })
-                elif item.is_question:
-                    item_data.update({
-                        'definition': item.definition,
-                        'definition_translations': item.definition_translations if hasattr(item, 'definition_translations') else None,
-                        'options': item.options,
-                        'options_translations': item.options_translations,
-                        'lookup_list_id': item.lookup_list_id,
-                        'list_display_column': item.list_display_column,
-                        'list_filters_json': item.list_filters_json
-                    })
-                elif item.is_document_field:
-                    item_data.update({
-                        'description': item.description,
-                        'description_translations': item.description_translations
-                    })
+                _add_item_type_fields(item_data, item)
 
                 items_data.append(item_data)
 
@@ -312,7 +361,7 @@ def get_template_details(template_id):
                         item_data = {
                             'id': item.id,
                             'stable_key': item.stable_key,
-                            'type': item.item_type,
+                            **_item_kind_fields(item),
                             'label': item.label,
                             'order': item.order,
                             'display_order': item.display_order,
@@ -323,34 +372,7 @@ def get_template_details(template_id):
                             'label_translations': item.label_translations
                         }
 
-                        if item.is_indicator:
-                            item_data.update({
-                                'unit': item.unit,
-                                'is_sub_indicator': item.is_sub_item,
-                                'allowed_disaggregation_options': item.allowed_disaggregation_options,
-                                'validation_condition': item.validation_condition,
-                                'validation_message': item.validation_message,
-                                'validation_message_translations': item.validation_message_translations,
-                                'allow_data_not_available': item.allow_data_not_available,
-                                'allow_not_applicable': item.allow_not_applicable,
-                                'indicator_bank_id': item.indicator_bank_id,
-                                'indicator_bank_name': get_localized_indicator_name(item.indicator_bank) if item.indicator_bank else None
-                            })
-                        elif item.is_question:
-                            item_data.update({
-                                'definition': item.definition,
-                                'definition_translations': item.definition_translations if hasattr(item, 'definition_translations') else None,
-                                'options': item.options,
-                                'options_translations': item.options_translations,
-                                'lookup_list_id': item.lookup_list_id,
-                                'list_display_column': item.list_display_column,
-                                'list_filters_json': item.list_filters_json
-                            })
-                        elif item.is_document_field:
-                            item_data.update({
-                                'description': item.description,
-                                'description_translations': item.description_translations
-                            })
+                        _add_item_type_fields(item_data, item)
 
                         sub_items_data.append(item_data)
 
@@ -485,8 +507,11 @@ def get_form_items():
             query = query.filter(FormItem.template_id == template_id)
         if section_id:
             query = query.filter(FormItem.section_id == section_id)
-        if item_type and item_type in ['indicator', 'question', 'document_field']:
-            query = query.filter(FormItem.item_type == item_type)
+        if item_type:
+            from app.models.item_types import item_type_filter
+            query = query.filter(item_type_filter(
+                FormItem.item_type, FormItem.type, FormItem.indicator_bank_id, item_type
+            ))
         if search_query:
             query = query.filter(FormItem.label.ilike(safe_ilike_pattern(search_query)))
 
@@ -563,7 +588,7 @@ def get_form_items():
                 'template_id': item.template_id,
                 'template_version': _template_version_summary(versions_by_id.get(item.version_id)) if item.version_id else None,
                 'section': section_info,
-                'type': item.item_type,
+                **_item_kind_fields(item),
                 'label': item.label,
                 'order': item.order,
                 'display_order': item.display_order,
@@ -575,34 +600,7 @@ def get_form_items():
             }
 
             # Add type-specific fields
-            if item.is_indicator:
-                item_data.update({
-                    'unit': item.unit,
-                    'is_sub_indicator': item.is_sub_item,
-                    'allowed_disaggregation_options': item.allowed_disaggregation_options,
-                    'validation_condition': item.validation_condition,
-                    'validation_message': item.validation_message,
-                    'validation_message_translations': item.validation_message_translations,
-                    'allow_data_not_available': item.allow_data_not_available,
-                    'allow_not_applicable': item.allow_not_applicable,
-                    'indicator_bank_id': item.indicator_bank_id,
-                    'indicator_bank_name': get_localized_indicator_name(item.indicator_bank) if item.indicator_bank else None
-                })
-            elif item.is_question:
-                item_data.update({
-                    'definition': item.definition,
-                    'definition_translations': item.definition_translations if hasattr(item, 'definition_translations') else None,
-                    'options': item.options,
-                    'options_translations': item.options_translations,
-                    'lookup_list_id': item.lookup_list_id,
-                    'list_display_column': item.list_display_column,
-                    'list_filters_json': item.list_filters_json
-                })
-            elif item.is_document_field:
-                item_data.update({
-                    'description': item.description,
-                    'description_translations': item.description_translations
-                })
+            _add_item_type_fields(item_data, item)
 
             items_data.append(item_data)
 
@@ -700,7 +698,7 @@ def get_form_item_details(item_id):
             'template_id': item.template_id,
             'template_version': template_version_summary,
             'section': section_info,
-            'type': item.item_type,
+            **_item_kind_fields(item),
             'label': item.label,
             'order': item.order,
             'display_order': item.display_order,
@@ -712,34 +710,7 @@ def get_form_item_details(item_id):
         }
 
         # Add type-specific fields
-        if item.is_indicator:
-            item_data.update({
-                'unit': item.unit,
-                'is_sub_indicator': item.is_sub_item,
-                'allowed_disaggregation_options': item.allowed_disaggregation_options,
-                'validation_condition': item.validation_condition,
-                'validation_message': item.validation_message,
-                'validation_message_translations': item.validation_message_translations,
-                'allow_data_not_available': item.allow_data_not_available,
-                'allow_not_applicable': item.allow_not_applicable,
-                'indicator_bank_id': item.indicator_bank_id,
-                'indicator_bank_name': get_localized_indicator_name(item.indicator_bank) if item.indicator_bank else None
-            })
-        elif item.is_question:
-            item_data.update({
-                'definition': item.definition,
-                'definition_translations': item.definition_translations if hasattr(item, 'definition_translations') else None,
-                'options': item.options,
-                'options_translations': item.options_translations,
-                'lookup_list_id': item.lookup_list_id,
-                'list_display_column': item.list_display_column,
-                'list_filters_json': item.list_filters_json
-            })
-        elif item.is_document_field:
-            item_data.update({
-                'description': item.description,
-                'description_translations': item.description_translations
-            })
+        _add_item_type_fields(item_data, item)
 
         return json_response(item_data)
 

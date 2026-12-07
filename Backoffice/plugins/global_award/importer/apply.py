@@ -457,7 +457,7 @@ def _iso3_for(indicator: LogframeIndicator, countries: CountryIndex) -> List[str
 
 def _item_state(item: FormItem, section_names: Dict[int, str]) -> Dict[str, str]:
     marc = _marc(item.config)
-    if item.item_type == "indicator" and item.indicator_bank_id:
+    if item.indicator_bank_id:
         kind = f"indicator · bank #{item.indicator_bank_id}"
     else:
         kind = f"question · {item.type or 'text'}"
@@ -556,9 +556,11 @@ def _upsert_items(
         item.relevance_condition = relevance_for_countries(iso3)
 
         if bank_row is not None:
-            item.item_type = "indicator"
+            from app.models.item_types import canonical_field_type
+            stored = canonical_field_type(bank_row.type, fallback="number")
+            item.item_type = stored
             item.indicator_bank_id = bank_row.id
-            item.type = bank_row.type
+            item.type = stored
             item.unit = (bank_row.unit or "")[:50] or None
             item.indicator_type_id = bank_row.indicator_type_id
             item.indicator_unit_id = bank_row.indicator_unit_id
@@ -573,7 +575,8 @@ def _upsert_items(
                 "note": match.note,
             })
         else:
-            item.item_type = "question"
+            from app.models.item_types import canonical_field_type
+            item.item_type = canonical_field_type(question_type, fallback="text")
             item.indicator_bank_id = None
             item.indicator_type_id = None
             item.indicator_unit_id = None

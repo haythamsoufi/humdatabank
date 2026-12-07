@@ -190,6 +190,37 @@ export const PropertiesMixin = {
         propertiesContent.appendChild(container);
     },
 
+    /**
+     * Default value is a property of the data type (number, percentage), so it shows for any
+     * such field whether or not a standard indicator is linked. Hidden, it is cleared and disabled.
+     */
+    ensureDefaultValueField: function(itemType) {
+        if (!this.modalElement) return;
+        const row = this.modalElement.querySelector('#item-default-value-row');
+        const input = this.modalElement.querySelector('#item-default-value');
+        if (!row || !input) return;
+
+        let dataType = '';
+        if (itemType === 'question') {
+            const select = this.modalElement.querySelector('#item-question-type-select');
+            dataType = (select && select.value) || this.currentQuestionType || '';
+        }
+
+        const show = ['number', 'percentage'].includes(dataType);
+        row.style.display = show ? '' : 'none';
+        if (!show) {
+            input.value = '';
+            input.disabled = true;
+            this._pendingDefaultValue = undefined;
+            return;
+        }
+        input.disabled = false;
+        if (this._pendingDefaultValue !== undefined) {
+            input.value = this._pendingDefaultValue;
+            this._pendingDefaultValue = undefined;
+        }
+    },
+
     isChoiceQuestionType: function(questionType) {
         return ['single_choice', 'multiple_choice'].includes(questionType || '');
     },
@@ -345,38 +376,20 @@ export const PropertiesMixin = {
             if (unitInput && unitInput.value && unitInput.value.toLowerCase().includes('percentage')) {
                 return true;
             }
-        } else if (itemType === 'indicator') {
-            const indicatorTypeSelect = this.modalElement.querySelector('#item-indicator-type-select');
-            const indicatorUnitSelect = this.modalElement.querySelector('#item-indicator-unit-select');
-            const bankSelect = this.modalElement.querySelector('#item-indicator-bank-select');
 
-            // Check type/unit selects
-            if (indicatorTypeSelect && indicatorTypeSelect.value &&
-                indicatorTypeSelect.value.toLowerCase().includes('percentage')) {
-                return true;
-            }
-            if (indicatorUnitSelect && indicatorUnitSelect.value &&
-                indicatorUnitSelect.value.toLowerCase().includes('percentage')) {
-                return true;
-            }
-
-            // Check selected indicator from bank
-            if (bankSelect && bankSelect.value) {
-                const indicatorId = parseInt(bankSelect.value);
-                if (indicatorId) {
-                    const indicator = DataManager && typeof DataManager.getIndicatorById === 'function'
-                        ? DataManager.getIndicatorById(indicatorId)
-                        : null;
-                    if (indicator) {
-                        const indicatorType = (indicator.type || '').toLowerCase();
-                        const indicatorUnit = (indicator.unit || '').toLowerCase();
-                        if (indicatorType.includes('percentage') || indicatorUnit.includes('percentage')) {
-                            return true;
-                        }
-                    }
+            // A linked standard indicator measured as a percentage also counts.
+            const bankSelect = this.modalElement.querySelector('#item-link-bank-select');
+            const bankId = bankSelect && parseInt(bankSelect.value, 10);
+            if (bankId && DataManager && typeof DataManager.getIndicatorById === 'function') {
+                const bank = DataManager.getIndicatorById(bankId);
+                const bankType = String(bank?.type || '').toLowerCase();
+                const bankUnit = String(bank?.unit || '').toLowerCase();
+                if (bankType.includes('percentage') || bankUnit.includes('percentage')) {
+                    return true;
                 }
             }
         }
+
         return false;
     },
 
@@ -391,9 +404,7 @@ export const PropertiesMixin = {
         // Create new handler
         this._allowOver100Handler = (e) => {
             const targetId = e.target.id;
-            if (targetId === 'item-indicator-bank-select' ||
-                targetId === 'item-indicator-type-select' ||
-                targetId === 'item-indicator-unit-select' ||
+            if (targetId === 'item-link-bank-select' ||
                 targetId === 'item-question-type-select' ||
                 targetId === 'item-question-unit') {
                 if (targetId === 'item-question-type-select') {

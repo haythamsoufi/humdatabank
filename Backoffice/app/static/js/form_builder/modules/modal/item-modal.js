@@ -2,9 +2,9 @@
 import { MatrixItem } from '../items/matrix.js';
 import { ImageItem } from '../items/image.js';
 import { QuestionItem } from '../items/question.js';
-import { IndicatorItem } from '../items/indicator.js';
 import { DocumentItem } from '../items/document.js';
 import { PluginItem } from '../items/plugin.js';
+import { IndicatorLink } from '../items/indicator-link.js';
 import { SharedFields } from '../shared-fields.js';
 import { VariableAutocompleteMixin } from './variable-autocomplete.js';
 import { VariableHighlightMixin } from './variable-highlight.js';
@@ -36,7 +36,7 @@ import {
 
 export const ItemModal = {
     currentMode: 'add', // 'add' or 'edit'
-    currentItemType: 'indicator', // 'indicator', 'question', 'document_field', 'matrix', 'image', or 'plugin_*'
+    currentItemType: 'question', // 'question' (any data field), 'document_field', 'matrix', 'image', or 'plugin_*'
     currentQuestionType: null, // when currentItemType === 'question', e.g. 'text', 'number'
     currentItemId: null,
     currentSectionId: null,
@@ -178,7 +178,7 @@ export const ItemModal = {
         setupDescriptionHintUI(this.modalElement);
     },
 
-    showAddModal: function(sectionId, sectionName, itemType = 'indicator', optionalInitialQuestionType = null) {
+    showAddModal: function(sectionId, sectionName, itemType = 'question', optionalInitialQuestionType = null) {
         this.currentMode = 'add';
         this.currentItemType = itemType;
         this.currentSectionId = sectionId;
@@ -292,7 +292,6 @@ export const ItemModal = {
         this.setupSectionProxyObserver();
         try { this.setupHiddenDisableObserver(); } catch (_e) {}
 
-        this.initializeModalSelect2();
         Utils.showElement(this.modalElement);
 
         try {
@@ -320,31 +319,13 @@ export const ItemModal = {
         }, 100);
     },
 
-    initializeModalSelect2: function() {
-        if (!this.modalElement) {
-            return;
-        }
-
-        if (window.jQuery && window.jQuery.fn.select2) {
-            setTimeout(() => {
-                const bankSelect = this.modalElement.querySelector('#item-indicator-bank-select');
-                if (bankSelect && !$(bankSelect).hasClass('select2-hidden-accessible')) {
-                    $(bankSelect).select2({
-                        dropdownParent: $(this.modalElement),
-                        width: '100%',
-                        theme: "default"
-                    });
-                }
-            }, 50);
-        }
-    },
-
     resetForm: function() {
         this.invalidateIsPercentageCache();
         this._pendingAllowOver100Value = undefined;
         this._pendingUniqueOptionsInSection = undefined;
         this._pendingLimitEntriesToOptionCount = undefined;
         this._pendingUseAsRepeatEntryTitle = undefined;
+        this._pendingDefaultValue = undefined;
         if (this.formElement) {
             this.formElement.reset();
         }
@@ -355,6 +336,7 @@ export const ItemModal = {
             mountEntryFormHintPanel(this.modalElement, this.currentItemType);
         } catch (_e) {}
         try { QuestionItem.resetOptionsState(this.modalElement); } catch (_e) {}
+        try { IndicatorLink.reset(this.modalElement); } catch (_e) {}
         try { this.refreshVariableHighlights(); } catch (_e) {}
     },
 
@@ -370,6 +352,10 @@ export const ItemModal = {
             if ((e.target.classList.contains('close-modal') || e.target.closest('.close-modal')) &&
                 this.modalElement &&
                 this.modalElement.contains(e.target)) {
+                if (IndicatorLink.isOpen(this.modalElement)) {
+                    IndicatorLink.close(this.modalElement);
+                    return;
+                }
                 this.closeModal();
             }
         });
@@ -377,6 +363,11 @@ export const ItemModal = {
         document.addEventListener('keydown', (e) => {
             if (!this.modalElement) return;
             if (e.key === 'Escape' && this.modalElement && !this.modalElement.classList.contains('hidden')) {
+                if (IndicatorLink.isOpen(this.modalElement)) {
+                    e.preventDefault();
+                    IndicatorLink.close(this.modalElement);
+                    return;
+                }
                 this.closeModal();
             }
         });
@@ -427,15 +418,8 @@ export const ItemModal = {
                 this._sectionProxyObserver = null;
             }
             this.teardownFocusTrap();
-            if (window.jQuery && window.jQuery.fn && window.jQuery.fn.select2) {
-                const bankSelect = this.modalElement.querySelector('#item-indicator-bank-select');
-                if (bankSelect && $(bankSelect).hasClass('select2-hidden-accessible')) {
-                    $(bankSelect).select2('destroy');
-                }
-            }
             try { MatrixItem.teardown(this.modalElement); } catch (e) {}
             try { QuestionItem.teardown(this.modalElement); } catch (e) {}
-            try { IndicatorItem.teardown(this.modalElement); } catch (e) {}
             try { DocumentItem.teardown(this.modalElement); } catch (e) {}
             try { PluginItem.teardown(this.modalElement); } catch (e) {}
             this.setFillContentMode(false);

@@ -1131,7 +1131,9 @@ def capture_field_changes(assignment_entity_status_id, field_updates):
         # Try to get more context from the form item for better formatting (optional enhancement)
         try:
             form_item = FormItem.query.get(form_item_id)
-            if form_item and form_item.item_type == 'indicator':
+            if form_item and (
+                getattr(form_item, 'is_linked_indicator', False) or form_item.item_type == 'indicator'
+            ):
                 indicator = IndicatorBank.query.get(form_item.indicator_bank_id)
                 if indicator:
                     # Re-format with indicator context for better units/labels

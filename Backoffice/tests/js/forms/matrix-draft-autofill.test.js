@@ -123,6 +123,38 @@ describe('addDynamicRow de-duplication', () => {
     expect(document.querySelectorAll('tr.matrix-data-row')).toHaveLength(1);
     matrixHandler.matrices.clear();
   });
+
+  it('does not add an emergency already saved under the older name and code label', async () => {
+    const { matrixHandler } = await import('../../../app/static/js/forms/modules/matrix-handler.js');
+    const oldLabel = 'Bangladesh - Population Movement (MDRBD018)';
+    const current = 'MDRBD018 Bangladesh - Population Movement';
+    document.body.innerHTML = `
+      <div class="matrix-container" data-field-id="${FIELD_ID}">
+        <table><tbody id="matrix-tbody-${FIELD_ID}">
+          <tr class="matrix-data-row" data-row-id="${oldLabel}" data-row-label="${oldLabel}"></tr>
+        </tbody></table>
+      </div>`;
+    matrixHandler.matrices.set(FIELD_ID, {
+      container: document.querySelector('.matrix-container'),
+      config: {
+        lookup_list_id: 'emergency_operations',
+        columns: [{ name: 'Total People to be reached', type: 'number' }],
+      },
+      data: {},
+    });
+
+    const added = matrixHandler.addDynamicRow(
+      FIELD_ID,
+      current,
+      { _id: 'MDRBD018', id: 'MDRBD018', code: 'MDRBD018' },
+      'MDRBD018',
+      false,
+    );
+
+    expect(added).toBe(false);
+    expect(document.querySelectorAll('tr.matrix-data-row')).toHaveLength(1);
+    matrixHandler.matrices.clear();
+  });
 });
 
 describe('addDynamicRow header gating', () => {

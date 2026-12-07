@@ -1191,6 +1191,79 @@ class TestUpdateImageFields:
         assert image.label_translations == {'fr': 'Légende'}
 
 
+def _fake_bank(bank_type='number', unit='People'):
+    bank = MagicMock()
+    bank.id = 77
+    bank.type = bank_type
+    bank.unit = unit
+    bank.indicator_type_id = 3
+    bank.indicator_unit_id = 4
+    return bank
+
+
+class TestApplyOptionalIndicatorLink:
+    """The shared standard-indicator link works on every item kind that holds data."""
+
+    @pytest.mark.parametrize('maker', [_make_matrix, _make_doc_field, _make_plugin_item])
+    def test_structural_items_link_to_any_bank_type(self, maker):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_optional_indicator_link
+        item = maker()
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls, patch(f'{_BASE}.flash') as flash:
+            bank_cls.query.get.return_value = _fake_bank('text')
+            _apply_optional_indicator_link(item, ImmutableMultiDict({'indicator_bank_id': '77'}))
+        assert item.indicator_bank_id == 77
+        assert item.indicator_type_id == 3
+        assert item.indicator_unit_id == 4
+        # Structural items keep no unit of their own.
+        assert not item.unit
+        flash.assert_not_called()
+
+    def test_empty_value_unlinks(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_optional_indicator_link
+        item = _make_matrix()
+        item.indicator_bank_id = 77
+        _apply_optional_indicator_link(item, ImmutableMultiDict({'indicator_bank_id': ''}))
+        assert item.indicator_bank_id is None
+
+    def test_absent_key_keeps_link(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_optional_indicator_link
+        item = _make_matrix()
+        item.indicator_bank_id = 77
+        _apply_optional_indicator_link(item, ImmutableMultiDict({}))
+        assert item.indicator_bank_id == 77
+
+    def test_display_only_items_cannot_be_linked(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_optional_indicator_link
+        item = _make_image_item()
+        item.indicator_bank_id = 77
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            _apply_optional_indicator_link(item, ImmutableMultiDict({'indicator_bank_id': '77'}))
+            bank_cls.query.get.assert_not_called()
+        assert item.indicator_bank_id is None
+
+    def test_data_field_requires_matching_measurement_type(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_optional_indicator_link
+        item = _make_question()
+        item.item_type = 'text'
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls, patch(f'{_BASE}.flash') as flash:
+            bank_cls.query.get.return_value = _fake_bank('number')
+            _apply_optional_indicator_link(item, ImmutableMultiDict({'indicator_bank_id': '77'}))
+        assert item.indicator_bank_id is None
+        flash.assert_called_once()
+
+    def test_data_field_fills_empty_unit(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_optional_indicator_link
+        item = _make_question()
+        item.item_type = 'number'
+        item.type = 'number'
+        item.unit = None
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            bank_cls.query.get.return_value = _fake_bank('integer', unit='People')
+            _apply_optional_indicator_link(item, ImmutableMultiDict({'indicator_bank_id': '77'}))
+        assert item.indicator_bank_id == 77
+        assert item.unit == 'People'
+
+
 class TestSanitizeBlankBodyHtml:
     def test_preserves_empty_line_between_paragraphs(self):
         from app.routes.admin.form_builder.helpers.item_updaters import sanitize_blank_body_html
@@ -1265,3 +1338,332 @@ class TestSanitizeBlankBodyHtml:
         assert 'javascript' not in out
         assert 'background' not in out
         assert 'rgb(37, 99, 235)' in out
+
+
+def _linked_number_field(bank_id=77):
+    item = _make_question()
+    item.item_type = 'number'
+    item.type = 'number'
+    item.indicator_bank_id = bank_id
+    item.config = {}
+    return item
+
+
+class TestApplyIndicatorReportingSettings:
+    """A linked Number/Yes-No/... field carries the old indicator reporting options."""
+
+    def test_saves_disaggregation_and_age_groups(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_indicator_reporting_settings
+        item = _linked_number_field()
+        form = ImmutableMultiDict([
+            ('allowed_disaggregation_options', 'total'),
+            ('allowed_disaggregation_options', 'sex'),
+            ('age_groups_config', '0-4,5+'),
+        ])
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            bank_cls.query.get.return_value = _fake_bank('number', unit='People')
+            _apply_indicator_reporting_settings(item, form)
+        assert item.config['allowed_disaggregation_options'] == ['total', 'sex']
+        assert item.config['age_groups_config'] == '0-4,5+'
+
+    def test_unit_without_disaggregation_forces_total(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_indicator_reporting_settings
+        item = _linked_number_field()
+        form = ImmutableMultiDict([('allowed_disaggregation_options', 'sex'), ('age_groups_config', '0-4')])
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            bank_cls.query.get.return_value = _fake_bank('number', unit='CHF')
+            _apply_indicator_reporting_settings(item, form)
+        assert item.config['allowed_disaggregation_options'] == ['total']
+        assert item.config['age_groups_config'] is None
+
+    def test_unlinked_field_is_untouched(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_indicator_reporting_settings
+        item = _make_question()
+        item.indicator_bank_id = None
+        item.config = {}
+        _apply_indicator_reporting_settings(item, ImmutableMultiDict({'allowed_disaggregation_options': 'sex'}))
+        assert 'allowed_disaggregation_options' not in item.config
+
+    def test_choice_field_is_untouched_even_when_linked(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_indicator_reporting_settings
+        item = _linked_number_field()
+        item.item_type = 'single_choice'
+        item.type = 'single_choice'
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            _apply_indicator_reporting_settings(item, ImmutableMultiDict({'allowed_disaggregation_options': 'sex'}))
+            bank_cls.query.get.assert_not_called()
+        assert 'allowed_disaggregation_options' not in item.config
+
+    def test_default_value_is_not_this_functions_job(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_indicator_reporting_settings
+        item = _linked_number_field()
+        item.config = {'default_value': '5'}
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            bank_cls.query.get.return_value = _fake_bank('number', unit='CHF')
+            _apply_indicator_reporting_settings(item, ImmutableMultiDict({'default_value': '9'}))
+        assert item.config['default_value'] == '5'
+
+
+class TestApplyDefaultValue:
+    """Default value belongs to the data type, whether or not a standard indicator is linked."""
+
+    def _apply(self, item, form):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_default_value
+        _apply_default_value(item, ImmutableMultiDict(form))
+        return item.config
+
+    @pytest.mark.parametrize('data_type', ['number', 'percentage'])
+    @pytest.mark.parametrize('linked', [True, False])
+    def test_saves_a_literal_with_or_without_a_link(self, data_type, linked):
+        item = _linked_number_field(77 if linked else None)
+        item.item_type = data_type
+        item.type = data_type
+
+        cfg = self._apply(item, {'default_value': ' 12 '})
+
+        assert cfg['default_value'] == '12'
+
+    def test_saves_a_template_variable(self):
+        cfg = self._apply(_linked_number_field(None), {'default_value': '[people_total]'})
+        assert cfg['default_value'] == '[people_total]'
+
+    def test_empty_value_clears_it(self):
+        item = _linked_number_field(None)
+        item.config = {'default_value': '5'}
+        assert self._apply(item, {'default_value': ''})['default_value'] is None
+
+    def test_missing_key_keeps_the_stored_value(self):
+        item = _linked_number_field(None)
+        item.config = {'default_value': '5'}
+        assert self._apply(item, {})['default_value'] == '5'
+
+    @pytest.mark.parametrize('data_type', ['text', 'textarea', 'yesno', 'date', 'single_choice'])
+    def test_other_types_ignore_a_posted_value(self, data_type):
+        item = _linked_number_field(None)
+        item.item_type = data_type
+        item.type = data_type
+
+        cfg = self._apply(item, {'default_value': '9'})
+
+        assert 'default_value' not in cfg
+
+    def test_changing_to_a_type_without_defaults_drops_the_stored_one(self):
+        item = _linked_number_field(None)
+        item.item_type = 'text'
+        item.type = 'text'
+        item.config = {'default_value': '5'}
+
+        assert self._apply(item, {})['default_value'] is None
+
+    def test_linking_or_unlinking_does_not_change_the_default(self):
+        item = _linked_number_field(77)
+        item.config = {'default_value': '5'}
+        item.indicator_bank_id = None
+
+        assert self._apply(item, {})['default_value'] == '5'
+
+
+class TestUseBankLabelWhenEmpty:
+    def test_fills_empty_label_from_bank(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _use_bank_label_when_empty
+        item = _linked_number_field()
+        item.label = '  '
+        bank = _fake_bank('number')
+        bank.name = 'People reached'
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            bank_cls.query.get.return_value = bank
+            _use_bank_label_when_empty(item)
+        assert item.label == 'People reached'
+
+    def test_keeps_existing_label(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _use_bank_label_when_empty
+        item = _linked_number_field()
+        item.label = 'Our label'
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            _use_bank_label_when_empty(item)
+            bank_cls.query.get.assert_not_called()
+        assert item.label == 'Our label'
+
+
+class TestApplyIndicatorTextBinding:
+    def test_binds_label_and_clears_custom_translations(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_indicator_text_binding
+        item = _linked_number_field()
+        item.label = 'Custom'
+        item.label_translations = {'fr': 'Perso'}
+        bank = _fake_bank('number')
+        bank.name = 'People reached'
+        bank.definition = 'Reached by NS programmes.'
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            bank_cls.query.get.return_value = bank
+            _apply_indicator_text_binding(item, ImmutableMultiDict({
+                'use_indicator_name': 'true',
+                'use_indicator_definition': 'true',
+            }))
+        assert item.config['use_indicator_name'] is True
+        assert item.config['use_indicator_definition'] is True
+        assert item.label == 'People reached'
+        assert item.definition == 'Reached by NS programmes.'
+        assert item.label_translations is None
+        assert item.definition_translations is None
+
+    def test_custom_text_clears_the_binding(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_indicator_text_binding
+        item = _linked_number_field()
+        item.config = {'use_indicator_name': True}
+        item.label = 'Custom heading'
+        _apply_indicator_text_binding(item, ImmutableMultiDict({
+            'use_indicator_name': 'false',
+            'use_indicator_definition': 'false',
+        }))
+        assert item.config['use_indicator_name'] is False
+        assert item.label == 'Custom heading'
+
+    def test_unlinking_clears_the_binding(self):
+        from app.routes.admin.form_builder.helpers.item_updaters import _apply_indicator_text_binding
+        item = _make_question()
+        item.indicator_bank_id = None
+        item.config = {'use_indicator_name': True, 'use_indicator_definition': True}
+        _apply_indicator_text_binding(item, ImmutableMultiDict({}))
+        assert item.config['use_indicator_name'] is False
+        assert item.config['use_indicator_definition'] is False
+
+
+def _reporting_field(data_type, **config):
+    item = _linked_number_field()
+    item.item_type = data_type
+    item.type = data_type
+    item.config = {
+        'allowed_disaggregation_options': ['total', 'sex', 'age', 'sex_age'],
+        'age_groups_config': '0-4,5+',
+        'indirect_reach': True,
+        **config,
+    }
+    return item
+
+
+class TestEnforceIndicatorReportingRules:
+    """Sex/age modes and indirect reach are head-counts: number + People/Staff/Volunteers."""
+
+    def _enforce(self, item, bank_type, unit):
+        from app.routes.admin.form_builder.helpers.item_updaters import _enforce_indicator_reporting_rules
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            bank_cls.query.get.return_value = _fake_bank(bank_type, unit=unit)
+            _enforce_indicator_reporting_rules(item)
+        return item.config
+
+    @pytest.mark.parametrize('data_type', ['percentage', 'yesno', 'text', 'date'])
+    def test_non_number_indicators_save_total_only_even_in_a_people_unit(self, data_type):
+        cfg = self._enforce(_reporting_field(data_type), data_type, 'People')
+
+        assert cfg['allowed_disaggregation_options'] == ['total']
+        assert cfg['age_groups_config'] is None
+        assert cfg['indirect_reach'] is False
+
+    @pytest.mark.parametrize('unit', ['CHF', 'Households', 'Hours'])
+    def test_a_number_in_another_unit_saves_total_only(self, unit):
+        cfg = self._enforce(_reporting_field('number'), 'number', unit)
+
+        assert cfg['allowed_disaggregation_options'] == ['total']
+        assert cfg['age_groups_config'] is None
+        assert cfg['indirect_reach'] is False
+
+    def test_people_keeps_every_mode_age_groups_and_indirect_reach(self):
+        cfg = self._enforce(_reporting_field('number'), 'number', 'People')
+
+        assert cfg['allowed_disaggregation_options'] == ['total', 'sex', 'age', 'sex_age']
+        assert cfg['age_groups_config'] == '0-4,5+'
+        assert cfg['indirect_reach'] is True
+
+    @pytest.mark.parametrize('unit', ['Staff', 'Volunteers'])
+    def test_staff_and_volunteers_keep_modes_and_indirect_reach_but_not_age_groups(self, unit):
+        cfg = self._enforce(_reporting_field('number'), 'number', unit)
+
+        assert cfg['allowed_disaggregation_options'] == ['total', 'sex', 'age', 'sex_age']
+        assert cfg['age_groups_config'] is None
+        assert cfg['indirect_reach'] is True
+
+    def test_an_unlinked_field_is_not_touched(self):
+        item = _reporting_field('number')
+        item.indicator_bank_id = None
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            from app.routes.admin.form_builder.helpers.item_updaters import _enforce_indicator_reporting_rules
+            _enforce_indicator_reporting_rules(item)
+            bank_cls.query.get.assert_not_called()
+
+        assert item.config['indirect_reach'] is True
+        assert item.config['allowed_disaggregation_options'] == ['total', 'sex', 'age', 'sex_age']
+
+    def test_a_linked_choice_field_is_not_touched(self):
+        item = _reporting_field('single_choice')
+        with patch(f'{_BASE}.IndicatorBank') as bank_cls:
+            from app.routes.admin.form_builder.helpers.item_updaters import _enforce_indicator_reporting_rules
+            _enforce_indicator_reporting_rules(item)
+            bank_cls.query.get.assert_not_called()
+
+        assert item.config['indirect_reach'] is True
+
+
+def _patched_answer_models(saved, payloads):
+    """FormData / RepeatGroupData stand-ins with ``saved`` rows and the given disagg payloads."""
+    def _model():
+        model = MagicMock()
+        model.query.filter.return_value.count.return_value = saved
+        model.query.with_entities.return_value.filter.return_value.limit.return_value.all.return_value = [
+            (payload,) for payload in payloads
+        ]
+        return model
+    return _model(), _model()
+
+
+class TestWidgetSwitchNotice:
+    """Linking or unlinking a saved field changes its entry widget; say what happens to answers."""
+
+    def _item(self, bank_id):
+        item = _linked_number_field(bank_id)
+        item.id = 321
+        return item
+
+    def _notice(self, item, previous, saved, payloads):
+        from app.routes.admin.form_builder.helpers.item_updaters import widget_switch_notice
+        form_data, repeat_data = _patched_answer_models(saved, payloads)
+        with patch('app.models.forms.FormData', form_data), \
+             patch('app.models.forms.RepeatGroupData', repeat_data):
+            return widget_switch_notice(item, previous)
+
+    def test_no_notice_when_the_widget_did_not_change(self):
+        assert self._notice(self._item(77), 'indicator', 5, []) is None
+
+    def test_no_notice_for_an_item_without_saved_answers(self):
+        assert self._notice(self._item(None), 'indicator', 0, []) is None
+
+    def test_unlinking_reports_the_breakdowns_that_will_be_replaced_by_the_total(self):
+        breakdown = {'mode': 'sex', 'values': {'male': 1, 'female': 2}}
+        total_only = {'mode': 'total', 'values': {'total': 3}}
+
+        message = self._notice(self._item(None), 'indicator', 3, [breakdown, total_only])
+
+        assert 'single value' in message
+        # Counted once per model (FormData and RepeatGroupData stand-ins share the payloads).
+        assert '2 of them have a sex/age breakdown' in message
+        assert 'replaced by the total' in message
+
+    def test_unlinking_without_breakdowns_only_mentions_the_single_value(self):
+        message = self._notice(
+            self._item(None), 'indicator', 3, [{'mode': 'total', 'values': {'total': 3}}]
+        )
+
+        assert 'single value' in message
+        assert 'breakdown' not in message
+
+    def test_linking_says_answers_are_kept_as_totals(self):
+        message = self._notice(self._item(77), 'question', 4, [])
+
+        assert 'kept' in message
+        assert 'totals' in message
+
+    def test_structural_widgets_never_produce_a_notice(self):
+        item = _make_matrix()
+        item.id = 9
+
+        assert self._notice(item, 'matrix', 5, []) is None

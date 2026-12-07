@@ -1,4 +1,5 @@
                     {# Question Fields (Initially Hidden) #}
+                    {% from 'forms/form_builder/partials/_item_modal_indicator_apply.html' import use_indicator_name_btn, use_indicator_definition_btn %}
                     <div id="item-question-fields" class="hidden">
                         <!-- Question type is chosen in the item type picker (hidden select for UI state only). question_type for submit is in #item-question-type-input at form root. -->
                         <div class="grid grid-cols-1 gap-4 mb-4">
@@ -28,6 +29,7 @@
                                 <button type="button" id="question-translations-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
                                     <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                 </button>
+                                {{ use_indicator_name_btn() }}
                             </div>
                             <textarea data-field-type="label"
                                       id="item-question-label"
@@ -54,6 +56,7 @@
                                         <button type="button" class="item-description-translations-btn hidden inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
                                             <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                         </button>
+                                        {{ use_indicator_definition_btn() }}
                                     </div>
                                     <div class="item-description-content-wrapper hidden mt-4 basis-full w-full">
 

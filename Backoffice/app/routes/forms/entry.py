@@ -533,63 +533,67 @@ def handle_assignment_form(aes_id):
                     is_number_field = _is_numeric_type(getattr(field, 'type', None))
 
                 if is_number_field:
-                    if getattr(field, 'is_indicator', False):
-                        try:
-                            cfg = getattr(field, 'config', None)
-                            dv_raw = None
-                            if isinstance(cfg, dict):
-                                dv_raw = cfg.get('default_value')
-                            dv_raw = str(dv_raw).strip() if dv_raw is not None else ''
+                    # Indicator widget and question widget both prefill; a default value
+                    # depends on the data type, not on a standard-indicator link.
+                    try:
+                        cfg = getattr(field, 'config', None)
+                        dv_raw = None
+                        if isinstance(cfg, dict):
+                            dv_raw = cfg.get('default_value')
+                        dv_raw = str(dv_raw).strip() if dv_raw is not None else ''
 
-                            if dv_raw:
-                                if ('[' in dv_raw) and (not resolved_variables) and template_version:
-                                    try:
-                                        resolved_variables = VariableResolutionService.resolve_variables(
-                                            template_version,
-                                            assignment_entity_status
-                                        )
-                                    except Exception as e:
-                                        current_app.logger.debug("resolve_variables for default_value failed: %s", e)
-                                        resolved_variables = resolved_variables or {}
-
-                                dv_resolved = dv_raw
-                                if '[' in dv_raw:
-                                    dv_resolved = VariableResolutionService.replace_variables_in_text(
-                                        dv_raw,
-                                        _resolved_vars_for_field(field, dv_raw),
-                                        variable_configs
-                                    )
-                                dv_resolved_str = str(dv_resolved).strip()
-                                dv_resolved_str = dv_resolved_str.replace(',', '')
-
-                                if not dv_resolved_str:
-                                    continue
-
-                                num_value = float(dv_resolved_str)
-                                if num_value.is_integer():
-                                    num_value = int(num_value)
-
-                                allowed_opts = []
+                        if dv_raw:
+                            if ('[' in dv_raw) and (not resolved_variables) and template_version:
                                 try:
-                                    allowed_opts = list(getattr(field, 'allowed_disaggregation_options', []) or [])
+                                    resolved_variables = VariableResolutionService.resolve_variables(
+                                        template_version,
+                                        assignment_entity_status
+                                    )
                                 except Exception as e:
-                                    current_app.logger.debug("allowed_disaggregation_options failed: %s", e)
-                                    allowed_opts = []
+                                    current_app.logger.debug("resolve_variables for default_value failed: %s", e)
+                                    resolved_variables = resolved_variables or {}
 
-                                if allowed_opts and len(allowed_opts) > 1:
-                                    if 'total' not in allowed_opts:
-                                        continue
-                                    if getattr(field, 'indirect_reach', False):
-                                        existing_data_processed[field_key] = {'mode': 'total', 'values': {'direct': num_value}}
-                                    else:
-                                        existing_data_processed[field_key] = {'mode': 'total', 'values': {'total': num_value}}
-                                else:
-                                    existing_data_processed[field_key] = num_value
+                            dv_resolved = dv_raw
+                            if '[' in dv_raw:
+                                dv_resolved = VariableResolutionService.replace_variables_in_text(
+                                    dv_raw,
+                                    _resolved_vars_for_field(field, dv_raw),
+                                    variable_configs
+                                )
+                            dv_resolved_str = str(dv_resolved).strip()
+                            dv_resolved_str = dv_resolved_str.replace(',', '')
 
-                                existing_data_processed[f'{field_key}_is_prefilled'] = True
+                            if not dv_resolved_str:
                                 continue
-                        except Exception as e:
-                            current_app.logger.debug("Default value parsing failed: %s", e)
+
+                            num_value = float(dv_resolved_str)
+                            if num_value.is_integer():
+                                num_value = int(num_value)
+
+                            allowed_opts = []
+                            try:
+                                # Only the indicator widget shows a breakdown; stale
+                                # disaggregation config on a question-widget field is ignored.
+                                if getattr(field, 'is_indicator', False):
+                                    allowed_opts = list(getattr(field, 'allowed_disaggregation_options', []) or [])
+                            except Exception as e:
+                                current_app.logger.debug("allowed_disaggregation_options failed: %s", e)
+                                allowed_opts = []
+
+                            if allowed_opts and len(allowed_opts) > 1:
+                                if 'total' not in allowed_opts:
+                                    continue
+                                if getattr(field, 'indirect_reach', False):
+                                    existing_data_processed[field_key] = {'mode': 'total', 'values': {'direct': num_value}}
+                                else:
+                                    existing_data_processed[field_key] = {'mode': 'total', 'values': {'total': num_value}}
+                            else:
+                                existing_data_processed[field_key] = num_value
+
+                            existing_data_processed[f'{field_key}_is_prefilled'] = True
+                            continue
+                    except Exception as e:
+                        current_app.logger.debug("Default value parsing failed: %s", e)
 
     _entry_lap("default_values")
 

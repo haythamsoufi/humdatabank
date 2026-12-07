@@ -32,6 +32,7 @@ from app.models.forms import (
     RepeatGroupInstance,
 )
 from app.models.indicator_bank import IndicatorBank
+from app.models.item_types import family as item_family, widget_family_of
 from app.models.organization import NationalSociety
 from plugins.upr.dashboards.catalog import (
     AREA_LABELS,
@@ -235,13 +236,26 @@ class ItemView:
     bank_area: str | None
 
 
+def is_indicator_item(item: ItemView) -> bool:
+    """True for a standard-indicator field.
+
+    ``item_type`` is the data type now (``number``, ``yesno``, ...), and the standard
+    indicator is the optional bank link. Legacy rows stored ``item_type='indicator'``.
+    Both read the same way here: the entry form's indicator widget.
+    """
+    return widget_family_of(item.item_type, None, item.bank_id) == "indicator"
+
+
+def is_question_item(item: ItemView) -> bool:
+    """True for a data field that is not a standard indicator (answers, comments, notes)."""
+    return item_family(item.item_type) == "field" and not is_indicator_item(item)
+
+
 def classify_item(item: ItemView) -> str:
     """One role per form item. Matrix roles are emitted as cells; the rest as measures."""
     label = (item.label or "").strip().lower()
     section = (item.section_name or "").strip().lower()
-    if item.item_type in {
-        "question", "text", "textarea", "single_choice", "multiple_choice", "blank", "date", "datetime",
-    } or "comment" in section:
+    if is_question_item(item) or "comment" in section:
         return "comment"
     if item.template_id == REPORT_TEMPLATE_ID:
         return _classify_report(item, label)
@@ -265,7 +279,7 @@ def _classify_report(item: ItemView, label: str) -> str:
         return "expenditure"
     if item.bank_id in _KPI_BANK_ID_SET or label in _NS_LABELS:
         return "ns_data"
-    if (item.item_type == "indicator" or item.bank_id) and "bilateral" not in (item.section_name or "").lower():
+    if (is_indicator_item(item) or item.bank_id) and "bilateral" not in (item.section_name or "").lower():
         return "core"
     return "skip"
 

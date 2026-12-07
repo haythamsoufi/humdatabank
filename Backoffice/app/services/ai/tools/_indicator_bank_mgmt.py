@@ -64,7 +64,7 @@ def get_indicator_usage_details(indicator_bank_id: int) -> Dict[str, Any]:
     form_items = (
         FormItem.query.filter(
             FormItem.indicator_bank_id == indicator_bank_id,
-            FormItem.item_type == "indicator",
+            FormItem.indicator_bank_id.isnot(None),
             FormItem.archived == False,  # noqa: E712
         )
         .all()

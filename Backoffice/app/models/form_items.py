@@ -7,6 +7,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship, backref
 from ..extensions import db
 from .enums import FormItemType
+from .item_types import (
+    CHOICE_DATA_TYPES,
+    data_type_of,
+    family as item_family,
+    legacy_api_type,
+    widget_family_of,
+)
 from .lookups import LookupList, LookupListRow
 from config import Config
 import json
@@ -138,12 +145,66 @@ class FormItem(db.Model):
     submitted_documents = relationship('SubmittedDocument', foreign_keys='SubmittedDocument.form_item_id', lazy='dynamic', cascade="all, delete-orphan", overlaps="document_field")
 
     @property
+    def data_type(self):
+        """Field data type (``number``, ``yesno``, ...), for both vocabularies."""
+        return data_type_of(self.item_type, self.type)
+
+    @property
+    def item_family(self):
+        """``field``, ``matrix``, ``document``, ``image`` or ``plugin``."""
+        return item_family(self.item_type)
+
+    @property
+    def is_field(self):
+        return self.item_family == 'field'
+
+    @property
+    def is_linked_indicator(self):
+        """True when this item is linked to a standard indicator."""
+        return self.indicator_bank_id is not None
+
+    def _config_flag(self, key):
+        cfg = self.config if isinstance(self.config, dict) else {}
+        return bool(cfg.get(key))
+
+    @property
+    def uses_indicator_name(self):
+        """True when the visible label is the linked indicator's name, not custom text."""
+        return bool(self.indicator_bank_id) and self._config_flag('use_indicator_name')
+
+    @property
+    def uses_indicator_definition(self):
+        """True when the visible description is the linked indicator's definition."""
+        return bool(self.indicator_bank_id) and self._config_flag('use_indicator_definition')
+
+    @property
+    def widget_family(self):
+        """``indicator`` or ``question`` for fields; the structural family otherwise.
+
+        The indicator widget is used for legacy indicator rows and for a
+        bank-linked field whose data type that widget can render. Choice and
+        blank fields stay on the question widget.
+        """
+        return widget_family_of(self.item_type, self.type, self.indicator_bank_id)
+
+    @property
+    def legacy_api_item_type(self):
+        """Deprecated API kind: ``indicator`` / ``question`` for fields."""
+        return legacy_api_type(self.item_type, self.type, self.indicator_bank_id)
+
+    @property
     def is_indicator(self):
-        return self.item_type == 'indicator'
+        """Deprecated. True when this field uses the indicator entry widget.
+
+        Prefer ``is_linked_indicator`` (has a standard-indicator link),
+        ``is_field`` (any data-type field) or ``widget_family``.
+        """
+        return self.widget_family == 'indicator'
 
     @property
     def is_question(self):
-        return self.item_type == 'question'
+        """Deprecated. True when this field uses the question entry widget."""
+        return self.widget_family == 'question'
 
     @property
     def is_document_field(self):
@@ -412,7 +473,10 @@ class FormItem(db.Model):
         """Returns custom age groups if configured, otherwise default (for indicators only)."""
         if not self.is_indicator:
             return []
-        if self.age_groups_config and self.age_groups_config.strip():
+        age_config = self.age_groups_config
+        if isinstance(age_config, (list, tuple)):
+            return [str(group).strip() for group in age_config if str(group).strip()]
+        if age_config and str(age_config).strip():
             return [group.strip() for group in self.age_groups_config.split(',') if group.strip()]
         return Config.DEFAULT_AGE_GROUPS
 
@@ -469,7 +533,7 @@ class FormItem(db.Model):
     @property
     def options(self):
         """Returns parsed options from options_json, or calculated options from lookup list (for questions only)."""
-        if not self.is_question:
+        if self.data_type not in CHOICE_DATA_TYPES and not self.is_question:
             return []
 
         # For calculated lists, resolve options dynamically
@@ -899,8 +963,9 @@ class FormItem(db.Model):
             return 'DOCUMENT'
         elif self.is_indicator:
             # For indicators, return the specific type or default based on type
-            if self.type:
-                type_lower = self.type.lower()
+            raw_type = self.type or self.data_type
+            if raw_type:
+                type_lower = str(raw_type).lower()
                 if type_lower in ['number', 'count']:
                     return 'number'
                 elif type_lower == 'percentage':
@@ -922,9 +987,10 @@ class FormItem(db.Model):
             # For questions, check question_type first
             if self.question_type and self.question_type.value == 'blank':
                 return 'blank'
-            # Then check type
-            if self.type:
-                type_lower = self.type.lower()
+            # Then check type (canonical item_type when the legacy column is empty)
+            raw_type = self.type or self.data_type
+            if raw_type:
+                type_lower = str(raw_type).lower()
                 if type_lower == 'blank':
                     return 'blank'
                 return type_lower
@@ -944,7 +1010,8 @@ class FormItem(db.Model):
     @property
     def question_type(self):
         """Returns question type as enum-like object for compatibility."""
-        if not self.is_question or not self.type:
+        value = self.data_type or self.type
+        if not self.is_question or not value:
             return None
 
         # Create a simple enum-like object that has a .value attribute
@@ -952,12 +1019,12 @@ class FormItem(db.Model):
             def __init__(self, type_value):
                 self.value = type_value
 
-        return QuestionTypeCompat(self.type)
+        return QuestionTypeCompat(value)
 
     @property
     def indicator_bank_id_compat(self):
         """For indicators, returns indicator_bank_id; for others, returns None."""
-        return self.indicator_bank_id if self.is_indicator else None
+        return self.indicator_bank_id if self.is_linked_indicator else None
 
     @property
     def translations(self):

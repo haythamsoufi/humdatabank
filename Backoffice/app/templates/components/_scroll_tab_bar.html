@@ -13,7 +13,7 @@
     <li class="me-2" role="presentation">…</li>
   {% endcall %}
 
-  Options: border_bottom=False, lang_tabs_for='key' (data-lang-tabs-for), inner_tag='div', inner_role=''
+  Options: border_bottom=False, chips=True (gap + .tab-chip, no underline), lang_tabs_for='key', inner_tag='div', inner_role=''
 
   ── Underline tab classes (keep in sync with AdminUnderlineTabs.buttonClasses) ─────────────────
   {% from "components/_scroll_tab_bar.html" import admin_underline_tab_btn_classes, admin_underline_tab_badge_classes %}
@@ -24,9 +24,9 @@
   Sub-strips (Secretariat, NS hierarchy): admin_underline_subtab_btn_classes, admin_underline_subtab_count_classes
 #}
 
-{% macro scroll_tab_bar(inner_id=None, aria_label=None, wrapper_class='', inner_class='', border_bottom=True, inner_role='tablist', inner_tag='nav', lang_tabs_for=None) %}
+{% macro scroll_tab_bar(inner_id=None, aria_label=None, wrapper_class='', inner_class='', border_bottom=True, inner_role='tablist', inner_tag='nav', lang_tabs_for=None, chips=False) %}
 {# Outer clips vertical bleed; inner .scroll-tab-bar__track owns horizontal scroll (avoids a vertical scrollbar). #}
-<div class="scroll-tab-bar{% if border_bottom %} border-b border-gray-200{% endif %}{% if wrapper_class %} {{ wrapper_class }}{% endif %}">
+<div class="scroll-tab-bar{% if chips %} scroll-tab-bar--chips{% endif %}{% if border_bottom %} border-b border-gray-200{% endif %}{% if wrapper_class %} {{ wrapper_class }}{% endif %}">
   <div class="scroll-tab-bar__track">
   <{{ inner_tag }} class="flex gap-0 -mb-px whitespace-nowrap{% if inner_class %} {{ inner_class }}{% endif %}"
        {% if inner_id %}id="{{ inner_id }}"{% endif %}
@@ -43,6 +43,12 @@
 settings-tab inline-flex items-center whitespace-nowrap text-sm font-medium border-b-2 transition-colors
 {%- if size == 'compact' %} py-2 px-3{% else %} py-3 px-4 cursor-pointer{% endif %}
 {%- if is_active %} border-blue-500 text-blue-600{% else %} border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300{% endif %}
+{%- if extra_classes %} {{ extra_classes }}{% endif %}
+{%- endmacro %}
+
+{# Chip tabs: same strip as underline tabs. Selected look is [aria-selected=true], not border-b. #}
+{% macro admin_chip_tab_btn_classes(extra_classes='') -%}
+tab-chip settings-tab inline-flex items-center whitespace-nowrap cursor-pointer
 {%- if extra_classes %} {{ extra_classes }}{% endif %}
 {%- endmacro %}
 

@@ -164,11 +164,19 @@ def settings_status() -> dict:
             payload["section_count"] = FormSection.query.filter_by(
                 version_id=version.id, archived=False
             ).count()
-            payload["indicator_count"] = FormItem.query.filter_by(
-                version_id=version.id, archived=False, item_type="indicator"
+            payload["indicator_count"] = FormItem.query.filter(
+                FormItem.version_id == version.id,
+                FormItem.archived.is_(False),
+                FormItem.indicator_bank_id.isnot(None),
             ).count()
-            payload["question_count"] = FormItem.query.filter_by(
-                version_id=version.id, archived=False, item_type="question"
+            payload["question_count"] = FormItem.query.filter(
+                FormItem.version_id == version.id,
+                FormItem.archived.is_(False),
+                FormItem.indicator_bank_id.is_(None),
+                FormItem.item_type.in_([
+                    "question", "text", "textarea", "number", "percentage", "yesno",
+                    "single_choice", "multiple_choice", "date", "datetime", "blank",
+                ]),
             ).count()
         payload["project_count"] = Project.query.filter_by(portfolio=PORTFOLIO).count()
     except Exception:

@@ -1092,7 +1092,10 @@ class AIFormDataValidationService:
         # Choice question options (single_choice / multiple_choice):
         # The stored answer is the option "value" (often a code like "CHF"), not a display label.
         try:
-            if item_type == "question" and str(field_type_for_js or "").strip().lower() in ("single_choice", "multiple_choice"):
+            _choice_types = ("single_choice", "multiple_choice")
+            _js_type = str(field_type_for_js or "").strip().lower()
+            _stored_type = str(item_type or "").strip().lower()
+            if _js_type in _choice_types or _stored_type in _choice_types:
                 raw_opts = getattr(item, "options", []) if item else []
                 if isinstance(raw_opts, list) and raw_opts:
                     parsed: List[Dict[str, Any]] = []

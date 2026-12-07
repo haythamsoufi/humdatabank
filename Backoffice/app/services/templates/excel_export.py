@@ -302,6 +302,27 @@ class TemplateExcelExportMixin(TemplateExcelBase):
         if num_data_rows > 0:
             cls._add_duplicate_highlighting(sheet, 'id', headers, num_data_rows + 1)
 
+    @staticmethod
+    def _bound_indicator_text(item: FormItem) -> Dict[str, Any]:
+        """Current standard-indicator text for an item bound to it (else empty).
+
+        A bound item shows the bank's name / definition at render time, so its stored
+        label is only a snapshot and goes stale when the bank is renamed. Export the
+        live text so the sheet matches what users see. The ``use_indicator_*`` flags
+        travel in the ``config`` column, so a re-import stays bound.
+        """
+        if not item.indicator_bank_id:
+            return {}
+        bank = getattr(item, 'indicator_bank', None)
+        if bank is None:
+            return {}
+        out: Dict[str, Any] = {}
+        if item.uses_indicator_name and bank.name:
+            out['label'] = bank.name
+        if item.uses_indicator_definition and bank.definition:
+            out['description' if not item.is_field else 'definition'] = bank.definition
+        return out
+
     @classmethod
     def _export_items_sheet(cls, workbook, template: FormTemplate, version: FormTemplateVersion):
         """Export items to Items sheet with sequential IDs."""
@@ -338,6 +359,8 @@ class TemplateExcelExportMixin(TemplateExcelBase):
             if item.section_id and item.section_id in section_db_to_export:
                 section_export_id = section_db_to_export[item.section_id]
 
+            bound_text = cls._bound_indicator_text(item)
+
             row_data = cls._build_export_row(
                 cls.ITEM_BASE_COLUMNS,
                 cls.ITEM_TRANSLATABLE_FIELDS,
@@ -345,7 +368,7 @@ class TemplateExcelExportMixin(TemplateExcelBase):
                     'id': export_id,
                     'section_id': section_export_id,
                     'item_type': item.item_type,
-                    'label': item.label,
+                    'label': bound_text.get('label', item.label),
                     'order': item.order,
                     'relevance_condition': cls._rewrite_rule_json_item_ids(item.relevance_condition, item_db_to_export),
                     'archived': item.archived,
@@ -357,13 +380,13 @@ class TemplateExcelExportMixin(TemplateExcelBase):
                     'unit': item.unit,
                     'validation_condition': cls._rewrite_rule_json_item_ids(item.validation_condition, item_db_to_export),
                     'validation_message': item.validation_message,
-                    'definition': item.definition,
+                    'definition': bound_text.get('definition', item.definition),
                     'options_json': cls._format_json_for_excel(item.options_json),
                     'lookup_list_id': item.lookup_list_id,
                     'list_display_column': item.list_display_column,
                     'list_filters_json': cls._format_json_for_excel(item.list_filters_json),
                     'options_translations': cls._format_json_for_excel(item.options_translations),
-                    'description': item.description,
+                    'description': bound_text.get('description', item.description),
                 },
                 {
                     'label': item.label_translations,
@@ -754,7 +777,11 @@ class TemplateExcelExportMixin(TemplateExcelBase):
         # Add standard item types - these are the hardcoded fallback values currently in the system
         # Matching the form_builder.html dropdown options (lines 1624-1627)
         # Note: UI shows 'document' but DB stores 'document_field', so we use 'document_field' here
-        standard_types = ['indicator', 'question', 'document_field', 'matrix']
+        from app.models.item_types import SCALAR_ITEM_TYPES
+        # Data types plus the legacy indicator/question values so older workbooks still validate.
+        standard_types = list(SCALAR_ITEM_TYPES) + [
+            'indicator', 'question', 'document_field', 'matrix', 'image',
+        ]
         item_types.extend(standard_types)
 
         # Add plugin field types if plugin manager is available

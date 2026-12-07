@@ -34,6 +34,23 @@ const OTHER_INPUT_SAVE_DELAY_MS = 250;
 /** Resolved lazily: window.t is installed by layout.html after this module loads. */
 const goUnmatchedTooltip = () => _t('Not matched in GO API — imported from Excel');
 const filterMismatchTooltip = () => _t('This saved value no longer matches the filters for this column.');
+const EMERGENCY_LOOKUP_ID = 'emergency_operations';
+
+/**
+ * Appeal code from either catalogue form: "CODE Name" or the older "Name (CODE)".
+ * A trailing "(part of PARENT)" is ignored so it is not read as the appeal code.
+ */
+function appealCodeFromLabel(value) {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    const part = text.match(/\(part of [A-Za-z0-9]+\)\s*$/i);
+    const body = part ? text.slice(0, part.index).trim() : text;
+    const codeFirst = body.match(/^([A-Z][A-Z0-9]{4,})\b/);
+    if (codeFirst) return codeFirst[1].toUpperCase();
+    const nameFirst = body.match(/\(([A-Z][A-Z0-9]{4,})\)\s*$/);
+    if (nameFirst) return nameFirst[1].toUpperCase();
+    return '';
+}
 
 let headerPickerMenuSeq = 0;
 
@@ -362,6 +379,18 @@ _restoreHeaderSelectValue(selectEl, fieldId) {
     const isUnmatched = this._isHeaderGoUnmatched(fieldId, colName);
 
     if (!Array.from(selectEl.options).some(o => o.value === savedStr)) {
+        // Older saves stored "Name (CODE)" while the list now uses "CODE Name".
+        // The appeal code is the same operation, so show the current option
+        // instead of a filter-mismatch copy of the old text. The stored string
+        // is left as-is until the header is changed.
+        const sameAppeal = this._optionMatchingAppealCode(selectEl, savedStr);
+        if (sameAppeal) {
+            selectEl.querySelectorAll('option[data-stored-header-value="true"]').forEach((o) => o.remove());
+            selectEl.value = sameAppeal.value;
+            this._setHeaderGoUnmatchedUI(selectEl, false);
+            this._setHeaderFilterMismatchUI(selectEl, false);
+            return;
+        }
         if (isUnmatched) {
             this._applyGoUnmatchedHeaderOption(selectEl, savedStr);
             this._setHeaderGoUnmatchedUI(selectEl, true);
@@ -382,6 +411,42 @@ _restoreHeaderSelectValue(selectEl, fieldId) {
 
     selectEl.value = savedStr;
     this._setHeaderGoUnmatchedUI(selectEl, isUnmatched);
+},
+
+/**
+ * Current list option for a saved emergency label that only differs in wording.
+ * Limited to the emergency catalogue so other lookup lists still require an exact value.
+ */
+_optionMatchingAppealCode(selectEl, savedStr) {
+    if ((selectEl?.dataset?.headerLookupListId || '') !== EMERGENCY_LOOKUP_ID) return null;
+    const code = appealCodeFromLabel(savedStr);
+    if (!code) return null;
+    return Array.from(selectEl.options).find((option) => {
+        if (!option.value || option.value === OTHER_VALUE) return false;
+        if (option.dataset.storedHeaderValue === 'true') return false;
+        return appealCodeFromLabel(option.value) === code;
+    }) || null;
+},
+
+/**
+ * Appeal codes already chosen in other emergency column headers of this matrix.
+ * Compared by code so "Name (CODE)" and "CODE Name" count as the same appeal.
+ */
+_emergencyHeaderCodesUsedElsewhere(selectEl) {
+    if ((selectEl?.dataset?.headerLookupListId || '') !== EMERGENCY_LOOKUP_ID) return new Set();
+    const container = selectEl.closest('.matrix-container') || selectEl.closest('table');
+    if (!container) return new Set();
+    const codes = new Set();
+    container.querySelectorAll(
+        'thead .matrix-header-select[data-header-lookup-list-id="emergency_operations"]'
+    ).forEach((other) => {
+        if (other === selectEl) return;
+        const value = String(other.value || '').trim();
+        if (!value || value === OTHER_VALUE) return;
+        const code = appealCodeFromLabel(value);
+        if (code) codes.add(code);
+    });
+    return codes;
 },
 
 /**
@@ -486,8 +551,15 @@ _syncHeaderPickerUI(selectEl) {
         trigger.setAttribute('aria-controls', menuEl.id);
     }
 
+    const takenEmergencyCodes = this._emergencyHeaderCodesUsedElsewhere(selectEl);
+
     menuEl.replaceChildren();
     Array.from(selectEl.options).forEach((opt, index) => {
+        const appealCode = appealCodeFromLabel(opt.value);
+        // One emergency per Funding Requirements table: a code already chosen
+        // in another column stays out of this menu. This column keeps its own.
+        if (appealCode && takenEmergencyCodes.has(appealCode)) return;
+
         const li = document.createElement('li');
         li.className = 'matrix-header-picker-option';
         li.id = `${menuEl.id}-option-${index}`;
@@ -511,11 +583,11 @@ _syncHeaderPickerUI(selectEl) {
     // Rebuilding the menu drops the previously active <li>; re-point the
     // trigger's aria-activedescendant at the equivalent new node.
     if (isOpen) {
+        const visible = this._headerPickerOptionEls(picker);
+        const selected = visible.findIndex((el) => el.classList.contains('is-selected'));
         const previous = Number(picker.dataset.activeIndex ?? -1);
-        this._setHeaderPickerActiveIndex(
-            picker,
-            previous >= 0 ? previous : Math.max(0, selectEl.selectedIndex)
-        );
+        const index = previous >= 0 && previous < visible.length ? previous : Math.max(0, selected);
+        this._setHeaderPickerActiveIndex(picker, index);
     } else {
         this._clearHeaderPickerActive(picker);
     }
@@ -651,8 +723,11 @@ handleHeaderPickerToggle(triggerEl) {
     triggerEl.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
 
     if (willOpen) {
+        this._syncHeaderPickerUI(selectEl);
         this._positionHeaderPickerMenu(picker);
-        this._setHeaderPickerActiveIndex(picker, Math.max(0, selectEl.selectedIndex));
+        const visible = this._headerPickerOptionEls(picker);
+        const selected = visible.findIndex((el) => el.classList.contains('is-selected'));
+        this._setHeaderPickerActiveIndex(picker, selected >= 0 ? selected : 0);
     } else {
         this._resetHeaderPickerMenu(picker);
         this._clearHeaderPickerActive(picker);
@@ -729,6 +804,8 @@ handleHeaderPickerOptionClick(optionEl) {
     if (!picker || !selectEl) return;
 
     const value = optionEl.dataset.value ?? '';
+    const appealCode = appealCodeFromLabel(value);
+    if (appealCode && this._emergencyHeaderCodesUsedElsewhere(selectEl).has(appealCode)) return;
     selectEl.value = value;
 
     this._closeAllHeaderPickers();

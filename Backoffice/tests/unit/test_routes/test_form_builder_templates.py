@@ -840,7 +840,7 @@ class TestCreateTemplateFromIndicatorBank:
         items = FormItem.query.filter_by(section_id=sections[0].id).all()
         assert len(items) == 1
         assert items[0].indicator_bank_id == indicator.id
-        assert items[0].item_type == 'indicator'
+        assert items[0].item_type == 'number'
 
     def test_creates_template_with_disaggregation_for_eligible_indicators(
         self, logged_in_client, db_session, admin_user, app,

@@ -210,7 +210,7 @@ def download_submission_pdf(submission_id):
                 'section': section,
                 'entries': []
             }
-        entry_type = 'indicator' if form_item.item_type == 'indicator' else ('question' if form_item.item_type == 'question' else form_item.item_type)
+        entry_type = getattr(form_item, 'legacy_api_item_type', None) or form_item.item_type
         organized_data[section.id]['entries'].append({
             'type': entry_type,
             'item': form_item,

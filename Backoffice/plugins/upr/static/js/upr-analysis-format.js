@@ -25,6 +25,15 @@
         return Math.round(value).toLocaleString();
     }
 
+    // Global Plan thematic charts are labelled in CHF million (104.3, or "1.2 billion").
+    function million(value) {
+        if (!isNumber(value)) return '—';
+        var abs = Math.abs(value);
+        if (abs >= 1e9) return (value / 1e9).toFixed(1).replace(/\.0$/, '') + ' billion';
+        if (abs < 1) return '0';
+        return (value / 1e6).toFixed(1).replace(/\.0$/, '');
+    }
+
     function pct(value) {
         if (!isNumber(value)) return '—';
         return (Math.round(value * 10) / 10) + '%';
@@ -34,7 +43,7 @@
         return isNumber(value) ? int(Math.abs(value)) : '—';
     }
 
-    var FORMATTERS = { int: int, money: money, pct: pct, abs_int: absInt };
+    var FORMATTERS = { int: int, money: money, pct: pct, abs_int: absInt, million: million };
 
     /** Formatter for a view ``format`` name; unknown names fall back to ``int``. */
     function formatter(name) {
@@ -69,6 +78,7 @@
         fill: fill,
         int: int,
         money: money,
+        million: million,
         pct: pct,
         absInt: absInt,
         formatter: formatter,

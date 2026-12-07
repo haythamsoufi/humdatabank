@@ -3,7 +3,7 @@ import { debugLog, debugError, debugWarn } from '../debug.js';
 import { bindTooltipEvents } from '../tooltips.js';
 import { calculationIsBold, calculationIsReadonly, calculationSavesValue } from './calculation.js';
 import { compareMatrixRowLabels } from './row-order.js';
-import { _t, __canEditMatrixContainer, __rowTotalColumnIndex, applyMatrixColumnGroupChrome, ROW_TOTAL_COLUMN_NAME } from './shared.js';
+import { _t, __canEditMatrixContainer, __rowTotalColumnIndex, appealCodeFromLabel, applyMatrixColumnGroupChrome, EMERGENCY_LOOKUP_ID, ROW_TOTAL_COLUMN_NAME } from './shared.js';
 import {
     __configFlag,
     __getSavedMatrixCellScalar,
@@ -94,12 +94,13 @@ addDynamicRow(fieldId, rowLabel, rowData, rowId = null, isAutoLoaded = false) {
         finalRowId
     });
 
-    // Check if row already exists (by ID if available, otherwise by label)
+    // Check if row already exists (by ID if available, otherwise by label).
+    // Emergency rows saved as "Name (CODE)" are the same appeal as "CODE Name".
     const existingRow = (finalRowId && tbody.querySelector(`tr[data-row-id="${finalRowId}"]`))
         || (finalRowId === rowLabel ? tbody.querySelector(`tr[data-row-label="${rowLabel}"]`) : null);
-    if (existingRow) {
+    if (existingRow || this._emergencyRowAlreadyPresent(fieldIdStr, tbody, finalRowId, rowLabel, rowData)) {
         debugLog('matrix-handler', `Row already exists, skipping: ${rowLabel} (ID: ${finalRowId})`);
-        return;
+        return false;
     }
 
     // Create new row
@@ -360,13 +361,50 @@ addDynamicRow(fieldId, rowLabel, rowData, rowId = null, isAutoLoaded = false) {
     this._lockMatrixContainerIfReadOnly(container);
 
     debugLog('matrix-handler', `Added dynamic row "${rowLabel}" to matrix ${fieldIdStr}`);
-}
+    return true;
+},
 
 /**
- * Schedule variable resolution for a matrix (batched)
- * This debounces resolution so multiple rows added quickly are resolved in one batch
- */,
+ * True when this matrix's rows come from the emergency catalogue.
+ */
+_isEmergencyRowMatrix(fieldId) {
+    const matrix = this.matrices.get(String(fieldId || ''));
+    if (String(matrix?.config?.lookup_list_id || '') === EMERGENCY_LOOKUP_ID) return true;
+    const container = matrix?.container || document.querySelector(`[data-field-id="${fieldId}"]`);
+    const search = container?.querySelector('[data-lookup-list-id]');
+    return (search?.dataset?.lookupListId || '') === EMERGENCY_LOOKUP_ID;
+},
 
+/**
+ * Appeal codes already on the table, read from the row id and the saved label.
+ */
+existingEmergencyCodes(fieldId, tbody = null) {
+    if (!this._isEmergencyRowMatrix(fieldId)) return new Set();
+    const fieldIdStr = String(fieldId || '');
+    let body = tbody;
+    if (!body) {
+        body = document.getElementById(`matrix-tbody-${fieldIdStr}`);
+        if (!body) {
+            const container = document.querySelector(`[data-field-id="${fieldIdStr}"]`);
+            body = container?.querySelector('tbody[id*="matrix-tbody-"]') || container?.querySelector('tbody') || null;
+        }
+    }
+    if (!body) return new Set();
+    const codes = new Set();
+    body.querySelectorAll('tr.matrix-data-row').forEach((row) => {
+        [row.getAttribute('data-row-id'), row.getAttribute('data-row-label')].forEach((text) => {
+            const code = appealCodeFromLabel(text);
+            if (code) codes.add(code);
+        });
+    });
+    return codes;
+},
+
+_emergencyRowAlreadyPresent(fieldId, tbody, rowId, rowLabel, rowData) {
+    const incoming = appealCodeFromLabel(rowData?.code) || appealCodeFromLabel(rowId) || appealCodeFromLabel(rowLabel);
+    if (!incoming) return false;
+    return this.existingEmergencyCodes(fieldId, tbody).has(incoming);
+},
 
 /**
  * Return true when matrix config defines at least one variable column.

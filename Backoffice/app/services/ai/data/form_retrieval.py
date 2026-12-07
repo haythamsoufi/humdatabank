@@ -2124,7 +2124,11 @@ def get_form_field_value(
             .filter(
                 FormItem.archived.is_(False),
                 FormSection.archived.is_(False),
-                FormItem.item_type.in_(['matrix', 'indicator', 'question']),
+                FormItem.item_type.in_([
+                    'matrix', 'indicator', 'question',
+                    'text', 'textarea', 'number', 'percentage', 'yesno',
+                    'single_choice', 'multiple_choice', 'date', 'datetime', 'blank',
+                ]),
                 or_(
                     FormItem.label.ilike(search_pattern),
                     FormSection.name.ilike(search_pattern),

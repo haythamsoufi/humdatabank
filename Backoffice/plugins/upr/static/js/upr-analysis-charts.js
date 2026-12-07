@@ -234,7 +234,50 @@
         }
 
         if (spec.legend === false) options.legend = { show: false };
-        if (spec.data_labels) options.dataLabels = { enabled: true, style: { fontSize: '11px' } };
+        if (spec.data_labels) {
+            var onShare = spec.stack_type === '100%';
+            options.dataLabels = {
+                enabled: true,
+                formatter: function (val, opts) {
+                    if (onShare) {
+                        // Apex passes the drawn percent for a 100% stack, which is not the series value.
+                        var p = null;
+                        var globals = opts && opts.w && opts.w.globals;
+                        var percents = globals && globals.seriesPercent;
+                        if (percents && opts && percents[opts.seriesIndex]) {
+                            p = percents[opts.seriesIndex][opts.dataPointIndex];
+                        }
+                        if (typeof p !== 'number' && typeof val === 'number') {
+                            var point = opts && opts.dataPointIndex;
+                            var total = 0;
+                            series.forEach(function (item) {
+                                var n = item.data ? item.data[point] : null;
+                                if (typeof n === 'number') total += Math.abs(n);
+                            });
+                            if (total) p = Math.abs(val) / total * 100;
+                        }
+                        if (typeof p !== 'number' || p < 4) return '';
+                        return formatters().pct(p);
+                    }
+                    if (typeof val !== 'number' || isNaN(val) || val === 0) return '';
+                    var item = series[(opts && opts.seriesIndex) || 0] || {};
+                    return formatters().format(val, item.format || 'int');
+                },
+                style: {
+                    fontSize: onShare ? '10px' : '11px',
+                    fontWeight: 700,
+                    colors: [onShare ? '#ffffff' : '#1f2937']
+                },
+                background: { enabled: false },
+                dropShadow: { enabled: false }
+            };
+            if (options.plotOptions && options.plotOptions.bar) {
+                options.plotOptions.bar.dataLabels = {
+                    position: onShare ? 'center' : 'top',
+                    hideOverflowingLabels: !onShare
+                };
+            }
+        }
         if (spec.x_title) options.xaxis.title = { text: spec.x_title, style: AXIS_TITLE_STYLE };
         applyPercentStack(options, spec);
         return options;

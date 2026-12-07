@@ -106,6 +106,8 @@
 {% macro item_label_content(item_type, item_instance) %}
   {% if item_type == 'image' and not item_instance.label %}
     {{ _('Image') }}
+  {% elif item_instance.uses_indicator_name and item_instance.indicator_bank %}
+    {{ item_instance.indicator_bank.name }}
   {% else %}
     {{ item_instance.label }}
   {% endif %}
@@ -222,42 +224,7 @@
 
 {# Actions cell content reused across main and sub tables #}
 {% macro item_actions(item_type, item_instance, current_section_id, section_form) %}
-  {% if item_type == 'indicator' %}
-    <button type="button" class="edit-indicator-btn text-purple-600 hover:text-purple-800 transition duration-150 ease-in-out p-1" title="Edit Indicator"
-      data-indicator-id="{{ item_instance.id }}"
-      data-indicator-order="{{ item_instance.order }}"
-      data-indicator-bank-id="{{ item_instance.indicator_bank_id }}"
-      data-indicator-bank-label="{{ item_instance.indicator_bank.name | default('', true) | e if item_instance.indicator_bank else '' }}"
-      data-indicator-bank-definition="{{ item_instance.indicator_bank.definition | default('', true) | e if item_instance.indicator_bank and item_instance.indicator_bank.definition else '' }}"
-      data-current-section-id="{{ current_section_id }}"
-      data-is-required="{{ 'true' if item_instance.is_required else 'false' }}"
-      data-allowed-disaggregation-options="{{ item_instance.allowed_disaggregation_options|join(',') if item_instance.allowed_disaggregation_options else 'total' }}"
-      data-age-groups-config="{{ item_instance.age_groups_config | default('', true) | e }}"
-      data-indicator-unit="{{ item_instance.unit if item_instance.unit else '' }}"
-      data-relevance-condition='{{ item_instance.relevance_condition if item_instance.relevance_condition else "{}" }}'
-      data-validation-condition='{{ item_instance.validation_condition if item_instance.validation_condition else "{}" }}'
-      data-validation-message="{{ item_instance.validation_message | default('', true) | e }}"
-      data-validation-message-translations='{{ (item_instance.validation_message_translations | tojson | e) if item_instance.validation_message_translations else "{}" }}'
-      data-allow-data-not-available="{{ item_instance.allow_data_not_available | default(false) }}"
-      data-allow-not-applicable="{{ item_instance.allow_not_applicable | default(false) }}"
-      data-allow-disability-questions="{{ item_instance.allow_disability_questions | default(false) }}"
-      data-indirect-reach="{{ item_instance.indirect_reach | default(false) }}"
-      data-layout-column-width="{{ item_instance.layout_column_width | default(12) }}"
-      data-layout-break-after="{{ 'true' if item_instance.layout_break_after else 'false' }}"
-      data-indicator-label="{{ item_instance.label | e }}"
-      data-indicator-definition="{{ item_instance.definition | default('', true) | e }}"
-      data-privacy="{{ item_instance.privacy | default('ifrc_network') }}"
-      data-label-translations='{{ (item_instance.label_translations | tojson | e) if item_instance.label_translations else "{}" }}'
-      data-definition-translations='{{ (item_instance.definition_translations | tojson | e) if item_instance.definition_translations else "{}" }}'>
-      <i class="fas fa-pen w-4 h-4"></i>
-    </button>
-    <form action="{{ url_for('form_builder.delete_item', item_id=item_instance.id) }}" method="POST" class="inline-block delete-indicator-form" data-confirm="Are you sure you want to delete this indicator instance?">
-      <input id="section-csrf_token-indicator-{{ item_instance.id }}" name="csrf_token" type="hidden" value="{{ section_form.csrf_token.current_token }}">
-      <button type="submit" class="text-red-600 hover:text-red-800 transition duration-150 ease-in-out p-1" title="Remove Indicator" data-loading-text="">
-        <i class="fas fa-times w-4 h-4"></i>
-      </button>
-    </form>
-  {% elif item_type == 'question' %}
+  {% if item_type == 'question' %}
     <button type="button" class="edit-question-btn text-green-600 hover:text-green-800 transition duration-150 ease-in-out p-1" title="Edit Question"
       data-question-id="{{ item_instance.id }}"
       data-question-order="{{ item_instance.order }}"

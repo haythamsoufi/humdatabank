@@ -1,4 +1,4 @@
-{# Item Modal Partial - Handles adding/editing all item types (Indicator, Question, Document, Matrix, Plugin) #}
+{# Item Modal Partial - Handles adding/editing all item types (data fields, Document, Matrix, Image, Plugin) #}
 {% from 'forms/form_builder/partials/_field_help_tooltip.html' import field_help %}
 <div id="item-modal" role="dialog" aria-modal="true" aria-labelledby="item-modal-title" class="fixed inset-0 bg-gray-800 bg-opacity-75 overflow-y-auto h-full w-full hidden z-50 flex items-center justify-center px-4">
     <div class="item-modal-panel relative p-6 border w-full max-w-xl shadow-xl rounded-lg bg-white">
@@ -31,8 +31,6 @@
 
             {# Unified shared fields - single source of truth #}
             <input type="hidden" name="label" id="item-modal-shared-label" value="">
-            {# Indicator-only: explicit override field so clearing custom label is deterministic #}
-            <input type="hidden" name="indicator_label_override" id="item-modal-indicator-label-override" value="">
             <textarea name="description" id="item-modal-shared-description" class="hidden" rows="3"></textarea>
             <input type="hidden" name="label_translations" id="item-modal-shared-label-translations" value="{}">
             <input type="hidden" name="description_translations" id="item-modal-shared-description-translations" value="{}">
@@ -45,105 +43,23 @@
 
                 {# --- Left Half: Basic Item Details and Add Rule Buttons --- #}
                 <div class="modal-left-half">
-                    {# Item Type Selection - Button opens tiles picker #}
+                    {# Item Type Selection - Button opens tiles picker; link button opens the standard-indicator overlay #}
                     <div class="mb-4">
-                        <label for="item-type-trigger-btn" class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Select Item Type') }}</label>
-                        <button type="button" id="item-type-trigger-btn" class="item-type-trigger-btn btn btn-secondary w-full justify-start text-left gap-3 mt-1 py-2.5 px-3" aria-haspopup="dialog" aria-expanded="false" aria-controls="item-type-picker-modal">
-                            <span id="item-type-trigger-icon" class="flex items-center justify-center w-9 h-9 rounded-lg bg-purple-100 text-purple-600 shrink-0"><i class="fas fa-chart-line text-lg"></i></span>
-                            <span id="item-type-trigger-label" class="flex-1">{{ _('Indicator from Bank') }}</span>
-                            <i class="fas fa-chevron-down text-gray-400 shrink-0"></i>
-                        </button>
-                    </div>
-
-                    {# Indicator Fields (Initially Visible) #}
-                    <div id="item-indicator-fields">
-                         {# Type and Unit filter dropdowns #}
-                         <div class="grid grid-cols-2 gap-4 mb-4">
-                             <div>
-                                 <label for="item-indicator-type-select" class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Indicator Type') }}</label>
-                                 <select name="indicator_type_filter" id="item-indicator-type-select" class="mt-1 block w-full py-2 pl-3 pr-8 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm">
-                                     <option value="">{{ _('All Types') }}</option>
-                                     {# Options will be populated by JS #}
-                                 </select>
-                             </div>
-                             <div>
-                                 <label for="item-indicator-unit-select" class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Indicator Unit') }}</label>
-                                 <select name="indicator_unit_filter" id="item-indicator-unit-select" class="mt-1 block w-full py-2 pl-3 pr-8 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm">
-                                     <option value="">{{ _('All Units') }}</option>
-                                     {# Options will be populated by JS #}
-                                 </select>
-                             </div>
-                         </div>
-
-                        <div class="mb-4">
-                            <label for="item-indicator-bank-select" class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Standard Indicator (Source)') }}</label>
-                            <select name="indicator_bank_id" id="item-indicator-bank-select" class="mt-1 block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm select2-enable" required>
-                                <option value="">{{ _('Select Indicator...') }}</option>
-                                {# Data embedded below in script tag #}
-                            </select>
-                        </div>
-
-                        {# Optional custom label/definition overrides for indicators #}
-                        <div class="mb-4">
-                            <div class="flex items-center gap-2 flex-wrap mb-2">
-                                <label for="item-indicator-label" class="text-gray-700 text-sm font-semibold">{{ _('Custom Label (Optional)') }}</label>
-                                {{ field_help(_('Leave empty to use the indicator bank name.')) }}
-                                <button type="button" id="indicator-translations-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
-                                    <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
-                                </button>
-                            </div>
-                            <textarea data-field-type="label" id="item-indicator-label" class="shadow-sm focus:ring-teal-500 focus:border-teal-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="2" placeholder="{{ _('Override label (leave empty to use indicator bank name)')|forceescape }}" autocomplete="off"></textarea>
-                        </div>
-
-                        <div class="item-description-hint-section mb-4">
-                            <div class="item-description-hint-section-inner">
-                                <div class="item-optional-description-block mb-0" data-description-source="definition">
-                                    <div class="item-description-toggle-row flex items-center gap-2 flex-wrap">
-                                        <label class="inline-flex items-center gap-2 text-gray-700 text-sm">
-                                            <input type="checkbox" class="item-show-description-toggle form-checkbox h-4 w-4 text-teal-600 border-gray-300 rounded focus:ring-teal-500">
-                                            <span class="item-show-description-label text-sm font-medium text-gray-700">{{ _('Description') }}</span>
-                                        </label>
-                                        <button type="button" class="item-description-translations-btn hidden inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
-                                            <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
-                                        </button>
-                                        {{ field_help(_('Leave empty to use the indicator bank definition.')) }}
-                                    </div>
-                                    <div class="item-description-content-wrapper hidden mt-4 basis-full w-full">
-                                        <textarea id="item-indicator-definition" class="shadow-sm focus:ring-teal-500 focus:border-teal-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="3" placeholder="{{ _('Override definition (leave empty to use indicator bank definition)')|forceescape }}"></textarea>
-                                    </div>
-                                </div>
-                                <div class="item-description-hint-anchor w-full"></div>
-                            </div>
-                        </div>
-
-                        {# Default value (optional) for indicator numeric entry #}
-                        <div class="mb-4">
-                            <div class="flex items-center gap-2 flex-wrap mb-2">
-                                <label for="item-indicator-default-value" class="text-gray-700 text-sm font-semibold">{{ _('Default Value (Optional)') }}</label>
-                                {{ field_help(_('You can enter a value or use a template variable like [variable_name]. For disaggregated indicators, this applies to Total mode only.')) }}
-                            </div>
-                            <input type="text"
-                                   name="default_value"
-                                   id="item-indicator-default-value"
-                                   data-enable-variables="true"
-                                   class="shadow-sm focus:ring-teal-500 focus:border-teal-500 block w-full sm:text-sm border-gray-300 rounded-md"
-                                   placeholder="{{ _('e.g., 123 or [some_variable]')|forceescape }}"
-                                   autocomplete="off">
-                        </div>
-
-                        <div class="mb-4 hidden" id="add_item_indicator_disaggregation_options_wrapper">
-                            <label class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Disaggregation Options') }}</label>
-                            <div id="add_item_indicator_allowed_disaggregation_options_container" class="mt-1 grid grid-cols-2 gap-x-4 gap-y-2">
-                                {# Checkboxes will be populated by JS #}
-                                {# Data embedded below in script tag #}
-                            </div>
-                        </div>
-                        <div class="mb-6 hidden" id="add_item_indicator_age_groups_config_wrapper">
-                            <div class="flex items-center gap-2 flex-wrap mb-2">
-                                <label for="add_item_modal_indicator_age_groups_input" class="text-gray-700 text-sm font-semibold">{{ _('Age Groups (comma-separated)') }}</label>
-                                {{ field_help(_("Leave empty for defaults. Only if unit is 'People' & age disaggregation is allowed.")) }}
-                            </div>
-                            <input type="text" name="age_groups_config" id="add_item_modal_indicator_age_groups_input" class="shadow-sm focus:ring-teal-500 focus:border-teal-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('e.g., 0-4,5-9,10-14,15+')|forceescape }}">
+                        <p id="item-type-trigger-caption" class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Select Item Type') }}</p>
+                        <div class="flex items-stretch gap-2 mt-1">
+                            <button type="button" id="item-type-trigger-btn" class="item-type-trigger-btn btn btn-secondary flex-1 min-w-0 justify-start text-left gap-3 py-2.5 px-3" aria-haspopup="dialog" aria-expanded="false" aria-controls="item-type-picker-modal" aria-describedby="item-type-trigger-caption">
+                                <span id="item-type-trigger-icon" class="flex items-center justify-center w-9 h-9 rounded-lg bg-green-100 text-green-600 shrink-0"><i class="fas fa-hashtag text-lg"></i></span>
+                                <span id="item-type-trigger-label" class="flex-1 truncate">{{ _('Number') }}</span>
+                                <i class="fas fa-chevron-down text-gray-400 shrink-0"></i>
+                            </button>
+                            <button type="button" id="item-link-open-btn"
+                                    class="hidden shrink-0 inline-flex items-center gap-2 max-w-[13rem] px-3 py-2.5 rounded-md border border-gray-300 bg-white text-gray-700 text-sm font-medium hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                                    aria-haspopup="dialog"
+                                    aria-controls="item-indicator-link-modal"
+                                    aria-expanded="false">
+                                <i class="fas fa-link text-teal-600 shrink-0" aria-hidden="true"></i>
+                                <span class="item-link-open-label truncate">{{ _('Link indicator') }}</span>
+                            </button>
                         </div>
                     </div>
 
@@ -265,6 +181,21 @@
                                     <input type="checkbox" name="allow_not_applicable" id="item-allow-not-applicable" class="form-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
                                     <span class="ml-2">{{ _('Allow "Not applicable" option') }}</span>
                                 </label>
+                            </div>
+
+                            {# Default value — number and percentage fields, with or without a standard-indicator link #}
+                            <div id="item-default-value-row" class="item-properties-cell col-span-2" style="display: none;">
+                                <div class="flex items-center gap-2 flex-wrap mb-1">
+                                    <label for="item-default-value" class="text-gray-700 text-sm">{{ _('Default value (optional)') }}</label>
+                                    {{ field_help(_('Prefills a blank assignment. Enter a number or a template variable like [variable_name]. For a disaggregated indicator it applies to the Total mode only.')) }}
+                                </div>
+                                <input type="text"
+                                       name="default_value"
+                                       id="item-default-value"
+                                       data-enable-variables="true"
+                                       class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md"
+                                       placeholder="{{ _('e.g., 123 or [some_variable]')|forceescape }}"
+                                       autocomplete="off">
                             </div>
 
                             {# Exclude from completion rate — optional fields such as comments #}
@@ -401,6 +332,9 @@
                 <button type="button" class="btn btn-secondary close-modal">{{ _('Cancel') }}</button>
                 <button type="submit" id="item-modal-submit-btn" name="submit" class="btn btn-success">{{ _('Add Item') }}</button>
             </div>
+
+            {# Standard-indicator overlay: last child of the form so named fields still submit. #}
+            {% include "forms/form_builder/partials/_item_modal_indicator_link.html" %}
         </form>
     </div>
 </div>

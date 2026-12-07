@@ -155,6 +155,36 @@ describe('charts.buildOptions', () => {
         expect(o.tooltip.y.formatter(-3, { seriesIndex: 0 })).toBe('3');
     });
 
+    it('labels a Global Plan share bar with percents and a million axis in millions', () => {
+        const share = A.charts.buildOptions({
+            ...base,
+            stacked: true,
+            stack_type: '100%',
+            horizontal: true,
+            data_labels: true,
+            categories: [['Response', 'Disasters and crises']],
+            axes: { primary: { format: 'int' } },
+            series: [
+                { name: 'Africa', kind: 'column', data: [50], color: '#e23b4a', axis: 'primary', format: 'int', dashed: false },
+                { name: 'Europe', kind: 'column', data: [50], color: '#2f8f55', axis: 'primary', format: 'int', dashed: false },
+            ],
+        });
+        expect(share.dataLabels.formatter(50, { seriesIndex: 0, dataPointIndex: 0 })).toBe('50%');
+        expect(share.dataLabels.formatter(0, { seriesIndex: 0, dataPointIndex: 0 })).toBe('');
+
+        const millions = A.charts.buildOptions({
+            ...base,
+            data_labels: true,
+            axes: { primary: { format: 'million' } },
+            series: [
+                { name: 'IFRC', kind: 'column', data: [104_300_000, 1_200_000_000], color: '#6c5ce7', axis: 'primary', format: 'million', dashed: false },
+            ],
+        });
+        expect(millions.dataLabels.formatter(104_300_000, { seriesIndex: 0 })).toBe('104.3');
+        expect(millions.dataLabels.formatter(1_200_000_000, { seriesIndex: 0 })).toBe('1.2 billion');
+        expect(A.format.million(235_000_000)).toBe('235');
+    });
+
     it('draws a 100% stacked horizontal bar with a percent axis and amount tooltips', () => {
         const o = A.charts.buildOptions({
             ...base,
@@ -211,6 +241,7 @@ describe('charts.buildOptions', () => {
         expect(o.fill.gradient).toEqual({ shadeIntensity: 0.4, opacityFrom: 0.5, opacityTo: 0.05 });
         expect(o.legend).toEqual({ show: false });
         expect(o.dataLabels.enabled).toBe(true);
+        expect(o.dataLabels.formatter(2, { seriesIndex: 0 })).toBe('2');
         expect(o.xaxis.title.text).toBe('Rounds');
         expect(o.yaxis.tickAmount).toBe(4);
     });

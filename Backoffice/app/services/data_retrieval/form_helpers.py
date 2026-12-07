@@ -483,7 +483,8 @@ def resolve_form_items_by_label(
     search_term = (field_label_or_name or "").strip()
     if not search_term:
         return []
-    types = item_types or ["matrix", "indicator", "question"]
+    from app.models.item_types import expand_item_type_list
+    types = expand_item_type_list(item_types or ["matrix", "indicator", "question"])
     search_pattern = safe_ilike_pattern(search_term)
     q = (
         FormItem.query

@@ -154,6 +154,8 @@ class ItemDuplicationService:
             indicator_bank_id=source_item.indicator_bank_id,
             type=source_item.type,
             unit=source_item.unit,
+            indicator_type_id=getattr(source_item, 'indicator_type_id', None),
+            indicator_unit_id=getattr(source_item, 'indicator_unit_id', None),
             validation_condition=source_item.validation_condition,
             validation_message=source_item.validation_message,
             definition=source_item.definition,

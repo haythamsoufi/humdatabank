@@ -269,6 +269,7 @@
                     );
                 }
                 renderGlobalPlan();
+                syncExecutiveExport();
             })
             .catch(function (err) {
                 if (ticket !== gp.request) return;
@@ -286,7 +287,45 @@
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
         renderGlobalPlan();
+        syncExecutiveExport();
         writeExploreUrl();
+    }
+
+    function syncExecutiveExport() {
+        var bar = byId('upri-exec-export');
+        if (bar) bar.hidden = gp.sectionId !== 'executive';
+        var link = byId('upri-exec-excel');
+        if (!link) return;
+        var url = CFG.executiveExcelUrl || (gp.root && gp.root.getAttribute('data-executive-excel-url')) || link.getAttribute('href') || '';
+        var base = url.split('?')[0];
+        var qs = [];
+        if (els.region && els.region.value) qs.push('region=' + encodeURIComponent(els.region.value));
+        var year = gp.yearSelect && gp.yearSelect.value;
+        if (year) qs.push('year=' + encodeURIComponent(year));
+        link.href = base + (qs.length ? '?' + qs.join('&') : '');
+    }
+
+    function exportExecutivePdf() {
+        var view = gp.views && gp.views.executive;
+        if (!A.pages || !A.report || !view || !view.has_data) return;
+        var blocks = A.pages.buildOutline({
+            globalPlan: gp.views,
+            ui: UI,
+            region: regionName(),
+            generatedAt: new Date(),
+            selected: ['global_plan:executive'],
+            includeTables: true
+        });
+        if (!blocks.length) return;
+        var year = (gp.payload && gp.payload.year) || (gp.yearSelect && gp.yearSelect.value) || '';
+        var title = (A.format && UI.export_executive_title)
+            ? A.format.fill(UI.export_executive_title, { year: year })
+            : view.title;
+        if (blocks[0] && blocks[0].type === 'cover') {
+            blocks[0].title = title;
+            blocks[0].lead = view.lead;
+        }
+        A.report.open(blocks, { ui: UI, logoUrl: CFG.logoUrl, title: title, pdf: CFG.pdf });
     }
 
     // --- Table dialog ----------------------------------------------------
@@ -454,7 +493,7 @@
 
     var TAB_ID = 'upr-analysis';
     var SUBTABS = ['data', 'flow', 'participation', 'global-plan'];
-    var GP_SECTIONS = ['overview', 'secretariat', 'pns', 'yearly', 'regional', 'divisional', 'geo', 'people_reached', 'emergencies', 'countries', 'prioritisation'];
+    var GP_SECTIONS = ['executive', 'overview', 'secretariat', 'pns', 'yearly', 'regional', 'divisional', 'geo', 'people_reached', 'emergencies', 'countries', 'prioritisation'];
     var subtab = 'data';
 
     function queryValue(name) {
@@ -534,6 +573,7 @@
         else narr.stale = true;
         if (globalPlanPaneOpen()) loadGlobalPlan(region, gp.yearSelect ? gp.yearSelect.value : '');
         else gp.stale = true;
+        syncExecutiveExport();
     }
 
     function ensureLoaded() {
@@ -552,6 +592,7 @@
             } else {
                 gp.stale = true;
             }
+            syncExecutiveExport();
         });
     }
 
@@ -572,6 +613,11 @@
         if (gapBtn) openGapTable(gapBtn);
         var tableBtn = target.closest('[data-upri-table]');
         if (tableBtn) openVisualTable(tableBtn);
+        var execPdf = target.closest('[data-upri-exec-pdf]');
+        if (execPdf) {
+            exportExecutivePdf();
+            return;
+        }
         var exportBtn = target.closest('[data-upri-export]');
         if (exportBtn) openExport(exportBtn);
         var closer = target.closest('[data-upri-close]');
@@ -605,6 +651,7 @@
 
     var initialSubtab = subtabFromLocation();
     if (initialSubtab === 'global-plan') gp.sectionId = sectionFromLocation();
+    syncExecutiveExport();
     showSubtab(initialSubtab, { syncUrl: false, load: false });
 
     if (panelVisible()) {

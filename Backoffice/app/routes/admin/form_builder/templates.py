@@ -1091,13 +1091,15 @@ def create_template_from_indicator_bank():
                 'allow_disability_questions': False,
                 'indirect_reach': False,
             }
+            from app.models.item_types import canonical_field_type
+            stored_type = canonical_field_type(indicator_bank.type, fallback='number')
             form_item = FormItem(
-                item_type='indicator',
+                item_type=stored_type,
                 section_id=section.id,
                 template_id=template.id,
                 version_id=version_id,
                 label=indicator_bank.name,
-                type=indicator_bank.type,
+                type=stored_type,
                 unit=indicator_bank.unit or '',
                 indicator_type_id=indicator_bank.indicator_type_id,
                 indicator_unit_id=indicator_bank.indicator_unit_id,
@@ -1657,13 +1659,9 @@ def edit_template(template_id):
     has_archived_sections = FormSection.query.filter_by(template_id=template.id, archived=True).first() is not None
     has_archived_items = has_archived_items or has_archived_sections
 
-    # Integrity guardrails: block deploy if any indicator items are missing a valid indicator bank reference
-    invalid_indicator_items_count = (
-        FormItem.query
-        .filter_by(template_id=template.id, version_id=selected_version.id, item_type='indicator')
-        .filter(FormItem.indicator_bank_id.is_(None))
-        .count()
-    )
+    # Linking a field to a standard indicator is optional, so a missing
+    # indicator_bank_id no longer blocks deploy.
+    invalid_indicator_items_count = 0
 
     _all_lang_disp = getattr(Config, "ALL_LANGUAGES_DISPLAY_NAMES", None) or {}
     _primary_lang_disp = getattr(Config, "LANGUAGE_DISPLAY_NAMES", None) or {}

@@ -124,8 +124,25 @@ _ITEM_SCHEMA: Dict[str, Any] = {
         "indicator_bank_id": {
             "type": "integer",
             "description": (
-                "Required for item_type=indicator: the Indicator Bank id. Resolve it first with "
+                "Optional standard-indicator link for any data field (question_type), document_field or "
+                "matrix; required for item_type=indicator. A field must share the indicator's measurement "
+                "type (a number indicator links a number field). Resolve the id first with "
                 "search_indicator_bank — never invent ids."
+            ),
+        },
+        "use_indicator_name": {
+            "type": "boolean",
+            "description": (
+                "With indicator_bank_id: show the standard indicator's name (and its translations) as the "
+                "label instead of custom text. Defaults to true when the label is empty or equals the "
+                "indicator name."
+            ),
+        },
+        "use_indicator_definition": {
+            "type": "boolean",
+            "description": (
+                "With indicator_bank_id: show the standard indicator's definition as the help text instead "
+                "of custom text. Defaults to true when no definition was given."
             ),
         },
         "allowed_disaggregation_options": {
@@ -246,7 +263,7 @@ _OPERATION_SCHEMA: Dict[str, Any] = {
         "- add_item: section_id (or section_ref) + item (full item object)\n"
         "- update_item: item_id (or item_ref), then any of label, definition, description, order, "
         "is_required, question_type, options, lookup_list_id, indicator_bank_id, "
-        "allowed_disaggregation_options, max_documents, matrix_config, validation_message, "
+        "use_indicator_name, use_indicator_definition, allowed_disaggregation_options, max_documents, matrix_config, validation_message, "
         "layout_column_width, layout_break_after\n"
         "- remove_item: item_id (archives instead of deleting when data exists)\n"
         "- set_relevance: item_id OR section_id + rule (null rule clears the skip logic)\n"
@@ -287,6 +304,8 @@ _OPERATION_SCHEMA: Dict[str, Any] = {
         "list_display_column": {"type": "string"},
         "list_filters": {"type": "array", "items": {"type": "object"}},
         "indicator_bank_id": {"type": "integer"},
+        "use_indicator_name": {"type": "boolean"},
+        "use_indicator_definition": {"type": "boolean"},
         "allowed_disaggregation_options": {"type": "array", "items": {"type": "string"}},
         "max_entries": {"type": "integer"},
         "max_dynamic_indicators": {"type": "integer"},

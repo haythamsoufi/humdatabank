@@ -433,7 +433,7 @@ main.admin-scroll-main:has(.ui-style-root[data-ui-style="go"]) {
   font-weight: 600;
 }
 
-.ui-style-root[data-ui-style="go"] .settings-tab:hover {
+.ui-style-root[data-ui-style="go"] .settings-tab:hover:not(.tab-chip) {
   color: var(--dash-navy);
 }
 

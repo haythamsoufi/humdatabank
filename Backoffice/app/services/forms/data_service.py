@@ -681,8 +681,8 @@ class FormDataService(
         section_items.sort(key=lambda item: getattr(item, 'order', getattr(item, 'id', 0)))
 
         plugin_fields = [item for item in section_items if item.item_type and item.item_type.startswith('plugin_')]
-        indicators = [item for item in section_items if item.item_type == 'indicator']
-        questions = [item for item in section_items if item.item_type == 'question']
+        indicators = [item for item in section_items if item.is_indicator]
+        questions = [item for item in section_items if item.is_question]
         documents = [item for item in section_items if item.item_type == 'document_field']
         matrices = [item for item in section_items if item.item_type == 'matrix']
 

@@ -90,7 +90,7 @@ def _question(
         template_id=template.id,
         section_id=section.id,
         version_id=version.id,
-        item_type="question",
+        item_type=qtype,
         label=label,
         order=order,
         type=qtype,

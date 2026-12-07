@@ -1675,10 +1675,15 @@ _setCountryCatalog(rows) {
                 const itemType = window.ItemModal.currentItemType || 'question';
 
                 // Convert to prefixed format based on item type
-                if (itemType === 'indicator') {
-                    currentItemId = `indicator_${numericId}`;
-                } else if (itemType === 'question') {
-                    currentItemId = `question_${numericId}`;
+                if (itemType === 'question') {
+                    // A data field is `indicator_<id>` or `question_<id>` in the item list
+                    // depending on its standard-indicator link, so look it up there first.
+                    const fieldItems = DataManager.getData('allTemplateItems') || [];
+                    const fieldItem = fieldItems.find(item => {
+                        const match = item.id && item.id.match(/^(?:indicator|question)_(\d+)$/);
+                        return match && parseInt(match[1], 10) === parseInt(numericId, 10);
+                    });
+                    currentItemId = fieldItem ? fieldItem.id : `question_${numericId}`;
                 } else if (itemType === 'document_field') {
                     currentItemId = `document_field_${numericId}`;
                 } else if (itemType === 'matrix') {

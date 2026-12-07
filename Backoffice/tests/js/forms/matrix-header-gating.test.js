@@ -335,6 +335,26 @@ describe('selectable header picker: values, option lists and keyboard', () => {
    * Mirrors the col_header_content macro in
    * app/templates/forms/entry_form/partials/matrix_table.html.
    */
+  function headerPicker(colName, selected) {
+    const options = [
+      'MDRBD018 Bangladesh - Population Movement',
+      'Bangladesh - Population Movement (MDRBD018)',
+      'MDRBD035 Bangladesh - Cyclone',
+    ];
+    const tags = ['<option value="">Select...</option>'].concat(options.map((value) => (
+      `<option value="${value}"${value === selected ? ' selected' : ''}>${value}</option>`
+    )));
+    return `
+      <div class="matrix-header-picker">
+        <button type="button" class="matrix-header-picker-trigger"><span class="matrix-header-picker-label"></span></button>
+        <select class="matrix-header-select" data-field-id="1" data-col-name="${colName}"
+                data-header-lookup-list-id="emergency_operations" data-header-source="list_library">
+          ${tags.join('')}
+        </select>
+        <ul class="matrix-header-picker-menu hidden"></ul>
+      </div>`;
+  }
+
   function mountPicker({ options = ['Region A'], allowOther = false, listLibrary = false } = {}) {
     const optionTags = options.map((o) => `<option value="${o}">${o}</option>`).join('');
     document.body.innerHTML = `
@@ -441,6 +461,71 @@ describe('selectable header picker: values, option lists and keyboard', () => {
 
     expect(matrix.data['col_header|SP1']).toBe('Afghanistan: Population Movement (MDRAF070)');
     expect(matrix.data['col_header_go_unmatched|SP1']).toBe(1);
+  });
+
+  it('selects the current emergency option when a saved header uses the older name-and-code label', () => {
+    const current = 'MDRBD018 Bangladesh - Population Movement';
+    const saved = 'Bangladesh - Population Movement (MDRBD018)';
+    const { container, selectEl, label } = mountPicker({
+      options: [current],
+      listLibrary: true,
+    });
+    selectEl.dataset.headerLookupListId = 'emergency_operations';
+    const { handler, matrix } = makeHandler(container, { 'col_header|SP1': saved });
+
+    handler._restoreHeaderSelectValue(selectEl, '1');
+    handler._syncHeaderPickerUI(selectEl);
+
+    expect(selectEl.value).toBe(current);
+    expect(selectEl.querySelector('option[data-stored-header-value="true"]')).toBeNull();
+    expect(selectEl.querySelector('option[data-filter-mismatch="true"]')).toBeNull();
+    expect(document.querySelector('.matrix-header-picker--filter-mismatch')).toBeNull();
+    expect(label.textContent).toBe(current);
+    expect(matrix.data['col_header|SP1']).toBe(saved);
+  });
+
+  it('keeps a stored emergency header when its appeal code is not in the current list', () => {
+    const saved = 'Bangladesh - Population Movement (MDRBD018)';
+    const { container, selectEl } = mountPicker({
+      options: ['MDRBD035 Bangladesh - Cyclone'],
+      listLibrary: true,
+    });
+    selectEl.dataset.headerLookupListId = 'emergency_operations';
+    const { handler } = makeHandler(container, { 'col_header|SP1': saved });
+
+    handler._restoreHeaderSelectValue(selectEl, '1');
+
+    expect(selectEl.value).toBe(saved);
+    expect(selectEl.querySelector('option[data-filter-mismatch="true"]')).not.toBeNull();
+  });
+
+  it('hides an emergency from the other column headers once it is chosen', () => {
+    const population = 'MDRBD018 Bangladesh - Population Movement';
+    const oldPopulation = 'Bangladesh - Population Movement (MDRBD018)';
+    const cyclone = 'MDRBD035 Bangladesh - Cyclone';
+    document.body.innerHTML = `
+      <div class="matrix-container" data-field-id="1">
+        <table><thead><tr>
+          <th>${headerPicker('EA1', oldPopulation)}</th>
+          <th>${headerPicker('EA2', '')}</th>
+        </tr></thead></table>
+      </div>`;
+    const [first, second] = document.querySelectorAll('.matrix-header-select');
+    first.value = oldPopulation;
+    const { handler } = makeHandler(document.querySelector('.matrix-container'), {});
+
+    handler._syncHeaderPickerUI(second);
+
+    const offered = Array.from(second.closest('.matrix-header-picker').querySelectorAll('.matrix-header-picker-option'))
+      .map((el) => el.dataset.value);
+    expect(offered).not.toContain(population);
+    expect(offered).not.toContain(oldPopulation);
+    expect(offered).toContain(cyclone);
+
+    handler._syncHeaderPickerUI(first);
+    const ownMenu = Array.from(first.closest('.matrix-header-picker').querySelectorAll('.matrix-header-picker-option'))
+      .map((el) => el.dataset.value);
+    expect(ownMenu).toContain(oldPopulation);
   });
 
   it('shows a stored value that is no longer in the option list rather than blanking the header', () => {

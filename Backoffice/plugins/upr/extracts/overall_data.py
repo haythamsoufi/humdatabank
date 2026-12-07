@@ -50,6 +50,7 @@ from plugins.upr.extracts.upr_data import (
     assignment_year,
     blank_fact,
     classify_item,
+    is_indicator_item,
     collapse_breakdowns,
     comment_fact,
     data_status_label,
@@ -220,7 +221,7 @@ def fdrs_role(item: ItemView) -> str:
         item.id == FDRS_INCOME_SOURCES_ITEM_ID or (item.label or "").strip().lower() == "income sources"
     ):
         return "fdrs_income_sources"
-    if item.item_type != "indicator" or item.bank_id is None:
+    if item.bank_id is None or not is_indicator_item(item):
         return "skip"
     if item.bank_id in _FDRS_SKIPPED_BANK_IDS:
         return "skip"
@@ -237,7 +238,7 @@ def ur_role(item: ItemView) -> str:
     """Role of a Unified Reporting item. Adds the NS funding matrix, and reads item 1404 as a scalar."""
     role = classify_item(item)
     if role == "funding":
-        if (item.item_type == "indicator" or item.bank_id) and _is_ns_expenditure(item):
+        if (is_indicator_item(item) or item.bank_id) and _is_ns_expenditure(item):
             return "expenditure"
         if item.item_type == "matrix" and item.id == REPORT_ITEM_FALLBACKS["funding_sources"]:
             return "ur_funding_sources"

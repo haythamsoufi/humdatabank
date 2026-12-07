@@ -1,7 +1,7 @@
 /** Matrix fetch/API calls. */
 
 import { debugLog, debugError, debugWarn } from '../debug.js';
-import { _t } from './shared.js';
+import { _t, optionEmergencyCode } from './shared.js';
 import {
     __deserializeMatrixData,
     __formatLookupValueForInput,
@@ -223,11 +223,16 @@ async searchListOptions(fieldId, lookupListId, displayColumn, filters, searchTer
         // Apply the same exclusion/search-term rules the server used to apply,
         // but locally against the cached option list.
         const existingRows = this.getExistingRows(fieldId);
+        const existingCodes = lookupListId === 'emergency_operations'
+            ? this.existingEmergencyCodes(fieldId)
+            : new Set();
         const normalizedSearchTerm = (searchTerm || '').trim().toLowerCase();
 
         const filteredOptions = allOptions.filter((option) => {
             const rowValue = String(option?.value ?? '');
             if (!rowValue || existingRows.includes(rowValue)) return false;
+            const code = optionEmergencyCode(option);
+            if (code && existingCodes.has(code)) return false;
             if (normalizedSearchTerm && !rowValue.toLowerCase().includes(normalizedSearchTerm)) return false;
             return true;
         }).slice(0, MATRIX_SEARCH_OPTIONS_DISPLAY_LIMIT);

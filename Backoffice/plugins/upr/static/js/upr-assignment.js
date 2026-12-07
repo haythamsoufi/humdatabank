@@ -148,11 +148,11 @@
       btn.type = "button";
       btn.setAttribute("role", "tab");
       btn.className = window.AdminUnderlineTabs
-        ? window.AdminUnderlineTabs.buttonClasses(dash.id === activeDashboard)
-        : "settings-tab inline-flex items-center whitespace-nowrap text-sm font-medium border-b-2 py-3 px-4 cursor-pointer " +
-          (dash.id === activeDashboard ? "border-blue-500 text-blue-600" : "border-transparent text-gray-500");
+        ? window.AdminUnderlineTabs.buttonClasses(false, "chip")
+        : "tab-chip settings-tab inline-flex items-center whitespace-nowrap cursor-pointer";
       btn.textContent = dash.title;
       btn.dataset.dashboard = dash.id;
+      btn.setAttribute("aria-selected", dash.id === activeDashboard ? "true" : "false");
       btn.addEventListener("click", () => {
         if (dash.id === activeDashboard) return;
         if (showFromCache(dash.id)) return;

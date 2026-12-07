@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any, Mapping
 
 from plugins.upr.analysis.analysis_labels import analysis_labels, fill
@@ -17,7 +18,7 @@ from plugins.upr.analysis.analysis_spec import (
     table_row,
     visual,
 )
-from plugins.upr.analysis.global_plan import SECTION_IDS, THEME_CODES
+from plugins.upr.analysis.global_plan import ENTITY_ORDER, SECTION_IDS, THEME_CODES
 
 ENTITY_COLORS = {
     "HNS": COLORS["purple"],
@@ -66,6 +67,7 @@ def build_global_plan_view(
         area_labels["Total"] = labels["gp_theme_total"]
     view["has_data"] = True
     builders = {
+        "executive": _executive,
         "overview": _overview,
         "secretariat": _secretariat,
         "pns": _pns,
@@ -177,26 +179,6 @@ def _kpi(kpi_id: str, label: str, value: Any, fmt: str, labels: Mapping[str, str
     return kpi(kpi_id, label, value, fmt, delta, labels)
 
 
-def _compact_short(value: Any) -> str:
-    """Bar/list labels like ``2.1 B`` / ``906.5 M``."""
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return "—"
-    if number == 0:
-        return "0"
-    abs_n = abs(number)
-    if abs_n >= 1_000_000_000:
-        text = f"{number / 1_000_000_000:.1f}".rstrip("0").rstrip(".")
-        return f"{text} B"
-    if abs_n >= 1_000_000:
-        text = f"{number / 1_000_000:.1f}".rstrip("0").rstrip(".")
-        return f"{text} M"
-    if abs_n >= 1_000:
-        return f"{int(round(number / 1_000))} K"
-    return str(int(round(number)))
-
-
 def _words_amount(value: Any) -> str:
     """Total / people callouts like ``3.4 billion`` / ``238 million``."""
     try:
@@ -216,55 +198,465 @@ def _words_amount(value: Any) -> str:
     return str(int(round(number)))
 
 
+def _bubble_amount(value: Any) -> str:
+    """Bubble callouts like ``1.9B`` / ``740.8M``."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    abs_n = abs(number)
+    if abs_n >= 1_000_000_000:
+        text = f"{number / 1_000_000_000:.1f}".rstrip("0").rstrip(".")
+        return f"{text}B"
+    if abs_n >= 1_000_000:
+        text = f"{number / 1_000_000:.1f}".rstrip("0").rstrip(".")
+        return f"{text}M"
+    if abs_n >= 1_000:
+        text = f"{number / 1_000:.1f}".rstrip("0").rstrip(".")
+        return f"{text}K"
+    return str(int(round(number)))
+
+
+def _chf_million(value: Any) -> str:
+    """One-decimal CHF millions, as the Global Plan tables print them."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{number / 1_000_000:,.1f}"
+
+
+def _as_float(value: Any) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+# Databank codes are not the Strategy 2030 numbers: SP1 is climate and SP2 is
+# disasters. The executive summary groups disasters and appeals as Response,
+# climate, health and migration as Resilience, and values as Respect.
+_PEOPLE_THEMES = (
+    ("response", "EAs"),
+    ("response", "SP2"),
+    ("resilience", "SP1"),
+    ("resilience", "SP3"),
+    ("resilience", "SP4"),
+    ("respect", "SP5"),
+)
+_FUNDING_THEMES = _PEOPLE_THEMES + (("", "EFs"),)
+_GEO_CODES = ("SP2", "SP1", "SP3", "SP4", "SP5", "EFs")
+_REGION_COLORS = (
+    ("africa", "#E23B4A"),
+    ("americas", "#E8923A"),
+    ("asia pacific", "#2A9D8F"),
+    ("asia-pacific", "#2A9D8F"),
+    ("europe", "#2F8F55"),
+    ("mena", "#6B5B95"),
+    ("middle east", "#6B5B95"),
+    ("global", "#607D8B"),
+)
+_REGION_FALLBACK = ("#457B9D", "#C4A35A", "#1D3557", "#B56576", "#4B9CD3")
+_IFRC_BAR = "#6C5CE7"
+_NETWORK_BAR = "#F07167"
+
+
+def _region_sort_key(name: Any) -> tuple:
+    key = str(name or "").lower()
+    for index, (token, _color) in enumerate(_REGION_COLORS):
+        if token in key:
+            return (index, key)
+    return (len(_REGION_COLORS), key)
+
+
+def _region_color(name: Any, index: int) -> str:
+    key = str(name or "").lower()
+    for token, color in _REGION_COLORS:
+        if token in key:
+            return color
+    return _REGION_FALLBACK[index % len(_REGION_FALLBACK)]
+
+
+def _group_label(group: str, labels: Mapping[str, str]) -> str:
+    return {
+        "response": labels["gp_group_response"],
+        "resilience": labels["gp_group_resilience"],
+        "respect": labels["gp_group_respect"],
+    }.get(group, "")
+
+
+def _axis_label(group: str, name: str, labels: Mapping[str, str]) -> list[str]:
+    heading = _group_label(group, labels)
+    if heading:
+        return [heading, name]
+    return [name]
+
+
+def _theme_name(code: str, area_labels: Mapping[str, str], labels: Mapping[str, str], *, emergencies: bool = False) -> str:
+    if code == "EAs":
+        return labels["gp_theme_emergencies"] if emergencies else labels["gp_theme_eas"]
+    if code == "SPF":
+        return labels["gp_theme_spf"]
+    if code == "Total":
+        return str(labels.get("gp_theme_total") or area_labels.get(code) or code)
+    return _area_name(code, area_labels)
+
+
+def _year_rows(rows: list[Mapping[str, Any]] | None, year: Any) -> list[Mapping[str, Any]]:
+    return [row for row in rows or [] if row.get("year") == year]
+
+
+def _entity_theme_map(payload: Mapping[str, Any], year: Any) -> dict[tuple, float]:
+    found: dict[tuple, float] = {}
+    for row in _year_rows((payload.get("funding") or {}).get("by_theme_entity"), year):
+        entity = row.get("key")
+        for area in THEME_CODES:
+            found[(entity, area)] = _as_float(row.get(area))
+    return found
+
+
+def _overlay_amount(year_block: Mapping[str, Any], key: str) -> float | None:
+    if year_block.get(key) is None:
+        return None
+    return _as_float(year_block.get(key))
+
+
+def _toned(cells: list[Any], tone: str | None = None, *, span: int | None = None) -> dict[str, Any]:
+    row = table_row(cells)
+    if tone:
+        row["tone"] = tone
+    if span:
+        row["span"] = span
+    return row
+
+
+def _people_share_visual(payload, labels, year, area_labels) -> dict[str, Any]:
+    """100% bars: one row per thematic area, regions as the coloured segments."""
+    region_rows = sorted(
+        _year_rows((payload.get("reach") or {}).get("by_theme_region"), year),
+        key=lambda row: _region_sort_key(row.get("key")),
+    )
+    themes = [
+        (group, code)
+        for group, code in _PEOPLE_THEMES
+        if any(_as_float(row.get(code)) for row in region_rows)
+    ]
+    shown = [
+        row for row in region_rows if any(_as_float(row.get(code)) for _group, code in themes)
+    ]
+    categories = [
+        _axis_label(group, _theme_name(code, area_labels, labels), labels) for group, code in themes
+    ]
+    series_list = [
+        series(
+            str(row.get("key") or ""),
+            [_as_float(row.get(code)) for _group, code in themes],
+            kind="column",
+            color=_region_color(row.get("key"), index),
+            fmt="int",
+        )
+        for index, row in enumerate(shown)
+    ]
+    table_rows = []
+    for group, code in themes:
+        values = [_as_float(row.get(code)) for row in shown]
+        table_rows.append(
+            [
+                " — ".join(_axis_label(group, _theme_name(code, area_labels, labels), labels)),
+                *values,
+                sum(values),
+            ]
+        )
+    return visual(
+        "gp_people_share",
+        fill(labels["gp_people_share_title"], year=year or ""),
+        labels["gp_people_share_hint"],
+        chart=chart(
+            categories,
+            series_list,
+            axes={"primary": axis("int")},
+            stacked=True,
+            stack_type="100%",
+            horizontal=True,
+            data_labels=True,
+            height=360,
+        ),
+        table=table(
+            fill(labels["gp_people_share_title"], year=year or ""),
+            [
+                labels["gp_col_theme"],
+                *[str(row.get("key") or "") for row in shown],
+                labels["gp_col_total"],
+            ],
+            plain_rows(table_rows),
+        ),
+    )
+
+
+def _ifrc_network_visual(payload, labels, year, area_labels) -> dict[str, Any]:
+    """Grouped columns: IFRC Secretariat beside the whole network, in CHF million."""
+    mapping = _entity_theme_map(payload, year)
+    year_block = ((payload.get("overlay") or {}).get("year") or {})
+    new_estimate = _overlay_amount(year_block, "new_emergency_appeals_estimate") or 0.0
+    special_purpose = _overlay_amount(year_block, "special_purpose_funds")
+    points: list[tuple[str, str, float, float]] = []
+    for group, code in _FUNDING_THEMES:
+        ifrc = _as_float(mapping.get(("IFRC Secretariat", code)))
+        network = sum(_as_float(mapping.get((entity, code))) for entity in ENTITY_ORDER)
+        if code == "EAs":
+            ifrc += new_estimate
+            network += new_estimate
+        if ifrc or network:
+            points.append((group, _theme_name(code, area_labels, labels, emergencies=code == "EAs"), ifrc, network))
+    if special_purpose:
+        points.append(("", labels["gp_theme_spf"], special_purpose, special_purpose))
+    undis_ifrc = _as_float(mapping.get(("IFRC Secretariat", "Total")))
+    undis_network = sum(_as_float(mapping.get((entity, "Total"))) for entity in ENTITY_ORDER)
+    if undis_ifrc or undis_network:
+        points.append(("", _theme_name("Total", area_labels, labels), undis_ifrc, undis_network))
+    categories = [_axis_label(group, name, labels) for group, name, _ifrc, _network in points]
+    ifrc_values = [ifrc for _group, _name, ifrc, _network in points]
+    network_values = [network for _group, _name, _ifrc, network in points]
+    return visual(
+        "gp_ifrc_network",
+        fill(labels["gp_ifrc_network_title"], year=year or ""),
+        labels["gp_ifrc_network_hint"],
+        chart=chart(
+            categories,
+            [
+                series(labels["gp_series_ifrc"], ifrc_values, kind="column", color=_IFRC_BAR, fmt="million"),
+                series(labels["gp_series_network"], network_values, kind="column", color=_NETWORK_BAR, fmt="million"),
+            ],
+            axes={"primary": axis("million")},
+            data_labels=True,
+            height=380,
+        ),
+        table=table(
+            fill(labels["gp_ifrc_network_title"], year=year or ""),
+            [labels["gp_col_theme"], labels["gp_series_ifrc"], labels["gp_series_network"]],
+            plain_rows(
+                [
+                    [" — ".join(_axis_label(group, name, labels)), _chf_million(ifrc), _chf_million(network)]
+                    for group, name, ifrc, network in points
+                ]
+            ),
+        ),
+    )
+
+
+def _geo_million_visual(payload, labels, year, area_labels) -> dict[str, Any]:
+    """Geographic funding table in CHF million, Emergency Appeals excluded."""
+    region_rows = sorted(
+        _year_rows((payload.get("funding") or {}).get("by_theme_region"), year),
+        key=lambda row: _region_sort_key(row.get("key")),
+    )
+    body = []
+    undisaggregated = 0.0
+    for row in region_rows:
+        included = [_as_float(row.get(code)) for code in _GEO_CODES]
+        extra = _as_float(row.get("Total"))
+        total = sum(included) + extra
+        if not total:
+            continue
+        undisaggregated += extra
+        body.append((str(row.get("key") or ""), included, total))
+    totals = [sum(values[index] for _name, values, _total in body) for index in range(len(_GEO_CODES))]
+    grand = sum(totals) + undisaggregated
+    data_rows = [
+        _toned([name, *[_chf_million(value) for value in included], _chf_million(total)])
+        for name, included, total in body
+    ]
+    grand_text = _chf_million(grand) + ("*" if undisaggregated else "")
+    data_rows.append(
+        _toned(
+            [labels["gp_col_total"], *[_chf_million(value) for value in totals], grand_text],
+            "total",
+        )
+    )
+    if undisaggregated:
+        note = fill(labels["gp_geo_million_note"], amount=_chf_million(undisaggregated))
+    else:
+        note = labels["gp_geo_million_note_plain"]
+    return visual(
+        "gp_geo_million",
+        fill(labels["gp_geo_million_title"], year=year or ""),
+        labels["gp_geo_million_hint"],
+        kind="table",
+        table=table(
+            fill(labels["gp_geo_million_title"], year=year or ""),
+            [
+                labels["gp_col_region"],
+                *[_theme_name(code, area_labels, labels) for code in _GEO_CODES],
+                labels["gp_col_total"],
+            ],
+            data_rows,
+            note=note,
+        ),
+    )
+
+
+def _matrix_amount_row(label: str, ifrc: Any, pns: Any, hns: Any, tone: str | None = None) -> dict[str, Any]:
+    return _toned([label, _chf_million(ifrc), _chf_million(pns), _chf_million(hns)], tone)
+
+
+def _funding_matrix_visual(payload, labels, year, area_labels) -> dict[str, Any]:
+    """Funding-requirement table: thematic rows, subtotals, then the three grand totals."""
+    mapping = _entity_theme_map(payload, year)
+    year_block = ((payload.get("overlay") or {}).get("year") or {})
+    selected = (payload.get("funding") or {}).get("selected_entity") or {}
+    new_estimate = _overlay_amount(year_block, "new_emergency_appeals_estimate")
+    special_purpose = _overlay_amount(year_block, "special_purpose_funds")
+    columns = 4
+
+    def entity_sum(codes: tuple[str, ...]) -> tuple[float, float, float]:
+        totals = []
+        for entity in ("IFRC Secretariat", "PNS", "HNS"):
+            totals.append(sum(_as_float(mapping.get((entity, code))) for code in codes))
+        return totals[0], totals[1], totals[2]
+
+    rows: list[dict[str, Any]] = []
+    priority_codes = [code for _group, code in _PEOPLE_THEMES if code != "EAs"]
+    priority_rows = []
+    for code in priority_codes:
+        amounts = entity_sum((code,))
+        if any(amounts):
+            priority_rows.append(_matrix_amount_row(_theme_name(code, area_labels, labels), *amounts))
+    if priority_rows:
+        rows.append(_toned([labels["gp_matrix_sp"]], "section", span=columns))
+        rows.extend(priority_rows)
+        rows.append(_matrix_amount_row(labels["gp_matrix_subtotal_sp"], *entity_sum(tuple(priority_codes)), tone="subtotal"))
+
+    enabling = entity_sum(("EFs",))
+    if any(enabling):
+        rows.append(_toned([labels["gp_matrix_ef"]], "section", span=columns))
+        rows.append(_matrix_amount_row(labels["gp_matrix_ef_row"], *enabling))
+        rows.append(_matrix_amount_row(labels["gp_matrix_subtotal_ef"], *enabling, tone="subtotal"))
+
+    if special_purpose:
+        rows.append(_toned([labels["gp_matrix_spf"]], "section", span=columns))
+        rows.append(_matrix_amount_row(labels["gp_theme_spf"], special_purpose, None, None))
+        rows.append(_matrix_amount_row(labels["gp_matrix_subtotal_spf"], special_purpose, None, None, tone="subtotal"))
+
+    appeals = entity_sum(("EAs",))
+    if any(appeals) or new_estimate:
+        rows.append(_toned([labels["gp_matrix_ea"]], "section", span=columns))
+        if any(appeals):
+            rows.append(
+                _matrix_amount_row(fill(labels["gp_matrix_ea_rolling"], year=year or ""), *appeals)
+            )
+        if new_estimate:
+            rows.append(
+                _matrix_amount_row(
+                    fill(labels["gp_matrix_ea_new"], year=year or ""),
+                    new_estimate,
+                    None,
+                    None,
+                )
+            )
+        rows.append(
+            _matrix_amount_row(
+                labels["gp_matrix_subtotal_ea"],
+                appeals[0] + (new_estimate or 0),
+                appeals[1],
+                appeals[2],
+                tone="subtotal",
+            )
+        )
+
+    ifrc_grand = _as_float(selected.get("IFRC Secretariat")) + (special_purpose or 0) + (new_estimate or 0)
+    pns_grand = _as_float(selected.get("PNS"))
+    hns_grand = _as_float(selected.get("HNS"))
+    network = ifrc_grand + pns_grand + hns_grand
+    rows.append(_matrix_amount_row(fill(labels["gp_matrix_grand_ifrc"], year=year or ""), ifrc_grand, None, None, tone="subtotal"))
+    rows.append(_matrix_amount_row(labels["gp_matrix_pns_total"], None, pns_grand, None))
+    rows.append(_matrix_amount_row(labels["gp_matrix_hns_total"], None, None, hns_grand))
+    rows.append(
+        _toned(
+            [fill(labels["gp_matrix_grand_network"], year=year or "") + "  " + _chf_million(network)],
+            "total",
+            span=columns,
+        )
+    )
+    undisaggregated = sum(_as_float(mapping.get((entity, "Total"))) for entity in ENTITY_ORDER)
+    undis_text = (
+        fill(labels["gp_matrix_undisaggregated"], amount=_chf_million(undisaggregated))
+        if undisaggregated
+        else ""
+    )
+    note = fill(labels["gp_matrix_note"], undisaggregated=undis_text).strip()
+    note = f"{note} {labels['gp_matrix_pns_note']}".strip()
+    return visual(
+        "gp_funding_matrix",
+        fill(labels["gp_matrix_title"], year=year or ""),
+        labels["gp_matrix_hint"],
+        kind="table",
+        wide=True,
+        table=table(
+            fill(labels["gp_matrix_title"], year=year or ""),
+            [labels["gp_col_theme"], labels["gp_matrix_ifrc"], labels["gp_matrix_pns"], labels["gp_matrix_hns"]],
+            rows,
+            note=note,
+        ),
+    )
+
+
 def _overview_hero(payload, labels, year) -> dict[str, Any]:
     funding = payload.get("funding") or {}
     reach = payload.get("reach") or {}
     selected = funding.get("selected_entity") or {}
-    total = funding.get("selected_total")
+    year_block = ((payload.get("overlay") or {}).get("year") or {})
+    # Same additions as the funding-requirement table: special purpose funds and
+    # the estimate of new emergency appeals sit with the IFRC Secretariat.
+    ifrc = _as_float(selected.get("IFRC Secretariat"))
+    ifrc += _overlay_amount(year_block, "special_purpose_funds") or 0.0
+    ifrc += _overlay_amount(year_block, "new_emergency_appeals_estimate") or 0.0
+    hns = _as_float(selected.get("HNS"))
+    pns = _as_float(selected.get("PNS"))
+    total = ifrc + hns + pns
     people = reach.get("selected_total")
     pns_providers = (payload.get("pns") or {}).get("providers") or (payload.get("pns") or {}).get("top_providers") or []
     rows = [
         {
             "id": "ifrc",
             "label": labels["gp_overview_ifrc"],
-            "value": selected.get("IFRC Secretariat"),
-            "display": _compact_short(selected.get("IFRC Secretariat")),
-            "color": "#E30613",
+            "value": ifrc,
+            "display": _bubble_amount(ifrc),
+            "color": "#E36B73",
         },
         {
             "id": "hns",
             "label": labels["gp_overview_hns"],
-            "value": selected.get("HNS"),
-            "display": _compact_short(selected.get("HNS")),
-            "color": "#6B4C9A",
+            "value": hns,
+            "display": _bubble_amount(hns),
+            "color": "#E2A04A",
         },
         {
             "id": "pns",
             "label": labels["gp_overview_pns"],
-            "value": selected.get("PNS"),
-            "display": _compact_short(selected.get("PNS")),
-            "color": "#C4A35A",
+            "value": pns,
+            "display": _bubble_amount(pns),
+            "color": "#7D6AAD",
         },
     ]
     table_rows = [
-        table_row([labels["gp_overview_ifrc"], selected.get("IFRC Secretariat")]),
-        table_row([labels["gp_overview_hns"], selected.get("HNS")]),
+        table_row([labels["gp_overview_ifrc"], ifrc]),
+        table_row([labels["gp_overview_hns"], hns]),
         table_row(
-            [labels["gp_overview_pns"], selected.get("PNS")],
+            [labels["gp_overview_pns"], pns],
             country_rows([[r.get("name"), r.get("value")] for r in pns_providers]),
         ),
         table_row([labels["gp_col_total"], total]),
     ]
     return visual(
         "gp_overview_hero",
-        fill(labels["gp_overview_title"], year=year or ""),
         fill(labels["gp_overview_hint"], year=year or ""),
+        labels["gp_overview_bubbles_hint"],
         kind="overview",
-        wide=True,
         overview={
             "year": year,
             "total": total,
-            "total_display": _words_amount(total),
+            "total_display": _bubble_amount(total),
+            "total_label": labels["gp_col_total"],
             "total_caption": fill(labels["gp_overview_total_caption"], year=year or ""),
             "people": people,
             "people_display": _words_amount(people),
@@ -280,9 +672,128 @@ def _overview_hero(payload, labels, year) -> dict[str, Any]:
     )
 
 
+def _title_visual(item: dict[str, Any], title: str) -> dict[str, Any]:
+    item["title"] = title
+    table_spec = item.get("table")
+    if isinstance(table_spec, dict):
+        table_spec["title"] = title
+    return item
+
+
+def _million_cells(row: dict[str, Any], indexes: tuple[int, ...]) -> dict[str, Any]:
+    """Print selected money cells as CHF millions. Blank cells stay blank."""
+    if row.get("span"):
+        return row
+    cells = list(row.get("cells") or [])
+    for index in indexes:
+        if index >= len(cells) or cells[index] in ("", None):
+            continue
+        cells[index] = _chf_million(cells[index])
+    updated = dict(row)
+    updated["cells"] = cells
+    if row.get("countries"):
+        updated["countries"] = [_million_cells(dict(child), indexes) for child in row["countries"]]
+    return updated
+
+
+def _money_table(
+    item: dict[str, Any],
+    title: str,
+    *,
+    limit: int | None,
+    money_indexes: tuple[int, ...],
+    million_label: str,
+) -> dict[str, Any]:
+    """Retitle a list visual and show its amounts in CHF million, optionally the top N."""
+    item = _title_visual(copy.deepcopy(item), title)
+    table_spec = item.get("table")
+    if not isinstance(table_spec, dict):
+        return item
+    columns = list(table_spec.get("columns") or [])
+    for index in money_indexes:
+        if 0 <= index < len(columns) and million_label not in columns[index]:
+            columns[index] = f"{columns[index]} ({million_label})"
+    table_spec["columns"] = columns
+    rows = list(table_spec.get("rows") or [])
+    body = [row for row in rows if row.get("tone") != "total"]
+    if limit is not None:
+        body = body[:limit]
+    shown = [_million_cells(copy.deepcopy(row), money_indexes) for row in body]
+    total_src = next((row for row in rows if row.get("tone") == "total"), None)
+    if total_src is not None and body:
+        width = len(columns)
+        raw = [""] * width
+        raw[0] = (total_src.get("cells") or [""])[0]
+        for index in money_indexes:
+            raw[index] = sum(
+                _as_float((row.get("cells") or [None])[index])
+                for row in body
+                if index < len(row.get("cells") or [])
+            )
+        shown.append(_million_cells(_toned(raw, "total"), money_indexes))
+    table_spec["rows"] = shown
+    return item
+
+
+def _executive(payload, labels, year, area_labels):
+    """One page of the executive-summary visuals, in the PDF's order and wording."""
+    year_text = year or ""
+    people = _title_visual(
+        _people_share_visual(payload, labels, year, area_labels),
+        fill(labels["gp_exec_people_title"], year=year_text),
+    )
+    geo = _title_visual(
+        _geo_million_visual(payload, labels, year, area_labels),
+        fill(labels["gp_exec_geo_title"], year=year_text),
+    )
+    compare = _title_visual(
+        _ifrc_network_visual(payload, labels, year, area_labels),
+        fill(labels["gp_exec_theme_title"], year=year_text),
+    )
+    hero = _money_table(
+        _overview_hero(payload, labels, year),
+        fill(labels["gp_exec_bubbles_title"], year=year_text),
+        limit=None,
+        money_indexes=(1,),
+        million_label=labels["gp_exec_million"],
+    )
+    matrix = _title_visual(
+        _funding_matrix_visual(payload, labels, year, area_labels),
+        fill(labels["gp_exec_matrix_title"], year=year_text),
+    )
+    _appeal_kpis, appeal_visuals, _appeal_notes = _emergencies(payload, labels, year, area_labels)
+    emergencies = _money_table(
+        appeal_visuals[0],
+        fill(labels["gp_exec_emergencies_title"], year=year_text),
+        limit=10,
+        money_indexes=(3, 4),
+        million_label=labels["gp_exec_million"],
+    )
+    _pns_kpis, pns_visuals, _pns_notes = _pns(payload, labels, year, area_labels)
+    providers = _money_table(
+        pns_visuals[0],
+        fill(labels["gp_exec_pns_title"], year=year_text),
+        limit=10,
+        money_indexes=(1,),
+        million_label=labels["gp_exec_million"],
+    )
+    recipients = _money_table(
+        pns_visuals[1],
+        fill(labels["gp_exec_countries_title"], year=year_text),
+        limit=10,
+        money_indexes=(1,),
+        million_label=labels["gp_exec_million"],
+    )
+    notes = [labels["gp_note_live"], labels["gp_note_round_year"]]
+    overlay_year = ((payload.get("overlay") or {}).get("year") or {})
+    if overlay_year.get("use_manual_ea_rollover"):
+        notes.append(labels["gp_note_emergencies"])
+    if overlay_year.get("note"):
+        notes.append(str(overlay_year["note"]))
+    return [], [people, geo, compare, hero, matrix, emergencies, providers, recipients], notes
+
+
 def _overview(payload, labels, year, area_labels):
-    funding = payload.get("funding") or {}
-    reach = payload.get("reach") or {}
     overlay_year = ((payload.get("overlay") or {}).get("year") or {})
     kpis = [
         _kpi("gp_countries", labels["gp_kpi_countries"], payload.get("countries_submitting"), "int", labels, year),
@@ -303,79 +814,11 @@ def _overview(payload, labels, year, area_labels):
             )
         )
 
+    people_visual = _people_share_visual(payload, labels, year, area_labels)
+    geo_visual = _geo_million_visual(payload, labels, year, area_labels)
+    compare_visual = _ifrc_network_visual(payload, labels, year, area_labels)
     hero = _overview_hero(payload, labels, year)
-
-    themes = [c for c in THEME_CODES if (funding.get("selected_theme") or {}).get(c)]
-    if not themes:
-        themes = list(THEME_CODES)
-    by_te = {
-        (row.get("key"), area): row.get(area)
-        for row in funding.get("by_theme_entity") or []
-        if row.get("year") == year
-        for area in THEME_CODES
-    }
-    entity_series = [
-        series(
-            ent,
-            [by_te.get((ent, area)) for area in themes],
-            kind="column",
-            color=ENTITY_COLORS.get(ent, COLORS["grey"]),
-            fmt="money",
-        )
-        for ent in payload.get("entity_order") or []
-    ]
-
-    fr_visual = visual(
-        "gp_fr_entity_theme",
-        fill(labels["gp_fr_entity_theme_title"], year=year or ""),
-        labels["gp_fr_entity_theme_hint"],
-        chart=chart(
-            [_area_name(a, area_labels) for a in themes],
-            entity_series,
-            axes={"primary": axis("money")},
-            stacked=True,
-            height=340,
-        ),
-        table=table(
-            fill(labels["gp_fr_entity_theme_title"], year=year or ""),
-            [labels["gp_col_theme"], *list(payload.get("entity_order") or [])],
-            plain_rows(
-                [
-                    [
-                        _area_name(area, area_labels),
-                        *[by_te.get((ent, area)) for ent in (payload.get("entity_order") or [])],
-                    ]
-                    for area in themes
-                ]
-            ),
-        ),
-    )
-
-    reach_theme = reach.get("selected_theme") or {}
-    reach_codes = [c for c in THEME_CODES if reach_theme.get(c)] or list(THEME_CODES)
-    reach_visual = visual(
-        "gp_reach_theme",
-        fill(labels["gp_reach_theme_title"], year=year or ""),
-        labels["gp_reach_theme_hint"],
-        chart=chart(
-            [_area_name(a, area_labels) for a in reach_codes],
-            [
-                series(
-                    labels["gp_kpi_reach"],
-                    [reach_theme.get(a) for a in reach_codes],
-                    kind="column",
-                    color=COLORS["teal"],
-                    fmt="int",
-                )
-            ],
-            axes={"primary": axis("int")},
-        ),
-        table=table(
-            fill(labels["gp_reach_theme_title"], year=year or ""),
-            [labels["gp_col_theme"], labels["gp_kpi_reach"]],
-            plain_rows([[_area_name(a, area_labels), reach_theme.get(a)] for a in reach_codes]),
-        ),
-    )
+    matrix_visual = _funding_matrix_visual(payload, labels, year, area_labels)
 
     nsif_share = (payload.get("secretariat") or {}).get("nsif_share") or {}
     countries = payload.get("countries") or []
@@ -408,7 +851,7 @@ def _overview(payload, labels, year, area_labels):
         notes.append(labels["gp_note_emergencies"])
     if overlay_year.get("note"):
         notes.append(str(overlay_year["note"]))
-    return kpis, [hero, fr_visual, reach_visual, submit_visual], notes
+    return kpis, [people_visual, geo_visual, compare_visual, hero, matrix_visual, submit_visual], notes
 
 
 def _secretariat(payload, labels, year, area_labels):
@@ -499,11 +942,11 @@ def _pns(payload, labels, year, area_labels):
         labels["gp_pns_providers_title"],
         labels["gp_pns_providers_hint"],
         chart=chart(
-            [r.get("name") for r in chart_providers[:12]],
+            [r.get("name") for r in chart_providers[:10]],
             [
                 series(
                     labels["gp_col_fr"],
-                    [r.get("value") for r in chart_providers[:12]],
+                    [r.get("value") for r in chart_providers[:10]],
                     kind="column",
                     color=COLORS["teal"],
                     fmt="money",
@@ -512,6 +955,7 @@ def _pns(payload, labels, year, area_labels):
             axes={"primary": axis("money")},
             legend=False,
             horizontal=True,
+            data_labels=True,
             height=320,
         ),
         table=table(
@@ -526,11 +970,11 @@ def _pns(payload, labels, year, area_labels):
         labels["gp_pns_recipients_title"],
         labels["gp_pns_recipients_hint"],
         chart=chart(
-            [r.get("country") for r in recipients[:12]],
+            [r.get("country") for r in recipients[:10]],
             [
                 series(
                     labels["gp_col_fr"],
-                    [r.get("value") for r in recipients[:12]],
+                    [r.get("value") for r in recipients[:10]],
                     kind="column",
                     color=COLORS["purple"],
                     fmt="money",
@@ -539,6 +983,7 @@ def _pns(payload, labels, year, area_labels):
             axes={"primary": axis("money")},
             legend=False,
             horizontal=True,
+            data_labels=True,
             height=320,
         ),
         table=table(
@@ -840,32 +1285,54 @@ def _emergencies(payload, labels, year, area_labels):
                 year,
             ),
         )
+    ranked = sorted(appeals, key=lambda row: (-_as_float(row.get("amount_requested")), str(row.get("name") or "")))
+    appeal_rows = plain_rows(
+        [
+            [
+                a.get("name"),
+                a.get("country") or a.get("iso3"),
+                a.get("region"),
+                a.get("amount_requested"),
+                a.get("amount_funded"),
+            ]
+            for a in ranked
+        ]
+    )
+    if ranked:
+        appeal_rows.append(
+            _toned(
+                [
+                    labels["gp_col_total"],
+                    "",
+                    "",
+                    sum(_as_float(a.get("amount_requested")) for a in ranked),
+                    sum(_as_float(a.get("amount_funded")) for a in ranked),
+                ],
+                "total",
+            )
+        )
     appeal_visual = visual(
         "gp_appeals",
         labels["gp_appeals_title"],
         labels["gp_appeals_hint"],
         chart=chart(
-            [a.get("name") or a.get("country") or a.get("iso3") for a in appeals[:15]],
+            [a.get("name") or a.get("country") or a.get("iso3") for a in ranked[:10]],
             [
                 series(
                     labels["gp_col_requested"],
-                    [a.get("amount_requested") for a in appeals[:15]],
+                    [a.get("amount_requested") for a in ranked[:10]],
                     kind="column",
                     color=COLORS["navy"],
                     fmt="money",
-                ),
-                series(
-                    labels["gp_col_funded"],
-                    [a.get("amount_funded") for a in appeals[:15]],
-                    kind="column",
-                    color=COLORS["green"],
-                    fmt="money",
-                ),
+                )
             ],
             axes={"primary": axis("money")},
+            legend=False,
+            horizontal=True,
+            data_labels=True,
             height=320,
         )
-        if appeals
+        if ranked
         else chart([], [], axes={"primary": axis("money")}),
         table=table(
             labels["gp_appeals_title"],
@@ -876,18 +1343,7 @@ def _emergencies(payload, labels, year, area_labels):
                 labels["gp_col_requested"],
                 labels["gp_col_funded"],
             ],
-            plain_rows(
-                [
-                    [
-                        a.get("name"),
-                        a.get("country") or a.get("iso3"),
-                        a.get("region"),
-                        a.get("amount_requested"),
-                        a.get("amount_funded"),
-                    ]
-                    for a in appeals
-                ]
-            ),
+            appeal_rows,
         ),
     )
     notes = [labels["gp_note_emergencies"]]

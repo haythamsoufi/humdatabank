@@ -5,6 +5,7 @@ import { DataManager } from '../data-manager.js';
 import { SelectHelper, RuleHelper } from './shared.js';
 import { appendRuleToFormData } from '../rules/form-serialization.js';
 import { BlankBodyEditor } from './blank.js';
+import { IndicatorLink } from './indicator-link.js';
 
 export const QuestionItem = {
     setup(modalElement) {
@@ -168,11 +169,16 @@ export const QuestionItem = {
                     window.ItemModal.currentQuestionType = e.target.value || null;
                     window.ItemModal.ensureUniqueOptionsInSectionField('question');
                 }
+                if (window.ItemModal && window.ItemModal.ensureDefaultValueField) {
+                    window.ItemModal.currentQuestionType = e.target.value || null;
+                    window.ItemModal.ensureDefaultValueField('question');
+                }
                 if (window.ItemModal && window.ItemModal.ensureUseAsRepeatEntryTitleField) {
                     window.ItemModal.currentQuestionType = e.target.value || null;
                     window.ItemModal.ensureUseAsRepeatEntryTitleField('question');
                 }
                 this.updateAllowOtherVisibility(modalElement, e.target.value);
+                IndicatorLink.sync(modalElement, 'question', e.target.value);
             }
 
             if (e.target.name === 'options_source') {

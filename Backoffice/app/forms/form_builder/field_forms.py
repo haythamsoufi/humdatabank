@@ -12,6 +12,7 @@ from wtforms import (
 from wtforms.validators import DataRequired, Optional, Length, ValidationError
 from wtforms.widgets import ListWidget, CheckboxInput
 from app.models import IndicatorBank, QuestionType, LookupList
+from app.models.item_types import data_type_label
 from config import Config
 import json
 import logging
@@ -123,7 +124,7 @@ class QuestionForm(BaseForm, LayoutFieldsMixin, DataAvailabilityMixin, SkipLogic
     label = TextAreaField("Question Text", validators=[Optional(), Length(max=500)])
     question_type = SelectField(
         "Question Type",
-        choices=[(qt.value, 'Blank / Note' if qt.value == 'blank' else qt.value.replace('_', ' ').title()) for qt in QuestionType],
+        choices=[(qt.value, data_type_label(qt.value)) for qt in QuestionType],
         validators=[DataRequired()]
     )
     order = FloatField("Order in Section (e.g., 1, 1.1, 1.2 for sub-questions)", validators=[Optional()], default=0)

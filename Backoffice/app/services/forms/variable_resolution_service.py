@@ -991,10 +991,12 @@ class VariableResolutionService:
                     .filter_by(
                         template_id=source_template_id,
                         version_id=source_version_id,
-                        item_type='indicator',
                         indicator_bank_id=indicator_bank_id,
                         archived=False
                     )
+                    # Matrix, document and plugin items may carry the link but hold no single value.
+                    .filter(FormItem.item_type.notin_(('matrix', 'document_field', 'image')))
+                    .filter(~FormItem.item_type.like('plugin\\_%', escape='\\'))
                     .order_by(FormItem.order.asc())
                     .first()
                 )

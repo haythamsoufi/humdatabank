@@ -1110,6 +1110,31 @@ def analysis_global_plan():
         return handle_json_view_exception(error, GENERIC_ERROR_MESSAGE)
 
 
+@bp.route("/admin/data-exploration/upr-analysis/global-plan/executive.xlsx", methods=["GET"])
+@permission_required("admin.data_explore.upr_impact")
+def analysis_global_plan_executive_xlsx():
+    """Excel of the executive-summary view: one sheet per visual, in view order."""
+    try:
+        from plugins.upr.analysis.analysis_service import build_global_plan_analysis
+        from plugins.upr.analysis.global_plan_excel import executive_summary_xlsx
+
+        region = (request.args.get("region") or "").strip() or None
+        year_raw = (request.args.get("year") or "").strip()
+        year = int(year_raw) if year_raw.isdigit() else None
+        analysis = build_global_plan_analysis(region=region, year=year)
+        view = (analysis.get("views") or {}).get("executive") or {}
+        payload = executive_summary_xlsx(view)
+        stamp = year or (analysis.get("payload") or {}).get("year") or "plan"
+        return send_file(
+            io.BytesIO(payload),
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            as_attachment=True,
+            download_name=f"Global-Plan-{stamp}-Executive-summary.xlsx",
+        )
+    except Exception as error:  # noqa: BLE001 - surfaced as a generic JSON error
+        return handle_json_view_exception(error, GENERIC_ERROR_MESSAGE, log_message="UPR executive summary Excel failed")
+
+
 @bp.route("/admin/plugins/upr/global-plan/overlay", methods=["GET"])
 @login_required
 @permission_required("admin.plugins.manage")

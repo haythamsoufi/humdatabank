@@ -174,56 +174,43 @@
         var board = node('div', 'upri-overview');
         if (data.year != null) board.setAttribute('data-year', String(data.year));
 
-        var boardTitle = node('h4', 'upri-overview__title', (visual && visual.title) || '');
-        board.appendChild(boardTitle);
+        board.appendChild(node('h4', 'upri-overview__title', (visual && visual.title) || ''));
 
-        var body = node('div', 'upri-overview__body');
-        var legend = node('div', 'upri-overview__legend');
         var max = 0;
         rows.forEach(function (row) {
             var n = Number(row.value);
             if (isFinite(n) && n > max) max = n;
         });
-        if (max <= 0) max = 1;
 
-        rows.forEach(function (row) {
-            var item = node('div', 'upri-overview__row');
-            item.setAttribute('data-overview-row', row.id || '');
-            item.appendChild(node('span', 'upri-overview__amount', row.display || '—'));
-            item.appendChild(node('span', 'upri-overview__label', row.label || ''));
-            item.appendChild(node('span', 'upri-overview__line', ''));
-            legend.appendChild(item);
-        });
-        body.appendChild(legend);
-
-        var barsWrap = node('div', 'upri-overview__bars');
-        // Left → right: shortest to tallest (PNS, HNS, IFRC) to match the reference graphic.
-        var barOrder = rows.slice().reverse();
-        barOrder.forEach(function (row) {
+        // Same cluster as the Global Plan executive summary: IFRC largest,
+        // Participating National Societies smallest, Host National Societies between.
+        var order = { ifrc: 0, pns: 1, hns: 2 };
+        var stage = node('div', 'upri-overview__bubbles');
+        rows.slice().sort(function (a, b) {
+            var ai = order[a.id] == null ? 9 : order[a.id];
+            var bi = order[b.id] == null ? 9 : order[b.id];
+            return ai - bi;
+        }).forEach(function (row) {
             var n = Number(row.value);
             if (!isFinite(n) || n < 0) n = 0;
-            var bar = node('div', 'upri-overview__bar');
-            bar.setAttribute('data-overview-bar', row.id || '');
-            bar.style.background = row.color || '#9ca3af';
-            bar.style.height = Math.max(4, Math.round((n / max) * 100)) + '%';
-            bar.title = (row.label || '') + ': ' + (row.display || '');
-            barsWrap.appendChild(bar);
+            var scale = max > 0 && n > 0 ? Math.sqrt(n / max) : 0;
+            var size = Math.round(70 + scale * 130);
+            var bubble = node('div', 'upri-bubble');
+            bubble.setAttribute('data-overview-bubble', row.id || '');
+            bubble.style.width = size + 'px';
+            bubble.style.height = size + 'px';
+            bubble.style.background = row.color || '#9ca3af';
+            bubble.title = (row.label || '') + ': ' + (row.display || '');
+            bubble.appendChild(node('span', 'upri-bubble__value', row.display || '—'));
+            bubble.appendChild(node('span', 'upri-bubble__label', row.label || ''));
+            stage.appendChild(bubble);
         });
+        board.appendChild(stage);
 
-        var total = node('div', 'upri-overview__total');
-        total.appendChild(node('p', 'upri-overview__total-value', data.total_display || '—'));
-        var people = node('p', 'upri-overview__people');
-        people.appendChild(node('strong', null, data.people_display || '—'));
-        people.appendChild(document.createTextNode(' ' + (data.people_caption || '')));
-        total.appendChild(people);
-        barsWrap.appendChild(total);
-
-        if (data.total_caption) {
-            barsWrap.appendChild(node('p', 'upri-overview__caption', data.total_caption));
-        }
-
-        body.appendChild(barsWrap);
-        board.appendChild(body);
+        var total = node('p', 'upri-overview__network-total');
+        total.appendChild(node('span', null, data.total_label || 'Total'));
+        total.appendChild(node('strong', null, data.total_display || '—'));
+        board.appendChild(total);
         return board;
     }
 
@@ -282,7 +269,7 @@
         copy.appendChild(node('p', 'upri-card__hint', hint));
         head.appendChild(copy);
 
-        if (visual.table && interactive) {
+        if (visual.table && interactive && visual.kind !== 'table') {
             var label = visual.table_label || ((text.view_table || 'View as table') + ': ' + visual.title);
             var btn = node('button', 'upri-table-btn');
             btn.type = 'button';
@@ -332,6 +319,9 @@
             section.appendChild(interactive ? gapButtons(visual.gaps) : gapLists(visual.gaps, options));
         } else if (isOverview) {
             section.appendChild(overviewBoard(visual));
+        } else if (visual.kind === 'table') {
+            section.classList.add('upri-card--table');
+            section.appendChild(renderTable(visual.table || { columns: [], rows: [] }, options));
         } else {
             var host = node('div', 'upri-chart');
             section.appendChild(host);
@@ -362,6 +352,15 @@
         var expandable = !(options && options.static);
         var details = expandable ? (row.countries || []) : [];
         var tr = document.createElement('tr');
+        if (row.tone) tr.classList.add('upri-table__row--' + row.tone);
+        if (row.span) {
+            var spanned = document.createElement('td');
+            spanned.colSpan = row.span;
+            spanned.textContent = root.format.cellText(cells[0]);
+            tr.appendChild(spanned);
+            body.appendChild(tr);
+            return;
+        }
         cells.forEach(function (value, index) {
             var td = document.createElement('td');
             if (index === 0 && details.length) {

@@ -83,6 +83,17 @@ def test_classify_report_roles():
     assert classify_item(_item()) == "core"
 
 
+def test_classify_item_reads_data_type_rows_after_the_item_type_migration():
+    """Linked data fields are indicators; unlinked ones are comments, as 'question' rows were."""
+    assert classify_item(_item(item_type="number", bank_id=724, label="National Society volunteers")) == "ns_data"
+    assert classify_item(_item(item_type="number")) == "core"
+    assert classify_item(_item(item_type="percentage")) == "core"
+    assert classify_item(_item(item_type="text", bank_id=None, bank_name=None)) == "comment"
+    assert classify_item(_item(item_type="number", bank_id=None, bank_name=None)) == "comment"
+    assert classify_item(_item(item_type="single_choice")) == "comment"
+    assert classify_item(_item(item_type="blank", bank_id=None, bank_name=None)) == "comment"
+
+
 def test_classify_plan_prefers_emergency_over_reach_wording():
     emergency = _item(
         template_id=PLAN_TEMPLATE_ID,

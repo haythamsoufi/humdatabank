@@ -1,7 +1,6 @@
 // Description + entry-form hint UI: optional toggles and hint panel placement.
 
 const TYPE_FIELD_CONTAINER_IDS = {
-    indicator: 'item-indicator-fields',
     question: 'item-question-fields',
     document_field: 'item-document-fields',
     matrix: 'item-matrix-fields',
@@ -9,7 +8,6 @@ const TYPE_FIELD_CONTAINER_IDS = {
 };
 
 const DESCRIPTION_TRANSLATION_TRIGGER_IDS = {
-    indicator: 'indicator-translations-btn',
     question: 'question-translations-btn',
     document_field: 'document-translations-btn',
     matrix: 'matrix-translations-btn',
@@ -112,10 +110,10 @@ export function mountEntryFormHintPanel(modalElement, itemType) {
 
 function itemHasDescriptionContent(itemData, itemType) {
     if (!itemData) return false;
-    if (itemType === 'indicator' || itemType === 'question') {
+    if (itemType === 'question') {
         const def = itemData.definition;
         if (!def || !String(def).trim()) return false;
-        if (itemType === 'question' && (itemData.question_type === 'blank' || window.ItemModal?.currentQuestionType === 'blank')) {
+        if ((itemData.question_type === 'blank' || window.ItemModal?.currentQuestionType === 'blank')) {
             return stripHtml(String(def)).length > 0;
         }
         return true;

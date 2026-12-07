@@ -188,7 +188,7 @@ API_ENDPOINTS = [
             "Part of Bundle, Data status, Attribute order, Attribute, Value. Attribute already names "
             "the measure (Volunteers from nskeydata, Total Population, INFORM…, Reach 2027 SP1, "
             "HNS 2027 SP1, IFRC 2027 EAs SPRM/OPS, IFRC 2027 New Total, Danish Red Cross 2027, "
-            "Total FR 2027, 2027 New Total, …). IFRC New Total and Year New Total are the "
+            "Total FR 2027, Total FR 2027 (SPRM), …). IFRC New Total and Total FR (SPRM) are the "
             "planning year only (P27 → 2027); later horizon years keep Total FR. "
             "Secondary snapshots and multilateral/EAs SPRM/OPS "
             "are managed under UPR plugin settings. Rows are sorted by Round, Attribute order, Country. "

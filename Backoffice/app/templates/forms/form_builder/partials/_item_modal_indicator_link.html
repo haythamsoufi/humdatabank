@@ -1,0 +1,155 @@
+{# Standard-indicator config overlay. Opened from the button next to Item Type.
+   Named fields stay in the item-modal form so they still submit while this overlay is closed
+   (HiddenControlsMixin skips [data-fb-keep-enabled]). Behaviour: indicator-link.js #}
+<style nonce="{{ csp_nonce() }}">
+    #item-indicator-link-modal { z-index: 60; }
+    .item-link-bind-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.25rem 0.7rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.25;
+        border-radius: 9999px;
+        border: 1px solid #d1d5db;
+        background: #fff;
+        color: #4b5563;
+        transition: background-color .15s, color .15s, border-color .15s, box-shadow .15s;
+    }
+    .item-link-bind-btn:hover {
+        border-color: #14b8a6;
+        color: #0f766e;
+        background: #f0fdfa;
+    }
+    .item-link-bind-btn[aria-pressed="true"] {
+        border-color: #0f766e;
+        background: #0f766e;
+        color: #fff;
+        box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+    }
+    .item-link-bind-btn[aria-pressed="true"]:hover {
+        background: #115e59;
+        border-color: #115e59;
+        color: #fff;
+    }
+    .item-link-bind-btn:focus-visible {
+        outline: 2px solid #2dd4bf;
+        outline-offset: 2px;
+    }
+    .item-link-bound-field {
+        background-color: #f3f4f6 !important;
+        color: #374151;
+        cursor: default;
+        border-color: #99f6e4 !important;
+    }
+</style>
+<div id="item-indicator-link-modal"
+     class="hidden fixed inset-0 bg-gray-900/70 overflow-y-auto h-full w-full items-center justify-center p-4"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="item-link-title">
+    <div id="item-indicator-link-panel"
+         class="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl bg-white border border-gray-200 p-6"
+         data-fb-keep-enabled>
+        <section id="item-indicator-link" aria-labelledby="item-link-title" data-indicator-link>
+            <input type="hidden" name="use_indicator_name" id="item-link-use-name" value="">
+            <input type="hidden" name="use_indicator_definition" id="item-link-use-definition" value="">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2 min-w-0">
+                    <i class="fas fa-link text-teal-600" aria-hidden="true"></i>
+                    <h3 id="item-link-title" class="text-lg font-semibold text-gray-800">{{ _('Standard indicator') }}</h3>
+                    <span class="text-xs font-medium text-gray-500">{{ _('Optional') }}</span>
+                    {{ field_help(_('Tag this item with an indicator from the bank to report on it across templates and reuse its name, definition and unit.')) }}
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span id="item-link-status"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600"
+                          role="status">
+                        <i class="fas fa-unlink" aria-hidden="true"></i>
+                        <span data-link-status-text>{{ _('Not linked') }}</span>
+                    </span>
+                    <button type="button" class="item-link-modal-close p-1.5 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500" aria-label="{{ _('Close')|forceescape }}">
+                        <i class="fas fa-times w-5 h-5" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="item-link-bank-select" class="sr-only">{{ _('Standard indicator') }}</label>
+                <select name="indicator_bank_id" id="item-link-bank-select" class="block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm">
+                    <option value="">{{ _('Not linked') }}</option>
+                </select>
+            </div>
+
+            <div id="item-link-filters" class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3 text-sm text-gray-700">
+                <label id="item-link-match-type-row" class="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" id="item-link-match-type" class="form-checkbox h-4 w-4 text-teal-600 border-gray-300 rounded focus:ring-teal-500" checked>
+                    <span>{{ _('Same measurement type only') }}</span>
+                </label>
+                <label class="inline-flex items-center gap-2">
+                    <span class="text-gray-600">{{ _('Unit') }}</span>
+                    <select id="item-link-unit-filter" class="py-1 pl-2 pr-7 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-teal-500 focus:border-teal-500 text-sm" aria-label="{{ _('Filter by unit')|forceescape }}">
+                        <option value="">{{ _('All units') }}</option>
+                    </select>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" id="item-link-show-archived" class="form-checkbox h-4 w-4 text-teal-600 border-gray-300 rounded focus:ring-teal-500">
+                    <span>{{ _('Include archived') }}</span>
+                </label>
+                <span id="item-link-count" class="text-xs text-gray-500 ml-auto" aria-live="polite"></span>
+            </div>
+
+            <p id="item-link-empty-hint" class="text-xs text-gray-500">
+                {{ _('Search by name, code, unit or definition. Linked items are counted with that indicator in reports.') }}
+            </p>
+
+            <div id="item-link-warning" class="hidden mt-2 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800" role="alert">
+                <i class="fas fa-exclamation-triangle mt-0.5" aria-hidden="true"></i>
+                <span data-link-warning-text></span>
+            </div>
+
+            <div id="item-link-switch-notice" class="hidden mt-2 flex items-start gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800" role="status">
+                <i class="fas fa-info-circle mt-0.5" aria-hidden="true"></i>
+                <span data-link-switch-text></span>
+            </div>
+
+            <div id="item-link-preview" class="hidden mt-2 rounded-md border border-teal-200 bg-white p-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <p id="item-link-preview-name" class="text-sm font-semibold text-gray-900 break-words"></p>
+                        <div id="item-link-preview-chips" class="mt-1 flex flex-wrap gap-1.5"></div>
+                    </div>
+                    <button type="button" id="item-link-unlink-btn"
+                            class="shrink-0 inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-md transition focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300">
+                        <i class="fas fa-unlink" aria-hidden="true"></i>{{ _('Unlink') }}
+                    </button>
+                </div>
+                <p id="item-link-preview-area" class="hidden mt-2 text-xs text-gray-500"></p>
+                <p id="item-link-preview-definition" class="hidden mt-2 text-xs text-gray-700 max-h-24 overflow-y-auto whitespace-pre-line"></p>
+            </div>
+
+            <div id="item-link-reporting" class="hidden mt-3 pt-3 border-t border-teal-200">
+                <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-3">{{ _('Reporting options') }}</h4>
+
+                <div class="mb-4 hidden" id="add_item_indicator_disaggregation_options_wrapper">
+                    <label class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Disaggregation Options') }}</label>
+                    <div id="add_item_indicator_allowed_disaggregation_options_container" class="mt-1 grid grid-cols-2 gap-x-4 gap-y-2">
+                    </div>
+                </div>
+
+                <div class="hidden" id="add_item_indicator_age_groups_config_wrapper">
+                    <div class="flex items-center gap-2 flex-wrap mb-2">
+                        <label for="add_item_modal_indicator_age_groups_input" class="text-gray-700 text-sm font-semibold">{{ _('Age Groups (comma-separated)') }}</label>
+                        {{ field_help(_("Leave empty for defaults. Only if unit is 'People' & age disaggregation is allowed.")) }}
+                    </div>
+                    <input type="text" name="age_groups_config" id="add_item_modal_indicator_age_groups_input" class="shadow-sm focus:ring-teal-500 focus:border-teal-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('e.g., 0-4,5-9,10-14,15+')|forceescape }}">
+                </div>
+            </div>
+
+            <div class="mt-5 flex justify-end">
+                <button type="button" class="item-link-modal-close btn btn-secondary">{{ _('Done') }}</button>
+            </div>
+        </section>
+    </div>
+</div>

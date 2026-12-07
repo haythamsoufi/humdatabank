@@ -458,14 +458,14 @@ export class TemplateVariablesManager {
                                            ${existingVar?.match_by_indicator_bank ? 'checked' : ''}
                                            class="mr-2">
                                     <span>
-                                        Match by indicator bank (auto-map the source item)
+                                        Match by linked standard indicator
                                         <span class="custom-info-tooltip cursor-help w-5 h-5 inline-flex items-center justify-center ml-1">
                                             <i class="fas fa-info-circle text-gray-400"></i>
                                             <span class="tooltip-text">
                                                 When enabled, you do not need to select a specific Source Form Item.
-                                                If you use this variable inside an indicator in the current template, the system will read that indicator’s Indicator Bank ID,
-                                                find the matching indicator (same Indicator Bank ID) in the source template, and lookup its value.
-                                                If used outside an indicator, the variable will resolve to blank/default.
+                                                If you use this variable inside an item linked to a standard indicator, the system reads that indicator bank id,
+                                                finds the matching linked item in the source template, and looks up its value.
+                                                On an item with no standard-indicator link, the variable resolves to blank.
                                             </span>
                                         </span>
                                     </span>

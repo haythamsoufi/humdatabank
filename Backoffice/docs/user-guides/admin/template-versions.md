@@ -51,8 +51,8 @@ Open **Versions → Review field mapping** (the link icon) on the draft.
 
 Use this when you replaced a field and want its answers to follow.
 
-- **Different kinds of field cannot be linked** (for example a question and a matrix, or a standard section and a repeat section). Their data is stored differently.
-- If the kinds match but the **data type** (for example number vs text) or the **indicator** differs, you are asked to confirm. Existing answers are carried over as they are, so a number field linked to a text field may show unexpected values.
+- **Different kinds of field cannot be linked** (a data field and a matrix, document, image, or plugin field, or a standard section and a repeat section). Their data is stored differently.
+- If the kinds match but the **data type** (for example number vs text) or the **standard indicator** differs, you are asked to confirm. Existing answers are carried over as they are, so a number field linked to a text field may show unexpected values.
 - If the live field is already linked to another draft field, you are asked whether to move the link. The other draft field becomes a new field.
 - **Mark as new field** removes a link so the field starts empty.
 
@@ -60,12 +60,13 @@ Use this when you replaced a field and want its answers to follow.
 
 Click **Deploy**. The system:
 
-1. Checks that every indicator field has a valid indicator.
-2. Checks that no two fields of the draft share an identity (if they do, the deploy stops and nothing changes).
-3. Moves answers, repeat rows, dynamic indicator data, uploaded documents and page workflow status to the matching fields and pages of the new version.
-4. Re-points template variables that read a field.
-5. Archives the previous version and publishes the new one.
-6. Recalculates completion rates and clears cached form structure.
+1. Checks that no two fields of the draft share an identity (if they do, the deploy stops and nothing changes).
+2. Moves answers, repeat rows, dynamic indicator data, uploaded documents and page workflow status to the matching fields and pages of the new version.
+3. Re-points template variables that read a field.
+4. Archives the previous version and publishes the new one.
+5. Recalculates completion rates and clears cached form structure.
+
+A field can be deployed with or without a standard-indicator link. The link is optional metadata on a number, yes/no, text, or other data field.
 
 If any step fails, the deploy is cancelled as a whole: the previous version stays live.
 

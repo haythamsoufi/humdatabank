@@ -159,7 +159,7 @@ class TestDeployTemplateVersion:
     def test_deploy_invalid_indicators_ajax_returns_json(
         self, logged_in_client, db_session, admin_user, app
     ):
-        """POST with AJAX headers returns JSON error when indicator refs are invalid."""
+        """A field with no standard-indicator link can still be deployed."""
         _grant_template_permissions(db_session)
         template = _make_owned_template(db_session, admin_user)
         draft = _make_draft(db_session, template)
@@ -174,10 +174,9 @@ class TestDeployTemplateVersion:
             json={'version_id': str(draft.id)},
             headers={'X-Requested-With': 'XMLHttpRequest'},
         )
-        assert resp.status_code == 400
-        data = resp.get_json()
-        assert data['success'] is False
-        assert 'indicator' in data.get('error', '').lower()
+        assert resp.status_code != 400
+        data = resp.get_json(silent=True) or {}
+        assert 'indicator' not in str(data.get('error', '')).lower()
 
     def test_deploy_success_redirect_includes_version_id(
         self, logged_in_client, db_session, admin_user, app

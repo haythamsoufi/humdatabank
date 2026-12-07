@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:20-alpine AS builder
+FROM node:25-alpine AS builder
 WORKDIR /app
 
 # Build-time environment variables (can be passed as --build-arg).
@@ -74,7 +74,7 @@ RUN --mount=type=secret,id=backoffice_api_key \
     NODE_OPTIONS="--max-old-space-size=4096" npm run build
 
 # Production runtime image
-FROM node:20-alpine AS runner
+FROM node:25-alpine AS runner
 WORKDIR /app
 
 # Accept build args to pass environment variables to runtime

@@ -16,7 +16,7 @@
 {% set docs_stats = (docs_latest.stats if docs_latest else None) or {} %}
 <div id="fdrs-documents-root">
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-    <button type="button" id="fdrs-docs-open-scan" class="btn btn-primary">
+    <button type="button" id="fdrs-docs-open-scan" class="btn btn-primary disabled:opacity-50 disabled:cursor-not-allowed">
       <i class="fas fa-search mr-1.5" aria-hidden="true"></i>{{ _('Scan document URLs') }}
     </button>
     <div id="fdrs-docs-last-run" class="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 font-normal{% if not docs_latest %} hidden{% endif %}"
@@ -36,7 +36,7 @@
           {% endif %}
         </span>
       </span>
-        <button type="button" id="fdrs-docs-header-scan-again" class="text-sm text-gray-700 hover:text-gray-900">
+        <button type="button" id="fdrs-docs-header-scan-again" class="text-sm text-gray-700 hover:text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed">
           <i class="fas fa-redo mr-1" aria-hidden="true"></i>{{ _('Scan again') }}
         </button>
         <button type="button" id="fdrs-docs-header-retry-failed"
@@ -52,25 +52,47 @@
     </div>
   </div>
 
+  <div id="fdrs-docs-job-status">
+    <div id="fdrs-docs-progress" class="mt-3 hidden">
+      <div class="text-sm font-medium text-gray-800 mb-1">{{ _('Document URL scan') }}</div>
+      <div class="text-sm text-gray-700 mb-1.5">
+        <span class="font-medium">{{ _('Status') }}:</span>
+        <span id="fdrs-docs-progress-stage">-</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <div class="flex-1 min-w-0">
+          <div class="w-full bg-gray-200 rounded-full h-2">
+            <div id="fdrs-docs-progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div class="flex justify-between text-xs text-gray-500 mt-1.5">
+            <span id="fdrs-docs-progress-text">0%</span>
+            <span id="fdrs-docs-progress-count"></span>
+          </div>
+        </div>
+        <div id="fdrs-docs-footer-running" class="shrink-0 hidden">
+          <button type="button" id="fdrs-docs-stop-btn"
+                  class="inline-flex items-center px-4 py-2 border border-red-300 text-sm font-medium rounded-md text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500">
+            <i class="fas fa-stop mr-2"></i>
+            <span id="fdrs-docs-stop-btn-text">{{ _('Stop scan') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div id="fdrs-docs-result" class="mt-3 hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p id="fdrs-docs-result-text" class="text-sm"></p>
+        <div id="fdrs-docs-footer-done" class="shrink-0 hidden">
+          <button type="button" id="fdrs-docs-run-again-btn"
+                  class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            {{ _('Run again') }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   {% call modal_shell('fdrs-docs-scan-modal', _('Scan document URLs'), max_width='max-w-2xl', close_id='fdrs-docs-scan-modal-close') %}
       <p class="text-sm text-gray-600">{{ _('Probe FDRS catalog document URLs (the same scan as the Excel export), compare each against Backoffice submitted documents (migrated vs still pending / missing), and keep a filterable log here. Choose a year to scan that slice only, or All years for a full catalog pass. Results are stored in blob storage so they survive deploys and page reloads.') }}</p>
-
-      <div id="fdrs-docs-progress" class="mt-3 hidden">
-        <div class="text-sm text-gray-700 mb-1.5">
-          <span class="font-medium">{{ _('Status') }}:</span>
-          <span id="fdrs-docs-progress-stage">-</span>
-        </div>
-        <div class="w-full bg-gray-200 rounded-full h-2">
-          <div id="fdrs-docs-progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
-        </div>
-        <div class="flex justify-between text-xs text-gray-500 mt-1.5">
-          <span id="fdrs-docs-progress-text">0%</span>
-          <span id="fdrs-docs-progress-count"></span>
-        </div>
-      </div>
-      <div id="fdrs-docs-result" class="mt-3 pt-3 border-t border-gray-200 hidden">
-        <p id="fdrs-docs-result-text" class="text-sm"></p>
-      </div>
 
       <div class="mt-3 pt-3 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
         <div id="fdrs-docs-settings" class="flex flex-wrap items-end gap-4">
@@ -107,19 +129,6 @@
           <button type="button" id="fdrs-docs-run-btn" class="btn btn-primary">
             <i class="fas fa-search mr-2"></i>
             <span id="fdrs-docs-run-btn-text">{{ _('Scan document URLs') }}</span>
-          </button>
-        </div>
-        <div id="fdrs-docs-footer-running" class="ml-auto hidden">
-          <button type="button" id="fdrs-docs-stop-btn"
-                  class="inline-flex items-center px-4 py-2 border border-red-300 text-sm font-medium rounded-md text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500">
-            <i class="fas fa-stop mr-2"></i>
-            <span id="fdrs-docs-stop-btn-text">{{ _('Stop scan') }}</span>
-          </button>
-        </div>
-        <div id="fdrs-docs-footer-done" class="ml-auto hidden">
-          <button type="button" id="fdrs-docs-run-again-btn"
-                  class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
-            {{ _('Run again') }}
           </button>
         </div>
       </div>

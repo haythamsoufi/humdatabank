@@ -184,8 +184,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (empty) empty.classList.toggle('hidden', !visible);
     }
 
-    function setUIMode(mode, opts) {
-        opts = opts || {};
+    function setUIMode(mode) {
         const isSettings = mode === 'settings';
         const isRunning = mode === 'running';
         const isDone = mode === 'done';
@@ -193,12 +192,15 @@ document.addEventListener('DOMContentLoaded', function () {
         if (footerSettings) footerSettings.classList.toggle('hidden', !isSettings);
         if (footerRunning) footerRunning.classList.toggle('hidden', !isRunning);
         if (footerDone) footerDone.classList.toggle('hidden', !isDone);
+        if (progress) progress.classList.toggle('hidden', !isRunning);
+        const openScan = document.getElementById('fdrs-docs-open-scan');
+        const scanAgain = document.getElementById('fdrs-docs-header-scan-again');
+        if (openScan) openScan.disabled = isRunning;
+        if (scanAgain) scanAgain.disabled = isRunning;
         uiMode = mode;
-        if (isSettings || isRunning || opts.keepDetailsOpen) {
-            setDocsModalOpen(true);
-        } else if (isDone) {
-            setDocsModalOpen(false);
-        }
+        // Config stays in the dialog. Once the scan is queued, progress and Stop
+        // live on the page so closing the window does not hide the job.
+        setDocsModalOpen(isSettings);
     }
 
     function resetRunButton() {
@@ -568,7 +570,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         ? {{ _("Document scan cancelled.")|tojson|safe }}
                         : {{ _("Document scan failed")|tojson|safe }});
                     resultText.className = job.status === 'cancelled' ? 'text-sm text-amber-700' : 'text-sm text-red-700';
-                    setUIMode('done', { keepDetailsOpen: true });
+                    setUIMode('done');
                     return;
                 }
                 if (job.status === 'cancel_requested') {
@@ -584,7 +586,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 result.classList.remove('hidden');
                 resultText.textContent = err.message || {{ _("Request failed")|tojson|safe }};
                 resultText.className = 'text-sm text-red-700';
-                setUIMode('done', { keepDetailsOpen: true });
+                setUIMode('done');
             });
     }
 
@@ -602,6 +604,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (headerScanAgain) {
         headerScanAgain.addEventListener('click', function (e) {
             e.preventDefault();
+            if (uiMode === 'running') return;
             returnToSettings();
         });
     }
@@ -609,7 +612,6 @@ document.addEventListener('DOMContentLoaded', function () {
     if (openScanBtn) {
         openScanBtn.addEventListener('click', function () {
             if (uiMode === 'running') {
-                setDocsModalOpen(true);
                 return;
             }
             if (uiMode === 'done') {
@@ -701,7 +703,7 @@ document.addEventListener('DOMContentLoaded', function () {
             result.classList.remove('hidden');
             resultText.textContent = err.message || {{ _("Request failed")|tojson|safe }};
             resultText.className = 'text-sm text-red-700';
-            setUIMode('done', { keepDetailsOpen: true });
+            setUIMode('done');
         });
     }
     if (runBtn) {

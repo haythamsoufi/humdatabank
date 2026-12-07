@@ -786,17 +786,10 @@ def _data_availability_from_group_rows(group_rows: List[Dict[str, Any]]) -> tupl
 
 
 def _main_value_empty_or_zero(value: Any) -> bool:
-    """True if the main value should be excluded: empty or 0 for numeric KPIs."""
+    """True when the main value is blank. Numeric zero is a reported figure and is kept."""
     if value is None:
         return True
-    s = str(value).strip()
-    if not s:
-        return True
-    try:
-        n = float(s)
-        return n == 0
-    except (ValueError, TypeError):
-        return False  # non-numeric: keep (e.g. text)
+    return not str(value).strip()
 
 
 def format_exclusion_summary(exclusion_summary: Dict[str, Any]) -> str:
@@ -1113,8 +1106,7 @@ def _parse_don_code_amount_pairs(codes_raw: Any, amounts_raw: Any) -> List[Tuple
     """Zip parallel CSV DonCode / amount lists from FDRS network-support KPIs.
 
     A DonCode with a blank amount is kept (amount ``None``) so the partner
-    still appears on the matrix. An explicit zero is omitted, same as other
-    FDRS amounts that are not stored.
+    still appears on the matrix. An explicit zero is stored.
     """
     codes = _split_fdrs_csv_field(codes_raw)
     amounts = _split_fdrs_csv_field(amounts_raw)
@@ -1138,8 +1130,6 @@ def _parse_don_code_amount_pairs(codes_raw: Any, amounts_raw: Any) -> List[Tuple
             amt = int(float(amt_s))
         except (ValueError, TypeError):
             pairs.append((don, None))
-            continue
-        if amt == 0:
             continue
         pairs.append((don, amt))
     return pairs

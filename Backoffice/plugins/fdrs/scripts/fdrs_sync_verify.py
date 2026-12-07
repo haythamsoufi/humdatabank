@@ -29,6 +29,8 @@ from fdrs_sync_constants import (
     FDRS_NETWORK_SUPPORT_RECEIVED_ITEM_ID,
     FDRS_QUESTION_KPI_TO_ITEM,
     FDRS_SECTION_WORKFLOW_SPECS,
+    fdrs_kpi_availability_value_truthy,
+    fdrs_kpi_data_availability_kind,
     fdrs_kpi_has_data_availability_suffix,
 )
 
@@ -50,6 +52,7 @@ _NETWORK_SLOT_RE = re.compile(
 )
 _WORKFLOW_PREFIXES = tuple(f"{spec['prefix']}_" for spec in FDRS_SECTION_WORKFLOW_SPECS)
 _WORKFLOW_BASES = tuple(spec["prefix"] for spec in FDRS_SECTION_WORKFLOW_SPECS)
+_WORKFLOW_BY_PREFIX = {spec["prefix"]: spec for spec in FDRS_SECTION_WORKFLOW_SPECS}
 
 DATA_POINT_COLUMNS = (
     "year",
@@ -64,10 +67,17 @@ DATA_POINT_COLUMNS = (
     "fdrs_imputed_value",
     "fdrs_state",
     "fdrs_value_status",
+    "fdrs_data_not_available",
+    "fdrs_not_applicable",
+    "fdrs_availability_kpis",
+    "fdrs_page_status",
+    "fdrs_submitted_at",
     "databank_value",
     "databank_imputed_value",
     "databank_data_not_available",
     "databank_not_applicable",
+    "databank_page_status",
+    "databank_submitted_at",
     "item_id",
     "assignment_entity_status_id",
     "status",
@@ -114,6 +124,14 @@ class FdrsDataPoint:
     fdrs_value_status: str = ""
     data_not_available: bool = False
     not_applicable: bool = False
+    availability_evaluated: bool = False
+    availability_kpis: str = ""
+    page_name: str = ""
+    fdrs_page_status: str = ""
+    fdrs_submitted_at: Any = None
+    page_row_found: bool = False
+    databank_page_status: str = ""
+    databank_submitted_at: Any = None
     skip_reason: Optional[str] = None
     item_id: Optional[int] = None
     aes_id: Optional[int] = None
@@ -378,7 +396,7 @@ def apply_network_matrix_checks(
                     code_point.network_detail = "matrix_row_missing"
                 else:
                     code_point.network_status = STATUS_MATCHED
-                    code_point.network_detail = "matrix_row"
+                    code_point.network_detail = "network support row"
             if amount_point is not None and not _blank(amount_point.fdrs_value):
                 amount_point.network_db_value = ",".join(found_amounts) if found_amounts else None
                 if payload is None:
@@ -392,7 +410,70 @@ def apply_network_matrix_checks(
                     amount_point.network_detail = "matrix_amount_differs"
                 else:
                     amount_point.network_status = STATUS_MATCHED
-                    amount_point.network_detail = "matrix_amount"
+                    amount_point.network_detail = "network support amount"
+
+
+def _format_timestamp(val: Any) -> str:
+    if val is None or val == "":
+        return ""
+    if hasattr(val, "strftime"):
+        return val.strftime("%Y-%m-%d %H:%M:%S")
+    return str(val).strip()
+
+
+def _availability_kpi_list(rows: Sequence[Dict[str, Any]]) -> str:
+    """Sibling KPI codes whose value actually sets a databank availability flag."""
+    codes: List[str] = []
+    for row in rows or []:
+        kpi = (row.get("KPI_code") or "").strip()
+        if fdrs_kpi_data_availability_kind(kpi) is None:
+            continue
+        if fdrs_kpi_availability_value_truthy(row.get("Value")):
+            codes.append(kpi)
+    return ", ".join(codes)
+
+
+def _display_kpi_code(kpi_code: str, base_kpi: str) -> str:
+    """Keep the parent indicator code when the picked row is only an availability sibling."""
+    code = (kpi_code or base_kpi or "").strip()
+    if fdrs_kpi_has_data_availability_suffix(code):
+        return base_kpi
+    return code
+
+
+def _workflow_section_from_rows(base_kpi: str, rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """One section's flags and dates, using the same rules as the page-status import."""
+    from fdrs_assignment_status_sync import (
+        _parse_fdrs_bool,
+        _parse_fdrs_datetime,
+        derive_page_workflow_status,
+    )
+
+    spec = _WORKFLOW_BY_PREFIX.get(base_kpi) or {
+        "prefix": base_kpi,
+        "label": base_kpi,
+        "page_name": "",
+    }
+    prefix = spec["prefix"]
+    values: Dict[str, Any] = {}
+    for row in rows or []:
+        code = (row.get("KPI_code") or "").strip()
+        if code:
+            values[code] = row.get("Value")
+    section = {
+        "label": spec["label"],
+        "page_name": spec["page_name"],
+        "started": _parse_fdrs_bool(values.get(f"{prefix}_WasStarted")),
+        "submitted": _parse_fdrs_bool(values.get(f"{prefix}_WasSubmitted")),
+        "validated": _parse_fdrs_bool(values.get(f"{prefix}_WasValidated")),
+        "published": _parse_fdrs_bool(values.get(f"{prefix}_WasPublished")),
+        "start_date": _parse_fdrs_datetime(values.get(f"{prefix}_StartDate")),
+        "submit_date": _parse_fdrs_datetime(values.get(f"{prefix}_SubmitDate")),
+        "validation_date": _parse_fdrs_datetime(values.get(f"{prefix}_ValidationDate")),
+        "publish_date": _parse_fdrs_datetime(values.get(f"{prefix}_PublishDate")),
+    }
+    section["page_status"] = derive_page_workflow_status(section)
+    return section
 
 
 def build_point_from_group(rows: Sequence[Dict[str, Any]]) -> FdrsDataPoint:
@@ -424,11 +505,26 @@ def build_point_from_group(rows: Sequence[Dict[str, Any]]) -> FdrsDataPoint:
     )
 
     if kind == KIND_WORKFLOW:
-        point.skip_reason = "assignment_workflow"
+        from fdrs_assignment_status_sync import derive_page_timestamps
+
         point.kpi_code_used = base_kpi
-        point.fdrs_value = first.get("Value")
-        point.fdrs_state = first.get("State")
-        point.fdrs_value_status = (first.get("ValueStatus") or "")
+        included = [r for r in rows if _row_included(r)]
+        sample = included[0] if included else first
+        point.fdrs_state = sample.get("State")
+        point.fdrs_value_status = (sample.get("ValueStatus") or "")
+        if not included:
+            point.skip_reason = _majority_reason(rows, "fdrs_data_filter_reason") or "filtered_in_fdrs_data_stage"
+            return point
+        section = _workflow_section_from_rows(base_kpi, included)
+        point.page_name = section.get("page_name") or ""
+        if point.page_name and not point.kpi_name:
+            point.kpi_name = point.page_name
+        point.fdrs_page_status = section.get("page_status") or ""
+        if not point.fdrs_page_status:
+            point.skip_reason = "no workflow signal"
+            return point
+        _status_timestamp, submitted_at = derive_page_timestamps(point.fdrs_page_status, section)
+        point.fdrs_submitted_at = submitted_at
         return point
     if kind == KIND_NETWORK:
         target = _network_matrix_target(base_kpi)
@@ -471,6 +567,8 @@ def build_point_from_group(rows: Sequence[Dict[str, Any]]) -> FdrsDataPoint:
     dna, na = _data_availability_from_group_rows(included)
     point.data_not_available = dna
     point.not_applicable = na
+    point.availability_evaluated = True
+    point.availability_kpis = _availability_kpi_list(included)
 
     if kind == KIND_QUESTION:
         picked = next(
@@ -487,7 +585,7 @@ def build_point_from_group(rows: Sequence[Dict[str, Any]]) -> FdrsDataPoint:
         return point
 
     picked = _pick_total_row_for_base(list(included), base_kpi)
-    point.kpi_code_used = (picked.get("KPI_code") or base_kpi).strip()
+    point.kpi_code_used = _display_kpi_code((picked.get("KPI_code") or base_kpi).strip(), base_kpi)
     point.fdrs_value = picked.get("Value")
     point.fdrs_imputed_value = _pick_imputed_value_for_base(list(included), base_kpi)
     point.fdrs_state = picked.get("State")
@@ -553,9 +651,11 @@ def apply_mapping_skips(
         if point.iso3:
             point.aes_id = assignment_by_key.get((point.year, point.iso3))
 
-        if point.skip_reason:
-            continue
         if point.kind == KIND_WORKFLOW:
+            if not point.skip_reason and point.aes_id is None:
+                point.skip_reason = "no_assignment"
+            continue
+        if point.skip_reason:
             continue
         if point.item_id is None:
             if point.base_kpi in bank_codes:
@@ -595,12 +695,60 @@ def _databank_comparable(point: FdrsDataPoint) -> Tuple[Any, Any]:
     return main, imputed
 
 
+def _classify_workflow(point: FdrsDataPoint) -> Tuple[str, str]:
+    """Compare one section's derived page status to assignment_page_status."""
+    from fdrs_assignment_status_sync import _same_timestamp
+
+    if not point.fdrs_page_status:
+        return STATUS_SKIPPED, "no workflow signal"
+    if not point.page_row_found:
+        return STATUS_MISSING, "page status not in databank"
+    if (point.databank_page_status or "") != point.fdrs_page_status:
+        return STATUS_MISMATCH, "page status differs"
+    if not _same_timestamp(point.fdrs_submitted_at, point.databank_submitted_at):
+        return STATUS_MISMATCH, "submitted at differs"
+    if point.fdrs_page_status == "in_progress":
+        return STATUS_MATCHED, "in progress"
+    return STATUS_MATCHED, point.fdrs_page_status
+
+
+def attach_page_statuses(
+    points: Sequence[FdrsDataPoint],
+    *,
+    by_aes_page: Dict[Tuple[int, str], Tuple[str, Any]],
+) -> None:
+    """Attach assignment_page_status for workflow points, keyed by (aes id, page name)."""
+    from fdrs_assignment_status_sync import _normalize_page_name
+
+    pages = by_aes_page or {}
+    for point in points:
+        if point.kind != KIND_WORKFLOW or point.skip_reason or point.aes_id is None or not point.page_name:
+            continue
+        found = pages.get((int(point.aes_id), _normalize_page_name(point.page_name)))
+        if found is None:
+            continue
+        point.page_row_found = True
+        point.databank_page_status = (found[0] or "").strip()
+        point.databank_submitted_at = found[1]
+
+
+def _availability_phrase(data_not_available: bool, not_applicable: bool) -> str:
+    """Name the FDRS availability flags that are set, in plain language."""
+    parts: List[str] = []
+    if data_not_available:
+        parts.append("data not available")
+    if not_applicable:
+        parts.append("not applicable")
+    return " and ".join(parts)
+
+
 def classify_point(point: FdrsDataPoint) -> Tuple[str, str]:
     """
     Return (status, detail) for one data point.
 
     skipped_intentionally: pipeline would not write this scalar (known filter).
-    matched: databank value (or flags) agrees with FDRS.
+    matched: databank agrees with FDRS. Detail names what agreed (reported value,
+    imputed value, data not available, not applicable) rather than restating the match.
     missing: we would import it, but databank has no comparable value.
     mismatch: both sides have a value and they differ.
     """
@@ -608,6 +756,8 @@ def classify_point(point: FdrsDataPoint) -> Tuple[str, str]:
         return point.network_status, point.network_detail or "matrix"
     if point.skip_reason:
         return STATUS_SKIPPED, point.skip_reason
+    if point.kind == KIND_WORKFLOW:
+        return _classify_workflow(point)
 
     db = point.databank
     db_main, db_imputed = _databank_comparable(point)
@@ -615,11 +765,17 @@ def classify_point(point: FdrsDataPoint) -> Tuple[str, str]:
     db_na = bool(db.not_applicable) if db is not None else False
 
     if point.data_not_available or point.not_applicable:
+        phrase = _availability_phrase(point.data_not_available, point.not_applicable)
         if db is None:
-            return STATUS_MISSING, "availability_flag_not_in_databank"
+            return STATUS_MISSING, f"{phrase} not in databank"
         if bool(point.data_not_available) == db_dna and bool(point.not_applicable) == db_na:
-            return STATUS_MATCHED, "availability_flags"
-        return STATUS_MISMATCH, "availability_flags_differ"
+            return STATUS_MATCHED, phrase
+        differed = _availability_phrase(
+            bool(point.data_not_available) != db_dna,
+            bool(point.not_applicable) != db_na,
+        )
+        verb = "differ" if " and " in differed else "differs"
+        return STATUS_MISMATCH, f"{differed} {verb}"
 
     fdrs_has_main = not _blank(point.fdrs_value)
     fdrs_has_imputed = not _blank(point.fdrs_imputed_value)
@@ -630,10 +786,10 @@ def classify_point(point: FdrsDataPoint) -> Tuple[str, str]:
         if db is None or not db_has_imputed:
             # Imputed may have been stored on value if a later edit copied it.
             if db_has_main and values_equal(point.fdrs_imputed_value, db_main):
-                return STATUS_MATCHED, "imputed_stored_as_value"
+                return STATUS_MATCHED, "imputed value stored as reported"
             return STATUS_MISSING, "imputed_value_not_in_databank"
         if values_equal(point.fdrs_imputed_value, db_imputed):
-            return STATUS_MATCHED, "imputed_value"
+            return STATUS_MATCHED, "imputed value"
         return STATUS_MISMATCH, "imputed_value_differs"
 
     if not fdrs_has_main:
@@ -645,7 +801,7 @@ def classify_point(point: FdrsDataPoint) -> Tuple[str, str]:
     if values_equal(point.fdrs_value, db_main):
         if fdrs_has_imputed and db_has_imputed and not values_equal(point.fdrs_imputed_value, db_imputed):
             return STATUS_MISMATCH, "imputed_value_differs"
-        return STATUS_MATCHED, "value"
+        return STATUS_MATCHED, "reported value"
 
     return STATUS_MISMATCH, "value_differs"
 
@@ -692,10 +848,17 @@ def point_to_row(point: FdrsDataPoint) -> Dict[str, Any]:
         "fdrs_imputed_value": point.fdrs_imputed_value,
         "fdrs_state": point.fdrs_state,
         "fdrs_value_status": point.fdrs_value_status,
+        "fdrs_data_not_available": bool(point.data_not_available) if point.availability_evaluated else "",
+        "fdrs_not_applicable": bool(point.not_applicable) if point.availability_evaluated else "",
+        "fdrs_availability_kpis": point.availability_kpis,
+        "fdrs_page_status": point.fdrs_page_status,
+        "fdrs_submitted_at": _format_timestamp(point.fdrs_submitted_at),
         "databank_value": db_main,
         "databank_imputed_value": db_imputed,
         "databank_data_not_available": bool(db.data_not_available) if db is not None else "",
         "databank_not_applicable": bool(db.not_applicable) if db is not None else "",
+        "databank_page_status": point.databank_page_status,
+        "databank_submitted_at": _format_timestamp(point.databank_submitted_at),
         "item_id": point.item_id if point.item_id is not None else "",
         "assignment_entity_status_id": point.aes_id if point.aes_id is not None else "",
         "status": point.status,

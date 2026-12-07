@@ -763,7 +763,7 @@ def test_parse_don_code_amount_pairs_zips_parallel_csv():
 
 def test_parse_don_code_amount_pairs_keeps_blank_amounts():
     pairs = _parse_don_code_amount_pairs("DBB001,DBD001,DXX001", ",500,0")
-    assert pairs == [("DBB001", None), ("DBD001", 500)]
+    assert pairs == [("DBB001", None), ("DBD001", 500), ("DXX001", 0)]
 
 
 def test_build_network_support_matrix_rows():
@@ -1490,6 +1490,31 @@ def test_build_ready_to_import_publishes_imputed_only_value_for_state_500():
     assert submitted["imputed_value"] == "5506200"
     assert submitted["published_value"] == ""
     assert submitted["published_source"] == ""
+
+
+def test_build_ready_to_import_keeps_numeric_zero():
+    fdrs_data = [
+        {
+            "ISO3": "SYR",
+            "year": "2024",
+            "BaseKPI": "KPI_PeopleVol",
+            "KPI_code": "KPI_PeopleVol",
+            "Value": "0",
+            "State": 500,
+        },
+    ]
+    assignment_rows = [{"period_name": "2024", "iso3": "SYR", "assignment_entity_status_id": 42}]
+    form_item_rows = [{"bank_id": 7, "item_id": 900}]
+    indicator_bank_rows = [{"id": 7, "fdrs_kpi_code": "KPI_PeopleVol"}]
+    rows = build_ready_to_import_from_new_pipeline(
+        fdrs_data,
+        {},
+        assignment_rows,
+        form_item_rows,
+        indicator_bank_rows,
+    )
+    assert len(rows) == 1
+    assert rows[0]["value"] == "0"
 
 
 def test_build_ready_to_import_sets_not_applicable_from_is_data_not_collected():

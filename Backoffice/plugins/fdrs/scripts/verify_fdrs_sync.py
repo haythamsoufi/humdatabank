@@ -53,6 +53,7 @@ from fdrs_sync_verify import (  # noqa: E402
     apply_network_matrix_checks,
     attach_classification,
     attach_databank_values,
+    attach_page_statuses,
     counts_by_status,
     group_snapshot_to_points,
     point_to_row,
@@ -212,6 +213,43 @@ def _load_databank_lookups(template_id: int = FDRS_TEMPLATE_ID) -> Tuple[
         )
 
     return assignment_by_key, base_to_item_id, bank_kpi_codes, country_names, kpi_names, by_iso_year_item
+
+
+def _load_page_statuses(template_id: int = FDRS_TEMPLATE_ID) -> Dict[Tuple[int, str], Tuple[str, Any]]:
+    """assignment_page_status keyed by (assignment id, normalized page name)."""
+    from app.extensions import db
+    from app.models.assignments import AssignedForm, AssignmentEntityStatus, AssignmentPageStatus
+    from app.models.forms import FormPage
+    from fdrs_assignment_status_sync import _normalize_page_name
+
+    rows = (
+        db.session.query(
+            AssignmentPageStatus.assignment_entity_status_id,
+            AssignmentPageStatus.status,
+            AssignmentPageStatus.submitted_at,
+            FormPage.name,
+            FormPage.name_translations,
+        )
+        .join(FormPage, FormPage.id == AssignmentPageStatus.form_page_id)
+        .join(
+            AssignmentEntityStatus,
+            AssignmentPageStatus.assignment_entity_status_id == AssignmentEntityStatus.id,
+        )
+        .join(AssignedForm, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
+        .filter(AssignedForm.template_id == template_id)
+    )
+    out: Dict[Tuple[int, str], Tuple[str, Any]] = {}
+    for row in rows.yield_per(2000):
+        names = [row.name]
+        translations = row.name_translations if isinstance(row.name_translations, dict) else {}
+        names.extend(translations.values())
+        payload = ((row.status or "").strip(), row.submitted_at)
+        aes_id = int(row.assignment_entity_status_id)
+        for name in names:
+            key = _normalize_page_name(name)
+            if key:
+                out.setdefault((aes_id, key), payload)
+    return out
 
 
 def _print_summary(points, output_path: str) -> None:
@@ -389,6 +427,7 @@ def execute_verification(
         bank_kpi_codes=bank_kpi_codes,
     )
     _raise_if_cancelled()
+    attach_page_statuses(points, by_aes_page=_load_page_statuses(template_id))
     attach_databank_values(
         points,
         by_iso_year_item=by_iso_year_item,

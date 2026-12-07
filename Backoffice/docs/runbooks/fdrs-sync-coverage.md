@@ -13,7 +13,7 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 | Income Sources matrix | 1 (943) | **Synced** (matrix `disagg_data`) |
 | Document fields | 4 | **Metadata synced**; file download **blocked** (IFRC URL fix pending) |
 | Network Support matrices | 2 (919, 929) | **Synced** (CSV DonCode + amount KPIs → matrix `disagg_data`) |
-| Assignment workflow | per `(country, year)` | **Synced** to `assignment_entity_status` only. Page-level status is **not** imported yet — every FDRS assignment must have per-page submit on first. See [FDRS page-level submission](fdrs-page-submission.md). |
+| Assignment workflow | per `(country, year)` | **Synced** to `assignment_entity_status` and to `assignment_page_status` for Governance, Finance, and Reach. See [FDRS page-level submission](fdrs-page-submission.md). |
 | Missing assignment years | per sync year × ISO3 | **Created** before KPI/document import when local databank lookups are used (`fdrs_assignment_ensure.py`). |
 | **Total published items** | **40** | **40 covered** |
 
@@ -59,7 +59,7 @@ Constants: `Backoffice/plugins/fdrs/scripts/fdrs_sync_constants.py` → `FDRS_QU
   - `WasStarted`, `WasSubmitted`, `WasValidated`, `WasPublished`
   - `ValidationDate`, `PublishDate` (ISO datetimes on raw fdrsdata rows)
 - Module: `Backoffice/plugins/fdrs/scripts/fdrs_assignment_status_sync.py` (runs after form_data upsert).
-- Mapping to databank status (whole assignment only):
+- Mapping to the whole-assignment status (rollup of the three pages):
   - all 3 sections validated/published → `approved`
   - all 3 submitted → `submitted`
   - any section submitted/validated → `submitted` (partial)
@@ -129,7 +129,7 @@ python scripts/dev/verify_fdrs_sync.py --years 2024
 python scripts/dev/verify_fdrs_sync.py --years 2020-2024 --problems-only
 ```
 
-Writes `instance/fdrs_sync_verification.xlsx` with `data_points` (FDRS value, databank value, status), `summary`, and `kpi_coverage`. Status is `matched`, `skipped_intentionally` (zeros, unpublished, unmapped KPIs, no assignment, workflow, …), `missing`, or `mismatch`. `received_supportN` / `received_supportN_amount` are checked against matrix item 929, and `supportedN` / `supportedN_amount` against item 919. Exit code 1 when any missing/mismatch rows exist.
+Writes `instance/fdrs_sync_verification.xlsx` with `data_points`, `summary`, and `kpi_coverage`. Status is `matched`, `skipped_intentionally` (blank values, unpublished, unmapped KPIs, no assignment, a section with no workflow flags, …), `missing`, or `mismatch`. Numeric zero is imported. Indicator rows include `fdrs_data_not_available` and `fdrs_not_applicable` beside the databank flag columns; `fdrs_availability_kpis` names the sibling codes that set them. `KPI_NSGS`, `KPI_NSFP`, and `KPI_NSR` are one row per section: `fdrs_page_status` and `fdrs_submitted_at` compared to `assignment_page_status`. `received_supportN` / `received_supportN_amount` are checked against matrix item 929, and `supportedN` / `supportedN_amount` against item 919. Exit code 1 when any missing/mismatch rows exist.
 
 Optional env:
 

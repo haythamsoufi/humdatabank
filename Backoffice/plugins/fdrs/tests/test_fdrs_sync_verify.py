@@ -14,6 +14,8 @@ for p in (backoffice_dir, fdrs_scripts, imports_dir):
 
 from fdrs_data_fetcher import build_fdrs_snapshot_rows  # noqa: E402
 from fdrs_sync_constants import FDRS_INCOME_SOURCES_MATRIX_ITEM_ID  # noqa: E402
+from datetime import datetime  # noqa: E402
+
 from fdrs_sync_verify import (  # noqa: E402
     STATUS_MATCHED,
     STATUS_MISSING,
@@ -25,9 +27,11 @@ from fdrs_sync_verify import (  # noqa: E402
     apply_mapping_skips,
     attach_classification,
     attach_databank_values,
+    attach_page_statuses,
     classify_point,
     group_snapshot_to_points,
     kpi_kind,
+    point_to_row,
     values_equal,
 )
 
@@ -110,7 +114,7 @@ def test_ip_code_is_checked_against_the_stored_imputed_value():
     point.databank = DatabankValue(imputed_value="11")
     attach_classification(points)
     assert point.status == STATUS_MATCHED
-    assert point.detail == "imputed_value"
+    assert point.detail == "imputed value"
 
     missing = group_snapshot_to_points([
         _snapshot_row(
@@ -127,11 +131,19 @@ def test_ip_code_is_checked_against_the_stored_imputed_value():
     assert missing[0].detail == "imputed_value_not_in_databank"
 
 
-def test_zero_value_is_intentional_skip():
+def test_zero_value_is_a_reported_figure():
     points = group_snapshot_to_points([_snapshot_row(Value="0")])
-    assert points[0].skip_reason == "main_value_empty_or_zero"
+    assert points[0].skip_reason is None
+    assert str(points[0].fdrs_value) == "0"
+    points[0].item_id = 1
+    points[0].aes_id = 10
+    points[0].databank = DatabankValue(value="0", numeric_value=0)
     attach_classification(points)
-    assert points[0].status == STATUS_SKIPPED
+    assert points[0].status == STATUS_MATCHED
+    assert points[0].detail == "reported value"
+
+    blank = group_snapshot_to_points([_snapshot_row(Value="")])
+    assert blank[0].skip_reason == "main_value_empty_or_zero"
 
 
 def test_network_code_and_amount_stay_separate_points():
@@ -231,9 +243,9 @@ def test_supported_names_match_when_amounts_are_blank():
     attach_classification(points)
     by_kpi = {p.base_kpi: p for p in points}
     assert by_kpi["supported1"].status == STATUS_MATCHED
-    assert by_kpi["supported1"].detail == "matrix_row"
+    assert by_kpi["supported1"].detail == "network support row"
     assert by_kpi["supported1_amount"].status == STATUS_MATCHED
-    assert by_kpi["supported1_amount"].detail == "matrix_amount"
+    assert by_kpi["supported1_amount"].detail == "network support amount"
 
 
 def test_sex_age_rows_stay_one_point_per_base_kpi():
@@ -260,13 +272,23 @@ def test_sex_age_rows_stay_one_point_per_base_kpi():
     assert points[0].base_kpi == "KPI_PeopleVol"
 
 
-def test_workflow_and_network_slots_are_intentional_skips():
+def test_workflow_section_is_compared_to_page_status():
     points = group_snapshot_to_points(
         [
             _snapshot_row(
                 KPI_code="KPI_NSGS_WasSubmitted",
                 BaseKPI="KPI_NSGS",
                 Value="true",
+            ),
+            _snapshot_row(
+                KPI_code="KPI_NSGS_WasValidated",
+                BaseKPI="KPI_NSGS",
+                Value="false",
+            ),
+            _snapshot_row(
+                KPI_code="KPI_NSGS_SubmitDate",
+                BaseKPI="KPI_NSGS",
+                Value="2025-07-28T09:51:49.607",
             ),
             _snapshot_row(
                 KPI_code="supported1",
@@ -276,12 +298,80 @@ def test_workflow_and_network_slots_are_intentional_skips():
         ]
     )
     by_kpi = {p.base_kpi: p for p in points}
-    assert by_kpi["KPI_NSGS"].skip_reason == "assignment_workflow"
+    section = by_kpi["KPI_NSGS"]
+    assert section.skip_reason is None
+    assert section.kpi_code_used == "KPI_NSGS"
+    assert section.page_name == "NS Governance & Structure"
+    assert section.fdrs_page_status == "submitted"
+    assert section.fdrs_value is None
+    assert section.fdrs_submitted_at == datetime(2025, 7, 28, 9, 51, 49, 607000)
     assert by_kpi["supported1"].item_id == 919
     assert by_kpi["supported1"].skip_reason is None
+
     attach_classification(points)
-    assert by_kpi["KPI_NSGS"].status == STATUS_SKIPPED
+    assert section.status == STATUS_MISSING
+    assert section.detail == "page status not in databank"
     assert by_kpi["supported1"].status == STATUS_MISSING
+
+    section.page_row_found = True
+    section.databank_page_status = "submitted"
+    section.databank_submitted_at = section.fdrs_submitted_at
+    attach_classification([section])
+    assert section.status == STATUS_MATCHED
+    assert section.detail == "submitted"
+    row = point_to_row(section)
+    assert row["fdrs_page_status"] == "submitted"
+    assert row["databank_page_status"] == "submitted"
+    assert row["fdrs_submitted_at"] == "2025-07-28 09:51:49"
+    assert row["databank_submitted_at"] == "2025-07-28 09:51:49"
+
+    section.databank_page_status = "approved"
+    attach_classification([section])
+    assert section.status == STATUS_MISMATCH
+    assert section.detail == "page status differs"
+
+    section.databank_page_status = "submitted"
+    section.databank_submitted_at = datetime(2025, 7, 29, 9, 51, 49)
+    attach_classification([section])
+    assert section.status == STATUS_MISMATCH
+    assert section.detail == "submitted at differs"
+
+
+def test_workflow_without_flags_stays_skipped():
+    points = group_snapshot_to_points(
+        [
+            _snapshot_row(
+                KPI_code="KPI_NSFP_WasStarted",
+                BaseKPI="KPI_NSFP",
+                Value="false",
+            )
+        ]
+    )
+    assert points[0].skip_reason == "no workflow signal"
+    attach_classification(points)
+    assert points[0].status == STATUS_SKIPPED
+
+
+def test_page_status_attaches_by_assignment_and_page_name():
+    point = FdrsDataPoint(
+        year="2024",
+        iso3="KEN",
+        don_code="DKEN001",
+        base_kpi="KPI_NSFP",
+        kind="workflow",
+        page_name="NS Finance & Partnerships",
+        fdrs_page_status="approved",
+        aes_id=77,
+    )
+    attach_page_statuses(
+        [point],
+        by_aes_page={(77, "ns finance & partnerships"): ("approved", None)},
+    )
+    assert point.page_row_found is True
+    assert point.databank_page_status == "approved"
+    attach_classification([point])
+    assert point.status == STATUS_MATCHED
+    assert point.detail == "approved"
 
 
 def test_filtered_unpublished_row_is_skipped():
@@ -310,7 +400,7 @@ def test_classify_matched_missing_mismatch():
         aes_id=10,
         databank=DatabankValue(value="1500", numeric_value=1500.0),
     )
-    assert classify_point(matched) == (STATUS_MATCHED, "value")
+    assert classify_point(matched) == (STATUS_MATCHED, "reported value")
 
     missing = FdrsDataPoint(
         year="2024",
@@ -354,9 +444,41 @@ def test_classify_income_matrix_cell():
             disagg_type="matrix",
         ),
     )
-    assert classify_point(point) == (STATUS_MATCHED, "value")
+    assert classify_point(point) == (STATUS_MATCHED, "reported value")
     point.databank = DatabankValue(disagg_data={"Home Government_Funding": 50}, disagg_type="matrix")
     assert classify_point(point) == (STATUS_MISMATCH, "value_differs")
+
+
+def test_availability_sibling_is_not_used_as_the_indicator_code():
+    points = group_snapshot_to_points(
+        [
+            _snapshot_row(
+                KPI_code="KPI_PeopleVol_IsDataNotAvailable",
+                BaseKPI="KPI_PeopleVol",
+                Value="true",
+            ),
+            _snapshot_row(
+                KPI_code="KPI_PeopleVol_isDataNotCollected",
+                BaseKPI="KPI_PeopleVol",
+                Value="false",
+            ),
+        ]
+    )
+    point = points[0]
+    assert point.kpi_code_used == "KPI_PeopleVol"
+    assert point.data_not_available is True
+    assert point.not_applicable is False
+    assert point.availability_kpis == "KPI_PeopleVol_IsDataNotAvailable"
+    row = point_to_row(point)
+    assert row["fdrs_data_not_available"] is True
+    assert row["fdrs_not_applicable"] is False
+    assert row["fdrs_availability_kpis"] == "KPI_PeopleVol_IsDataNotAvailable"
+
+    untouched = point_to_row(
+        FdrsDataPoint(year="2024", iso3="KEN", don_code="DKEN001", base_kpi="KPI_PeopleVol")
+    )
+    assert untouched["fdrs_data_not_available"] == ""
+    assert untouched["fdrs_not_applicable"] == ""
 
 
 def test_classify_availability_flags():
@@ -370,9 +492,15 @@ def test_classify_availability_flags():
         aes_id=10,
         databank=DatabankValue(data_not_available=True),
     )
-    assert classify_point(point) == (STATUS_MATCHED, "availability_flags")
+    assert classify_point(point) == (STATUS_MATCHED, "data not available")
     point.databank = None
-    assert classify_point(point) == (STATUS_MISSING, "availability_flag_not_in_databank")
+    assert classify_point(point) == (STATUS_MISSING, "data not available not in databank")
+    point.databank = DatabankValue(not_applicable=True)
+    assert classify_point(point) == (STATUS_MISMATCH, "data not available and not applicable differ")
+    point.data_not_available = False
+    point.not_applicable = True
+    point.databank = DatabankValue(not_applicable=True)
+    assert classify_point(point) == (STATUS_MATCHED, "not applicable")
 
 
 def test_apply_mapping_skips_unmapped_and_no_assignment():

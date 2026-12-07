@@ -22,7 +22,8 @@ from app.utils.api.api_responses import (
 )
 from app.utils.common.error_handling import handle_json_view_exception
 from plugins.fdrs import bp
-from plugins.fdrs.routes import _job_looks_actively_running, _maybe_cleanup_expired_import_jobs
+from app.services.platform.background_jobs.cleanup import maybe_cleanup_expired_jobs
+from plugins.fdrs.routes import _job_looks_actively_running
 from plugins.fdrs.services import fdrs_tools_artifacts as artifacts
 from plugins.fdrs.services.fdrs_document_status_job import (
     _run_fdrs_document_status_job,
@@ -122,7 +123,7 @@ def run_document_status():
 
         tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx")
         tmp.close()
-        _maybe_cleanup_expired_import_jobs()
+        maybe_cleanup_expired_jobs()
         job_id = create_fdrs_document_status_job(
             user_id=int(getattr(current_user, "id", 0) or 0),
             output_path=tmp.name,
@@ -149,7 +150,7 @@ def run_document_status():
 @bp.route("/admin/fdrs-tools/documents/status/<job_id>", methods=["GET"])
 @admin_permission_required("admin.templates.edit")
 def document_status_job_status(job_id: str):
-    _maybe_cleanup_expired_import_jobs()
+    maybe_cleanup_expired_jobs()
     _owned, err = _owned_document_job_or_error(job_id)
     if err is not None:
         return err

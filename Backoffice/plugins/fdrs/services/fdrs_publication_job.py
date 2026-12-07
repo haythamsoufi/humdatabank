@@ -1,4 +1,4 @@
-"""FDRS publication background job (Track A — single-item batch via ai_job_runner)."""
+"""FDRS publication background job (single-item batch on the shared runner)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from app.extensions import db
 from app.models import AIJob, AIJobItem, AssignmentEntityStatus
-from app.services.ai.ai_job_runner import (
+from app.services.platform.background_jobs.runner import (
     ensure_ai_job_running,
     job_cancel_requested,
     run_ai_job,

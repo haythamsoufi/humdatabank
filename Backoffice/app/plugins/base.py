@@ -527,6 +527,16 @@ class BasePlugin(ABC):
         """Periodic background jobs for the core scheduler (run only while the plugin is active)."""
         return []
 
+    def get_background_job_types(self) -> List[Any]:
+        """User-triggered batch jobs stored in ``ai_jobs``.
+
+        Return ``JobTypeSpec`` values (``app.services.platform.background_jobs``).
+        The plugin manager registers them at load. Specs stay registered while the
+        plugin is inactive so finished rows are still cleaned up; the resume sweep
+        skips a type whose ``plugin_id`` is inactive. The default is no job types.
+        """
+        return []
+
     def get_embed_visuals(self) -> List[EmbedVisual]:
         """Pages this plugin offers on Admin → Embed Content."""
         return []

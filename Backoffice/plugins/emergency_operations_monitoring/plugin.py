@@ -259,6 +259,26 @@ class EmergencyOperationsMonitoringPlugin(FirstPartyPluginMetadata, BasePlugin):
             }
         return {"dref_overview": overview, "explore_first_tab": first_tab}
 
+    def get_background_job_types(self):
+        from app.services.platform.background_jobs.registry import EMERGENCY_OPS_JOB_TTL_SECONDS, JobTypeSpec
+        from plugins.emergency_operations_monitoring.services.draft_job import JOB_TYPE as DRAFT_JOB_TYPE
+        from plugins.emergency_operations_monitoring.services.draft_job import _run_job
+        from plugins.emergency_operations_monitoring.services.go_sync_job import JOB_TYPE as SYNC_JOB_TYPE
+        from plugins.emergency_operations_monitoring.services.go_sync_job import _run_go_sync_job
+
+        shared = dict(
+            domain="emergency_operations",
+            plugin_id=self.plugin_id,
+            ttl_seconds=EMERGENCY_OPS_JOB_TTL_SECONDS,
+            stale_seconds_default=180,
+            default_concurrency=1,
+            heartbeat_in_meta=True,
+        )
+        return [
+            JobTypeSpec(job_type=SYNC_JOB_TYPE, runner=_run_go_sync_job, **shared),
+            JobTypeSpec(job_type=DRAFT_JOB_TYPE, runner=_run_job, **shared),
+        ]
+
     def get_scheduled_jobs(self) -> List[ScheduledJob]:
         return [
             ScheduledJob(

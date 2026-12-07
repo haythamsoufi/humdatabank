@@ -29,7 +29,7 @@ from app.utils.api.api_pagination import validate_pagination_params
 from app.utils.api.api_responses import json_accepted, json_bad_request, json_error, json_forbidden, json_not_found, json_ok, json_server_error
 from app.utils.common.error_handling import handle_json_view_exception
 from app.services.platform import storage_service as _storage
-from app.services.ai.ai_job_runner import (
+from app.services.platform.background_jobs.runner import (
     ensure_ai_job_running,
     get_active_ai_document_jobs_for_user,
     job_cancel_requested,

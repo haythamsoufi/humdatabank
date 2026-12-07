@@ -42,6 +42,10 @@ class SamplePlugin(BasePlugin):
     def get_field_types(self) -> List:
         return []
 
+    def get_background_job_types(self) -> List:
+        """Batch jobs on the shared ai_jobs runner. Return JobTypeSpec values, or none."""
+        return []
+
     def get_blueprint(self):
         # Registered at application start; serves /admin/plugins/sample_plugin/settings.
         from plugins.sample_plugin.routes import bp

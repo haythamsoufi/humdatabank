@@ -100,9 +100,9 @@ flowchart TB
 
 | Module | Role |
 |--------|------|
-| `app/models/ai_jobs.py` | `AIJob`, `AIJobItem` — generic queue tables (`job_type`, JSON `meta` / `payload`) |
-| `app/services/ai/ai_job_runner.py` | Runner engine: locks, claim, cancel, finalize, stale reconcile, cleanup |
-| Route module(s) | Create job, start thread, status/cancel endpoints, thin `_run_*_job` wrappers |
+| `app/models/ai_jobs.py` | `AIJob` / `BackgroundJob` and `AIJobItem` / `BackgroundJobItem` — one queue (`job_type`, JSON `meta` / `payload`). `user_id` is nullable for jobs with no acting user. |
+| `app/services/platform/background_jobs/` | Registry (`JobTypeSpec`), runner, cleanup, resume, progress, and active-job queries |
+| Route or plugin module | Create the job, start the thread, status/cancel endpoints, and a thin `_run_*_job` wrapper |
 
 ### Job lifecycle
 
@@ -117,13 +117,13 @@ queued → running → completed | failed | cancelled
 ### Runner API (use these; do not reimplement loops)
 
 ```python
-from app.services.ai.ai_job_runner import (
+from app.services.platform.background_jobs.runner import (
     run_ai_job,              # Blocking engine — run inside background thread
     start_ai_job_thread,     # Fire-and-forget thread wrapper
     ensure_ai_job_running,   # Call from status poll + page load — resume orphans
     signal_job_cancel,       # In-process cancel signal
     job_cancel_requested,    # Check DB + in-process event
-    get_active_ai_document_jobs_for_user,  # UI resume list (extend or mirror for new job types)
+    get_active_ai_document_jobs_for_user,  # AI Documents resume list
 )
 ```
 
@@ -166,7 +166,7 @@ def _process_my_job_item_sync(app, *, job_id: str, item_id: int) -> None:
 ### Registering a new bulk job type
 
 1. **Pick a stable `job_type` string** — e.g. `forms.bulk_reindex` (dotted namespace).
-2. **Add to `AI_DOCUMENTS_JOB_TYPES`** in `ai_job_runner.py` *or* introduce a parallel frozenset / generalize the constant if the job is outside AI Documents (see “Generalizing beyond AI” below).
+2. **Register a `JobTypeSpec`** — core types in `app/services/ai/background_job_types.py` or `assignment_notification_jobs.py`; plugin types from `BasePlugin.get_background_job_types()`. The spec carries the runner, TTL, stale timeout, and cleanup hook. A type with `runner=None` (for example `upr.excel_import`) is not resumed.
 3. **Implement** `_process_*_job_item_sync` and `_run_*_job` (thin wrapper calling `run_ai_job`).
 4. **Add routes:** start, status, cancel (mirror `bulk_reprocess_*` in `ai_management.py`).
 5. **On admin page load:** for each active job of your type, call `ensure_ai_job_running(app, job_id, _run_my_job)`.
@@ -362,7 +362,8 @@ Use this as a step-by-step when moving an existing feature to this stack.
 
 | Concern | Location |
 |---------|----------|
-| Generic runner | `Backoffice/app/services/ai/ai_job_runner.py` |
+| Generic runner | `Backoffice/app/services/platform/background_jobs/runner.py` |
+| Job-type registry | `Backoffice/app/services/platform/background_jobs/registry.py` |
 | Job models | `Backoffice/app/models/ai_jobs.py` |
 | Bulk reprocess/import | `Backoffice/app/routes/admin/ai_management.py` |
 | IFRC bulk import | `Backoffice/app/routes/ai_documents/ifrc.py` |
@@ -372,39 +373,43 @@ Use this as a step-by-step when moving an existing feature to this stack.
 | Page wiring | `Backoffice/app/static/js/admin/ai-documents.js` (modules under `js/admin/ai-documents/`) |
 | Template bootstrap | `Backoffice/app/templates/admin/ai/knowledge_base.html` |
 | Runner tests | `Backoffice/tests/unit/test_services/test_ai_job_runner.py` |
-| FDRS data sync job | `Backoffice/app/services/imports/fdrs_data_sync_job.py` |
-| FDRS sync routes | `Backoffice/app/routes/admin/data_sync_imputation.py` |
+| FDRS data sync job | `Backoffice/plugins/fdrs/services/fdrs_data_sync_job.py` |
+| FDRS sync routes | `Backoffice/plugins/fdrs/routes.py` |
 | Single/single-route tests | `Backoffice/tests/unit/test_routes/test_ai_document_single_processing.py` |
 | Config keys | `docs/DEVELOPER-HANDBOOK.md` → “AI document batch jobs & processing (`AI_DOCS_*`)” |
 | Multi-instance locks | `Backoffice/docs/runbooks/deployment/multi-instance-without-redis.md` |
 
-### Existing bulk job types (AI Documents)
+### Registered job types
 
-| `job_type` | Frontend spec key |
-|------------|-------------------|
-| `docs.bulk_reprocess` | `docs_bulk_reprocess` |
-| `docs.bulk_reprocess_metadata` | `docs_bulk_reprocess_metadata` |
-| `docs.bulk_import_system` | `docs_b_bulk_import_system` |
-| `ifrc_api_bulk` | `ifrc_api_bulk` |
-| `fdrs.data_sync` | *(inline modal poll — `data_sync_imputation.html`)* |
-| `upr.bulk_export` | *(bespoke `#upr-vis-progress` poll — `upr-admin.js`)* |
-| `assignments.notify_created` | *(Communication Center → Background jobs tab + banner — `communication-jobs.js`)* |
+| `job_type` | Owner | TTL | Notes |
+|------------|-------|-----|-------|
+| `docs.bulk_reprocess` | core | 6h | AI Documents banner |
+| `docs.bulk_reprocess_metadata` | core | 6h | AI Documents banner |
+| `docs.bulk_import_system` | core | 6h | AI Documents banner |
+| `docs.bulk_import_guidance` | core | 6h | AI Documents banner |
+| `ifrc_api_bulk` | UPR plugin | 6h | AI Documents banner |
+| `fdrs.data_sync` | FDRS plugin | 6h | Import modal |
+| `fdrs.sync_verify` | FDRS plugin | 6h | Import modal |
+| `fdrs.document_status` | FDRS plugin | 6h | Import modal |
+| `fdrs.publication` | FDRS plugin | 6h | Publication poll |
+| `upr.bulk_export` | UPR plugin | 6h | Visuals export poll |
+| `upr.assignment_export` | UPR plugin | 6h | Assignment export poll |
+| `upr.excel_import` | UPR plugin | 6h | No runner; the request thread owns it |
+| `dref.go_sync` | Emergency Operations | 7d | Settings page poll |
+| `emergency_operations.draft` | Emergency Operations | 7d | Draft page poll |
+| `assignments.notify_created` | core | 30d | Communication Center |
 
 **`assignments.notify_created`** (`app/services/notification/assignment_notification_jobs.py`): one `AIJob` per assignment/country/entity add with notifications on, one `AIJobItem` per `AssignmentEntityStatus`. Job rows are written inside the request transaction (`_queue_assignment_notification_job` in `assignment_management.py`) and the worker starts via `register_post_commit`. Items end `failed` when the entity's email was rejected (`notify_assignment_created(..., outcome=...)`), an exception occurred, or the worker died; entities with nobody to notify finish `completed` and are reported as "without recipients". Jobs are kept 30 days (not the 6h AI-docs TTL) and can be stopped or dismissed from `/admin/api/communications/background-jobs`. Worker threads must run inside `app.test_request_context(base_url=BASE_URL)` because `url_for` is used and `SERVER_NAME` is unset.
 
 ---
 
-## Generalizing beyond AI Documents
+## Shared registry
 
-**Short path (recommended first):** Reuse `AIJob` / `AIJobItem` and `ai_job_runner.py` with a new dotted `job_type` (e.g. `exports.bulk_generate`). Extend `AI_DOCUMENTS_JOB_TYPES` or rename to a neutral `BACKOFFICE_BATCH_JOB_TYPES` when multiple domains share cleanup/resume lists.
+The runner lives in `app/services/platform/background_jobs/` and does not import AI Documents or FDRS. Each `job_type` is a `JobTypeSpec` (TTL, stale timeout, runner, cleanup hook). Core types register at first use. Plugin types register from `BasePlugin.get_background_job_types()` when the plugin loads, and stay registered while the plugin is inactive so cleanup and stale recovery still run. The resume sweep does not start a thread for an inactive plugin.
 
-**Long path (when AI coupling is unacceptable):**
+`cleanup_expired_jobs()` deletes finished rows past each type's TTL. The scheduler runs it every 30 minutes. Status polls also call the throttled helper, because the dev scheduler is off unless `SCHEDULER_ENABLED` is set. `resume_orphaned_jobs()` runs every 2 minutes and from the pages that already reload their own jobs.
 
-1. Copy models to `app/models/batch_jobs.py` (or domain-specific tables).
-2. Move runner to `app/services/platform/batch_job_runner.py` with parameterized job-type sets and lock namespace.
-3. Share frontend module under `app/static/js/core/`.
-
-Do **not** fork the runner loop per feature — the bugs (double runners, lost locks, wrong finalize status) recur.
+A new bulk job registers a spec. It does not copy the runner loop. Renaming the tables and a single status API are later work; the code aliases are `BackgroundJob` and `BackgroundJobItem`.
 
 ---
 
@@ -436,7 +441,7 @@ MY_FEATURE_STUCK_PROCESSING_TIMEOUT_SECONDS = 3600
 MY_FEATURE_STUCK_PENDING_TIMEOUT_SECONDS = 900
 ```
 
-Wire defaults in the runner/route the same way `AI_DOCS_*` keys are read in `ai_job_runner.py` and `ai_management.py`.
+Put the stale config key and its min/max on the `JobTypeSpec`. The runner reads that spec; it does not import the feature module.
 
 ---
 

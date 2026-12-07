@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
-import threading
 import time
 import uuid
 from contextlib import suppress
@@ -23,10 +22,10 @@ from app.routes.admin.shared import (
     system_manager_required,
 )
 from app.services.imports.async_import_job_store import (
-    cleanup_expired_import_jobs,
     get_import_job,
     update_import_job,
 )
+from app.services.platform.background_jobs.cleanup import maybe_cleanup_expired_jobs
 from app.services.imports.import_change_log import (
     ImportChangeLogWriter,
     attach_import_change_log_to_activity,
@@ -63,27 +62,7 @@ from plugins.fdrs.services.fdrs_sync_verify_job import (
 )
 from plugins.fdrs.services import fdrs_tools_artifacts as artifacts
 
-_SYNC_LOCK = threading.Lock()
 _SYNC_ALLOWED_STATES = frozenset({0, 100, 200, 300, 400, 500})
-
-# cleanup_expired_import_jobs() scans the AIJob table. Status polls hit this
-# route every ~2-5s for the duration of a sync (which can run tens of
-# minutes), so without a throttle that scan runs hundreds of times per sync
-# for no benefit (the job TTL is 6 hours; see IMPORT_JOB_TTL_SECONDS). Mirrors
-# the existing _maybe_cleanup_expired_jobs() throttle in ai_job_runner.py.
-_last_import_job_cleanup_ts = 0.0
-_CLEANUP_MIN_INTERVAL_SECONDS = 300.0
-
-
-def _maybe_cleanup_expired_import_jobs() -> None:
-    global _last_import_job_cleanup_ts
-    now = time.time()
-    with _SYNC_LOCK:
-        if now - _last_import_job_cleanup_ts < _CLEANUP_MIN_INTERVAL_SECONDS:
-            return
-        _last_import_job_cleanup_ts = now
-    cleanup_expired_import_jobs(now)
-
 
 def _job_looks_actively_running(job: Dict[str, Any], *, fresh_seconds: float = 60.0) -> bool:
     """True when the job self-reports "running" with a recent heartbeat.
@@ -431,7 +410,7 @@ def run_data_sync(template_id: int):
 
         if async_mode:
             sync_user_id = int(getattr(current_user, "id", 0) or 0) or None
-            _maybe_cleanup_expired_import_jobs()
+            maybe_cleanup_expired_jobs()
 
             job_id = create_fdrs_data_sync_job(
                 user_id=int(getattr(current_user, "id", 0) or 0),
@@ -584,7 +563,7 @@ def run_data_sync(template_id: int):
 @bp.route("/admin/templates/data-sync/<int:template_id>/data-sync-status/<job_id>", methods=["GET"])
 @admin_permission_required("admin.templates.edit")
 def data_sync_status(template_id: int, job_id: str):
-    _maybe_cleanup_expired_import_jobs()
+    maybe_cleanup_expired_jobs()
 
     job = get_import_job(job_id)
     if not job or int(job.get("template_id") or 0) != int(template_id):
@@ -695,7 +674,7 @@ def run_sync_verify(template_id: int):
         tmp.close()
         output_path = tmp.name
 
-        _maybe_cleanup_expired_import_jobs()
+        maybe_cleanup_expired_jobs()
 
         job_id = create_fdrs_sync_verify_job(
             user_id=int(getattr(current_user, "id", 0) or 0),
@@ -726,7 +705,7 @@ def run_sync_verify(template_id: int):
 @bp.route("/admin/templates/data-sync/<int:template_id>/sync-verify-status/<job_id>", methods=["GET"])
 @admin_permission_required("admin.templates.edit")
 def sync_verify_status(template_id: int, job_id: str):
-    _maybe_cleanup_expired_import_jobs()
+    maybe_cleanup_expired_jobs()
 
     _owned, err = _owned_import_job_or_error(template_id, job_id)
     if err is not None:

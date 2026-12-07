@@ -208,7 +208,7 @@ class TestStartJob:
         job_id = _queue(app, db_session, admin_user, _make_aes_rows(db_session, 2))
 
         with app.app_context(), patch.dict(app.config, {"TESTING": False}), patch(
-            "app.services.ai.ai_job_runner.start_ai_job_thread",
+            "app.services.platform.background_jobs.runner.start_ai_job_thread",
             side_effect=RuntimeError("can't start new thread"),
         ):
             jobs.start_assignment_notification_job(job_id)

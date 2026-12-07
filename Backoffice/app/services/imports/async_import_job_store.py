@@ -11,15 +11,16 @@ import logging
 import os
 import threading
 import time
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterator, Optional
+from typing import Any, Dict, Optional
 
-from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.extensions import db
 from app.models import AIJob
+from app.services.platform.background_jobs.db import isolated_job_session as _isolated_job_session
+from app.services.platform.background_jobs.db import status_str as _status_str
+from app.services.platform.background_jobs.registry import IMPORT_JOB_TTL_SECONDS
 from app.utils.common.datetime_helpers import utcnow
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,6 @@ IMPORT_JOB_TYPES = frozenset(
         UPR_EXCEL_IMPORT_JOB_TYPE,
     }
 )
-IMPORT_JOB_TTL_SECONDS = 6 * 60 * 60
 _PERSIST_MIN_INTERVAL = 0.5
 _TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled"})
 
@@ -51,29 +51,15 @@ def utc_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _status_str(value: Any) -> str:
-    if hasattr(value, "value"):
-        return str(value.value)
-    return str(value or "")
-
-
-@contextmanager
-def _isolated_job_session() -> Iterator[Session]:
-    """Session scoped to AIJob persistence, isolated from the request/import session.
-
-    Long-running imports keep uncommitted FormData rows on ``db.session``. Progress
-    polling and cancel checks must not query or commit through that session or
-    SQLAlchemy autoflush will flush partial import batches prematurely.
-    """
-    session = sessionmaker(bind=db.engine)()
+def _owner_id(user_id: Any) -> Optional[int]:
+    """Acting user, or None for a system job. ``0`` is not a user id."""
+    if user_id is None or user_id == "":
+        return None
     try:
-        yield session
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
+        value = int(user_id)
+    except (TypeError, ValueError):
+        return None
+    return value or None
 
 
 def job_record_to_dict(job: AIJob) -> Dict[str, Any]:
@@ -83,7 +69,7 @@ def job_record_to_dict(job: AIJob) -> Dict[str, Any]:
         "kind": meta.get("kind"),
         "template_id": meta.get("template_id"),
         "assigned_form_id": meta.get("assigned_form_id"),
-        "user_id": int(job.user_id or 0),
+        "user_id": int(job.user_id) if job.user_id is not None else None,
         "status": _status_str(job.status),
         "stage": meta.get("stage") or "",
         "message": meta.get("message") or "",
@@ -124,7 +110,7 @@ def create_import_job(
             AIJob(
                 id=str(job_id),
                 job_type=str(job_type),
-                user_id=int(user_id or 0),
+                user_id=_owner_id(user_id),
                 status="queued",
                 total_items=0,
                 meta=payload,
@@ -243,30 +229,18 @@ def is_import_job_cancel_requested(job_id: str) -> bool:
         return _status_str(job.status) == "cancel_requested"
 
 
+def cleanup_import_job_artifacts(job: AIJob) -> None:
+    """Drop a dry-run preview file and this process's logging state before the row is deleted."""
+    path = (job.meta or {}).get("preview_path")
+    if path and isinstance(path, str):
+        with suppress(Exception):
+            if os.path.isfile(path):
+                os.unlink(path)
+    clear_import_job_logging_state(job.id)
+
+
 def cleanup_expired_import_jobs(now_ts: Optional[float] = None) -> None:
-    """Delete finished import jobs older than TTL."""
-    if now_ts is None:
-        now_ts = time.time()
-    cutoff = datetime.fromtimestamp(now_ts - IMPORT_JOB_TTL_SECONDS, tz=timezone.utc).replace(tzinfo=None)
-    try:
-        with _isolated_job_session() as session:
-            expired = (
-                session.query(AIJob)
-                .filter(
-                    AIJob.job_type.in_(tuple(IMPORT_JOB_TYPES)),
-                    AIJob.status.in_(tuple(_TERMINAL_STATUSES)),
-                    AIJob.created_at < cutoff,
-                )
-                .all()
-            )
-            for job in expired:
-                path = (job.meta or {}).get("preview_path")
-                if path and isinstance(path, str):
-                    with suppress(Exception):
-                        if os.path.isfile(path):
-                            os.unlink(path)
-                clear_import_job_logging_state(job.id)
-            for job in expired:
-                session.delete(job)
-    except Exception:
-        logger.exception("Failed to clean up expired async import jobs")
+    """Delete finished jobs past their registered TTL (historical name)."""
+    from app.services.platform.background_jobs.cleanup import cleanup_expired_jobs
+
+    cleanup_expired_jobs(now_ts)

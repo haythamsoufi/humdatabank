@@ -1,11 +1,14 @@
 """
-Background runner registry for AI batch jobs (import, reprocess, etc.).
+Background runner for batch jobs stored in ``ai_jobs`` / ``ai_job_items``.
 
 Goals:
 - Jobs continue when the browser closes (non-daemon worker threads).
 - Orphan recovery: resume queued work when a worker thread died (app reload, crash).
 - Stale detection: fail stuck items/jobs that stopped making progress.
 - Cross-worker safety: DB-checked cancellation and PostgreSQL advisory locks.
+
+Per-type policy (TTL, stale window, document hooks) lives in the job-type registry.
+This module does not import AI documents or import-job helpers.
 """
 
 from __future__ import annotations
@@ -20,8 +23,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterator, Optional, Sequence
 
 from sqlalchemy import text
-from sqlalchemy.orm import Session, sessionmaker
 
+from app.services.platform.background_jobs.db import isolated_job_session as _isolated_job_session
+from app.services.platform.background_jobs.db import status_str as _status_str
 from app.utils.common.datetime_helpers import ensure_utc, utcnow
 
 logger = logging.getLogger(__name__)
@@ -36,83 +40,95 @@ _TERMINAL_JOB_STATUSES = frozenset({"completed", "failed", "cancelled"})
 _TERMINAL_ITEM_STATUSES = frozenset({"completed", "failed", "cancelled"})
 _ACTIVE_ITEM_STATUSES = frozenset({"queued", "downloading", "processing"})
 
-AI_DOCUMENTS_JOB_TTL_SECONDS = 6 * 60 * 60
+from app.services.platform.background_jobs.registry import AI_DOCUMENTS_JOB_TTL_SECONDS  # noqa: F401  re-exported
+
 _AI_DOCS_JOB_LOCK_BASE = 950_000_000
-_last_cleanup_ts = 0.0
-_last_cleanup_lock = threading.Lock()
 
 # How often run_ai_job's wait loop pings the advisory-lock-holding connection while a
 # batch of items is in flight. Keeps that connection from sitting fully idle for the
 # whole (potentially long) job, well under typical idle/pool-recycle timeouts.
 _LOCK_KEEPALIVE_SECONDS = 60
 
-# Job types surfaced to the AI documents UI for resume/polling.
-AI_DOCUMENTS_JOB_TYPES = frozenset(
-    {
-        "docs.bulk_import_system",
-        "docs.bulk_import_guidance",
-        "docs.bulk_reprocess",
-        "docs.bulk_reprocess_metadata",
-        "ifrc_api_bulk",
-    }
-)
+def _ai_document_job_types() -> frozenset[str]:
+    """Job types the AI documents UI resumes. Derived from the registry."""
+    from app.services.platform.background_jobs.registry import specs_where
 
-try:
-    from app.services.imports.async_import_job_store import FDRS_DATA_SYNC_JOB_TYPE, IMPORT_JOB_TYPES
-except ImportError:  # pragma: no cover - import cycle guard during partial loads
-    FDRS_DATA_SYNC_JOB_TYPE = "fdrs.data_sync"
-    IMPORT_JOB_TYPES = frozenset({FDRS_DATA_SYNC_JOB_TYPE})
+    return frozenset(spec.job_type for spec in specs_where(resumable_in_ai_docs_ui=True))
+
+
+def _import_job_types() -> frozenset[str]:
+    """Import jobs are the ones that share the FDRS stale-window config key."""
+    from app.services.platform.background_jobs.registry import iter_specs
+
+    return frozenset(
+        spec.job_type
+        for spec in iter_specs()
+        if spec.stale_config_key == "FDRS_DATA_SYNC_JOB_STALE_SECONDS"
+    )
+
+
+class _RegistryView(frozenset):
+    """Read-only view that re-reads the registry on each use.
+
+    ``from runner import AI_DOCUMENTS_JOB_TYPES`` still sees registrations that
+    happen after this module loads. ``frozenset`` methods delegate to a fresh set.
+    """
+
+    def __new__(cls, loader):
+        self = super().__new__(cls)
+        object.__setattr__(self, "_loader", loader)
+        return self
+
+    def _current(self) -> frozenset:
+        return self._loader()
+
+    def __contains__(self, item) -> bool:
+        return item in self._current()
+
+    def __iter__(self):
+        return iter(self._current())
+
+    def __len__(self) -> int:
+        return len(self._current())
+
+    def __eq__(self, other) -> bool:
+        return self._current() == other
+
+    def __hash__(self):  # pragma: no cover - equality view, not a dict key
+        return hash(self._current())
+
+
+# Job types surfaced to the AI documents UI for resume/polling.
+AI_DOCUMENTS_JOB_TYPES = _RegistryView(_ai_document_job_types)
+
+
+def _batch_job_types() -> frozenset[str]:
+    return frozenset(set(_ai_document_job_types()) | set(_import_job_types()))
+
 
 # Shared batch job types using this runner (AI docs + cross-domain imports).
-BACKOFFICE_BATCH_JOB_TYPES = frozenset(set(AI_DOCUMENTS_JOB_TYPES) | set(IMPORT_JOB_TYPES))
-
-
-def _status_str(value) -> str:
-    if hasattr(value, "value"):
-        return str(value.value)
-    return str(value or "")
-
-
-@contextmanager
-def _isolated_job_session() -> Iterator[Session]:
-    """Session scoped to AIJob persistence, isolated from request/import sessions."""
-    from app.extensions import db
-
-    session = sessionmaker(bind=db.engine)()
-    try:
-        yield session
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
-
-
-def _job_stale_seconds() -> int:
-    from flask import current_app
-
-    try:
-        raw = current_app.config.get("AI_DOCS_JOB_STALE_SECONDS", 180)
-        return max(60, min(int(raw or 180), 3600))
-    except Exception:
-        return 180
-
-
-def _import_job_stale_seconds() -> int:
-    from flask import current_app
-
-    try:
-        raw = current_app.config.get("FDRS_DATA_SYNC_JOB_STALE_SECONDS", 900)
-        return max(60, min(int(raw or 900), 7200))
-    except Exception:
-        return 900
+BACKOFFICE_BATCH_JOB_TYPES = _RegistryView(_batch_job_types)
 
 
 def _stale_seconds_for_job(job) -> int:
-    if job and getattr(job, "job_type", None) in IMPORT_JOB_TYPES:
-        return _import_job_stale_seconds()
-    return _job_stale_seconds()
+    from app.services.platform.background_jobs.registry import get_spec
+
+    spec = get_spec(getattr(job, "job_type", None) or "")
+    raw = spec.stale_seconds_default
+    if spec.stale_config_key:
+        try:
+            from flask import current_app
+
+            configured = current_app.config.get(spec.stale_config_key, raw)
+            if configured is not None:
+                raw = configured
+        except Exception:
+            raw = spec.stale_seconds_default
+    try:
+        value = int(raw if raw is not None else spec.stale_seconds_default)
+    except (TypeError, ValueError):
+        value = int(spec.stale_seconds_default)
+    return max(int(spec.stale_min), min(value, int(spec.stale_max)))
 
 
 def _job_lock_id(job_id: str) -> int:
@@ -404,16 +420,19 @@ def run_ai_job(
     job_id: str,
     item_processor: Callable,
     *,
-    concurrency_config_keys: Sequence[str] = ("AI_DOCS_REPROCESS_CONCURRENCY",),
-    default_concurrency: int = 1,
+    concurrency_config_keys: Optional[Sequence[str]] = None,
+    default_concurrency: Optional[int] = None,
     stagger_seconds: float = 0,
     resume_orphaned_items: bool = False,
     max_resume_attempts: int = DEFAULT_MAX_RESUME_ATTEMPTS,
 ) -> None:
     """
-    Generic background runner for AI document batch jobs.
+    Generic background runner for batch jobs.
 
     *item_processor* signature: ``(app, *, job_id: str, item_id: int) -> None``
+
+    Concurrency comes from the arguments when they are passed, otherwise from
+    the job type's spec. Unregistered types keep the historical AI-docs default.
 
     *resume_orphaned_items*: when this runner starts and finds items still
     ``downloading``/``processing`` (a previous runner died mid-item), re-queue them
@@ -439,10 +458,20 @@ def run_ai_job(
             db.session.commit()
             if resume_orphaned_items and not job_cancel_requested(job_id):
                 _resume_orphaned_items(job_id, max_attempts=max(0, int(max_resume_attempts)))
+            from app.services.platform.background_jobs.registry import get_spec, is_registered
+
+            spec = get_spec(job.job_type)
+            registered = is_registered(job.job_type)
+            keys = concurrency_config_keys
+            if keys is None:
+                keys = spec.concurrency_config_keys if registered else ("AI_DOCS_REPROCESS_CONCURRENCY",)
+            fallback = default_concurrency
+            if fallback is None:
+                fallback = spec.default_concurrency if registered else 1
             concurrency = _resolve_concurrency(
                 job,
-                config_keys=concurrency_config_keys,
-                default=default_concurrency,
+                config_keys=keys,
+                default=int(fallback),
             )
 
         try:
@@ -513,106 +542,67 @@ def run_ai_job(
 
 
 def cleanup_expired_ai_document_jobs(now_ts: Optional[float] = None) -> None:
-    """Delete finished AI document jobs older than TTL."""
-    if now_ts is None:
-        now_ts = time.time()
-    cutoff = datetime.fromtimestamp(now_ts - AI_DOCUMENTS_JOB_TTL_SECONDS, tz=timezone.utc).replace(tzinfo=None)
-    try:
-        with _isolated_job_session() as session:
-            from app.models import AIJob
+    """Delete finished jobs past their registered TTL.
 
-            expired = (
-                session.query(AIJob)
-                .filter(
-                    AIJob.job_type.in_(tuple(AI_DOCUMENTS_JOB_TYPES)),
-                    AIJob.status.in_(tuple(_TERMINAL_JOB_STATUSES)),
-                    AIJob.created_at < cutoff,
-                )
-                .all()
-            )
-            for job in expired:
-                session.delete(job)
-            if expired:
-                logger.info("Cleaned up %s expired AI document jobs", len(expired))
-    except Exception:
-        logger.exception("Failed to clean up expired AI document jobs")
+    The name is historical. Every registered type is cleaned, not only AI documents.
+    """
+    from app.services.platform.background_jobs.cleanup import cleanup_expired_jobs
+
+    cleanup_expired_jobs(now_ts)
 
 
 def _maybe_cleanup_expired_jobs() -> None:
-    global _last_cleanup_ts
-    now = time.time()
-    with _last_cleanup_lock:
-        if now - _last_cleanup_ts < 300:
-            return
-        _last_cleanup_ts = now
-    cleanup_expired_ai_document_jobs(now)
+    from app.services.platform.background_jobs.cleanup import maybe_cleanup_expired_jobs
+
+    maybe_cleanup_expired_jobs()
 
 
-def _linked_ai_document_id(item) -> Optional[int]:
-    """Resolve the AIDocument id for a job item (entity row or payload)."""
-    if getattr(item, "entity_type", None) == "ai_document" and getattr(item, "entity_id", None):
-        try:
-            return int(item.entity_id)
-        except (TypeError, ValueError):
-            pass
-    payload = item.payload if isinstance(getattr(item, "payload", None), dict) else {}
-    raw = payload.get("ai_document_id")
-    if raw is None:
-        return None
-    try:
-        return int(raw)
-    except (TypeError, ValueError):
-        return None
-
-
-def _item_last_activity(item) -> Optional[object]:
-    """
-    Latest progress signal for an in-flight item.
-
-    Item processors do not heartbeat ``updated_at`` during long work; the
-    document's ``processing_heartbeat_at`` is the live signal. A leftover
-    heartbeat from a previous completed run is ignored.
-    """
+def _item_last_activity(item, spec) -> Optional[object]:
+    """Latest progress signal for an in-flight item, plus the spec's activity hook."""
     latest = ensure_utc(getattr(item, "updated_at", None) or getattr(item, "created_at", None))
-    doc_id = _linked_ai_document_id(item)
-    if doc_id is None:
+    if spec.item_activity is None:
         return latest
     try:
-        from app.models import AIDocument
-
-        doc = AIDocument.query.get(doc_id)
+        extra = spec.item_activity(item)
     except Exception:
+        logger.debug("item_activity hook failed", exc_info=True)
         return latest
-    if not doc or _status_str(doc.processing_status) not in ("pending", "processing"):
-        return latest
-    heartbeat = ensure_utc(getattr(doc, "processing_heartbeat_at", None))
-    if heartbeat and (latest is None or heartbeat > latest):
-        latest = heartbeat
+    extra = ensure_utc(extra) if extra is not None else None
+    if extra and (latest is None or extra > latest):
+        latest = extra
     return latest
 
 
 def _latest_item_activity(job) -> Optional[object]:
+    from app.services.platform.background_jobs.registry import get_spec
+
+    spec = get_spec(getattr(job, "job_type", None) or "")
     latest = ensure_utc(job.started_at or job.created_at)
     for item in job.items or []:
-        touched = _item_last_activity(item)
+        touched = _item_last_activity(item, spec)
         if touched and (latest is None or touched > latest):
             latest = touched
     return latest
 
 
 def _latest_job_activity(job) -> Optional[object]:
-    """Latest activity timestamp for stale detection (items + import meta heartbeat)."""
+    """Latest activity timestamp for stale detection (items + optional meta heartbeat)."""
+    from app.services.platform.background_jobs.registry import get_spec
+
     latest = ensure_utc(_latest_item_activity(job))
-    if getattr(job, "job_type", None) in IMPORT_JOB_TYPES:
-        meta = job.meta if isinstance(job.meta, dict) else {}
-        updated_ts = meta.get("updated_ts")
-        if updated_ts is not None:
-            try:
-                meta_dt = datetime.fromtimestamp(float(updated_ts), tz=timezone.utc)
-                if latest is None or meta_dt > latest:
-                    latest = meta_dt
-            except (TypeError, ValueError, OSError):
-                pass
+    spec = get_spec(getattr(job, "job_type", None) or "")
+    if not spec.heartbeat_in_meta:
+        return latest
+    meta = job.meta if isinstance(job.meta, dict) else {}
+    updated_ts = meta.get("updated_ts")
+    if updated_ts is None:
+        return latest
+    try:
+        meta_dt = datetime.fromtimestamp(float(updated_ts), tz=timezone.utc)
+        if latest is None or meta_dt > latest:
+            latest = meta_dt
+    except (TypeError, ValueError, OSError):
+        pass
     return latest
 
 
@@ -654,15 +644,17 @@ _ABANDONED_JOB_ERROR = (
 
 
 def _fail_linked_in_progress_document(item, error: str) -> None:
-    from app.models import AIDocument
+    """Run the job type's abandon hook (AI documents fail the linked row)."""
+    from app.services.platform.background_jobs.registry import get_spec
 
-    doc_id = _linked_ai_document_id(item)
-    if doc_id is None:
+    job = getattr(item, "job", None)
+    spec = get_spec(getattr(job, "job_type", None) or "")
+    if spec.on_item_abandoned is None:
         return
-    doc = AIDocument.query.get(doc_id)
-    if doc and _status_str(doc.processing_status) in ("pending", "processing"):
-        doc.processing_status = "failed"
-        doc.processing_error = error
+    try:
+        spec.on_item_abandoned(item, error)
+    except Exception:
+        logger.debug("on_item_abandoned hook failed", exc_info=True)
 
 
 def _abandon_remaining_ai_job(job, *, reason: str) -> bool:
@@ -697,7 +689,9 @@ def _recover_stuck_job_items(job, *, stale_seconds: int) -> bool:
     run is still pending/processing.
     """
     from app.extensions import db
+    from app.services.platform.background_jobs.registry import get_spec
 
+    spec = get_spec(getattr(job, "job_type", None) or "")
     thread_alive = is_job_thread_alive(str(job.id))
     # Hung-but-alive workers: use the same hard window as job abandon.
     effective_seconds = max(int(stale_seconds) * 10, 1800) if thread_alive else int(stale_seconds)
@@ -709,7 +703,7 @@ def _recover_stuck_job_items(job, *, stale_seconds: int) -> bool:
     for item in job.items or []:
         if _status_str(item.status) not in ("downloading", "processing"):
             continue
-        touched = _item_last_activity(item)
+        touched = _item_last_activity(item, spec)
         if touched and touched > cutoff:
             continue
         item.status = "failed"

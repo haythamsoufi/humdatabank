@@ -7,11 +7,17 @@ import re
 import time
 import uuid
 
-from sqlalchemy.orm.attributes import flag_modified
-
 from app.extensions import db
-from app.models import AIJob, AIJobItem
-from app.services.ai import ai_job_runner
+from app.models import BackgroundJob, BackgroundJobItem
+from app.services.platform.background_jobs import runner as ai_job_runner
+from app.services.platform.background_jobs.db import status_str as _status_str
+from app.services.platform.background_jobs.progress import (
+    expire_job as _expire_job,
+    mark_item as _mark_item,
+    progress_payload,
+    write_job_progress as _write_progress,
+)
+from app.services.platform.background_jobs.queries import active_job
 from app.utils.common.datetime_helpers import utcnow
 from plugins.emergency_operations_monitoring.i18n import translate
 from plugins.emergency_operations_monitoring.models import DrefSyncLog
@@ -19,13 +25,11 @@ from plugins.emergency_operations_monitoring.services.go_sync import (
     GoSyncBusy,
     GoSyncCancelled,
     go_sync_lock_held,
-    isolated_session,
 )
 
 logger = logging.getLogger(__name__)
 
 JOB_TYPE = "dref.go_sync"
-_ACTIVE = ("queued", "running", "cancel_requested")
 _TERMINAL = {"completed", "failed", "cancelled"}
 _FAILURE = "GO sync failed. The public dref3 service did not return data."
 _STATUS_LABELS = {
@@ -36,117 +40,24 @@ _STATUS_LABELS = {
     "failed": "Failed",
     "cancelled": "Cancelled",
 }
-_write_state: dict[str, dict] = {}
 
 
-def _status_str(value) -> str:
-    if hasattr(value, "value"):
-        return str(value.value)
-    return str(value or "")
-
-
-def active_go_sync_job() -> AIJob | None:
+def active_go_sync_job() -> BackgroundJob | None:
     """Oldest sync that has not finished. One sync runs at a time."""
-    return (
-        AIJob.query.filter(AIJob.job_type == JOB_TYPE, AIJob.status.in_(_ACTIVE))
-        .order_by(AIJob.created_at.asc(), AIJob.id.asc())
-        .first()
-    )
+    return active_job(JOB_TYPE)
 
 
-def status_payload(job: AIJob) -> dict:
+def status_payload(job: BackgroundJob) -> dict:
     meta = dict(job.meta or {})
     raw_vars = meta.get("message_vars") if isinstance(meta.get("message_vars"), dict) else {}
     variables = {str(key): value for key, value in raw_vars.items() if isinstance(value, (int, float, str))}
-    status = _status_str(job.status)
-    error = str(job.error or "")
-    summary = meta.get("summary") if isinstance(meta.get("summary"), dict) else None
-    total = meta.get("total")
-    try:
-        percent = float(meta.get("percent") or 0.0)
-    except (TypeError, ValueError):
-        percent = 0.0
-    try:
-        current = int(meta.get("current") or 0)
-    except (TypeError, ValueError):
-        current = 0
-    payload = {
-        "job_id": str(job.id),
-        "status": status,
-        "status_label": translate(_STATUS_LABELS.get(status, status)),
-        "stage": str(meta.get("stage") or ""),
-        "message": translate(str(meta.get("message") or ""), **variables),
-        "current": current,
-        "total": total,
-        "percent": max(0.0, min(100.0, percent)),
-        "summary": summary,
-        "error": translate(error) if error else None,
-    }
-    # Drafting jobs add the chapter being written, so a page can show the text as it forms.
-    if isinstance(meta.get("live"), dict) and status not in _TERMINAL:
-        payload["live"] = meta["live"]
+    payload = progress_payload(job)
+    status = payload["status"]
+    payload["status_label"] = translate(_STATUS_LABELS.get(status, status))
+    payload["message"] = translate(payload["message"], **variables)
+    if payload.get("error"):
+        payload["error"] = translate(payload["error"])
     return payload
-
-
-def _expire_job(job_id: str) -> None:
-    job = db.session.get(AIJob, str(job_id))
-    if job is not None:
-        db.session.expire(job)
-
-
-def _write_progress(job_id: str, payload: dict, *, force: bool = False) -> None:
-    """Store stage, percent, and message where the status poll can read them."""
-    status = payload.get("status")
-    terminal = str(status or "") in _TERMINAL
-    now = time.time()
-    state = _write_state.setdefault(str(job_id), {})
-    if not force and not terminal:
-        try:
-            percent = float(payload.get("percent") or 0.0)
-        except (TypeError, ValueError):
-            percent = 0.0
-        previous = float(state.get("percent") or 0.0)
-        same_stage = state.get("stage") == payload.get("stage")
-        if same_stage and now - float(state.get("ts") or 0.0) < 1.0 and abs(percent - previous) < 2:
-            return
-    state["ts"] = now
-    state["stage"] = payload.get("stage")
-    state["percent"] = payload.get("percent")
-    try:
-        with isolated_session() as session:
-            job = session.get(AIJob, str(job_id))
-            if job is None:
-                return
-            meta = dict(job.meta or {})
-            for key in ("stage", "message", "message_vars", "current", "total", "percent", "summary", "live"):
-                if key not in payload or payload[key] is None:
-                    continue
-                meta[key] = payload[key]
-            meta["updated_ts"] = now
-            job.meta = meta
-            flag_modified(job, "meta")
-            if status:
-                job.status = str(status)
-                if terminal and job.finished_at is None:
-                    job.finished_at = utcnow()
-            if payload.get("error"):
-                job.error = str(payload["error"])[:2000]
-            item = session.query(AIJobItem).filter_by(job_id=str(job_id)).first()
-            if item is not None:
-                item.updated_at = utcnow()
-    except Exception:
-        logger.exception("Emergency Operations GO sync progress update failed for %s", job_id)
-    if terminal:
-        _write_state.pop(str(job_id), None)
-
-
-def _mark_item(item_id: int, status: str, error: str | None) -> None:
-    item = db.session.get(AIJobItem, int(item_id))
-    if item is None:
-        return
-    item.status = status
-    item.error = error
-    db.session.commit()
 
 
 def _process_go_sync_item(app, *, job_id: str, item_id: int) -> None:
@@ -272,7 +183,7 @@ def queue_go_sync(user_id: int, app) -> tuple[str, bool]:
 
     job_id = uuid.uuid4().hex
     now = time.time()
-    job = AIJob(
+    job = BackgroundJob(
         id=job_id,
         job_type=JOB_TYPE,
         user_id=int(user_id),
@@ -289,7 +200,7 @@ def queue_go_sync(user_id: int, app) -> tuple[str, bool]:
             "updated_ts": now,
         },
     )
-    item = AIJobItem(
+    item = BackgroundJobItem(
         job_id=job_id,
         item_index=0,
         entity_type="dref_go_sync",
@@ -312,21 +223,21 @@ def queue_go_sync(user_id: int, app) -> tuple[str, bool]:
 
 def _cancel_unstarted(job_id: str) -> None:
     """Drop a job that lost the race before its thread started."""
-    job = db.session.get(AIJob, str(job_id))
+    job = db.session.get(BackgroundJob, str(job_id))
     if job is None or _status_str(job.status) in _TERMINAL:
         return
     job.status = "cancelled"
     job.finished_at = utcnow()
     (
-        db.session.query(AIJobItem)
-        .filter(AIJobItem.job_id == str(job_id), AIJobItem.status.in_(("queued", "processing")))
+        db.session.query(BackgroundJobItem)
+        .filter(BackgroundJobItem.job_id == str(job_id), BackgroundJobItem.status.in_(("queued", "processing")))
         .update({"status": "cancelled", "error": None}, synchronize_session=False)
     )
     db.session.commit()
 
 
 def request_go_sync_cancel(job_id: str) -> str:
-    job = db.session.get(AIJob, str(job_id))
+    job = db.session.get(BackgroundJob, str(job_id))
     if job is None or str(job.job_type) != JOB_TYPE:
         return "missing"
     status = _status_str(job.status)
@@ -335,14 +246,14 @@ def request_go_sync_cancel(job_id: str) -> str:
     job.status = "cancel_requested"
     try:
         (
-            db.session.query(AIJobItem)
-            .filter(AIJobItem.job_id == str(job_id), AIJobItem.status == "queued")
+            db.session.query(BackgroundJobItem)
+            .filter(BackgroundJobItem.job_id == str(job_id), BackgroundJobItem.status == "queued")
             .update({"status": "cancelled", "error": None}, synchronize_session=False)
         )
     except Exception:
         logger.debug("Emergency Operations GO sync cancel could not update queued items", exc_info=True)
         db.session.rollback()
-        job = db.session.get(AIJob, str(job_id))
+        job = db.session.get(BackgroundJob, str(job_id))
         if job is None:
             return "missing"
         job.status = "cancel_requested"

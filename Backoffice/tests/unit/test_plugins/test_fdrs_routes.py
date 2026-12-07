@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -130,27 +129,9 @@ class TestJobLooksActivelyRunning:
 
 
 class TestMaybeCleanupExpiredImportJobs:
-    """Cleanup does a table scan; status polls hit this every few seconds during a
-    sync, so it must be throttled (see _CLEANUP_MIN_INTERVAL_SECONDS)."""
+    """Status polls call the shared throttled cleanup, not a local table scan."""
 
-    def test_skips_when_called_again_within_the_throttle_window(self, monkeypatch):
-        mock_cleanup = MagicMock()
-        monkeypatch.setattr(fdrs_routes, "cleanup_expired_import_jobs", mock_cleanup)
-        monkeypatch.setattr(fdrs_routes, "_last_import_job_cleanup_ts", 0.0)
+    def test_route_module_uses_the_shared_cleanup(self):
+        from app.services.platform.background_jobs.cleanup import maybe_cleanup_expired_jobs
 
-        fdrs_routes._maybe_cleanup_expired_import_jobs()
-        fdrs_routes._maybe_cleanup_expired_import_jobs()
-        fdrs_routes._maybe_cleanup_expired_import_jobs()
-
-        assert mock_cleanup.call_count == 1
-
-    def test_runs_again_after_the_throttle_window_elapses(self, monkeypatch):
-        mock_cleanup = MagicMock()
-        monkeypatch.setattr(fdrs_routes, "cleanup_expired_import_jobs", mock_cleanup)
-        monkeypatch.setattr(
-            fdrs_routes, "_last_import_job_cleanup_ts", time.time() - fdrs_routes._CLEANUP_MIN_INTERVAL_SECONDS - 1
-        )
-
-        fdrs_routes._maybe_cleanup_expired_import_jobs()
-
-        assert mock_cleanup.call_count == 1
+        assert fdrs_routes.maybe_cleanup_expired_jobs is maybe_cleanup_expired_jobs

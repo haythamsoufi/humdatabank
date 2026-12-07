@@ -23,7 +23,9 @@ from werkzeug.exceptions import NotFound
 
 from app.extensions import db
 from app.models import AIJob, AIJobItem
-from app.services.ai.ai_job_runner import (
+from app.services.platform.background_jobs.cleanup import maybe_cleanup_expired_jobs
+from app.services.platform.background_jobs.db import status_str as _status_str
+from app.services.platform.background_jobs.runner import (
     ensure_ai_job_running,
     is_job_thread_alive,
     reconcile_stale_ai_job,
@@ -37,7 +39,6 @@ from plugins.upr.dashboards.typography import export_style_token
 logger = logging.getLogger(__name__)
 
 ASSIGNMENT_EXPORT_JOB_TYPE = "upr.assignment_export"
-ASSIGNMENT_EXPORT_JOB_TTL_SECONDS = 6 * 60 * 60
 REUSE_COMPLETED_SECONDS = 15 * 60
 _ACTIVE_JOB_STATUSES = ("queued", "running", "cancel_requested")
 _TERMINAL_JOB_STATUSES = frozenset({"completed", "failed", "cancelled"})
@@ -47,14 +48,6 @@ _VISUAL_FORMATS = frozenset({"png", "pdf", "idml"})
 # means another worker still owns it. Past this, the owner was recycled or killed.
 _ORPHAN_GRACE_SECONDS = 45
 _PULSE_INTERVAL_SECONDS = 5
-_last_cleanup_ts = 0.0
-_last_cleanup_lock = threading.Lock()
-
-
-def _status_str(value: Any) -> str:
-    if hasattr(value, "value"):
-        return str(value.value)
-    return str(value or "")
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -85,39 +78,9 @@ def _read_job_word(job_dir: Path, word_path: str | Path) -> bytes | None:
     return resolved.read_bytes()
 
 
-def cleanup_expired_assignment_export_jobs(now_ts: float | None = None) -> None:
-    if now_ts is None:
-        now_ts = time.time()
-    cutoff = datetime.fromtimestamp(now_ts - ASSIGNMENT_EXPORT_JOB_TTL_SECONDS, tz=timezone.utc).replace(
-        tzinfo=None
-    )
-    try:
-        expired = (
-            AIJob.query.filter(
-                AIJob.job_type == ASSIGNMENT_EXPORT_JOB_TYPE,
-                AIJob.status.in_(tuple(_TERMINAL_JOB_STATUSES)),
-                AIJob.created_at < cutoff,
-            ).all()
-        )
-        for job in expired:
-            shutil.rmtree(_job_dir(str(job.id)), ignore_errors=True)
-            db.session.delete(job)
-        if expired:
-            db.session.commit()
-            logger.info("Cleaned up %s expired UPR assignment export jobs", len(expired))
-    except Exception:
-        db.session.rollback()
-        logger.exception("Failed to clean up expired UPR assignment export jobs")
-
-
-def _maybe_cleanup_expired_jobs() -> None:
-    global _last_cleanup_ts
-    now = time.time()
-    with _last_cleanup_lock:
-        if now - _last_cleanup_ts < 300:
-            return
-        _last_cleanup_ts = now
-    cleanup_expired_assignment_export_jobs(now)
+def cleanup_assignment_export_artifacts(job) -> None:
+    """Remove the export directory before the job row is deleted."""
+    shutil.rmtree(_job_dir(str(job.id)), ignore_errors=True)
 
 
 def create_assignment_export_job(
@@ -438,7 +401,7 @@ def _export_pulse_loop(app, job_id: str, stop: threading.Event) -> None:
 
 
 def ensure_assignment_export_job_running(app, job_id: str) -> None:
-    _maybe_cleanup_expired_jobs()
+    maybe_cleanup_expired_jobs()
     reconcile_stale_ai_job(str(job_id))
     job = AIJob.query.get(str(job_id))
     if not job or job.job_type != ASSIGNMENT_EXPORT_JOB_TYPE:

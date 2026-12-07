@@ -450,7 +450,7 @@ Controls that stay on in public mode: caller cookies and `Authorization` are str
 
 ### AI document batch jobs & processing (`AI_DOCS_*`)
 
-Cross-worker batch imports/reprocess jobs use `AIJob` / `AIJobItem` with the generic runner in `Backoffice/app/services/ai/ai_job_runner.py`. Single-document upload/reprocess uses background threads plus `ai_documents.processing_stage` / `processing_heartbeat_at` (no job row).
+Cross-worker batch jobs use `AIJob` / `AIJobItem` (aliases `BackgroundJob` / `BackgroundJobItem`) and the runner in `Backoffice/app/services/platform/background_jobs/`. Job types are registered as `JobTypeSpec` values; plugins declare theirs from `get_background_job_types()`. See `Backoffice/docs/architecture/background-jobs-and-progress-ui.md`. Single-document upload/reprocess uses background threads plus `ai_documents.processing_stage` / `processing_heartbeat_at` (no job row).
 
 | Config key | Default | Purpose |
 |------------|---------|---------|

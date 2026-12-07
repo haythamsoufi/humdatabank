@@ -98,6 +98,74 @@ class UprPlugin(FirstPartyPluginMetadata, BasePlugin):
     def plugin_id(self) -> str:
         return "upr"
 
+    def get_background_job_types(self):
+        from app.services.imports.async_import_job_store import (
+            UPR_EXCEL_IMPORT_JOB_TYPE,
+            cleanup_import_job_artifacts,
+        )
+        from app.services.platform.background_jobs.registry import (
+            AI_DOCUMENTS_JOB_TTL_SECONDS,
+            IMPORT_JOB_TTL_SECONDS,
+            JobTypeSpec,
+        )
+        from plugins.upr.ai.ifrc_routes import _run_ifrc_bulk_import_job
+        from plugins.upr.dashboards.assignment_job import (
+            ASSIGNMENT_EXPORT_JOB_TYPE,
+            cleanup_assignment_export_artifacts,
+            _run_assignment_export_job,
+        )
+        from plugins.upr.dashboards.bulk_job import (
+            BULK_EXPORT_JOB_TYPE,
+            cleanup_bulk_export_artifacts,
+            _run_bulk_export_job,
+        )
+
+        return [
+            JobTypeSpec(
+                job_type=BULK_EXPORT_JOB_TYPE,
+                domain="upr",
+                plugin_id=self.plugin_id,
+                runner=_run_bulk_export_job,
+                ttl_seconds=IMPORT_JOB_TTL_SECONDS,
+                concurrency_config_keys=("UPR_VISUALS_BULK_CONCURRENCY",),
+                default_concurrency=1,
+                on_cleanup=cleanup_bulk_export_artifacts,
+            ),
+            JobTypeSpec(
+                job_type=ASSIGNMENT_EXPORT_JOB_TYPE,
+                domain="upr",
+                plugin_id=self.plugin_id,
+                runner=_run_assignment_export_job,
+                ttl_seconds=IMPORT_JOB_TTL_SECONDS,
+                default_concurrency=1,
+                on_cleanup=cleanup_assignment_export_artifacts,
+            ),
+            JobTypeSpec(
+                job_type=UPR_EXCEL_IMPORT_JOB_TYPE,
+                domain="upr",
+                plugin_id=self.plugin_id,
+                runner=None,
+                ttl_seconds=IMPORT_JOB_TTL_SECONDS,
+                stale_seconds_default=900,
+                stale_config_key="FDRS_DATA_SYNC_JOB_STALE_SECONDS",
+                stale_max=7200,
+                heartbeat_in_meta=True,
+                on_cleanup=cleanup_import_job_artifacts,
+            ),
+            JobTypeSpec(
+                job_type="ifrc_api_bulk",
+                domain="ai_documents",
+                plugin_id=self.plugin_id,
+                runner=_run_ifrc_bulk_import_job,
+                ttl_seconds=AI_DOCUMENTS_JOB_TTL_SECONDS,
+                stale_seconds_default=180,
+                stale_config_key="AI_DOCS_JOB_STALE_SECONDS",
+                concurrency_config_keys=("AI_DOCS_IFRC_IMPORT_CONCURRENCY",),
+                default_concurrency=2,
+                resumable_in_ai_docs_ui=True,
+            ),
+        ]
+
     def get_optional_plugins(self) -> list[str]:
         # Mapbox tiles/config are read from interactive_map when present, but UPR
         # serves its own tile proxy and falls back to MAPBOX_ACCESS_TOKEN / OSM.

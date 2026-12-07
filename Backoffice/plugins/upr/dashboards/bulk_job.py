@@ -1,4 +1,4 @@
-"""UPR bulk export as a Track A job on AIJob / ai_job_runner.
+"""UPR bulk export as a background job on the shared runner.
 
 One AIJob + one AIJobItem per export (shared ZIP). Progress lives in AIJob.meta
 so any Gunicorn worker can serve status polls after a browser close or reload.
@@ -13,19 +13,19 @@ import threading
 import time
 import uuid
 import zipfile
-from contextlib import contextmanager
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from flask import current_app
-from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.orm.attributes import flag_modified
 from werkzeug.exceptions import NotFound
 
 from app.extensions import db
 from app.models import AIJob, AIJobItem
-from app.services.ai.ai_job_runner import (
+from app.services.platform.background_jobs.cleanup import maybe_cleanup_expired_jobs
+from app.services.platform.background_jobs.db import isolated_job_session as _isolated_job_session
+from app.services.platform.background_jobs.db import status_str as _status_str
+from app.services.platform.background_jobs.runner import (
     ensure_ai_job_running,
     is_job_thread_alive,
     job_cancel_requested,
@@ -53,7 +53,6 @@ UPR_VISUALS_BULK_CREATE_LOCK_ID = 915100001
 logger = logging.getLogger(__name__)
 
 BULK_EXPORT_JOB_TYPE = "upr.bulk_export"
-BULK_EXPORT_JOB_TTL_SECONDS = 6 * 60 * 60
 _PERSIST_MIN_INTERVAL = 0.5
 _ACTIVE_JOB_STATUSES = ("queued", "running", "cancel_requested")
 _TERMINAL_JOB_STATUSES = frozenset({"completed", "failed", "cancelled"})
@@ -61,27 +60,6 @@ _ACTIVE_ITEM_STATUSES = frozenset({"queued", "downloading", "processing"})
 
 _persist_lock = threading.Lock()
 _last_persist_ts: dict[str, float] = {}
-_last_cleanup_ts = 0.0
-_last_cleanup_lock = threading.Lock()
-
-
-def _status_str(value: Any) -> str:
-    if hasattr(value, "value"):
-        return str(value.value)
-    return str(value or "")
-
-
-@contextmanager
-def _isolated_job_session() -> Iterator[Session]:
-    session = sessionmaker(bind=db.engine)()
-    try:
-        yield session
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
 
 
 def _job_dir(job_id: str) -> Path:
@@ -250,7 +228,7 @@ def start_bulk_export_job(app, job_id: str) -> None:
 
 
 def ensure_bulk_export_job_running(app, job_id: str) -> None:
-    _maybe_cleanup_expired_jobs()
+    maybe_cleanup_expired_jobs()
     ensure_ai_job_running(app, str(job_id), _run_bulk_export_job)
 
 
@@ -355,43 +333,14 @@ def serve_bulk_export_zip(job_id: str):
     )
 
 
-def cleanup_expired_bulk_export_jobs(now_ts: float | None = None) -> None:
-    if now_ts is None:
-        now_ts = time.time()
-    cutoff = datetime.fromtimestamp(now_ts - BULK_EXPORT_JOB_TTL_SECONDS, tz=timezone.utc).replace(tzinfo=None)
-    try:
-        with _isolated_job_session() as session:
-            expired = (
-                session.query(AIJob)
-                .filter(
-                    AIJob.job_type == BULK_EXPORT_JOB_TYPE,
-                    AIJob.status.in_(tuple(_TERMINAL_JOB_STATUSES)),
-                    AIJob.created_at < cutoff,
-                )
-                .all()
-            )
-            for job in expired:
-                zip_key = (job.meta or {}).get("zip_key")
-                if zip_key and isinstance(zip_key, str):
-                    try:
-                        storage_service.delete(STORAGE_CATEGORY, zip_key)
-                    except Exception:
-                        logger.debug("UPR zip cleanup failed: job=%s", job.id, exc_info=True)
-                session.delete(job)
-            if expired:
-                logger.info("Cleaned up %s expired UPR export jobs", len(expired))
-    except Exception:
-        logger.exception("Failed to clean up expired UPR export jobs")
-
-
-def _maybe_cleanup_expired_jobs() -> None:
-    global _last_cleanup_ts
-    now = time.time()
-    with _last_cleanup_lock:
-        if now - _last_cleanup_ts < 300:
-            return
-        _last_cleanup_ts = now
-    cleanup_expired_bulk_export_jobs(now)
+def cleanup_bulk_export_artifacts(job) -> None:
+    """Delete the stored ZIP before the job row is removed."""
+    zip_key = (job.meta or {}).get("zip_key")
+    if zip_key and isinstance(zip_key, str):
+        try:
+            storage_service.delete(STORAGE_CATEGORY, zip_key)
+        except Exception:
+            logger.debug("UPR zip cleanup failed: job=%s", job.id, exc_info=True)
 
 
 def _should_persist(job_id: str, *, force: bool) -> bool:

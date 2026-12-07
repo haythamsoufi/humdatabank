@@ -1,4 +1,4 @@
-"""FDRS data sync background job (Track A — single-item batch via ai_job_runner)."""
+"""FDRS data sync background job (single-item batch on the shared runner)."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from app.services.imports.async_import_job_store import (
     update_import_job,
     _isolated_job_session,
 )
-from app.services.ai.ai_job_runner import (
+from app.services.platform.background_jobs.runner import (
     ensure_ai_job_running,
     job_cancel_requested,
     run_ai_job,

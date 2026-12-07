@@ -27,7 +27,9 @@ class AIJob(db.Model):
     id = db.Column(db.String(36), primary_key=True)  # uuid4 string
     job_type = db.Column(db.String(64), nullable=False, index=True)  # e.g. "docs.bulk_reprocess"
 
-    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True)
+    # Nullable so a scheduled or CLI job can run with no acting user. User deletion
+    # still cascades for rows that do have an owner.
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"), nullable=True, index=True)
     user = relationship("User", foreign_keys=[user_id])
 
     status = pg_str_enum_column(
@@ -88,4 +90,10 @@ class AIJobItem(db.Model):
         Index("ix_ai_job_items_job_index", "job_id", "item_index", unique=True),
         Index("ix_ai_job_items_entity_type_id", "entity_type", "entity_id"),  # migration add_ai_jobs_tables (DB-2)
     )
+
+
+# Neutral names for the shared job tables. The physical tables stay ``ai_jobs``
+# and ``ai_job_items`` until a later rename.
+BackgroundJob = AIJob
+BackgroundJobItem = AIJobItem
 

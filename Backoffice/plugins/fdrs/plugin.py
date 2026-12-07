@@ -75,6 +75,58 @@ class FdrsPlugin(FirstPartyPluginMetadata, BasePlugin):
             )
         ]
 
+    def get_background_job_types(self):
+        from app.services.imports.async_import_job_store import (
+            FDRS_DATA_SYNC_JOB_TYPE,
+            FDRS_DOCUMENT_STATUS_JOB_TYPE,
+            FDRS_PUBLICATION_JOB_TYPE,
+            FDRS_SYNC_VERIFY_JOB_TYPE,
+            cleanup_import_job_artifacts,
+        )
+        from app.services.platform.background_jobs.registry import IMPORT_JOB_TTL_SECONDS, JobTypeSpec
+        from plugins.fdrs.services.fdrs_data_sync_job import _run_fdrs_data_sync_job
+        from plugins.fdrs.services.fdrs_document_status_job import _run_fdrs_document_status_job
+        from plugins.fdrs.services.fdrs_publication_job import _run_fdrs_publication_job
+        from plugins.fdrs.services.fdrs_sync_verify_job import _run_fdrs_sync_verify_job
+
+        shared = dict(
+            domain="fdrs",
+            plugin_id=self.plugin_id,
+            ttl_seconds=IMPORT_JOB_TTL_SECONDS,
+            stale_seconds_default=900,
+            stale_config_key="FDRS_DATA_SYNC_JOB_STALE_SECONDS",
+            stale_max=7200,
+            heartbeat_in_meta=True,
+            on_cleanup=cleanup_import_job_artifacts,
+            default_concurrency=1,
+        )
+        return [
+            JobTypeSpec(
+                job_type=FDRS_DATA_SYNC_JOB_TYPE,
+                runner=_run_fdrs_data_sync_job,
+                concurrency_config_keys=("FDRS_DATA_SYNC_CONCURRENCY",),
+                **shared,
+            ),
+            JobTypeSpec(
+                job_type=FDRS_SYNC_VERIFY_JOB_TYPE,
+                runner=_run_fdrs_sync_verify_job,
+                concurrency_config_keys=("FDRS_DATA_SYNC_CONCURRENCY",),
+                **shared,
+            ),
+            JobTypeSpec(
+                job_type=FDRS_DOCUMENT_STATUS_JOB_TYPE,
+                runner=_run_fdrs_document_status_job,
+                concurrency_config_keys=("FDRS_DATA_SYNC_CONCURRENCY",),
+                **shared,
+            ),
+            JobTypeSpec(
+                job_type=FDRS_PUBLICATION_JOB_TYPE,
+                runner=_run_fdrs_publication_job,
+                concurrency_config_keys=("FDRS_PUBLICATION_CONCURRENCY",),
+                **shared,
+            ),
+        ]
+
     @property
     def display_name(self) -> str:
         return "FDRS"

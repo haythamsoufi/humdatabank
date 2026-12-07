@@ -387,6 +387,34 @@ def init_scheduler(app, is_reloader):
                         replace_existing=True
                     )
 
+                    def _cleanup_background_jobs():
+                        from app.services.platform.background_jobs.cleanup import cleanup_expired_jobs
+                        cleanup_expired_jobs()
+
+                    def _resume_orphaned_background_jobs():
+                        from app.services.platform.background_jobs.resume import resume_orphaned_jobs
+                        resume_orphaned_jobs(app)
+
+                    scheduler.add_job(
+                        func=lambda: _run_scheduled_job(
+                            app, 'cleanup_background_jobs', _cleanup_background_jobs
+                        ),
+                        trigger="interval", minutes=30,
+                        id='cleanup_background_jobs',
+                        name='Delete finished background jobs past their TTL',
+                        replace_existing=True,
+                    )
+
+                    scheduler.add_job(
+                        func=lambda: _run_scheduled_job(
+                            app, 'resume_orphaned_background_jobs', _resume_orphaned_background_jobs
+                        ),
+                        trigger="interval", minutes=2,
+                        id='resume_orphaned_background_jobs',
+                        name='Resume background jobs whose worker died',
+                        replace_existing=True,
+                    )
+
                     # WebSocket cleanup is purely in-memory — registered directly so it
                     # runs without opening a DB connection at all.
                     scheduler.add_job(

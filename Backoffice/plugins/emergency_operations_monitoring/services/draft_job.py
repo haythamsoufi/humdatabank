@@ -12,8 +12,9 @@ import time
 import uuid
 
 from app.extensions import db
-from app.models import AIJob, AIJobItem
-from app.services.ai import ai_job_runner
+from app.models import BackgroundJob, BackgroundJobItem
+from app.services.platform.background_jobs import runner as ai_job_runner
+from app.services.platform.background_jobs.queries import active_jobs
 from plugins.emergency_operations_monitoring.access import actor_for_user
 from plugins.emergency_operations_monitoring.constants import NARRATIVE_AI
 from plugins.emergency_operations_monitoring.models import DrefDraft, DrefOperation
@@ -23,13 +24,11 @@ from plugins.emergency_operations_monitoring.services.drafts import (
     include_narrative,
     regenerate_section,
 )
-from plugins.emergency_operations_monitoring.services.go_sync_job import (
-    _expire_job,
-    _mark_item,
-    _status_str,
-    _write_progress,
-    status_payload as _job_payload,
-)
+from app.services.platform.background_jobs.db import status_str as _status_str
+from app.services.platform.background_jobs.progress import expire_job as _expire_job
+from app.services.platform.background_jobs.progress import mark_item as _mark_item
+from app.services.platform.background_jobs.progress import write_job_progress as _write_progress
+from plugins.emergency_operations_monitoring.services.go_sync_job import status_payload as _job_payload
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +36,6 @@ JOB_TYPE = "emergency_operations.draft"
 ACTION_GENERATE = "generate"
 ACTION_INCLUDE = "include"
 ACTION_SECTION = "section"
-_ACTIVE = ("queued", "running", "cancel_requested")
 _TERMINAL = {"completed", "failed", "cancelled"}
 _FAILURE = "The draft could not be generated. Try again in a moment."
 _CANCELLED = "Draft generation was cancelled."
@@ -56,7 +54,7 @@ __all__ = [
 ]
 
 
-def status_payload(job: AIJob) -> dict:
+def status_payload(job: BackgroundJob) -> dict:
     """The job as the page polls it: progress, plus the report type and the chapter a rewrite is for."""
     body = _job_payload(job)
     meta = dict(job.meta or {})
@@ -85,31 +83,18 @@ def active_draft_jobs(
     key: str | None = None,
     action: str | None = None,
     draft_id: int | None = None,
-) -> list[AIJob]:
-    """Every unfinished draft job that matches, oldest first. Few are ever active, so the filter runs here."""
-    rows = (
-        AIJob.query.filter(AIJob.job_type == JOB_TYPE, AIJob.status.in_(_ACTIVE))
-        .order_by(AIJob.created_at.asc(), AIJob.id.asc())
-        .all()
-    )
-    found = []
-    for job in rows:
-        meta = dict(job.meta or {})
-        if user_id is not None and job.user_id != int(user_id):
-            continue
-        if operation_id is not None and meta.get("operation_id") != int(operation_id):
-            continue
-        if key is not None and meta.get("key") != key:
-            continue
-        if action is not None and meta.get("action") != action:
-            continue
-        if draft_id is not None and meta.get("draft_id") != int(draft_id):
-            continue
-        found.append(job)
-    return found
+) -> list[BackgroundJob]:
+    """Every unfinished draft job that matches, oldest first."""
+    meta = {
+        "operation_id": int(operation_id) if operation_id is not None else None,
+        "key": key,
+        "action": action,
+        "draft_id": int(draft_id) if draft_id is not None else None,
+    }
+    return active_jobs(JOB_TYPE, user_id=user_id, meta=meta)
 
 
-def active_draft_job(**match) -> AIJob | None:
+def active_draft_job(**match) -> BackgroundJob | None:
     """The oldest unfinished draft job that matches, if any."""
     jobs = active_draft_jobs(**match)
     return jobs[0] if jobs else None
@@ -118,7 +103,7 @@ def active_draft_job(**match) -> AIJob | None:
 def _process_item(app, *, job_id: str, item_id: int) -> None:
     with app.app_context():
         _expire_job(job_id)
-        item = db.session.get(AIJobItem, int(item_id))
+        item = db.session.get(BackgroundJobItem, int(item_id))
         params = dict(item.payload or {}) if item is not None else {}
         if ai_job_runner.job_cancel_requested(job_id):
             _mark_item(item_id, "cancelled", None)
@@ -291,7 +276,7 @@ def queue_draft_job(user_id: int, params: dict, app) -> tuple[str, bool]:
 
     job_id = uuid.uuid4().hex
     db.session.add(
-        AIJob(
+        BackgroundJob(
             id=job_id,
             job_type=JOB_TYPE,
             user_id=int(user_id),
@@ -315,7 +300,7 @@ def queue_draft_job(user_id: int, params: dict, app) -> tuple[str, bool]:
             },
         )
     )
-    db.session.add(AIJobItem(job_id=job_id, item_index=0, entity_type="dref_draft", status="queued", payload=params))
+    db.session.add(BackgroundJobItem(job_id=job_id, item_index=0, entity_type="dref_draft", status="queued", payload=params))
     db.session.commit()
     ai_job_runner.start_ai_job_thread(app, job_id, _run_job)
     return job_id, True
@@ -323,7 +308,7 @@ def queue_draft_job(user_id: int, params: dict, app) -> tuple[str, bool]:
 
 def request_draft_cancel(job_id: str) -> str:
     """Ask a running job to stop. A job that has not started is cancelled at once."""
-    job = db.session.get(AIJob, str(job_id))
+    job = db.session.get(BackgroundJob, str(job_id))
     if job is None or str(job.job_type) != JOB_TYPE:
         return "missing"
     status = _status_str(job.status)
@@ -331,8 +316,8 @@ def request_draft_cancel(job_id: str) -> str:
         return status
     job.status = "cancel_requested"
     (
-        db.session.query(AIJobItem)
-        .filter(AIJobItem.job_id == str(job_id), AIJobItem.status == "queued")
+        db.session.query(BackgroundJobItem)
+        .filter(BackgroundJobItem.job_id == str(job_id), BackgroundJobItem.status == "queued")
         .update({"status": "cancelled", "error": None}, synchronize_session=False)
     )
     db.session.commit()

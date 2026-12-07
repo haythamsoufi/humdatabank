@@ -443,7 +443,7 @@ def _run_job(app, job_id):
 @pytest.mark.db
 def test_a_chapter_rewrite_runs_as_a_job_and_hands_the_text_back(app, operation, system_manager_user, monkeypatch):
     draft = _ai_draft(operation, system_manager_user.id)
-    monkeypatch.setattr("app.services.ai.ai_job_runner.start_ai_job_thread", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None)
     monkeypatch.setattr("plugins.emergency_operations_monitoring.config_store.ai_enabled", lambda: True)
     monkeypatch.setattr("plugins.emergency_operations_monitoring.services.context.load_context", lambda *a, **k: {})
     monkeypatch.setattr(
@@ -506,7 +506,7 @@ def test_the_page_saves_resets_and_queues_a_rewrite(app, operation, system_manag
     assert reset.status_code == 200 and reset.get_json()["words"] == 3
     assert logged_in_sm_client.post(f"{base}/chapters/nope/reset").status_code == 400
 
-    monkeypatch.setattr("app.services.ai.ai_job_runner.start_ai_job_thread", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None)
     monkeypatch.setattr("plugins.emergency_operations_monitoring.routes.ai_enabled", lambda: True)
     queued = logged_in_sm_client.post(f"{base}/chapters/needs/generate", json={"instruction": "shorter", "current": "<p>x</p>"})
     assert queued.status_code == 202

@@ -62,7 +62,7 @@ GO does not push a webhook when an application is approved. The plugin pulls.
 | When | Every day at 05:10 UTC, and when someone with manage access clicks **Sync from GO** on the settings page |
 | Manual command | `flask emergency-operations-sync` from `Backoffice/`. `--include-closed` is accepted and does the same thing. |
 
-**Sync from GO** queues a background job and returns immediately. The settings page shows the status and progress (reading the feed, reading emergency pages, saving operations) and keeps polling until the job finishes. Leaving the page does not stop the job; opening the sync tab again resumes the same progress. Cancelling stops the pull and rolls back operations that have not been saved yet. The daily job and the command skip the pull when one is already running.
+**Sync from GO** queues a background job and returns immediately. The settings page shows the status and progress (reading the feed, reading emergency pages, saving operations) and keeps polling until the job finishes. Leaving the page does not stop the job; opening the sync tab again resumes the same progress while the plugin is active. Finished sync jobs are kept for 7 days and then deleted; the sync history on the page is a separate log and stays. Cancelling stops the pull and rolls back operations that have not been saved yet. The daily job and the command skip the pull when one is already running.
 
 Each pull writes a row to the sync log (time, status, and how many appeals were created or updated). The settings page shows the last result.
 
@@ -227,7 +227,7 @@ A data-entry user can generate **Draft 0** from the operation page, in English, 
 | Write the narrative myself | The chapters start empty and are written on the draft page. |
 | Data only | Tables and figures from the monitoring data. There are no narrative chapters, empty headings are left out, and the draft page has nothing to edit. |
 
-**AI drafts run in the background.** Writing the chapters takes a minute or more, so choosing the AI narrative starts a job and shows its progress right where you clicked: collecting the figures, reading the application, field reports and documents, then "Writing chapter 4 of 12". The draft page opens by itself when it is ready. You can leave the page and come back, and the progress shows again. **Cancel** stops the job and no draft is saved. Only the person who started a job sees it. The same applies when you add AI chapters to a data-only draft.
+**AI drafts run in the background.** Writing the chapters takes a minute or more, so choosing the AI narrative starts a job and shows its progress right where you clicked: collecting the figures, reading the application, field reports and documents, then "Writing chapter 4 of 12". The draft page opens by itself when it is ready. You can leave the page and come back, and the progress shows again while the plugin is active. Finished draft jobs are kept for 7 days; the draft itself stays. **Cancel** stops the job and no draft is saved. Only the person who started a job sees it. A scheduled draft has no acting user, so it does not appear on anyone's page. The same applies when you add AI chapters to a data-only draft.
 
 The report uses the figures saved on the form, so save before generating. The daily job also creates one operational update when a reporting period falls due, and one final report when the operation end date is reached. A missed day is caught up for seven days. The same milestone is not drafted twice.
 

@@ -75,7 +75,7 @@ def test_a_second_sync_is_refused_while_one_holds_the_lock():
 
 
 def test_queued_progress_is_what_the_status_poll_returns(app, db_session, system_manager_user, monkeypatch):
-    monkeypatch.setattr("app.services.ai.ai_job_runner.start_ai_job_thread", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None)
     job_id, created = queue_go_sync(system_manager_user.id, app)
     assert created is True
     _write_progress(
@@ -101,7 +101,7 @@ def test_queued_progress_is_what_the_status_poll_returns(app, db_session, system
 def test_sync_start_returns_immediately_and_cancel_is_visible(app, db_session, logged_in_sm_client, monkeypatch):
     from app.plugins.lifecycle_store import save_active_plugin_ids
 
-    monkeypatch.setattr("app.services.ai.ai_job_runner.start_ai_job_thread", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None)
     previous = set(app.plugin_manager.active_plugins)
     save_active_plugin_ids(sorted(previous | {"emergency_operations_monitoring"}))
     app.plugin_manager.sync_activation_state()

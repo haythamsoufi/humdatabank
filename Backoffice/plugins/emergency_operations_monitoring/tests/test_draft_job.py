@@ -210,7 +210,7 @@ def _run_job(app, job_id):
 
 
 def _patch_ai(monkeypatch, complete):
-    monkeypatch.setattr("app.services.ai.ai_job_runner.start_ai_job_thread", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None)
     monkeypatch.setattr("plugins.emergency_operations_monitoring.config_store.ai_enabled", lambda: True)
     monkeypatch.setattr("plugins.emergency_operations_monitoring.services.llm.complete_with_engine", complete)
     monkeypatch.setattr("plugins.emergency_operations_monitoring.services.context.load_context", lambda *a, **k: {})
@@ -322,7 +322,7 @@ def _activate_plugin(app):
 
 
 def test_the_page_starts_polls_and_cancels_a_job(app, operation, logged_in_sm_client, monkeypatch):
-    monkeypatch.setattr("app.services.ai.ai_job_runner.start_ai_job_thread", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None)
     monkeypatch.setattr("plugins.emergency_operations_monitoring.routes.ai_enabled", lambda: True)
     previous = _activate_plugin(app)
     try:
@@ -371,7 +371,7 @@ def test_a_draft_without_a_model_comes_back_at_once(app, operation, logged_in_sm
 
 
 def test_a_job_belongs_to_the_person_who_started_it(app, db_session, operation, logged_in_sm_client, monkeypatch):
-    monkeypatch.setattr("app.services.ai.ai_job_runner.start_ai_job_thread", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None)
     other = create_test_user(db_session, email="dref-job-other@example.com")
     job_id, _ = queue_draft_job(
         other.id,

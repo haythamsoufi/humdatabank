@@ -26,7 +26,7 @@ from app.utils.http.request_utils import get_json_or_form, is_json_request
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.api.api_responses import json_accepted, json_bad_request, json_error, json_forbidden, json_not_found, json_ok, json_server_error
 from app.services.imports.async_import_job_store import (
-    cleanup_expired_import_jobs,
+    cleanup_expired_import_jobs,  # delegates to the shared background-job sweep
     get_import_job,
     update_import_job,
 )

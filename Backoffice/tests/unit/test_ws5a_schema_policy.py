@@ -30,8 +30,9 @@ WS5_CHAIN = (
     ("b9f7a3c8d61e", "a8e6f2b7295a"),  # round 2 (F37)
 )
 WS5_HEAD = WS5_CHAIN[-1][0]
-# Form-item data-type migration sits on top of the WS5 chain (single Alembic head).
-CURRENT_HEAD = "data_type_form_items"
+# Form-item rewrite sits directly on the WS5 chain. Later revisions may follow it;
+# the absolute head is not pinned here.
+FORM_ITEM_REVISION = "data_type_form_items"
 
 # FK columns deliberately without a supporting index: tiny tables (a handful to a few hundred
 # rows) or columns that are never filtered/joined on and only matter on a (rare) parent delete.
@@ -142,8 +143,16 @@ def test_alembic_single_head_and_ws5_chain():
     spec.loader.exec_module(mod)
     graph = mod.build_graph(VERSIONS)
     assert mod.problems(graph) == []
-    assert graph.heads == [CURRENT_HEAD]
-    assert graph.parents[CURRENT_HEAD] == (WS5_HEAD,)
+    assert len(graph.heads) == 1
+    assert graph.parents[FORM_ITEM_REVISION] == (WS5_HEAD,)
+    cursor = graph.heads[0]
+    seen = set()
+    while cursor != FORM_ITEM_REVISION:
+        assert cursor not in seen, cursor
+        seen.add(cursor)
+        parents = graph.parents[cursor]
+        assert len(parents) == 1, cursor
+        cursor = parents[0]
     for revision, down in WS5_CHAIN:
         assert graph.parents[revision] == (down,), revision
 

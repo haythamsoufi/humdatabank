@@ -166,6 +166,8 @@ from .rbac import (
 from .ai_jobs import (
     AIJob,
     AIJobItem,
+    BackgroundJob,
+    BackgroundJobItem,
 )
 
 from .ai_validation import (
@@ -367,6 +369,8 @@ __all__ = [
     # Generic AI queued jobs
     'AIJob',
     'AIJobItem',
+    'BackgroundJob',
+    'BackgroundJobItem',
 
     # AI validation models
     'AIFormDataValidation',

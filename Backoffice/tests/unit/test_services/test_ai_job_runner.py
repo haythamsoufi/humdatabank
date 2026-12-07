@@ -11,9 +11,8 @@ from sqlalchemy.orm import sessionmaker
 
 from app.extensions import db
 from app.models import AIDocument, AIJob, AIJobItem
-from app.services.ai.ai_job_runner import (
+from app.services.platform.background_jobs.runner import (
     AI_DOCUMENTS_JOB_TTL_SECONDS,
-    AI_DOCUMENTS_JOB_TYPES,
     _claim_job_item,
     _job_lock_id,
     cleanup_expired_ai_document_jobs,
@@ -148,7 +147,7 @@ class TestAIJobRunnerStaleReconcile:
 
         with app.app_context():
             app.config["AI_DOCS_JOB_STALE_SECONDS"] = 60
-            with patch("app.services.ai.ai_job_runner.is_job_thread_alive", return_value=True):
+            with patch("app.services.platform.background_jobs.runner.is_job_thread_alive", return_value=True):
                 assert reconcile_stale_ai_job(job_id) is True
 
         db_session.expire_all()
@@ -184,7 +183,7 @@ class TestAIJobRunnerStaleReconcile:
 
         with app.app_context():
             app.config["AI_DOCS_JOB_STALE_SECONDS"] = 60
-            with patch("app.services.ai.ai_job_runner.is_job_thread_alive", return_value=True):
+            with patch("app.services.platform.background_jobs.runner.is_job_thread_alive", return_value=True):
                 assert reconcile_stale_ai_job(job_id) is True
 
         db_session.expire_all()
@@ -202,7 +201,7 @@ class TestAIJobRunnerStaleReconcile:
 
         with app.app_context():
             app.config["AI_DOCS_JOB_STALE_SECONDS"] = 60
-            with patch("app.services.ai.ai_job_runner.is_job_thread_alive", return_value=True):
+            with patch("app.services.platform.background_jobs.runner.is_job_thread_alive", return_value=True):
                 assert reconcile_stale_ai_job(job_id) is False
 
         db_session.expire_all()
@@ -237,7 +236,7 @@ class TestAIJobRunnerStaleReconcile:
 
         with app.app_context():
             app.config["AI_DOCS_JOB_STALE_SECONDS"] = 60
-            with patch("app.services.ai.ai_job_runner.is_job_thread_alive", return_value=True):
+            with patch("app.services.platform.background_jobs.runner.is_job_thread_alive", return_value=True):
                 assert reconcile_stale_ai_job(job_id) is False
 
         db_session.expire_all()

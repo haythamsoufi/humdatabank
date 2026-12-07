@@ -452,6 +452,7 @@ class PluginManager:
         self._check_plugin_dependencies()
         self._sync_validation_packs()
         self._register_section_binding_providers()
+        self._register_background_job_types()
 
         # Do not rewrite plugin_data on every boot: that bumps updated_at and
         # makes every other worker re-sync. Legacy migrate already persists.
@@ -532,7 +533,50 @@ class PluginManager:
                 new_ids.append(plugin_id)
         if new_ids:
             self._check_plugin_dependencies()
+            self._register_background_job_types()
         return new_ids
+
+    def _register_background_job_types(self) -> None:
+        """Register each plugin's ``get_background_job_types`` specs.
+
+        Specs stay registered while the plugin is inactive. A reload replaces
+        the previous specs for that plugin.
+        """
+        from dataclasses import replace
+
+        from app.services.platform.background_jobs.registry import (
+            JobTypeSpec,
+            register_job_type,
+            unregister_plugin_job_types,
+        )
+
+        for plugin_id, plugin in self.plugins.items():
+            unregister_plugin_job_types(plugin_id)
+            try:
+                specs = plugin.get_background_job_types() or []
+            except Exception as exc:
+                self.logger.warning(
+                    "Plugin %s background job types unavailable: %s", plugin_id, exc
+                )
+                continue
+            for spec in specs:
+                if not isinstance(spec, JobTypeSpec):
+                    self.logger.warning(
+                        "Plugin %s returned a background job type that is not a JobTypeSpec",
+                        plugin_id,
+                    )
+                    continue
+                if spec.plugin_id != plugin_id:
+                    spec = replace(spec, plugin_id=plugin_id)
+                try:
+                    register_job_type(spec, replace=True)
+                except Exception as exc:
+                    self.logger.warning(
+                        "Could not register background job %s for plugin %s: %s",
+                        getattr(spec, "job_type", "?"),
+                        plugin_id,
+                        exc,
+                    )
 
     def get_required_plugins(self, plugin_id: str) -> List[str]:
         plugin = self.plugins.get(plugin_id)

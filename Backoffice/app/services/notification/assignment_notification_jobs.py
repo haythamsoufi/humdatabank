@@ -20,7 +20,6 @@ takes minutes, so it runs outside the request. This module makes that work *obse
 from __future__ import annotations
 
 import logging
-import time
 import uuid
 from datetime import timedelta
 from typing import Any, Dict, Iterable, List, Optional
@@ -34,15 +33,12 @@ logger = logging.getLogger(__name__)
 
 JOB_TYPE = "assignments.notify_created"
 ITEM_ENTITY_TYPE = "assignment_entity_status"
-RETENTION_DAYS = 30
 RECENT_FAILURE_WINDOW_HOURS = 48
 RESUME_MIN_AGE_SECONDS = 30
 
 ACTIVE_STATUSES = ("queued", "running", "cancel_requested")
 _ACTIVE_ITEM_STATUSES = ("queued", "downloading", "processing")
 _MAX_ERROR_LENGTH = 600
-
-_last_cleanup_ts = 0.0
 
 # The runner's generic wording refers to "re-running", which is not an option here.
 _RUNNER_STALE_ERRORS = (
@@ -163,7 +159,7 @@ def start_assignment_notification_job(job_id: str) -> None:
     Start the worker for *job_id*. Register via ``register_post_commit`` so the job rows are
     committed (and visible to the worker's own session) first. Runs inline under TESTING.
     """
-    from app.services.ai.ai_job_runner import start_ai_job_thread
+    from app.services.platform.background_jobs.runner import start_ai_job_thread
 
     app = current_app._get_current_object()
     if app.config.get("TESTING"):
@@ -178,7 +174,7 @@ def start_assignment_notification_job(job_id: str) -> None:
 
 def run_assignment_notification_job(app, job_id: str) -> None:
     """Blocking worker body (runs inside the background thread)."""
-    from app.services.ai.ai_job_runner import run_ai_job
+    from app.services.platform.background_jobs.runner import run_ai_job
 
     run_ai_job(
         app,
@@ -192,7 +188,7 @@ def run_assignment_notification_job(app, job_id: str) -> None:
 def mark_job_failed(job_id: str, error: str) -> None:
     """Fail a job (and every unfinished item) using an isolated session."""
     from app.models import AIJob
-    from app.services.ai.ai_job_runner import _isolated_job_session
+    from app.services.platform.background_jobs.runner import _isolated_job_session
 
     try:
         with _isolated_job_session() as session:
@@ -227,7 +223,7 @@ def _process_item(app, *, job_id: str, item_id: int) -> None:
 def _notify_one_entity(job_id: str, item_id: int) -> None:
     from app.models import AIJob, AIJobItem
     from app.models.assignments import AssignmentEntityStatus
-    from app.services.ai.ai_job_runner import job_cancel_requested
+    from app.services.platform.background_jobs.runner import job_cancel_requested
     from app.services.notification.core import notify_assignment_created
     from app.services.organization.entity_service import EntityService
 
@@ -449,35 +445,22 @@ def serialize_job(job, *, include_items: bool = False) -> Dict[str, Any]:
 
 
 def resume_orphaned_jobs(app) -> None:
-    """
-    Reconcile stale state and restart workers for jobs whose worker died (app restart/crash).
-    Safe to call often: the runner's advisory lock prevents duplicate runners.
-    """
-    from app.models import AIJob
-    from app.services.ai.ai_job_runner import ensure_ai_job_running
+    """Resume every registered background job whose worker died, including assignment mail.
 
-    cutoff = utcnow() - timedelta(seconds=RESUME_MIN_AGE_SECONDS)
-    try:
-        jobs = AIJob.query.filter(
-            AIJob.job_type == JOB_TYPE,
-            AIJob.status.in_(ACTIVE_STATUSES),
-            AIJob.created_at < cutoff,
-        ).all()
-        for job in jobs:
-            try:
-                ensure_ai_job_running(app, str(job.id), run_assignment_notification_job)
-            except Exception:
-                db.session.rollback()
-                logger.exception("Could not reconcile assignment notification job %s", job.id)
-    except Exception:
-        db.session.rollback()
-        logger.exception("Could not resume assignment notification jobs")
+    Kept under this name because the Communication Center calls it on page load.
+    The runner's advisory lock prevents duplicate runners.
+    """
+    from app.services.platform.background_jobs.resume import resume_orphaned_jobs as resume_all
+
+    resume_all(app, min_age_seconds=RESUME_MIN_AGE_SECONDS)
 
 
 def list_jobs(limit: int = 20) -> List[Dict[str, Any]]:
     from app.models import AIJob
 
-    _maybe_cleanup_old_jobs()
+    from app.services.platform.background_jobs.cleanup import maybe_cleanup_expired_jobs
+
+    maybe_cleanup_expired_jobs()
     jobs = (
         AIJob.query.filter(AIJob.job_type == JOB_TYPE)
         .order_by(AIJob.created_at.desc())
@@ -516,7 +499,7 @@ def get_banner_summary() -> Dict[str, int]:
 def request_cancel(job_id: str) -> bool:
     """Ask a running job to stop before the remaining entities are notified."""
     from app.models import AIJob, AIJobItem
-    from app.services.ai.ai_job_runner import signal_job_cancel
+    from app.services.platform.background_jobs.runner import signal_job_cancel
 
     job = get_job(job_id)
     if job is None or _status_str(job.status) not in ("queued", "running"):
@@ -525,7 +508,7 @@ def request_cancel(job_id: str) -> bool:
     db.session.commit()
     signal_job_cancel(str(job_id))
     # No live runner (e.g. the worker died): finish the cancellation right away.
-    from app.services.ai.ai_job_runner import is_job_thread_alive
+    from app.services.platform.background_jobs.runner import is_job_thread_alive
 
     if not is_job_thread_alive(str(job_id)):
         db.session.query(AIJobItem).filter(
@@ -554,28 +537,23 @@ def dismiss_job(job_id: str) -> bool:
     return True
 
 
-def _maybe_cleanup_old_jobs() -> None:
-    """Delete finished jobs past the retention window (throttled; best effort)."""
-    global _last_cleanup_ts
-    now = time.time()
-    if now - _last_cleanup_ts < 3600:
-        return
-    _last_cleanup_ts = now
-    from app.models import AIJob
-    from app.services.ai.ai_job_runner import _isolated_job_session
+def register_assignment_notification_job_type() -> None:
+    """Register the assignment-mail job. Called from the core job-type bootstrap."""
+    from app.services.platform.background_jobs.registry import (
+        ASSIGNMENT_NOTIFY_TTL_SECONDS,
+        JobTypeSpec,
+        register_job_type,
+    )
 
-    cutoff = utcnow() - timedelta(days=RETENTION_DAYS)
-    try:
-        with _isolated_job_session() as session:
-            for job in (
-                session.query(AIJob)
-                .filter(
-                    AIJob.job_type == JOB_TYPE,
-                    AIJob.status.in_(("completed", "failed", "cancelled")),
-                    AIJob.created_at < cutoff,
-                )
-                .all()
-            ):
-                session.delete(job)
-    except Exception:
-        logger.exception("Could not clean up old assignment notification jobs")
+    register_job_type(
+        JobTypeSpec(
+            job_type=JOB_TYPE,
+            domain="assignments",
+            runner=run_assignment_notification_job,
+            ttl_seconds=ASSIGNMENT_NOTIFY_TTL_SECONDS,
+            stale_seconds_default=180,
+            concurrency_config_keys=("ASSIGNMENT_NOTIFY_CONCURRENCY",),
+            default_concurrency=1,
+        ),
+        replace=True,
+    )

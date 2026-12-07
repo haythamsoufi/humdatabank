@@ -43,7 +43,7 @@ from app.routes.ai_documents.helpers import (
     _download_ifrc_document,
     _summarize_processing_error,
 )
-from app.services.ai.ai_job_runner import job_cancel_requested, run_ai_job, signal_job_cancel
+from app.services.platform.background_jobs.runner import job_cancel_requested, run_ai_job, signal_job_cancel
 from app.routes.ai_documents.upload import _process_document_sync, _run_import_process_in_thread
 from plugins.upr.documents.documents_gallery import catalogue_year_and_date
 
@@ -957,7 +957,7 @@ def import_ifrc_api_documents_bulk():
 
         db.session.commit()
 
-        from app.services.ai.ai_job_runner import start_ai_job_thread
+        from app.services.platform.background_jobs.runner import start_ai_job_thread
 
         start_ai_job_thread(current_app._get_current_object(), job_id, _run_ifrc_bulk_import_job)
 
@@ -979,7 +979,7 @@ def import_ifrc_api_documents_bulk():
 def import_ifrc_bulk_status(job_id: str):
     """Return job + item statuses for a bulk IFRC import."""
     try:
-        from app.services.ai.ai_job_runner import ensure_ai_job_running
+        from app.services.platform.background_jobs.runner import ensure_ai_job_running
 
         ensure_ai_job_running(current_app._get_current_object(), job_id, _run_ifrc_bulk_import_job)
 

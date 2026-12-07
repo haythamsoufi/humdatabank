@@ -96,7 +96,7 @@ dependencies:
   quick_actions: ^1.1.0
   flutter_map: ^8.2.2
   latlong2: ^0.9.1
-  html: ^0.15.6
+  html: ^0.15.7
 
   # Animations & visual polish
   # flutter_animate: declarative chained animations (.animate().fadeIn().slideY())

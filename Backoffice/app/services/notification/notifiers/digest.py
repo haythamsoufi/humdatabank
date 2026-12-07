@@ -149,7 +149,11 @@ def queue_user_added_to_countries_notification(user_id, country_ids) -> None:
     ids = list(dict.fromkeys(int(cid) for cid in (country_ids or []) if cid is not None))
     if not user_id or not ids:
         return
-    from app.utils.database.transactions import register_post_commit
+    try:
+        from app.utils.database.transactions import register_post_commit
+    except ModuleNotFoundError:
+        # Hotfix/production still has this helper at the pre-split path.
+        from app.utils.transactions import register_post_commit
 
     register_post_commit(_notify_user_added_to_countries_after_commit, int(user_id), ids)
 

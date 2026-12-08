@@ -79,6 +79,8 @@ azure_webapp.local.env
 *.backup
 *.backup.*
 database_dump.backup
+# pg_restore --list files and logs written by the local restore_database.ps1
+/restore-logs/
 Backoffice/test_results.xml
 test_results.xml
 

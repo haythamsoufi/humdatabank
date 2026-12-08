@@ -486,17 +486,22 @@ def document_admin_file_url(row: Dict[str, Any]) -> str:
     """File address carried on the DocumentAdmin row.
 
     ``Migrationlink`` is that address. It is not a second catalog call, and
-    ``NewName`` is not expanded into a path. A YouTube ``Link`` is used only
-    when ``Migrationlink`` is empty.
+    ``NewName`` is not expanded into a path. Video rows also carry a placeholder
+    ``Migrationlink`` (``documents/noiso/<title>``); their real address is the
+    YouTube ``Link``, which is what the cover image is generated from.
     """
     migration = row.get("Migrationlink") if isinstance(row.get("Migrationlink"), str) else ""
     migration = migration.strip()
-    if migration:
-        return migration
     link = row.get("Link") if isinstance(row.get("Link"), str) else ""
     link = link.strip()
     lowered = link.casefold()
-    if link and ("youtube.com" in lowered or "youtu.be" in lowered):
+    youtube = bool(link) and ("youtube.com" in lowered or "youtu.be" in lowered)
+    doc_type = (row.get("DocumentType") or "").strip()
+    if youtube and doc_type in {"FrontendVideo", "VideoGuide"}:
+        return link
+    if migration:
+        return migration
+    if youtube:
         return link
     return ""
 
@@ -505,8 +510,9 @@ def normalize_document_admin_record(row: Dict[str, Any]) -> Dict[str, Any]:
     """Map one DocumentAdmin row onto the catalog shape the importer already uses.
 
     ``Ns`` is the donor code (``DAO001``) and ``Iso`` is ISO3, so import keys
-    stay stable. ``url`` is ``Migrationlink``, or a YouTube ``Link`` when that
-    is empty. ``is_public`` is still decided from ``Public``.
+    stay stable.     ``url`` is ``Migrationlink``, or a YouTube ``Link`` when that
+    is empty. Video types use the YouTube ``Link`` even when a placeholder
+    ``Migrationlink`` is present. ``is_public`` is still decided from ``Public``.
     """
     public = row.get("Public")
     code = fdrs_public_code(public)

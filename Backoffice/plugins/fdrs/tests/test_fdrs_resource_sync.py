@@ -87,6 +87,66 @@ def test_plan_keeps_existing_files_and_lists_databank_only_copies():
     assert {action["resource_id"] for action in plan["sync"]} == {3, None}
 
 
+def test_video_placeholder_stays_on_the_original_resource():
+    """A YouTube link updates the publication that still has the placeholder address.
+
+    The extra copy created when those addresses did not match is retired.
+    """
+    docs = [
+        _doc("FrontendVideo", "FDRS - User Guide", "https://youtu.be/s8gWS22wpro", "en"),
+        _doc("FrontendVideo", "FDRS - User Guide ES", "https://youtu.be/6woMcxf7S4Q", "es"),
+        _doc("VideoGuide", "FDRS - User Guide FR", "https://youtu.be/abcdefghijk", "fr"),
+        _doc("FrontendVideo", "FDRS - User Guide AR", "https://youtu.be/bbbbbbbbbbb", "ar"),
+    ]
+    stored = [
+        StoredTranslation(8, "FDRS User Guide", "publication", "Frontend Video", "en", "", "https://data-api.ifrc.org/documents/noiso/FDRS - User Guide"),
+        StoredTranslation(8, "FDRS User Guide", "publication", "Frontend Video", "es", "", "https://data-api.ifrc.org/documents/noiso/FDRS - User Guide ES"),
+        StoredTranslation(8, "FDRS User Guide", "publication", "Frontend Video", "fr", "", "https://data-api.ifrc.org/documents/noiso/FDRS - User Guide FR"),
+        StoredTranslation(21, "FDRS User Guide", "publication", "Frontend Video", "en", "", "https://youtu.be/s8gWS22wpro"),
+        StoredTranslation(21, "FDRS User Guide", "publication", "Frontend Video", "ar", "", "https://youtu.be/bbbbbbbbbbb"),
+    ]
+    plan = build_plan(docs, stored)
+    action = next(row for row in plan["sync"] if row["resource_id"] == 8)
+    assert action["title"] == "FDRS - User Guide"
+    assert plan["create_resources"] == 0
+    assert plan["retire_resource_ids"] == [21]
+    assert {row["language"] for row in action["files"]} == {"en", "es", "fr", "ar"}
+    assert all(row["resource_id"] != 21 for row in plan["only_databank_files"])
+
+
+def test_playlist_watch_link_does_not_match_the_same_video_without_a_list():
+    from plugins.fdrs.services.fdrs_resource_sync import canonical_url
+
+    video = canonical_url("https://youtu.be/s8gWS22wpro")
+    playlist = canonical_url(
+        "https://www.youtube.com/watch?v=s8gWS22wpro&list=PLf2g_NkFyyv6_tXhWfA71vHfW7ZS8LFpz"
+    )
+    assert video == "youtube:s8gWS22wpro"
+    assert playlist == "youtube:s8gWS22wpro:PLf2g_NkFyyv6_tXhWfA71vHfW7ZS8LFpz"
+    assert video != playlist
+
+
+def test_parse_catalog_skips_thumbnail_documents():
+    from plugins.fdrs.services.fdrs_resource_sync import parse_catalog
+
+    docs = parse_catalog([
+        {
+            "document_type": "Thumbnail",
+            "name": "EveryoneCounts2026_EN_thumb.png",
+            "url": "https://data-api.ifrc.org/t.png",
+            "LangCode": "en",
+            "year": 2026,
+        },
+        {
+            "document_type": "Analysis",
+            "name": "Quality of Data Methodology and Documentation.pdf",
+            "url": "https://data-api.ifrc.org/q.pdf",
+            "LangCode": "en",
+        },
+    ])
+    assert [doc.name for doc in docs] == ["Quality of Data Methodology and Documentation.pdf"]
+
+
 def test_global_catalog_comes_from_document_admin_only(monkeypatch):
     from plugins.fdrs.scripts_path import ensure_fdrs_scripts_in_path
     from plugins.fdrs.services import fdrs_resource_sync as sync

@@ -253,8 +253,7 @@ def _coerce_value(raw: Any) -> Optional[str]:
     except InvalidOperation:
         pass
 
-    if len(s) > 255:
-        return s[:255]
+    # form_data.value is TEXT. Section comments are longer than the old VARCHAR(255).
     return s if s else None
 
 

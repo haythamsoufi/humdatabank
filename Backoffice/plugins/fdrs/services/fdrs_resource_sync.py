@@ -28,6 +28,7 @@ _LANG_WORDS = {"en", "fr", "es", "ar", "sp", "english", "french", "spanish", "ar
 _LANG_ALIASES = {"sp": "es"}
 _DUP_SUFFIX_RE = re.compile(r"(?:\(\d+\)|_[1-9]\d?)$")
 _YOUTUBE_HOSTS = {"youtu.be", "www.youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com"}
+_VIDEO_SUBCATEGORIES = {"frontend video", "video guide"}
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,12 @@ def _is_youtube(url: str) -> bool:
     return host in _YOUTUBE_HOSTS
 
 
+def _stored_is_video(row: StoredTranslation) -> bool:
+    """A Manage Resources row that is a Frontend or Video Guide publication."""
+    subcategory = (row.subcategory or "").casefold()
+    return subcategory in _VIDEO_SUBCATEGORIES or _is_youtube(row.external_url)
+
+
 def canonical_url(url: str) -> str:
     """Identity for a file URL or a YouTube link."""
     raw = (url or "").strip()
@@ -99,8 +106,13 @@ def canonical_url(url: str) -> str:
             video_id = urllib.parse.parse_qs(parts.query).get("v", [""])[0]
             if not video_id and parts.path.startswith("/embed/"):
                 video_id = parts.path.split("/")[2] if len(parts.path.split("/")) > 2 else ""
+        playlist_id = urllib.parse.parse_qs(parts.query).get("list", [""])[0]
+        if video_id and playlist_id.startswith("PL"):
+            return f"youtube:{video_id}:{playlist_id}"
         if video_id:
             return f"youtube:{video_id}"
+        if playlist_id.startswith("PL"):
+            return f"youtube-playlist:{playlist_id}"
     path = urllib.parse.unquote(parts.path or "").casefold()
     return f"{host}{path}"
 
@@ -146,6 +158,10 @@ def parse_catalog(rows: Any) -> list[FdrsResourceDoc]:
             continue
         url = (row.get("url") or "").strip()
         name = (row.get("name") or "").strip()
+        document_type = (row.get("document_type") or "DocumentGuide").strip() or "DocumentGuide"
+        # Cover images are their own catalog rows. The publication already stores that image.
+        if document_type.casefold() == "thumbnail":
+            continue
         if not url or not name:
             continue
         year_raw = row.get("year")
@@ -154,7 +170,7 @@ def parse_catalog(rows: Any) -> list[FdrsResourceDoc]:
         except (TypeError, ValueError):
             year = None
         docs.append(FdrsResourceDoc(
-            document_type=(row.get("document_type") or "DocumentGuide").strip() or "DocumentGuide",
+            document_type=document_type,
             year=year,
             language=normalize_language(row.get("LangCode")),
             name=name,
@@ -245,9 +261,10 @@ def build_plan(
     catalog = list(docs)
     deduped, skipped = dedupe_documents(catalog)
     groups = group_documents(deduped)
+    stored_rows = list(stored)
     by_filename = {}
     by_url = {}
-    for row in stored:
+    for row in stored_rows:
         if row.filename:
             by_filename.setdefault(normalize_filename(row.filename), row)
         if row.external_url:
@@ -259,23 +276,41 @@ def build_plan(
     to_sync: list[dict[str, Any]] = []
     matched_filenames: set[str] = set()
     matched_urls: set[str] = set()
+    # The first sync stored a placeholder file address. A later sync that uses
+    # the YouTube link must update that same publication, and drop the extra
+    # copy created when the address no longer matched.
+    by_video_stem: dict[str, list[int]] = {}
+    for row in stored_rows:
+        if not _stored_is_video(row):
+            continue
+        stem = _content_stem(row.resource_title)
+        if not stem:
+            continue
+        ids = by_video_stem.setdefault(stem, [])
+        if row.resource_id not in ids:
+            ids.append(row.resource_id)
+    retire_pairs: dict[int, int] = {}
 
     for group in groups:
         hits: list[StoredTranslation] = []
         pending: list[FdrsResourceDoc] = []
+        video_ids: list[int] = []
+        if group.docs and group.docs[0].is_video:
+            video_ids = list(by_video_stem.get(group.key[1], []))
         for doc in group.docs:
             if doc.is_video:
                 found = by_url.get(canonical_url(doc.url))
+                if found is not None and found.resource_id not in video_ids:
+                    video_ids.append(found.resource_id)
             else:
                 found = by_filename.get(normalize_filename(doc.name))
+            if doc.is_video:
+                continue
             if found is None:
                 pending.append(doc)
                 continue
             hits.append(found)
-            if doc.is_video:
-                matched_urls.add(canonical_url(doc.url))
-            else:
-                matched_filenames.add(normalize_filename(doc.name))
+            matched_filenames.add(normalize_filename(doc.name))
             file_rows.append({
                 "status": "in_databank",
                 "type": doc.document_type,
@@ -285,7 +320,30 @@ def build_plan(
                 "databank_id": found.resource_id,
                 "databank_title": found.resource_title,
             })
-        resource_id = hits[0].resource_id if hits else None
+        if video_ids:
+            resource_id = min(video_ids)
+            kept = next(row for row in stored_rows if row.resource_id == resource_id)
+            for extra_id in video_ids:
+                if extra_id != resource_id:
+                    retire_pairs[extra_id] = resource_id
+            for row in stored_rows:
+                if row.resource_id in video_ids and row.external_url:
+                    matched_urls.add(canonical_url(row.external_url))
+            for doc in group.docs:
+                matched_urls.add(canonical_url(doc.url))
+                file_rows.append({
+                    "status": "in_databank",
+                    "type": doc.document_type,
+                    "year": doc.year,
+                    "language": doc.language,
+                    "name": doc.name,
+                    "databank_id": resource_id,
+                    "databank_title": kept.resource_title,
+                })
+        else:
+            resource_id = hits[0].resource_id if hits else None
+            if group.key[0] == "video":
+                pending = list(group.docs)
         for doc in pending:
             file_rows.append({
                 "status": "missing",
@@ -329,7 +387,9 @@ def build_plan(
             to_attach.append(narrowed)
 
     only_databank = []
-    for row in stored:
+    for row in stored_rows:
+        if row.resource_id in retire_pairs:
+            continue
         filename_key = normalize_filename(row.filename) if row.filename else ""
         url_key = canonical_url(row.external_url) if row.external_url else ""
         if filename_key and filename_key in matched_filenames:
@@ -362,6 +422,11 @@ def build_plan(
         "create": to_create,
         "attach": to_attach,
         "sync": to_sync,
+        "retire_resource_ids": sorted(retire_pairs),
+        "retire": [
+            {"id": extra_id, "keep_id": keep_id}
+            for extra_id, keep_id in sorted(retire_pairs.items())
+        ],
         "skipped_duplicates": [
             {"type": doc.document_type, "language": doc.language, "name": doc.name}
             for doc in skipped
@@ -386,11 +451,10 @@ def publication_date_for_catalog_year(year: Any) -> Optional[date]:
 
 def fetch_global_catalog(base_url: str, api_key: str, *, timeout: int = 180) -> list[dict[str, Any]]:
     """Global FDRS documents from ``GET /api/DocumentAdmin``. The key is not logged."""
-    from fdrs_sync_constants import fdrs_document_type_is_global
-
     from plugins.fdrs.scripts_path import ensure_fdrs_scripts_in_path
 
     ensure_fdrs_scripts_in_path()
+    from fdrs_sync_constants import fdrs_document_type_is_global
     from fdrs_documents_sync import fetch_fdrs_documents_api
 
     return [
@@ -458,7 +522,14 @@ def _store_external_url(translation, url: str) -> None:
     from app.extensions import db
     from sqlalchemy import text
 
-    cleaned = (url or "").strip()[:1000]
+    cleaned = (url or "").strip()
+    try:
+        from app.services.content.thumbnail_service import ThumbnailService
+
+        cleaned = ThumbnailService.resolve_youtube_url_for_legacy_frontend(cleaned)
+    except Exception:
+        cleaned = (url or "").strip()
+    cleaned = cleaned[:1000]
     if hasattr(type(translation), "external_url"):
         translation.external_url = cleaned
     db.session.flush()
@@ -628,14 +699,62 @@ def apply_plan(plan: dict[str, Any]) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 — keep going and report the publication
             db.session.rollback()
             errors.append(f"{action.get('title')}: {exc}")
+
+    removed = _delete_resources(plan.get("retire") or [], storage, errors)
     return {
         "created": created,
         "attached": attached,
         "saved": saved,
         "repaired": repaired,
         "thumbnails": thumbnails,
+        "removed_duplicates": removed,
         "errors": errors,
     }
+
+
+def _delete_resources(retire: Iterable[dict[str, Any]], storage, errors: list[str]) -> list[dict[str, Any]]:
+    """Delete the extra copy of a video and keep a cover that was already stored."""
+    from app.extensions import db
+    from app.models.documents import Resource
+
+    removed: list[dict[str, Any]] = []
+    for item in retire:
+        resource = Resource.query.get(int(item["id"]))
+        if resource is None:
+            continue
+        keep = Resource.query.get(int(item["keep_id"])) if item.get("keep_id") else None
+        try:
+            if keep is not None:
+                kept_by_language = {row.language_code: row for row in keep.translations}
+                for translation in list(resource.translations):
+                    path = (translation.thumbnail_relative_path or "").strip()
+                    if not path or not storage.exists(storage.RESOURCES, path):
+                        continue
+                    target = kept_by_language.get(translation.language_code)
+                    if target is None:
+                        continue
+                    current = (target.thumbnail_relative_path or "").strip()
+                    if current and storage.exists(storage.RESOURCES, current):
+                        continue
+                    target.thumbnail_relative_path = translation.thumbnail_relative_path
+                    target.thumbnail_filename = translation.thumbnail_filename
+                    translation.thumbnail_relative_path = None
+                    translation.thumbnail_filename = None
+            for translation in list(resource.translations):
+                for path in (translation.file_relative_path, translation.thumbnail_relative_path):
+                    if not path:
+                        continue
+                    try:
+                        storage.delete(storage.RESOURCES, path)
+                    except Exception as exc:  # noqa: BLE001 — report and continue
+                        errors.append(f"{resource.default_title}: file delete {path}: {exc}")
+            removed.append({"id": resource.id, "title": resource.default_title, "kept_id": item.get("keep_id")})
+            db.session.delete(resource)
+            db.session.commit()
+        except Exception as exc:  # noqa: BLE001 — keep going and report the publication
+            db.session.rollback()
+            errors.append(f"{resource.default_title}: {exc}")
+    return removed
 
 
 def stored_translations_from_db() -> list[StoredTranslation]:

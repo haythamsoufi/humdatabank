@@ -54,6 +54,8 @@ from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Set
 from fdrs_sync_constants import (
     FDRS_NETWORK_SUPPORT_GIVEN_CODE_PREFIX,
     FDRS_NETWORK_SUPPORT_RECEIVED_CODE_PREFIX,
+    FDRS_SECTION_NOTE_KPI_CODES,
+    FDRS_YESNO_KPI_CODES,
     FdrsSyncCancelled,
     fdrs_kpi_has_data_availability_suffix,
     fdrs_kpi_strip_data_availability_suffix,
@@ -235,7 +237,7 @@ _BASE_KPI_FULL_CODES = frozenset({
     "h_gov_CHF", "f_gov_CHF", "ind_CHF", "corp_CHF", "found_CHF", "un_CHF",
     "pooled_f_CHF", "ngo_CHF", "si_CHF", "iga_CHF", "other_CHF",
     "KPI_incomeFromNSsLC_CHF", "ifrc_CHF", "icrc_CHF",
-})
+}) | FDRS_SECTION_NOTE_KPI_CODES | FDRS_YESNO_KPI_CODES
 
 # NewAgeGroups: AgeGroup -> New (from Power Query base64 compressed JSON)
 _NEW_AGE_GROUPS_B64 = (

@@ -58,6 +58,9 @@ def test_kpi_kind():
     assert kpi_kind("received_support1") == "network_support"
     assert kpi_kind("KPI_NSGS_WasSubmitted") == "workflow"
     assert kpi_kind("KPI_NSGS") == "workflow"
+    assert kpi_kind("KPI_Notes_NSFP") == "question"
+    assert kpi_kind("KPI_Notes_NSGS") == "question"
+    assert kpi_kind("KPI_Notes_NSR") == "question"
 
 
 def _snapshot_row(**kwargs):
@@ -143,7 +146,95 @@ def test_zero_value_is_a_reported_figure():
     assert points[0].detail == "reported value"
 
     blank = group_snapshot_to_points([_snapshot_row(Value="")])
-    assert blank[0].skip_reason == "main_value_empty_or_zero"
+    assert blank[0].skip_reason == "main_value_empty"
+
+
+def test_climate_yesno_is_not_a_climate_total_variant():
+    rows = build_fdrs_snapshot_rows([
+        {
+            "ISO3": "ROU",
+            "DonCode": "DRO001",
+            "year": 2022,
+            "KPI_code": "KPI_Climate_plastic",
+            "Value": "True",
+            "ImputedValue": None,
+            "State": 500,
+        },
+        {
+            "ISO3": "ROU",
+            "DonCode": "DRO001",
+            "year": 2022,
+            "KPI_code": "KPI_Climate_CPD",
+            "Value": "120",
+            "ImputedValue": None,
+            "State": 500,
+        },
+    ])
+    points = group_snapshot_to_points(rows)
+    by_kpi = {point.base_kpi: point for point in points}
+    assert set(by_kpi) == {"KPI_Climate_plastic", "KPI_Climate"}
+    assert by_kpi["KPI_Climate_plastic"].fdrs_value == "yes"
+    assert by_kpi["KPI_Climate_plastic"].skip_reason is None
+    assert str(by_kpi["KPI_Climate"].fdrs_value) == "120"
+    apply_mapping_skips(
+        points,
+        assignment_by_key={("2022", "ROU"): 9},
+        base_to_item_id={"KPI_Climate_plastic": 1701, "KPI_Climate": 947},
+    )
+    by_kpi["KPI_Climate_plastic"].databank = DatabankValue(value="yes")
+    attach_classification([by_kpi["KPI_Climate_plastic"]])
+    assert by_kpi["KPI_Climate_plastic"].status == STATUS_MATCHED
+    assert by_kpi["KPI_Climate_plastic"].detail == "reported value"
+
+
+def test_section_notes_stay_separate_and_keep_their_text():
+    rows = build_fdrs_snapshot_rows([
+        {
+            "ISO3": "AFG",
+            "DonCode": "DAF001",
+            "year": 2022,
+            "KPI_code": "KPI_Notes_NSFP",
+            "Value": "Headquarters only.",
+            "ImputedValue": None,
+            "State": 500,
+        },
+        {
+            "ISO3": "AFG",
+            "DonCode": "DAF001",
+            "year": 2022,
+            "KPI_code": "KPI_Notes_NSGS",
+            "Value": "Board note.",
+            "ImputedValue": None,
+            "State": 500,
+        },
+    ])
+    points = group_snapshot_to_points(rows)
+    by_kpi = {point.base_kpi: point for point in points}
+    assert set(by_kpi) == {"KPI_Notes_NSFP", "KPI_Notes_NSGS"}
+    assert by_kpi["KPI_Notes_NSFP"].fdrs_value == "Headquarters only."
+    assert by_kpi["KPI_Notes_NSFP"].kpi_code_used == "KPI_Notes_NSFP"
+    assert by_kpi["KPI_Notes_NSFP"].skip_reason is None
+    assert by_kpi["KPI_Notes_NSGS"].fdrs_value == "Board note."
+
+    apply_mapping_skips(
+        points,
+        assignment_by_key={("2022", "AFG"): 15},
+        base_to_item_id={"KPI_Notes_NSFP": 1601, "KPI_Notes_NSGS": 1600},
+    )
+    assert by_kpi["KPI_Notes_NSFP"].item_id == 1601
+    assert by_kpi["KPI_Notes_NSFP"].skip_reason is None
+    by_kpi["KPI_Notes_NSFP"].databank = DatabankValue(value="Headquarters only.")
+    attach_classification([by_kpi["KPI_Notes_NSFP"]])
+    assert by_kpi["KPI_Notes_NSFP"].status == STATUS_MATCHED
+    assert by_kpi["KPI_Notes_NSFP"].detail == "reported value"
+
+    missing_item = group_snapshot_to_points(rows[:1])
+    apply_mapping_skips(
+        missing_item,
+        assignment_by_key={("2022", "AFG"): 15},
+        base_to_item_id={},
+    )
+    assert missing_item[0].skip_reason == "no_form_item_for_template"
 
 
 def test_network_code_and_amount_stay_separate_points():

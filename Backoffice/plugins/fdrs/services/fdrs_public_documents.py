@@ -145,6 +145,10 @@ def _publication_entries(resource: Resource) -> list[dict[str, Any]]:
         year = dated_year or _year_from_labels(filename, title, resource.default_title)
         has_file = bool(translation and translation.file_relative_path)
         external_url = _translation_public_url(translation) or ""
+        if external_url and not has_file:
+            from app.services.content.thumbnail_service import ThumbnailService
+
+            external_url = ThumbnailService.resolve_youtube_url_for_legacy_frontend(external_url)
         description = (translation.description if translation else None) or resource.default_description
         thumb = translation if translation and translation.thumbnail_relative_path else None
         if thumb is None:

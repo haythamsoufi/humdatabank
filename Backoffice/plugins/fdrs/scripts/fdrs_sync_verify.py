@@ -28,10 +28,15 @@ from fdrs_sync_constants import (
     FDRS_NETWORK_SUPPORT_RECEIVED_COLUMN,
     FDRS_NETWORK_SUPPORT_RECEIVED_ITEM_ID,
     FDRS_QUESTION_KPI_TO_ITEM,
+    FDRS_SECTION_NOTE_KPI_CODES,
+    FDRS_YESNO_KPI_CODES,
+    FDRS_SECTION_NOTES,
     FDRS_SECTION_WORKFLOW_SPECS,
     fdrs_kpi_availability_value_truthy,
     fdrs_kpi_data_availability_kind,
     fdrs_kpi_has_data_availability_suffix,
+    fdrs_yesno_storage_value,
+    section_note_item_ids,
 )
 
 STATUS_MATCHED = "matched"
@@ -190,7 +195,7 @@ def kpi_kind(base_kpi: str) -> str:
     k = (base_kpi or "").strip()
     if not k:
         return KIND_OTHER
-    if k in FDRS_QUESTION_KPI_TO_ITEM:
+    if k in FDRS_QUESTION_KPI_TO_ITEM or k in FDRS_SECTION_NOTE_KPI_CODES:
         return KIND_QUESTION
     if k in FDRS_INCOME_KPI_TO_MATRIX_ROW or f"{k}_CHF" in FDRS_INCOME_KPI_TO_MATRIX_ROW:
         return KIND_INCOME
@@ -480,7 +485,7 @@ def build_point_from_group(rows: Sequence[Dict[str, Any]]) -> FdrsDataPoint:
     """Collapse raw FDRS snapshot rows that share (country, year, BaseKPI)."""
     from import_fdrs_form_data import (
         _data_availability_from_group_rows,
-        _main_value_empty_or_zero,
+        _main_value_empty,
         _normalize_question_value,
         _pick_imputed_value_for_base,
         _pick_total_row_for_base,
@@ -581,13 +586,18 @@ def build_point_from_group(rows: Sequence[Dict[str, Any]]) -> FdrsDataPoint:
         point.fdrs_state = picked.get("State")
         point.fdrs_value_status = (picked.get("ValueStatus") or "")
         if _blank(point.fdrs_value):
-            point.skip_reason = "main_value_empty_or_zero"
+            point.skip_reason = "main_value_empty"
         return point
 
     picked = _pick_total_row_for_base(list(included), base_kpi)
     point.kpi_code_used = _display_kpi_code((picked.get("KPI_code") or base_kpi).strip(), base_kpi)
     point.fdrs_value = picked.get("Value")
     point.fdrs_imputed_value = _pick_imputed_value_for_base(list(included), base_kpi)
+    if base_kpi in FDRS_YESNO_KPI_CODES:
+        if not _main_value_empty(point.fdrs_value):
+            point.fdrs_value = fdrs_yesno_storage_value(point.fdrs_value)
+        if not _main_value_empty(point.fdrs_imputed_value):
+            point.fdrs_imputed_value = fdrs_yesno_storage_value(point.fdrs_imputed_value)
     point.fdrs_state = picked.get("State")
     point.fdrs_value_status = (picked.get("ValueStatus") or "")
     if kind == KIND_INCOME:
@@ -598,14 +608,14 @@ def build_point_from_group(rows: Sequence[Dict[str, Any]]) -> FdrsDataPoint:
             point.matrix_cell = f"{row_label}_{FDRS_INCOME_SOURCES_MATRIX_COLUMN}"
             point.item_id = FDRS_INCOME_SOURCES_MATRIX_ITEM_ID
 
-    has_scalar = not _main_value_empty_or_zero(point.fdrs_value) or not _main_value_empty_or_zero(
+    has_scalar = not _main_value_empty(point.fdrs_value) or not _main_value_empty(
         point.fdrs_imputed_value
     )
     if not (dna or na or has_scalar):
         if point.kpi_code_used and _is_variant_kpi(point.kpi_code_used, base_kpi):
             point.skip_reason = "variant_or_disagg_only"
         else:
-            point.skip_reason = "main_value_empty_or_zero"
+            point.skip_reason = "main_value_empty"
     return point
 
 
@@ -636,7 +646,9 @@ def apply_mapping_skips(
     bank_codes = bank_kpi_codes or set()
     for point in points:
         if point.kind == KIND_QUESTION:
-            point.item_id = FDRS_QUESTION_KPI_TO_ITEM.get(point.base_kpi)
+            point.item_id = FDRS_QUESTION_KPI_TO_ITEM.get(point.base_kpi) or base_to_item_id.get(
+                point.base_kpi
+            )
         elif point.kind == KIND_INCOME:
             point.item_id = FDRS_INCOME_SOURCES_MATRIX_ITEM_ID
         elif point.kind == KIND_NETWORK and point.item_id is None:
@@ -658,7 +670,7 @@ def apply_mapping_skips(
         if point.skip_reason:
             continue
         if point.item_id is None:
-            if point.base_kpi in bank_codes:
+            if point.base_kpi in bank_codes or point.base_kpi in FDRS_SECTION_NOTE_KPI_CODES:
                 point.skip_reason = "no_form_item_for_template"
             else:
                 point.skip_reason = "no_indicator_bank_match"

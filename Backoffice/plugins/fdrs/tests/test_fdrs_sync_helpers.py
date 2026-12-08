@@ -61,7 +61,10 @@ from fdrs_data_fetcher import (  # noqa: E402
     _extract_fdrs_row_value,
     _fdrsdata_rows,
 )
-from fdrs_sync_constants import fdrs_kpi_data_availability_kind  # noqa: E402
+from fdrs_sync_constants import (  # noqa: E402
+    fdrs_kpi_data_availability_kind,
+    fdrs_section_note_item_stable_key,
+)
 from import_fdrs_form_data import (  # noqa: E402
     build_income_sources_matrix_rows,
     build_network_support_matrix_rows,
@@ -1551,6 +1554,71 @@ def test_build_ready_to_import_publishes_imputed_only_value_for_state_500():
     assert submitted["published_source"] == ""
 
 
+def test_climate_yesno_codes_stay_separate_and_store_yes_no():
+    _included, reason, _year, _tokens, base_kpi = _classify_fdrs_combined_row({
+        "KPI_code": "KPI_Climate_trees",
+        "Value": "True",
+        "year": 2022,
+    })
+    assert reason == ""
+    assert base_kpi == "KPI_Climate_trees"
+    rows = build_ready_to_import_from_new_pipeline(
+        [
+            {
+                "ISO3": "NAM",
+                "year": "2022",
+                "BaseKPI": "KPI_Climate_plastic",
+                "KPI_code": "KPI_Climate_plastic",
+                "Value": "False",
+                "State": 500,
+            }
+        ],
+        {},
+        [{"period_name": "2022", "iso3": "NAM", "assignment_entity_status_id": 42}],
+        [{"item_id": 1701, "bank_id": 616}],
+        [{"id": 616, "fdrs_kpi_code": "KPI_Climate_plastic"}],
+    )
+    assert len(rows) == 1
+    assert rows[0]["value"] == "no"
+    assert rows[0]["item_id"] == "1701"
+    assert rows[0]["published_value"] == "no"
+
+
+def test_section_note_code_is_its_own_base_kpi():
+    _included, reason, _year, _tokens, base_kpi = _classify_fdrs_combined_row({
+        "KPI_code": "KPI_Notes_NSR",
+        "Value": "No dedicated blood centre.",
+        "year": 2022,
+    })
+    assert reason == ""
+    assert base_kpi == "KPI_Notes_NSR"
+
+
+def test_build_ready_to_import_stores_section_note_text():
+    note = "The above data only refers to NS Headquarters."
+    stable_key = fdrs_section_note_item_stable_key("KPI_Notes_NSFP")
+    rows = build_ready_to_import_from_new_pipeline(
+        [
+            {
+                "ISO3": "AFG",
+                "year": "2022",
+                "BaseKPI": "KPI_Notes_NSFP",
+                "KPI_code": "KPI_Notes_NSFP",
+                "Value": note,
+                "State": 500,
+            }
+        ],
+        {},
+        [{"period_name": "2022", "iso3": "AFG", "assignment_entity_status_id": 42}],
+        [{"item_id": 1601, "bank_id": None, "stable_key": stable_key}],
+        [],
+    )
+    assert len(rows) == 1
+    assert rows[0]["value"] == note
+    assert rows[0]["item_id"] == "1601"
+    assert rows[0]["published_value"] == note
+
+
 def test_build_ready_to_import_keeps_numeric_zero():
     fdrs_data = [
         {
@@ -1862,6 +1930,28 @@ def test_normalize_document_admin_public_and_code_five():
         }
     )
     assert youtube["url"] == "https://www.youtube.com/watch?v=abc"
+
+    video_with_placeholder = normalize_document_admin_record(
+        {
+            "Name": "Sex, age and disability disaggregated data (SADDD)",
+            "DocumentType": "FrontendVideo",
+            "Public": 1,
+            "Link": "https://youtu.be/p7JOBPItKzY",
+            "Migrationlink": "https://data-api.ifrc.org/documents/noiso/Sex%2C%20age%20and%20disability",
+        }
+    )
+    assert video_with_placeholder["url"] == "https://youtu.be/p7JOBPItKzY"
+
+    guide_keeps_file = normalize_document_admin_record(
+        {
+            "Name": "FDRS User Guide 2024_EN.pdf",
+            "DocumentType": "DocumentGuide",
+            "Public": 1,
+            "Link": "https://youtu.be/s8gWS22wpro",
+            "Migrationlink": "https://data-api.ifrc.org/documents/noiso/FDRS%20User%20Guide%202024_EN.pdf",
+        }
+    )
+    assert guide_keeps_file["url"] == "https://data-api.ifrc.org/documents/noiso/FDRS%20User%20Guide%202024_EN.pdf"
 
     new_name_only = normalize_document_admin_record(
         {

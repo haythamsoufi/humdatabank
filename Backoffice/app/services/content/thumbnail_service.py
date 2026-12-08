@@ -338,6 +338,36 @@ class ThumbnailService:
         return None
 
     @staticmethod
+    def youtube_url_for_legacy_frontend(url: str, preview_video_id: str | None = None) -> str:
+        """Watch URL the data.ifrc.org player can turn into a thumbnail and an embed.
+
+        That client keeps an 11-character video id and drops every query string.
+        A playlist page has no video id, so the player becomes ``/embed/videoseries``
+        and the thumbnail request has an empty id. A watch URL keeps the preview
+        video and still names the playlist.
+        """
+        cleaned = (url or "").strip()
+        playlist_id = ThumbnailService.youtube_playlist_id(cleaned)
+        if not playlist_id:
+            return cleaned
+        video_id = (preview_video_id or "").strip() or ThumbnailService.youtube_video_id(cleaned) or ""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+            return cleaned
+        return f"https://www.youtube.com/watch?v={video_id}&list={playlist_id}"
+
+    @staticmethod
+    def resolve_youtube_url_for_legacy_frontend(url: str) -> str:
+        """Same as :meth:`youtube_url_for_legacy_frontend`, reading the preview id when needed."""
+        cleaned = (url or "").strip()
+        if ThumbnailService.youtube_video_id(cleaned) or not ThumbnailService.youtube_playlist_id(cleaned):
+            return ThumbnailService.youtube_url_for_legacy_frontend(cleaned)
+        preview = ThumbnailService._playlist_preview_url(cleaned) or ""
+        match = re.search(r"/vi/([A-Za-z0-9_-]{11})/", preview)
+        if not match:
+            return cleaned
+        return ThumbnailService.youtube_url_for_legacy_frontend(cleaned, match.group(1))
+
+    @staticmethod
     def _playlist_preview_url(page_url: str) -> Optional[str]:
         import json
         from urllib.parse import quote

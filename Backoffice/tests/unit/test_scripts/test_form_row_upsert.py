@@ -23,7 +23,7 @@ if _SCRIPTS_IMPORTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_IMPORTS_DIR)
 
 import form_row_upsert as form_row_upsert_mod  # noqa: E402
-from form_row_upsert import upsert_form_data_rows  # noqa: E402
+from form_row_upsert import _coerce_value, upsert_form_data_rows  # noqa: E402
 
 from app.models.forms import FormData  # noqa: E402
 from tests.factories import (  # noqa: E402
@@ -34,6 +34,12 @@ from tests.factories import (  # noqa: E402
 )
 
 pytestmark = [pytest.mark.unit]
+
+
+def test_coerce_value_keeps_long_text():
+    note = "x" * 400
+    assert _coerce_value(note) == note
+    assert _coerce_value("  12  ") == "12"
 
 
 def _make_aes_and_item(db_session):

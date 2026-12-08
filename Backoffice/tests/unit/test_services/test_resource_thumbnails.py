@@ -33,6 +33,21 @@ def test_youtube_id_accepts_short_and_watch_links():
     ) == "PLf2g_NkFyyv6_tXhWfA71vHfW7ZS8LFpz"
 
 
+def test_playlist_becomes_a_watch_link_the_public_site_can_embed():
+    from app.services.content.thumbnail_service import ThumbnailService
+
+    playlist = "https://www.youtube.com/playlist?list=PLf2g_NkFyyv6_tXhWfA71vHfW7ZS8LFpz"
+    assert ThumbnailService.youtube_url_for_legacy_frontend(playlist) == playlist
+    rewritten = ThumbnailService.youtube_url_for_legacy_frontend(playlist, "s8gWS22wpro")
+    assert rewritten == (
+        "https://www.youtube.com/watch?v=s8gWS22wpro&list=PLf2g_NkFyyv6_tXhWfA71vHfW7ZS8LFpz"
+    )
+    assert ThumbnailService.youtube_video_id(rewritten) == "s8gWS22wpro"
+    assert ThumbnailService.youtube_url_for_legacy_frontend("https://youtu.be/s8gWS22wpro") == (
+        "https://youtu.be/s8gWS22wpro"
+    )
+
+
 def test_word_file_uses_its_embedded_picture(app):
     from app.services.content.thumbnail_service import ThumbnailService
 

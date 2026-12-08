@@ -39,7 +39,11 @@ from fdrs_data_fetcher import (  # noqa: E402
     DEFAULT_FDRS_YEARS_START,
     build_fdrs_table,
 )
-from fdrs_sync_constants import FdrsSyncCancelled  # noqa: E402
+from fdrs_sync_constants import (  # noqa: E402
+    FDRS_SECTION_NOTES,
+    FdrsSyncCancelled,
+    section_note_item_ids,
+)
 from fdrs_sync_verify import (  # noqa: E402
     DATA_POINT_COLUMNS,
     KPI_COVERAGE_COLUMNS,
@@ -149,7 +153,11 @@ def _load_databank_lookups(template_id: int = FDRS_TEMPLATE_ID) -> Tuple[
     for r in assignment_rows:
         assignment_by_key[(r["period_name"], r["iso3"])] = int(r["assignment_entity_status_id"])
 
-    bank_to_item: Dict[int, int] = {int(r["bank_id"]): int(r["item_id"]) for r in form_item_rows}
+    bank_to_item: Dict[int, int] = {
+        int(r["bank_id"]): int(r["item_id"])
+        for r in form_item_rows
+        if r.get("bank_id") is not None and r.get("item_id") is not None
+    }
     base_to_item_id: Dict[str, int] = {}
     bank_kpi_codes: set = set()
     kpi_names: Dict[str, str] = {}
@@ -165,6 +173,9 @@ def _load_databank_lookups(template_id: int = FDRS_TEMPLATE_ID) -> Tuple[
         item_id = bank_to_item.get(bank_id)
         if item_id is not None:
             base_to_item_id[code] = item_id
+    base_to_item_id.update(section_note_item_ids(form_item_rows))
+    for spec in FDRS_SECTION_NOTES:
+        kpi_names.setdefault(spec["kpi"], spec["label"])
 
     country_names: Dict[str, str] = {}
     for iso3, name in db.session.query(Country.iso3, Country.name).all():

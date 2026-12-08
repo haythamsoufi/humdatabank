@@ -8,6 +8,7 @@ KPI / document type → form_item_id links that are not resolved via indicator b
 from form_row_upsert import ImportRowsCancelled as FdrsSyncCancelled  # noqa: E402
 
 
+import uuid
 from typing import Any, Optional
 
 from plugins.fdrs.data_quality.fdrs_v1_catalog import INCOME_SOURCE_KPI_CODES
@@ -71,7 +72,9 @@ def fdrs_kpi_availability_value_truthy(val: Any) -> bool:
 FDRS_INCOME_SOURCES_MATRIX_ITEM_ID = 943
 FDRS_INCOME_SOURCES_MATRIX_COLUMN = "Funding"
 
-# Question KPIs → form_item_id (no indicator bank row)
+# Question KPIs → form_item_id (no indicator bank row).
+# Section comments are not in this map: their item ids differ per database.
+# They are resolved from FDRS_SECTION_NOTES stable keys.
 FDRS_QUESTION_KPI_TO_ITEM = {
     "KPI_pr_sex": 924,
     "KPI_sg_sex": 934,
@@ -79,6 +82,84 @@ FDRS_QUESTION_KPI_TO_ITEM = {
     "KPI_StartDate": 928,
     "KPI_EndDate": 937,
 }
+
+# Yes/no indicators whose code is longer than the first two tokens.
+# They are sub-items of KPI_Climate, not sex/age breakdowns of that total.
+FDRS_YESNO_KPI_CODES = frozenset({
+    "KPI_Climate_trees",
+    "KPI_Climate_plastic",
+})
+
+
+def fdrs_yesno_storage_value(val: Any) -> str:
+    """Map an FDRS logical answer to the yes/no stored by the entry form."""
+    if val is None:
+        return ""
+    if isinstance(val, bool):
+        return "yes" if val else "no"
+    text = str(val).strip()
+    if not text:
+        return ""
+    lowered = text.lower()
+    if lowered in ("1", "true", "yes", "y"):
+        return "yes"
+    if lowered in ("0", "false", "no", "n"):
+        return "no"
+    return text
+
+# Keep in sync with migrations/versions/add_fdrs_section_note_items.py.
+# uuid5 so every database inserts the same stable_key.
+FDRS_SECTION_NOTE_KEY_NAMESPACE = uuid.UUID("c3a91e4b-7d2f-4e8a-9b16-5f0d8a2c6e71")
+FDRS_SECTION_NOTE_SECTION_NAME = "Comments"
+FDRS_SECTION_NOTES = (
+    {
+        "kpi": "KPI_Notes_NSGS",
+        "page_name": "NS Governance & Structure",
+        "label": "Comments and feedback for section 1: 'Governance and Structure'",
+    },
+    {
+        "kpi": "KPI_Notes_NSFP",
+        "page_name": "NS Finance & Partnerships",
+        "label": "Comments and feedback for section 2: 'Finance and Partnerships'",
+    },
+    {
+        "kpi": "KPI_Notes_NSR",
+        "page_name": "NS Reach",
+        "label": "Comments and feedback for section 3: 'Reach'",
+    },
+)
+FDRS_SECTION_NOTE_KPI_CODES = frozenset(spec["kpi"] for spec in FDRS_SECTION_NOTES)
+
+
+def fdrs_section_note_item_stable_key(kpi: str) -> str:
+    """Published form_item.stable_key for one section-comment KPI."""
+    return str(uuid.uuid5(FDRS_SECTION_NOTE_KEY_NAMESPACE, f"fdrs-section-note:{kpi}"))
+
+
+def fdrs_section_note_section_stable_key(kpi: str) -> str:
+    """Published form_section.stable_key for the Comments section of one page."""
+    return str(uuid.uuid5(FDRS_SECTION_NOTE_KEY_NAMESPACE, f"fdrs-section-note-section:{kpi}"))
+
+
+FDRS_SECTION_NOTE_ITEM_STABLE_KEYS = frozenset(
+    fdrs_section_note_item_stable_key(spec["kpi"]) for spec in FDRS_SECTION_NOTES
+)
+
+
+def section_note_item_ids(form_item_rows) -> dict:
+    """Map section-comment KPIs to form_item ids using stable_key on the loaded rows."""
+    by_key = {}
+    for row in form_item_rows or []:
+        key = str((row or {}).get("stable_key") or "").strip()
+        item_id = (row or {}).get("item_id")
+        if key and item_id is not None:
+            by_key[key] = int(item_id)
+    out = {}
+    for spec in FDRS_SECTION_NOTES:
+        item_id = by_key.get(fdrs_section_note_item_stable_key(spec["kpi"]))
+        if item_id is not None:
+            out[spec["kpi"]] = item_id
+    return out
 
 # FDRS income-source KPI (BaseKPI) → Income Sources matrix row label (item 943)
 FDRS_INCOME_KPI_TO_MATRIX_ROW = {
@@ -110,7 +191,9 @@ FDRS_DOCUMENT_TYPE_TO_ITEM = {
     "Our Unaudited Financial Statement": 1310,
 }
 
-# Global publication types from ``isglobal=true`` / Manage Resources sync — not NS library rows.
+# Global catalog types — not National Society library rows.
+# ``Thumbnail`` stays here so country import ignores cover-image files. Resource sync
+# does not publish them; the cover already belongs to the main document.
 FDRS_DOCUMENT_GLOBAL_TYPES = frozenset(
     {
         "EveryoneCounts",

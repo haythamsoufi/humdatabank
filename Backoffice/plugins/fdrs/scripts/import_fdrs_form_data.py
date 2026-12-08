@@ -51,7 +51,7 @@ Options:
     - Why was a BaseKPI or KPI_code not imported?
       Use --snapshot-excel to get fdrs_raw_snapshot.xlsx. Each row has original KPI_code, BaseKPI,
       import_status (imported | filtered_out), and import_filter_reason (e.g. no_indicator_bank_match,
-      no_form_item_for_template, no_assignment_entity_status_id, main_value_empty_or_zero,
+      no_form_item_for_template, no_assignment_entity_status_id, main_value_empty,
       null_or_empty_value, ends_with_IP). Filter by BaseKPI or KPI_code in Excel to see reasons.
     - Single-row console debug:
       FDRS_DEBUG_ROW=ISO3,YEAR,ITEM_ID  e.g. FDRS_DEBUG_ROW=AFG,2024,917  prints the transformed
@@ -177,7 +177,11 @@ from fdrs_sync_constants import (
     FDRS_NETWORK_SUPPORT_RECEIVED_ITEM_ID,
     FDRS_NETWORK_SUPPORT_SLOT_COUNT,
     FDRS_QUESTION_KPI_TO_ITEM,
+    FDRS_SECTION_NOTE_ITEM_STABLE_KEYS,
+    FDRS_YESNO_KPI_CODES,
     fdrs_kpi_availability_value_truthy,
+    fdrs_yesno_storage_value,
+    section_note_item_ids,
     fdrs_kpi_data_availability_kind,
     fdrs_kpi_has_data_availability_suffix,
 )
@@ -422,8 +426,11 @@ def fetch_form_item_table(
                 continue
             item_id = it.get("id")
             bank_id = it.get("indicator_bank_id")
-            if item_id is not None and bank_id is not None:
-                out.append({"item_id": item_id, "bank_id": bank_id})
+            stable_key = str(it.get("stable_key") or "").strip()
+            if item_id is not None and stable_key in FDRS_SECTION_NOTE_ITEM_STABLE_KEYS:
+                out.append({"item_id": item_id, "bank_id": bank_id, "stable_key": stable_key})
+            elif item_id is not None and bank_id is not None:
+                out.append({"item_id": item_id, "bank_id": bank_id, "stable_key": stable_key})
     except Exception as e:
         logger.warning("fetch_form_item_table failed: %s", e)
     return out
@@ -523,9 +530,16 @@ def _fetch_databank_tables_local(template_id: int) -> Tuple[List[Dict[str, Any]]
     )
     form_item_rows: List[Dict[str, Any]] = []
     for item in items:
-        if item.indicator_bank_id is None:
+        stable_key = (item.stable_key or "").strip()
+        if item.indicator_bank_id is None and stable_key not in FDRS_SECTION_NOTE_ITEM_STABLE_KEYS:
             continue
-        form_item_rows.append({"item_id": item.id, "bank_id": item.indicator_bank_id})
+        form_item_rows.append(
+            {
+                "item_id": item.id,
+                "bank_id": item.indicator_bank_id,
+                "stable_key": stable_key,
+            }
+        )
 
     indicators = IndicatorBank.query.filter_by(archived=False).order_by(IndicatorBank.name.asc()).all()
     indicator_bank_rows: List[Dict[str, Any]] = []
@@ -785,7 +799,7 @@ def _data_availability_from_group_rows(group_rows: List[Dict[str, Any]]) -> tupl
     return (data_not_available, not_applicable)
 
 
-def _main_value_empty_or_zero(value: Any) -> bool:
+def _main_value_empty(value: Any) -> bool:
     """True when the main value is blank. Numeric zero is a reported figure and is kept."""
     if value is None:
         return True
@@ -828,12 +842,12 @@ def format_exclusion_summary(exclusion_summary: Dict[str, Any]) -> str:
         rti.get("no_assignment_count")
         or rti.get("no_indicator_count")
         or rti.get("no_form_item_count")
-        or rti.get("main_value_empty_or_zero_count")
+        or rti.get("main_value_empty_count")
     ):
         lines.append(
             f"  Ready-to-import skipped: no_assignment={rti.get('no_assignment_count', 0)}, "
             f"no_indicator={rti.get('no_indicator_count', 0)}, no_form_item={rti.get('no_form_item_count', 0)}, "
-            f"main_value_empty_or_zero={rti.get('main_value_empty_or_zero_count', 0)}"
+            f"main_value_empty={rti.get('main_value_empty_count', 0)}"
         )
         if rti.get("no_assignment"):
             lines.append(f"    Sample no_assignment (iso3,year): {rti['no_assignment'][:5]}")
@@ -869,7 +883,11 @@ def build_ready_to_import_from_new_pipeline(
             base_to_indicator_id[code] = int(r["id"])
     bank_to_item_id: Dict[int, int] = {}
     for r in form_item_rows:
+        if r.get("bank_id") is None:
+            continue
         bank_to_item_id[int(r["bank_id"])] = int(r["item_id"])
+    question_items = dict(FDRS_QUESTION_KPI_TO_ITEM)
+    question_items.update(section_note_item_ids(form_item_rows))
     assignment_by_key: Dict[Tuple[str, str], int] = {}
     for r in assignment_rows:
         assignment_by_key[(r["period_name"], r["iso3"])] = int(r["assignment_entity_status_id"])
@@ -881,14 +899,14 @@ def build_ready_to_import_from_new_pipeline(
     no_assignment_set = set()
     no_indicator_set = set()
     no_form_item_set = set()
-    main_value_empty_or_zero_set = set()
+    main_value_empty_set = set()
 
     for r in fdrs_data:
         iso3 = (r.get("ISO3") or "").strip()
         year = (r.get("year") or "").strip()
         base_kpi = (r.get("BaseKPI") or "").strip()
         # Question KPIs: direct form_item link (no indicator bank)
-        if base_kpi in FDRS_QUESTION_KPI_TO_ITEM:
+        if base_kpi in question_items:
             if assignment_by_key.get((year, iso3)) is None:
                 if rti_excl is not None:
                     no_assignment_set.add((iso3, year))
@@ -923,11 +941,11 @@ def build_ready_to_import_from_new_pipeline(
         rti_excl["no_assignment"] = sorted([f"{iso3},{yr}" for (iso3, yr) in no_assignment_set])[:_EXCLUSION_LIST_CAP]
         rti_excl["no_indicator"] = sorted(no_indicator_set)[:_EXCLUSION_LIST_CAP]
         rti_excl["no_form_item"] = sorted(no_form_item_set)[:_EXCLUSION_LIST_CAP]
-        rti_excl["main_value_empty_or_zero"] = []
+        rti_excl["main_value_empty"] = []
         rti_excl["no_assignment_count"] = len(no_assignment_set)
         rti_excl["no_indicator_count"] = len(no_indicator_set)
         rti_excl["no_form_item_count"] = len(no_form_item_set)
-        rti_excl["main_value_empty_or_zero_count"] = 0
+        rti_excl["main_value_empty_count"] = 0
 
     from fdrs_data_fetcher import build_disagg
 
@@ -940,7 +958,7 @@ def build_ready_to_import_from_new_pipeline(
         debug_iso3, debug_year, _ = debug_iso3_year_item
         afg_item_ids = sorted(
             set(
-                FDRS_QUESTION_KPI_TO_ITEM.get(base_kpi) or bank_to_item_id.get(base_to_indicator_id.get(base_kpi))
+                question_items.get(base_kpi) or bank_to_item_id.get(base_to_indicator_id.get(base_kpi))
                 for (iso3, year, base_kpi) in groups
                 if iso3 == debug_iso3 and str(year) == str(debug_year)
             )
@@ -948,17 +966,17 @@ def build_ready_to_import_from_new_pipeline(
         afg_item_ids = [x for x in afg_item_ids if x is not None]
         logger.debug("For %s %s available item_ids: %s", debug_iso3, debug_year, afg_item_ids)
     for (iso3, year, base_kpi), group_rows in groups.items():
-        is_question_kpi = base_kpi in FDRS_QUESTION_KPI_TO_ITEM
+        is_question_kpi = base_kpi in question_items
         disability_meta = None
         if is_question_kpi:
-            item_id = FDRS_QUESTION_KPI_TO_ITEM[base_kpi]
+            item_id = question_items[base_kpi]
             # Pick row with KPI_code == base_kpi (single-choice question: one value per iso3/year)
             r = next((x for x in group_rows if (x.get("KPI_code") or "").strip() == base_kpi), group_rows[0])
             value = _normalize_question_value(base_kpi, r.get("Value"))
             if not value:
                 if rti_excl is not None and isinstance(rti_excl, dict):
-                    rti_excl["main_value_empty_or_zero_count"] = rti_excl.get("main_value_empty_or_zero_count", 0) + 1
-                    main_value_empty_or_zero_set.add((iso3, year, base_kpi))
+                    rti_excl["main_value_empty_count"] = rti_excl.get("main_value_empty_count", 0) + 1
+                    main_value_empty_set.add((iso3, year, base_kpi))
                 continue
             disagg_data = ""
             data_not_available_flag = False
@@ -973,15 +991,19 @@ def build_ready_to_import_from_new_pipeline(
             value = r.get("Value") if group_rows else None
             imputed_value = _pick_imputed_value_for_base(group_rows, base_kpi)
             # Emit row when reported, imputed, flags, or disability answers exist
-            has_scalar = not _main_value_empty_or_zero(value) or not _main_value_empty_or_zero(imputed_value)
+            has_scalar = not _main_value_empty(value) or not _main_value_empty(imputed_value)
             if not (data_not_available_flag or not_applicable_flag or disability_meta or has_scalar):
                 if rti_excl is not None and isinstance(rti_excl, dict):
-                    rti_excl["main_value_empty_or_zero_count"] = rti_excl.get("main_value_empty_or_zero_count", 0) + 1
-                    main_value_empty_or_zero_set.add((iso3, year, base_kpi))
+                    rti_excl["main_value_empty_count"] = rti_excl.get("main_value_empty_count", 0) + 1
+                    main_value_empty_set.add((iso3, year, base_kpi))
                 continue
             if data_not_available_flag or not_applicable_flag:
                 value = ""  # UI shows checkbox only; no value
                 imputed_value = None
+            elif base_kpi in FDRS_YESNO_KPI_CODES:
+                value = fdrs_yesno_storage_value(value)
+                imputed_text = fdrs_yesno_storage_value(imputed_value)
+                imputed_value = imputed_text or None
             else:
                 value = str(value) if value is not None and str(value).strip() else ""
                 imputed_value = _format_imputed_for_import(imputed_value)
@@ -1065,9 +1087,9 @@ def build_ready_to_import_from_new_pipeline(
             **_published_columns(published_value, published_disagg),
         }))
     if rti_excl is not None and isinstance(rti_excl, dict):
-        rti_excl["main_value_empty_or_zero"] = [
+        rti_excl["main_value_empty"] = [
             f"{iso3},{yr},{base}"
-            for (iso3, yr, base) in sorted(main_value_empty_or_zero_set)
+            for (iso3, yr, base) in sorted(main_value_empty_set)
         ][: _EXCLUSION_LIST_CAP]
 
     from plugins.fdrs.services.fdrs_currency import CURRENCY_AMOUNT_PAIRS, mirror_chf_currency_rows
@@ -1389,7 +1411,7 @@ def build_income_sources_matrix_rows(
         if aes_id is None:
             continue
         val = r.get("Value")
-        if _main_value_empty_or_zero(val):
+        if _main_value_empty(val):
             continue
         try:
             num = int(float(str(val).strip()))
@@ -1667,7 +1689,7 @@ def build_fdrs_snapshot_export_rows(
     no_assignment = set(rti.get("no_assignment") or [])
     no_indicator = set(rti.get("no_indicator") or [])
     no_form_item = set(rti.get("no_form_item") or [])
-    main_value_empty_or_zero = set(rti.get("main_value_empty_or_zero") or [])
+    main_value_empty = set(rti.get("main_value_empty") or [])
 
     out: List[Dict[str, Any]] = []
     for r in fdrs_snapshot_rows or []:
@@ -1693,9 +1715,9 @@ def build_fdrs_snapshot_export_rows(
         elif base in no_form_item:
             status = "filtered_out"
             reason = "no_form_item_for_template"
-        elif key_iso_year_base in main_value_empty_or_zero:
+        elif key_iso_year_base in main_value_empty:
             status = "filtered_out"
-            reason = "main_value_empty_or_zero"
+            reason = "main_value_empty"
         else:
             # Included in FDRS Data stage but not inserted as a standalone main row.
             # Typically variant rows that are only represented inside disagg_data.
@@ -2997,7 +3019,11 @@ def main() -> int:
                 databank_key = getattr(args, "databank_api_key", None) or DEFAULT_DATABANK_API_KEY or app.config.get("API_KEY")
                 indicator_bank_rows = fetch_indicator_bank_table(databank_base, databank_key)
                 form_item_rows = fetch_form_item_table(databank_base, databank_key, template_id=template_id)
-                bank_to_item = {int(r["bank_id"]): int(r["item_id"]) for r in form_item_rows}
+                bank_to_item = {
+                    int(r["bank_id"]): int(r["item_id"])
+                    for r in form_item_rows
+                    if r.get("bank_id") is not None and r.get("item_id") is not None
+                }
                 for ind in sorted(indicator_bank_rows, key=lambda x: (x.get("fdrs_kpi_code") or "")):
                     fdrs_code = (ind.get("fdrs_kpi_code") or "").strip()
                     bank_id = ind.get("id")

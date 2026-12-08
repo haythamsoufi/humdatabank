@@ -8,14 +8,14 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 
 | Category | Template items | Sync status |
 |---|---:|---|
-| Indicators (via indicator bank `fdrs_kpi_code`) | 28 | **Synced** |
-| Questions (direct KPI map) | 5 | **Synced** |
+| Indicators (via indicator bank `fdrs_kpi_code`) | 30 | **Synced** |
+| Questions (direct KPI map) | 8 | **Synced** |
 | Income Sources matrix | 1 (943) | **Synced** (matrix `disagg_data`) |
 | Document fields | 4 | **Metadata synced**; file download **blocked** (IFRC URL fix pending) |
 | Network Support matrices | 2 (919, 929) | **Synced** (CSV DonCode + amount KPIs → matrix `disagg_data`) |
 | Assignment workflow | per `(country, year)` | **Synced** to `assignment_entity_status` and to `assignment_page_status` for Governance, Finance, and Reach. See [FDRS page-level submission](fdrs-page-submission.md). |
 | Missing assignment years | per sync year × ISO3 | **Created** before KPI/document import when local databank lookups are used (`fdrs_assignment_ensure.py`). |
-| **Total published items** | **40** | **40 covered** |
+| **Total published items** | **45** | **45 covered** |
 
 ## Done
 
@@ -25,6 +25,7 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 - Sex/age/indirect via `disagg_data` on reach and governance indicators.
 - Disability questions (`_ddd` / `_wgq` logical KPIs) → `disagg_data.values.disability` on matching indicators (when form item has **Allow disability questions** enabled, entry form shows the same fields).
 - `data_not_available` / `not_applicable` from `_IsDataNotAvailable` / `_isDataNotCollected` KPI variants.
+- `KPI_Climate_trees` and `KPI_Climate_plastic` are yes/no sub-items under the climate people-reached indicator. FDRS true/false is stored as `yes` / `no`.
 
 ### Questions (direct KPI → item map)
 
@@ -35,8 +36,11 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 | 918 | Reporting currency | `KPI_CUR_Code` |
 | 928 | Financial reporting start date | `KPI_StartDate` |
 | 937 | Financial reporting end date | `KPI_EndDate` |
+| stable key | Comments and feedback for section 1: Governance and Structure | `KPI_Notes_NSGS` |
+| stable key | Comments and feedback for section 2: Finance and Partnerships | `KPI_Notes_NSFP` |
+| stable key | Comments and feedback for section 3: Reach | `KPI_Notes_NSR` |
 
-Constants: `Backoffice/plugins/fdrs/scripts/fdrs_sync_constants.py` → `FDRS_QUESTION_KPI_TO_ITEM`.
+The five dated and choice questions use fixed item ids in `FDRS_QUESTION_KPI_TO_ITEM`. The three section comments are textareas in a Comments section at the end of each page. Their item ids differ per database, so import resolves `FDRS_SECTION_NOTES` by `stable_key`. A blank comment is skipped. Text is stored as the question value and the field is excluded from the completion rate.
 
 ### Income Sources matrix (item 943)
 
@@ -147,6 +151,8 @@ Dry-run still counts document rows when `dry_run=true`.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | `KPI_Climate_trees` and `KPI_Climate_plastic` import as yes/no sub-items of the climate indicator |
+| 2026-12-08 | Section comments `KPI_Notes_NSGS` / `KPI_Notes_NSFP` / `KPI_Notes_NSR` import as textareas on the three FDRS pages |
 | 2026-10-20 | All FDRS assignments must use per-page submit so `KPI_NSGS` / `KPI_NSFP` / `KPI_NSR` can become page status. Ops script and prod guide: [fdrs-page-submission.md](fdrs-page-submission.md) |
 | 2026-09-18 | Added `scripts/dev/verify_fdrs_sync.py` to compare FDRS API values to synced form_data |
 | 2026-06-05 | Disability `_ddd` / `_wgq` KPIs merged into `disagg_data.values.disability` on indicator sync |

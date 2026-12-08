@@ -221,6 +221,60 @@ def test_build_disagg_maps_native_18_49_band_without_double_counting():
     assert payload["values"]["direct"] == {"female_18_49": 30}
 
 
+def test_sex_only_direct_total_is_kept_when_it_is_the_only_figure():
+    from fdrs_data_fetcher import build_disagg
+
+    included, reason, _year, _tokens, base_kpi = _classify_fdrs_combined_row({
+        "KPI_code": "KPI_ReachSI_D_Tot_UnknownSex",
+        "Value": "6219",
+        "year": 2025,
+    })
+    assert included is True
+    assert reason == ""
+    assert base_kpi == "KPI_ReachSI"
+    grand, grand_reason, _, _, _ = _classify_fdrs_combined_row({
+        "KPI_code": "KPI_ReachSI_D_Tot",
+        "Value": "6219",
+        "year": 2025,
+    })
+    assert grand is False
+    assert grand_reason == "D_Tot_aggregation_discarded"
+
+    disagg = build_disagg([
+        {
+            "ISO3": "DJI",
+            "year": "2025",
+            "BaseKPI": "KPI_ReachSI",
+            "KPI_code": "KPI_ReachSI_D_Tot_UnknownSex",
+            "Value": "6219",
+        }
+    ])
+    payload = json.loads(disagg[("DJI", "2025", "KPI_ReachSI")])
+    assert payload["mode"] == "sex"
+    assert payload["values"]["direct"] == {"unknown": 6219}
+
+    rows = build_ready_to_import_from_new_pipeline(
+        [
+            {
+                "ISO3": "DJI",
+                "year": "2025",
+                "BaseKPI": "KPI_ReachSI",
+                "KPI_code": "KPI_ReachSI_D_Tot_UnknownSex",
+                "Value": "6219",
+                "State": 100,
+            }
+        ],
+        disagg,
+        [{"period_name": "2025", "iso3": "DJI", "assignment_entity_status_id": 2872}],
+        [{"item_id": 950, "bank_id": 630}],
+        [{"id": 630, "fdrs_kpi_code": "KPI_ReachSI"}],
+    )
+    assert len(rows) == 1
+    assert rows[0]["value"] == "6219"
+    stored = json.loads(rows[0]["disagg_data"])
+    assert stored["values"]["direct"]["unknown"] == 6219
+
+
 def test_fdrs_document_status_from_approval_maps_validated_and_pending():
     assert fdrs_document_status_from_approval("Validated (Public)") == "approved"
     assert fdrs_document_status_from_approval("Validated (Private)") == "approved"
@@ -1611,6 +1665,34 @@ def test_reachm_integrated_plan_stays_separate_and_stores_yes():
     assert len(rows) == 1
     assert rows[0]["value"] == "yes"
     assert rows[0]["item_id"] == "1702"
+
+
+def test_reachm_favour_stays_separate_and_stores_yes():
+    _included, reason, _year, _tokens, base_kpi = _classify_fdrs_combined_row({
+        "KPI_code": "KPI_ReachM_Favour",
+        "Value": "True",
+        "year": 2024,
+    })
+    assert reason == ""
+    assert base_kpi == "KPI_ReachM_Favour"
+    rows = build_ready_to_import_from_new_pipeline(
+        [
+            {
+                "ISO3": "ESP",
+                "year": "2024",
+                "BaseKPI": "KPI_ReachM_Favour",
+                "KPI_code": "KPI_ReachM_Favour",
+                "Value": "True",
+                "State": 500,
+            }
+        ],
+        {},
+        [{"period_name": "2024", "iso3": "ESP", "assignment_entity_status_id": 12}],
+        [{"item_id": 1703, "bank_id": 801}],
+        [{"id": 801, "fdrs_kpi_code": "KPI_ReachM_Favour"}],
+    )
+    assert len(rows) == 1
+    assert rows[0]["value"] == "yes"
 
 
 def test_section_note_code_is_its_own_base_kpi():

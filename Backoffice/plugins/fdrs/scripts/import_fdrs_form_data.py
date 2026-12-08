@@ -578,6 +578,32 @@ def _pick_total_row_for_base(rows: List[Dict[str, Any]], base_kpi: str) -> Dict[
         kpi = (r.get("KPI_code") or "").strip()
         if kpi == cpd_row:
             return r
+    # 1c. Sex-only direct totals and no headline or age breakdown: their sum is the reported total.
+    from fdrs_data_fetcher import fdrs_sex_only_direct_total_label
+
+    sex_rows = []
+    other_rows = []
+    for r in rows:
+        kpi = (r.get("KPI_code") or "").strip()
+        if fdrs_kpi_has_data_availability_suffix(kpi):
+            continue
+        if fdrs_sex_only_direct_total_label(kpi):
+            if not _main_value_empty(r.get("Value")):
+                sex_rows.append(r)
+            continue
+        if kpi.endswith("_Tot_M") or kpi.endswith("_Tot_F"):
+            continue
+        other_rows.append(r)
+    if sex_rows and not other_rows:
+        if len(sex_rows) == 1:
+            return sex_rows[0]
+        total = 0
+        for r in sex_rows:
+            total += int(float(str(r.get("Value")).strip()))
+        out = dict(sex_rows[0])
+        out["KPI_code"] = base_kpi
+        out["Value"] = total
+        return out
     # 2. No aggregate total row: use first row that is not Tot_M/Tot_F, but with value cleared so we don't put sex subtotals in main value
     for r in rows:
         kpi = (r.get("KPI_code") or "").strip()
@@ -662,16 +688,17 @@ def _normalize_fdrs_date(value: Any) -> str:
 
 
 def _normalize_question_value(base_kpi: str, value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str) and value.strip().lower() in ("null", "none"):
+        # FDRS sends the word None when a comment box was left empty.
+        return ""
     if base_kpi in ("KPI_pr_sex", "KPI_sg_sex"):
         return _normalize_sex_choice(value)
     if base_kpi in ("KPI_StartDate", "KPI_EndDate"):
         return _normalize_fdrs_date(value)
     if base_kpi == "KPI_CUR_Code":
-        if value is None:
-            return ""
         return str(value).strip()
-    if value is None:
-        return ""
     return str(value).strip()
 
 

@@ -88,6 +88,7 @@ FDRS_QUESTION_KPI_TO_ITEM = {
 FDRS_YESNO_KPI_CODES = frozenset({
     "KPI_Climate_trees",
     "KPI_Climate_plastic",
+    "KPI_ReachM_Favour",
     "KPI_ReachM_IntegratedPlan",
 })
 

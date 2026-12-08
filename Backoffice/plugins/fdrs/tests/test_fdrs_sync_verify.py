@@ -216,6 +216,50 @@ def test_reachm_integrated_plan_is_not_a_reach_total_variant():
     assert str(by_kpi["KPI_ReachM"].fdrs_value) == "80"
 
 
+def test_placeholder_none_comment_is_skipped_not_missing():
+    rows = build_fdrs_snapshot_rows([
+        {
+            "ISO3": "GMB",
+            "DonCode": "DGM001",
+            "year": 2024,
+            "KPI_code": "KPI_Notes_NSGS",
+            "Value": "None",
+            "ImputedValue": None,
+            "State": 500,
+        }
+    ])
+    points = group_snapshot_to_points(rows)
+    assert points[0].fdrs_value == ""
+    assert points[0].skip_reason == "main_value_empty"
+    apply_mapping_skips(
+        points,
+        assignment_by_key={("2024", "GMB"): 227},
+        base_to_item_id={"KPI_Notes_NSGS": 1642},
+    )
+    attach_classification(points)
+    assert points[0].status == STATUS_SKIPPED
+    assert points[0].detail == "main_value_empty"
+
+
+def test_support_amount_without_partner_codes_is_skipped():
+    rows = build_fdrs_snapshot_rows([
+        {
+            "ISO3": "ESP",
+            "DonCode": "DES001",
+            "year": 2024,
+            "KPI_code": "supported1_amount",
+            "Value": "83528,228464",
+            "ImputedValue": None,
+            "State": 500,
+        }
+    ])
+    points = group_snapshot_to_points(rows)
+    apply_network_matrix_checks(points, {})
+    attach_classification(points)
+    assert points[0].status == STATUS_SKIPPED
+    assert points[0].detail == "amount_without_partner_codes"
+
+
 def test_section_notes_stay_separate_and_keep_their_text():
     rows = build_fdrs_snapshot_rows([
         {
@@ -366,6 +410,24 @@ def test_supported_names_match_when_amounts_are_blank():
     assert by_kpi["supported1"].detail == "network support row"
     assert by_kpi["supported1_amount"].status == STATUS_MATCHED
     assert by_kpi["supported1_amount"].detail == "network support amount"
+
+
+def test_unknown_sex_total_is_the_reported_value_when_nothing_else_exists():
+    rows = build_fdrs_snapshot_rows([
+        {
+            "ISO3": "DJI",
+            "DonCode": "DDJ001",
+            "year": 2025,
+            "KPI_code": "KPI_ReachSI_D_Tot_UnknownSex",
+            "Value": "6219",
+            "ImputedValue": None,
+            "State": 100,
+        }
+    ])
+    points = group_snapshot_to_points(rows)
+    assert points[0].skip_reason is None
+    assert str(points[0].fdrs_value) == "6219"
+    assert points[0].base_kpi == "KPI_ReachSI"
 
 
 def test_sex_age_rows_stay_one_point_per_base_kpi():

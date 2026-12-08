@@ -8,14 +8,14 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 
 | Category | Template items | Sync status |
 |---|---:|---|
-| Indicators (via indicator bank `fdrs_kpi_code`) | 31 | **Synced** |
+| Indicators (via indicator bank `fdrs_kpi_code`) | 32 | **Synced** |
 | Questions (direct KPI map) | 8 | **Synced** |
 | Income Sources matrix | 1 (943) | **Synced** (matrix `disagg_data`) |
 | Document fields | 4 | **Metadata synced**; file download **blocked** (IFRC URL fix pending) |
 | Network Support matrices | 2 (919, 929) | **Synced** (CSV DonCode + amount KPIs → matrix `disagg_data`) |
 | Assignment workflow | per `(country, year)` | **Synced** to `assignment_entity_status` and to `assignment_page_status` for Governance, Finance, and Reach. See [FDRS page-level submission](fdrs-page-submission.md). |
 | Missing assignment years | per sync year × ISO3 | **Created** before KPI/document import when local databank lookups are used (`fdrs_assignment_ensure.py`). |
-| **Total published items** | **46** | **46 covered** |
+| **Total published items** | **47** | **47 covered** |
 
 ## Done
 
@@ -26,7 +26,8 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 - Disability questions (`_ddd` / `_wgq` logical KPIs) → `disagg_data.values.disability` on matching indicators (when form item has **Allow disability questions** enabled, entry form shows the same fields).
 - `data_not_available` / `not_applicable` from `_IsDataNotAvailable` / `_isDataNotCollected` KPI variants.
 - `KPI_Climate_trees` and `KPI_Climate_plastic` are yes/no sub-items under the climate people-reached indicator. FDRS true/false is stored as `yes` / `no`.
-- `KPI_ReachM_IntegratedPlan` is a yes/no sub-item under the migration people-reached indicator. FDRS true/false is stored as `yes` / `no`.
+- `KPI_ReachM_Favour` and `KPI_ReachM_IntegratedPlan` are yes/no sub-items under the migration people-reached indicator. FDRS true/false is stored as `yes` / `no`. A comment whose text is `None` is an empty comment. A network-support amount with no partner list is not stored.
+- A sex-only direct total such as `KPI_ReachSI_D_Tot_UnknownSex` is stored when that National Society reported no age breakdown and no headline total. The grand `_D_Tot` and `_D_Tot_age_*` rows are still discarded.
 
 ### Questions (direct KPI → item map)
 
@@ -152,6 +153,8 @@ Dry-run still counts document rows when `dry_run=true`.
 
 | Date | Change |
 |---|---|
+| 2026-12-08 | Sex-only direct totals are kept when they are the only reported figure for an indicator |
+| 2026-12-08 | `KPI_ReachM_Favour` imports as a yes/no sub-item of the migration indicator |
 | 2026-12-08 | `KPI_ReachM_IntegratedPlan` imports as a yes/no sub-item of the migration indicator |
 | 2026-12-08 | `KPI_Climate_trees` and `KPI_Climate_plastic` import as yes/no sub-items of the climate indicator |
 | 2026-12-08 | Section comments `KPI_Notes_NSGS` / `KPI_Notes_NSFP` / `KPI_Notes_NSR` import as textareas on the three FDRS pages |

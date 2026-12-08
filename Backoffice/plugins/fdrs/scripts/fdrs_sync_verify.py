@@ -403,6 +403,11 @@ def apply_network_matrix_checks(
                     code_point.network_status = STATUS_MATCHED
                     code_point.network_detail = "network support row"
             if amount_point is not None and not _blank(amount_point.fdrs_value):
+                if code_point is None or _blank(code_point.fdrs_value):
+                    # Amounts cannot be placed on a matrix row without the partner list.
+                    amount_point.network_status = STATUS_SKIPPED
+                    amount_point.network_detail = "amount_without_partner_codes"
+                    continue
                 amount_point.network_db_value = ",".join(found_amounts) if found_amounts else None
                 if payload is None:
                     amount_point.network_status = STATUS_MISSING

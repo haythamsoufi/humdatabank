@@ -959,8 +959,10 @@ def _classify_fdrs_combined_row(
         has_imp = imp is not None and (not isinstance(imp, str) or imp.strip())
         if not has_val and not has_imp:
             reason = "null_or_empty_value"
-    if reason == "" and "_D_Tot" in kpi:
-        # D_Tot rows are direct-total aggregations; we use detailed numbers and discard these.
+    if reason == "" and "_D_Tot" in kpi and not fdrs_sex_only_direct_total_label(kpi):
+        # Grand direct totals and age totals duplicate the sex/age cells. A sex-only
+        # total (D_Tot_UnknownSex and the other sexes) is kept: some National
+        # Societies report only that, with no age breakdown and no headline total.
         reason = "D_Tot_aggregation_discarded"
     elif reason == "" and kpi.endswith("_Validated"):
         # _Validated KPIs are true/false status flags (KPI level status), not indicator values.
@@ -1099,6 +1101,28 @@ def build_fdrs_snapshot_rows(
 # ---------- disagg ----------
 
 
+_SEX_ONLY_D_TOT_RE = re.compile(r"_D_Tot_(M|F|UnknownSex|OtherSex|NonBinary)$")
+
+
+def fdrs_sex_only_direct_total_label(kpi: str) -> str:
+    """Map a sex-only direct total onto the form's sex key. Empty when it is not one.
+
+    ``KPI_ReachSI_D_Tot_UnknownSex`` is the unknown-sex total, not the headline.
+    ``KPI_ReachSI_D_Tot`` and ``..._D_Tot_age_0_5`` stay empty so they are still discarded.
+    """
+    match = _SEX_ONLY_D_TOT_RE.search((kpi or "").strip())
+    if match is None:
+        return ""
+    token = match.group(1)
+    if token == "M":
+        return "male"
+    if token == "F":
+        return "female"
+    if token == "NonBinary":
+        return "non_binary"
+    return "unknown"
+
+
 def _sex_from_tokens(tokens: List[str]) -> Optional[str]:
     """Return sex slug matching entry form: male, female, non_binary, unknown (system uses Unknown, not Other)."""
     if "UnknownSex" in tokens:
@@ -1205,6 +1229,35 @@ def build_disagg(
                 indirect_by_key[key] = int(float(val))
             except (TypeError, ValueError):
                 indirect_by_key[key] = val
+    sex_only: Dict[Tuple[str, str, str], Dict[str, int]] = defaultdict(dict)
+    for r in fdrs_data:
+        label = fdrs_sex_only_direct_total_label(r.get("KPI_code") or "")
+        if not label:
+            continue
+        val = r.get("Value")
+        if val is None or (isinstance(val, str) and not val.strip()):
+            continue
+        try:
+            amount = int(float(val))
+        except (TypeError, ValueError):
+            continue
+        key = ((r.get("ISO3") or ""), (r.get("year") or ""), (r.get("BaseKPI") or ""))
+        sex_only[key][label] = sex_only[key].get(label, 0) + amount
+
+    def _with_sex_totals(key: Tuple[str, str, str], direct: Dict[str, Any]) -> Dict[str, Any]:
+        merged = dict(direct)
+        for sex, amount in (sex_only.get(key) or {}).items():
+            if any(str(cell).startswith(f"{sex}_") for cell in merged):
+                continue
+            merged.setdefault(sex, amount)
+        return merged
+
+    def _payload_mode(direct: Dict[str, Any]) -> str:
+        sex_labels = {"male", "female", "unknown", "non_binary"}
+        if direct and all(str(cell) in sex_labels for cell in direct):
+            return "sex"
+        return "sex_age"
+
     out = {}
     for key, pairs in group.items():
         direct = {}
@@ -1222,9 +1275,21 @@ def build_disagg(
                     native_keys.add(k)
                 elif k not in native_keys:
                     direct[k] = direct.get(k, 0) + n  # sum when multiple originals map to same new group
+        direct = _with_sex_totals(key, direct)
         if direct:
-            payload = {"mode": "sex_age", "values": {"direct": direct, "indirect": indirect_by_key.get(key)}}
+            payload = {
+                "mode": _payload_mode(direct),
+                "values": {"direct": direct, "indirect": indirect_by_key.get(key)},
+            }
             out[key] = json.dumps(payload)
+    for key, amounts in sex_only.items():
+        if key in out or not amounts:
+            continue
+        payload = {
+            "mode": "sex",
+            "values": {"direct": dict(amounts), "indirect": indirect_by_key.get(key)},
+        }
+        out[key] = json.dumps(payload)
     # Keys that have only indirect (no sex/age rows) still get disagg_data with indirect
     for key, indirect_val in indirect_by_key.items():
         if key not in out:

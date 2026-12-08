@@ -283,11 +283,25 @@ if [ $? -eq 0 ]; then
     print_success "✓ Application Insights created: $APPINSIGHTS_NAME"
 fi
 
-APPINSIGHTS_KEY=$(az monitor app-insights component show \
+# instrumentationKey is often blank on workspace-based resources. The exporter needs the
+# full connection string (InstrumentationKey + IngestionEndpoint). Pass it via a JSON
+# file: az splits ';' inside --settings values and would drop the endpoint.
+APPINSIGHTS_CONNECTION_STRING=$(az monitor app-insights component show \
     --app "$APPINSIGHTS_NAME" \
     --resource-group "$RESOURCE_GROUP" \
-    --query instrumentationKey \
-    --output tsv)
+    --query connectionString \
+    --output tsv | tr -d '\r')
+
+if [ -z "$APPINSIGHTS_CONNECTION_STRING" ]; then
+    print_error "✗ Application Insights connectionString is empty."
+    exit 1
+fi
+if ! printf '%s' "$APPINSIGHTS_CONNECTION_STRING" | grep -Eq 'InstrumentationKey=[0-9a-fA-F-]{36}' \
+    || ! printf '%s' "$APPINSIGHTS_CONNECTION_STRING" | grep -Eq 'IngestionEndpoint=https://' \
+    || ! printf '%s' "$APPINSIGHTS_CONNECTION_STRING" | grep -Eq '^[A-Za-z0-9=;:/._-]+$'; then
+    print_error "✗ Application Insights connection string is missing InstrumentationKey or IngestionEndpoint."
+    exit 1
+fi
 
 # Step 7: Configure Web App Settings
 echo ""
@@ -316,7 +330,6 @@ az webapp config appsettings set \
         ENABLE_ORYX_BUILD="true" \
         POST_BUILD_COMMAND="npm install && npm run build:css" \
         WEBSITES_PORT="5000" \
-        APPLICATIONINSIGHTS_CONNECTION_STRING="InstrumentationKey=$APPINSIGHTS_KEY" \
         UPLOAD_FOLDER="/home/site/wwwroot/uploads" \
         AZURE_STORAGE_CONNECTION_STRING="$STORAGE_CONNECTION_STRING" \
         AZURE_STORAGE_CONTAINER="uploads" \
@@ -327,6 +340,18 @@ az webapp config appsettings set \
         WEB_CONCURRENCY="4" \
         STATIC_CDN_URL="$STATIC_BLOB_URL" \
     --output none
+
+AI_SETTINGS="$(mktemp)"
+cleanup_ai_settings() { rm -f "$AI_SETTINGS"; }
+trap cleanup_ai_settings EXIT
+printf '{"APPLICATIONINSIGHTS_CONNECTION_STRING":"%s"}\n' "$APPINSIGHTS_CONNECTION_STRING" > "$AI_SETTINGS"
+az webapp config appsettings set \
+    --resource-group "$RESOURCE_GROUP" \
+    --name "$WEBAPP_NAME" \
+    --settings "@$AI_SETTINGS" \
+    --output none
+cleanup_ai_settings
+trap - EXIT
 
 print_success "✓ App Settings configured"
 
@@ -427,7 +452,7 @@ Web App URL: https://$WEBAPP_NAME.azurewebsites.net
 SECRET_KEY: $SECRET_KEY
 API_KEY: $API_KEY
 
-Application Insights Key: $APPINSIGHTS_KEY
+Application Insights connection string: $APPINSIGHTS_CONNECTION_STRING
 
 Storage Account: $STORAGE_ACCOUNT
 

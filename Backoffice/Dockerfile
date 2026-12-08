@@ -8,11 +8,10 @@
 #   docker pull python:3.11-slim && docker inspect --format='{{index .RepoDigests 0}}' python:3.11-slim
 # digest as of 2026-08-21:
 
-# OPS-6 / SEC-16: the default image has NO sshd and runs as an unprivileged user.
-# Break-glass SSH (Azure Portal / `az webapp ssh`, which logs in as root) needs a different build:
-#   docker build --build-arg ENABLE_SSH_SERVER=true ...
+# sshd is part of every image (Azure Portal / `az webapp ssh` and the ops tunnel).
+# It listens on 2222 only, starts unless ENABLE_SSH=false, and the app process
+# drops to the unprivileged `app` user after sshd is up.
 # See docs/runbooks/operations/container-ssh-access.md.
-ARG ENABLE_SSH_SERVER=false
 
 FROM python:3.11-slim@sha256:9c900dea9e8fb7e16277c179b555cc72d29a352dbc33cff48ad5a0412fd5bfc7 AS builder
 
@@ -67,15 +66,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     FLASK_CONFIG=production \
     FLASK_APP="run:app" \
+    ENABLE_SSH=true \
     HOME=/app \
     XDG_CACHE_HOME=/tmp/.cache \
     MPLCONFIGDIR=/tmp/matplotlib \
     PATH="/opt/quarto/bin:${PATH}" \
     PB_QUARTO_EXE=/opt/quarto/bin/quarto
 
-# Only runtime dependencies (no build tools, no download clients, no ssh)
-# Include WeasyPrint system dependencies: Cairo, Pango, GDK-PixBuf, and related libraries
-# Also include fonts for proper PDF text rendering
+# Runtime dependencies only (no build tools, no download clients).
+# openssh-server is for the Azure SCM tunnel on port 2222. Host keys are deleted
+# here and generated at container start. WeasyPrint needs Cairo, Pango, GDK-PixBuf.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     libcairo2 \
@@ -87,6 +87,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-dejavu-core \
     fonts-liberation \
     fontconfig \
+    openssh-server \
+    && mkdir -p /run/sshd \
+    && rm -f /etc/ssh/ssh_host_* \
     && rm -rf /var/lib/apt/lists/*
 
 # Unprivileged runtime user (fixed uid/gid so volume ownership is predictable).
@@ -136,26 +139,9 @@ RUN mkdir -p /data/uploads /app/instance && \
     chown -R app:app /data/uploads /app/instance && \
     chmod 755 /data/uploads
 
-# Entrypoint script (runs migrations at container startup, not at build time).
-# SSH is opt-in twice: the SSH build variant (ENABLE_SSH_SERVER=true) AND ENABLE_SSH=true at runtime.
-# No root password and no host keys are baked into the image; docker/start-ssh.sh creates them when
-# sshd is enabled. See docs/runbooks/operations/container-ssh-access.md.
-COPY --chown=app:app entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
-
-# ---------------------------------------------------------------------------
-# Variant selected by --build-arg ENABLE_SSH_SERVER (default false).
-# ---------------------------------------------------------------------------
-# Default: no sshd, runs as the unprivileged `app` user.
-FROM runtime-base AS final-false
-USER app
-
-# SSH variant: root (sshd + Azure's SSH proxy require it) with openssh-server installed.
-FROM runtime-base AS final-true
-RUN apt-get update && apt-get install -y --no-install-recommends openssh-server \
-    && mkdir -p /run/sshd \
-    && rm -f /etc/ssh/ssh_host_* \
-    && rm -rf /var/lib/apt/lists/*
+# Entrypoint starts as root so it can launch sshd, then re-execs as `app`.
+# No root password and no host keys are baked in; docker/start-ssh.sh creates them
+# when sshd starts. See docs/runbooks/operations/container-ssh-access.md.
 COPY sshd_config /etc/ssh/sshd_config
 COPY docker/azure-ssh-profile.sh /etc/profile.d/azure-ssh.sh
 RUN chmod +x /etc/profile.d/azure-ssh.sh \
@@ -163,10 +149,12 @@ RUN chmod +x /etc/profile.d/azure-ssh.sh \
        '# Azure App Service SSH defaults (fallback when shell is not a login shell)' \
        '[ -f /etc/profile.d/azure-ssh.sh ] && . /etc/profile.d/azure-ssh.sh' \
        >> /root/.bashrc
+COPY --chown=app:app entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
 USER root
 EXPOSE 2222
 
-FROM final-${ENABLE_SSH_SERVER} AS final
+FROM runtime-base AS final
 
 ARG ASSET_VERSION=""
 ARG GIT_SHA=""

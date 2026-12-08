@@ -13,9 +13,9 @@
 # clutter the Run workflow page. Restore them under workflow_dispatch and pass them
 # in the `with:` block below when they should be visible again:
 #   rollback_to_sha   — skip the build and redeploy an existing :<sha> image
-#   enable_ssh_server — build the sshd variant (Staging only; does not move the mutable tag)
+#   enable_ssh_server — ignored; sshd is in every image (input kept so callers do not break)
 #   skip_ci_check     — skip the green-CI gate (Staging only; Production always verifies)
-# Until then every run uses the called workflow's defaults (no rollback, no sshd image).
+# Until then every run uses the called workflow's defaults (no rollback). sshd is in every image.
 # The same three switches exist today on
 # azure-webapp/azure_webapp_deploy.ps1 (-SkipBuild, -EnableSshServer, -SkipCiCheck).
 # Image rollback without a rebuild is also the `az webapp config container set` steps in

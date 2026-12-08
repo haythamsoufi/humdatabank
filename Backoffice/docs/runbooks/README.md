@@ -38,7 +38,7 @@ These runbooks cover the recurring tasks the IFRC ops team performs without need
 | [Form operations](operations/form-operations.md) | Building templates, assigning forms to countries, reviewing and exporting submissions |
 | [Routine maintenance](operations/routine-maintenance.md) | Weekly/monthly checks: session cleanup, DB health, AI trace review, translation sync |
 | [Translation catalog workflow](operations/translation-catalog-workflow.md) | Extracting/updating `.pot`/`.po`, the CI translation gate, coverage numbers, who translates what |
-| [Container SSH access](operations/container-ssh-access.md) | Opt-in break-glass shell in the App Service container (`ENABLE_SSH`, key vs platform mode) |
+| [Container SSH access](operations/container-ssh-access.md) | Shell in the App Service container (`sshd` in every image, `ENABLE_SSH`, key vs platform mode) |
 
 ---
 

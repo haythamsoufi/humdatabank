@@ -11,7 +11,8 @@
 # rollback_to_sha, enable_ssh_server, and skip_ci_check stay on this workflow_call so the
 # behaviour can be switched back on, but deploy-to-webapp.yml does not expose them (TODO,
 # see that file and .github/workflows/SETUP.md "Hidden deploy inputs"). Callers that omit
-# them get the defaults: build and deploy this commit, no sshd. The CI gate is
+# them get the defaults: build and deploy this commit. sshd is in every image.
+# enable_ssh_server is ignored. The CI gate is
 # recorded and does not block (pending; see SETUP.md).
 # Image rollback today: Backoffice/docs/runbooks/deployment/azure-app-service.md §7.
 #
@@ -44,7 +45,7 @@ on:
         default: true
         type: boolean
       enable_ssh_server:
-        description: 'Build the image variant that includes sshd (ENABLE_SSH_SERVER=true). Staging troubleshooting only.'
+        description: 'Ignored. sshd is in every image and starts unless ENABLE_SSH=false. Kept so existing callers do not break.'
         required: false
         default: false
         type: boolean
@@ -170,8 +171,7 @@ jobs:
             echo "deps_changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # The default image has no sshd. The SSH variant gets its own immutable tag and never moves
-      # the mutable staging|production tag, so an SSH build cannot become the long-lived image by accident.
+      # sshd is in every image. enable_ssh_server used to build a separate :<sha>-ssh tag; it is ignored.
       - name: Compute image tags
         id: tags
         shell: bash
@@ -180,13 +180,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${ENABLE_SSH_SERVER}" = "true" ]; then
-            sha_tag="${GITHUB_SHA}-ssh"
-            tags="${IMAGE_REPO}:${sha_tag}"
-            echo "::warning::Building the SSH-enabled image variant (${sha_tag}); the mutable ${IMAGE_TAG} tag is NOT updated."
-          else
-            sha_tag="${GITHUB_SHA}"
-            tags="${IMAGE_REPO}:${sha_tag}"$'\n'"${IMAGE_REPO}:${IMAGE_TAG}"
+            echo "::warning::enable_ssh_server is ignored. sshd is in every image and starts unless ENABLE_SSH=false."
           fi
+          sha_tag="${GITHUB_SHA}"
+          tags="${IMAGE_REPO}:${sha_tag}"$'\n'"${IMAGE_REPO}:${IMAGE_TAG}"
           echo "image_sha_tag=${sha_tag}" >> "$GITHUB_OUTPUT"
           {
             echo "tags<<EOF"
@@ -297,7 +294,6 @@ jobs:
             GIT_SHA=${{ github.sha }}
             RELEASE_VERSION=${{ env.EFFECTIVE_RELEASE_LABEL }}
             LATEST_RELEASE_TAG=${{ steps.gh_release.outputs.tag_name }}
-            ENABLE_SSH_SERVER=${{ inputs.enable_ssh_server }}
             QUARTO_SHA256=${{ vars.QUARTO_SHA256 }}
 
       - name: Build and push container image (update registry build cache)
@@ -321,7 +317,6 @@ jobs:
             GIT_SHA=${{ github.sha }}
             RELEASE_VERSION=${{ env.EFFECTIVE_RELEASE_LABEL }}
             LATEST_RELEASE_TAG=${{ steps.gh_release.outputs.tag_name }}
-            ENABLE_SSH_SERVER=${{ inputs.enable_ssh_server }}
             QUARTO_SHA256=${{ vars.QUARTO_SHA256 }}
 
       - name: Clean up Docker resources
@@ -352,7 +347,7 @@ jobs:
       id-token: write # only used when AZURE_USE_OIDC=true (azure/login OIDC); inert otherwise
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-      # Immutable image: the commit SHA (or SHA-ssh variant), or the SHA being rolled back to.
+      # Immutable image: the commit SHA, or the SHA being rolled back to.
       DEPLOY_IMAGE_TAG: ${{ inputs.rollback_to_sha != '' && inputs.rollback_to_sha || needs.build.outputs.image_sha_tag }}
       EXPECTED_GIT_SHA: ${{ inputs.rollback_to_sha != '' && inputs.rollback_to_sha || github.sha }}
     outputs:

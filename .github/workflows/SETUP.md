@@ -62,7 +62,7 @@ put them on the Run workflow form, so a normal deploy cannot set them. Put them 
 | Input | What it does | Use it again for |
 |---|---|---|
 | `rollback_to_sha` | Skip the build and redeploy an existing immutable `:<sha>` image (full 40-character commit SHA). | Rolling back from the Actions page instead of the Azure CLI. |
-| `enable_ssh_server` | Build the image variant that includes sshd, tagged `:<sha>-ssh`. Staging troubleshooting only; it does not move the mutable `:staging` / `:production` tag. | A one-click Staging shell image. Until then: `azure_webapp_deploy.ps1 -EnableSshServer`, or `docker build --build-arg ENABLE_SSH_SERVER=true`. See `Backoffice/docs/runbooks/operations/container-ssh-access.md`. |
+| `enable_ssh_server` | Ignored. `sshd` is in every image and starts unless `ENABLE_SSH=false`. The input remains so older callers do not fail. | Nothing. See `Backoffice/docs/runbooks/operations/container-ssh-access.md`. |
 | `skip_ci_check` | Skip the green **Backoffice CI gate** check. Honoured for Staging only; Production always verifies. | A Staging-only escape hatch once the hard gate is back on. The workstation script still enforces the gate unless you pass `-SkipCiCheck`. |
 
 While they stay hidden, every Actions deploy builds this commit and ships the image without sshd.

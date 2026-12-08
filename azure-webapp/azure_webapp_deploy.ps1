@@ -19,7 +19,7 @@
 #   Exception path:  ... -BreakGlass -Reason "INC-1234: CI runners down, hotfix for login loop"
 #
 # Advanced: -ForceStaticUpload  -SkipBuild (image :<sha> must already exist in ACR)  -SkipStaticUpload
-#           -ReleaseLabel v1.8  -EnableSshServer (SSH image variant :<sha>-ssh, staging troubleshooting only)
+#           -ReleaseLabel v1.8  -EnableSshServer (ignored: sshd is in every image)
 #
 # Image build uses env var QUARTO_SHA256 (sha256 of the Quarto .deb, see Backoffice/Dockerfile); a warning is
 # printed when it is unset. Same value as the repository variable QUARTO_SHA256 used by the workflow.
@@ -54,7 +54,7 @@ param(
     [string]$Reason = '',
     # STAGING only: skip just the "Backoffice CI gate" check (everything else still applies).
     [switch]$SkipCiCheck,
-    # Build the image variant that includes sshd (tag :<sha>-ssh; the mutable tag is not moved).
+    # Ignored. sshd is in every image. Kept so existing commands do not fail.
     [switch]$EnableSshServer
 )
 
@@ -427,9 +427,11 @@ Write-Ok "Git SHA: $gitSha"
 
 $imageTag = Get-EnvironmentImageTag -EnvironmentLabel $EnvironmentLabel
 
-# Immutable tag deployed to the Web App. The SSH variant has its own tag and never moves the mutable one.
+# Immutable tag deployed to the Web App. sshd is in this image; -EnableSshServer does not change the tag.
 $shaTag = $gitSha
-if ($EnableSshServer) { $shaTag = "$gitSha-ssh" }
+if ($EnableSshServer) {
+    Write-Warn '-EnableSshServer is ignored. sshd is in every image and starts unless ENABLE_SSH=false.'
+}
 $imageDeploy = "${AcrRegistry}/${ImageRepo}:$shaTag"
 
 Write-Step 'Deploy gates (same rules as the GitHub workflow)'
@@ -503,27 +505,19 @@ if (-not $SkipBuild) {
         Write-Warn 'QUARTO_SHA256 is not set - the Quarto download in the image build is NOT checksum-verified (see Backoffice/Dockerfile).'
         $quartoSha = ''
     }
-    $sshFlag = 'false'
-    if ($EnableSshServer) {
-        $sshFlag = 'true'
-        Write-Warn "Building the SSH-enabled image variant ($shaTag); the mutable $imageTag tag is NOT updated."
-    }
     $buildArgs = @(
         'buildx', 'build',
         '--platform', 'linux/amd64',
         '--file', $Dockerfile,
-        '--tag', $imageTagSha
+        '--tag', $imageTagSha,
+        # Mutable convenience tag; the Web App is pointed at the immutable SHA tag below.
+        '--tag', $imageTagVersion
     )
-    if (-not $EnableSshServer) {
-        # Mutable convenience tag only; the Web App is pointed at the immutable SHA tag below.
-        $buildArgs += @('--tag', $imageTagVersion)
-    }
     $buildArgs += @(
         '--build-arg', "ASSET_VERSION=$gitSha",
         '--build-arg', "GIT_SHA=$gitSha",
         '--build-arg', "RELEASE_VERSION=$ReleaseLabel",
         '--build-arg', "LATEST_RELEASE_TAG=$latestReleaseTag",
-        '--build-arg', "ENABLE_SSH_SERVER=$sshFlag",
         '--build-arg', "QUARTO_SHA256=$quartoSha",
         '--build-arg', 'BUILDKIT_INLINE_CACHE=1',
         '--cache-from', "type=registry,ref=$BuildCacheRef",
@@ -542,11 +536,7 @@ if (-not $SkipBuild) {
         Write-Err 'Docker build/push failed.'
         exit 1
     }
-    if ($EnableSshServer) {
-        Write-Ok "Pushed $imageTagSha"
-    } else {
-        Write-Ok "Pushed $imageTagSha and $imageTagVersion"
-    }
+    Write-Ok "Pushed $imageTagSha and $imageTagVersion"
 } else {
     Write-Warn 'SkipBuild set - checking that the SHA image already exists in ACR.'
     $existsExit = Invoke-External { az acr repository show --name $AcrName --subscription $AcrSubscription --image "${ImageRepo}:$shaTag" --output none }

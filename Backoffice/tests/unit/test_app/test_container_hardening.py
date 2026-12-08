@@ -44,19 +44,19 @@ class TestStaticConfig:
         assert "FLASK_CONFIG=production" in text
         assert "FLASK_CONFIG=development" not in text
 
-    def test_default_image_is_non_root_with_healthcheck_and_no_ssh_server(self):
+    def test_default_image_includes_sshd_and_starts_as_root(self):
         text = DOCKERFILE.read_text()
-        assert "ARG ENABLE_SSH_SERVER=false" in text
-        base = text.split("AS runtime-base", 1)[1].split("AS final-false", 1)[0]
-        assert "openssh-server" not in base
-        assert " curl" not in base
-        assert "libffi8" in base and "libffi-dev" not in base
-        default_variant = text.split("AS final-false", 1)[1].split("AS final-true", 1)[0]
-        assert "USER app" in default_variant
+        assert "ENABLE_SSH_SERVER" not in text
+        runtime = text.split("AS runtime-base", 1)[1]
+        assert "openssh-server" in runtime
+        assert "ENABLE_SSH=true" in runtime
+        install = runtime.split("apt-get install", 1)[1].split("&&", 1)[0]
+        assert " curl" not in install
+        assert "libffi8" in runtime and "libffi-dev" not in runtime
+        users = [line.strip() for line in text.splitlines() if line.startswith("USER ")]
+        assert "USER app" in users
+        assert users[-1] == "USER root"
         assert "HEALTHCHECK" in text and "/health/live" in text
-        assert "FROM final-${ENABLE_SSH_SERVER} AS final" in text
-        ssh_variant = text.split("AS final-true", 1)[1].split("FROM final-${ENABLE_SSH_SERVER}", 1)[0]
-        assert "openssh-server" in ssh_variant
 
     def test_quarto_is_baked_with_checksum_verification_not_downloaded_at_runtime(self):
         text = DOCKERFILE.read_text()
@@ -69,10 +69,14 @@ class TestStaticConfig:
         assert d["permitrootlogin"] == "prohibit-password"
         assert d["passwordauthentication"] == "no"
 
-    def test_entrypoint_starts_ssh_only_through_opt_in_helper(self):
+    def test_entrypoint_starts_ssh_as_root_then_drops_to_app(self):
         text = ENTRYPOINT.read_text()
         assert "/usr/sbin/sshd" not in text
-        assert "start_app_service_ssh" in text
+        ssh_at = text.index("start_app_service_ssh")
+        drop_at = text.index("setpriv")
+        assert ssh_at < drop_at
+        assert "--reuid=app" in text
+        assert "--inh-caps=-all" in text
 
     def test_sshd_config_has_no_weak_algorithms(self):
         d = _sshd_directives()

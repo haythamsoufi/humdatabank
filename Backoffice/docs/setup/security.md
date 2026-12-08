@@ -92,7 +92,7 @@ Dev "Act as" needs `FLASK_CONFIG=development`, `DEBUG`, and a true loopback conn
 ### Deployment and upgrade notes
 
 1. **Set `FLASK_CONFIG` explicitly** (`production` or `staging`). An unset value now means production, so a dev container that relied on the old implicit development default must set `FLASK_CONFIG=development`.
-2. **Generate distinct secrets**: `MOBILE_JWT_SECRET` (flagged on System Configuration when missing, short, or equal to `SECRET_KEY`; startup continues) and `AI_JWT_SECRET` (recommended). Keep the legacy-accept flags on until tokens minted with `SECRET_KEY` have expired, then turn them off. Do not rotate `SECRET_KEY` and `MOBILE_JWT_SECRET` at the same moment. Set `ENABLE_SSH=true` if Azure portal SSH must stay available; when it is unset, System Configuration shows that container SSH is off.
+2. **Generate distinct secrets**: `MOBILE_JWT_SECRET` (flagged on System Configuration when missing, short, or equal to `SECRET_KEY`; startup continues) and `AI_JWT_SECRET` (recommended). Keep the legacy-accept flags on until tokens minted with `SECRET_KEY` have expired, then turn them off. Do not rotate `SECRET_KEY` and `MOBILE_JWT_SECRET` at the same moment. The image sets `ENABLE_SSH=true`, so Azure portal SSH is available. Set `ENABLE_SSH=false` to close it. When the variable is unset outside the image, System Configuration shows that container SSH is off.
 3. **Proxy settings**: keep `TRUST_PROXY_HEADERS=true` behind a proxy and set `PROXY_FIX_X_FOR` to the real number of proxies (staging previously applied ProxyFix incorrectly). Verify in the admin session/device list that client IPs are the real client addresses, not the proxy.
 4. **Run migrations** (`flask db upgrade`) before or with the deploy. Migration `add_auth_state_entry` only creates the new table and index and is safe to run ahead of the code. Without Redis the new code requires the table.
 5. **Redis is recommended** for multi-worker or multi-instance deployments. Without it, the database backs the shared state (slightly higher latency on auth calls) and the app warns if limiter storage is per-process.
@@ -172,7 +172,7 @@ One redaction policy (`app/utils/security/logging_security.py`) is used by API u
 
 ## Container SSH
 
-sshd in the image is opt-in (`ENABLE_SSH=true`) and hardened; see [Container SSH access](../runbooks/operations/container-ssh-access.md). Committed-artifact clean-up: [history purge & rotation](../runbooks/security/committed-artifacts-history-purge.md).
+sshd is in every image and starts unless `ENABLE_SSH=false`. See [Container SSH access](../runbooks/operations/container-ssh-access.md). Committed-artifact clean-up: [history purge & rotation](../runbooks/security/committed-artifacts-history-purge.md).
 
 ## Deployment security checklist
 
@@ -186,7 +186,7 @@ sshd in the image is opt-in (`ENABLE_SSH=true`) and hardened; see [Container SSH
 - [ ] Rate limiting is enabled and configured
 - [ ] CORS restricted to specific origins
 - [ ] Environment variables are not committed to version control
-- [ ] `ENABLE_SSH` is unset except during a break-glass session
+- [ ] `ENABLE_SSH` is left at the image default (`true`), or set `false` only when the shell must be closed
 - [ ] `FLASK_CONFIG=production` (image default; an unset value is treated as production)
 - [ ] `MOBILE_JWT_SECRET` and `AI_JWT_SECRET` are set, distinct from `SECRET_KEY` and from each other
 - [ ] `PROXY_FIX_X_FOR` matches the real number of proxies; `TRUST_PROXY_HEADERS=true` behind a proxy

@@ -200,7 +200,7 @@ function Get-AzureWebAppSshOptions {
         '-o', 'UserKnownHostsFile=NUL',
         '-o', 'PubkeyAuthentication=no',
         '-o', 'PreferredAuthentications=password',
-        '-o', 'MACs=hmac-sha1,hmac-sha1-96',
+        '-o', 'MACs=hmac-sha2-256,hmac-sha2-512,hmac-sha1',
         '-o', 'ConnectTimeout=20'
     )
 }

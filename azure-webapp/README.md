@@ -27,21 +27,19 @@ workflow** ([`deploy-to-webapp.yml`](../.github/workflows/deploy-to-webapp.yml))
 
 - Azure CLI signed in (`az login`) with RBAC on the target Web App (and, for deploys, ACR push).
 - PowerShell 7 and an OpenSSH client.
-- For SSH-based scripts: the **SSH image variant** must be running (`ENABLE_SSH_SERVER=true` build **and** the
-  `ENABLE_SSH` app setting). The default image has no sshd and runs as a non-root user - see
+- For SSH-based scripts: the running image must include `sshd` (every image built after this
+  change does; `ENABLE_SSH` defaults to `true`). See
   [Container SSH access](../Backoffice/docs/runbooks/operations/container-ssh-access.md).
 - Optional `azure_webapp.local.env` (gitignored) with `AZURE_STORAGE_CONNECTION_STRING` for static asset upload.
 
 ## Known limitations (read before use)
 
-- **SSH auth mode.** `azure_webapp_ssh_lib.ps1` authenticates with the fixed Azure platform password and forces
-  `-o MACs=hmac-sha1,hmac-sha1-96`. It therefore needs `SSH_AUTH_MODE=platform` (the default when `ENABLE_SSH=true`)
-  and `SSH_LEGACY_CRYPTO=true` on the app. The shipped `sshd_config` is key-only; platform mode re-enables password
-  login only inside containers that opted in, and logs a warning. Moving the helpers to key-based auth would let
-  `SSH_AUTH_MODE=key` be used instead.
+- **SSH auth mode.** `azure_webapp_ssh_lib.ps1` authenticates with the fixed Azure platform password and offers
+  `hmac-sha2-256` / `hmac-sha2-512` before `hmac-sha1`. It needs `SSH_AUTH_MODE=platform` (the default). The
+  shipped `sshd_config` is key-only; platform mode re-enables password login at start and logs a warning.
 - **`azure_webapp_deploy.ps1` bypasses the workflow's safety gates.** It does not check that CI is green for the
   commit, does not restrict Production to `main`, pushes the mutable `:staging` / `:production` tag, and does not
-  pass the `QUARTO_SHA256` / `ENABLE_SSH_SERVER` build arguments the workflow uses. Prefer **Deploy to Webapp**;
+  pass the `QUARTO_SHA256` build argument the workflow uses. Prefer **Deploy to Webapp**;
   use the script only for break-glass situations and record why.
 - Secrets are never stored in this folder. Keep any local env file out of git.
 

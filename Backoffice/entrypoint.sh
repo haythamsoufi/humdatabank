@@ -18,11 +18,21 @@ echo "ENABLE_SSH: ${ENABLE_SSH:-<not set>}"
 echo "User: $(id -un 2>/dev/null || echo unknown) (uid=$(id -u 2>/dev/null || echo ?))"
 echo "=========================================="
 
-# Azure App Service SSH (Kudu WebSocket tunnel -> container port 2222). Opt-in: sshd only starts
-# when ENABLE_SSH=true. See docker/start-ssh.sh and docs/runbooks/operations/container-ssh-access.md.
-# shellcheck source=docker/start-ssh.sh
-. /app/docker/start-ssh.sh
-start_app_service_ssh
+# Azure App Service SSH (Kudu WebSocket tunnel -> container port 2222).
+# sshd is in every image and starts unless ENABLE_SSH=false. The entrypoint is root
+# only long enough to launch it, then the rest of startup (migrations, gunicorn)
+# runs as the unprivileged app user. sshd stays root in the background.
+# See docker/start-ssh.sh and docs/runbooks/operations/container-ssh-access.md.
+if [ "$(id -u)" = "0" ]; then
+  # shellcheck source=docker/start-ssh.sh
+  . /app/docker/start-ssh.sh
+  start_app_service_ssh
+  if command -v setpriv >/dev/null 2>&1; then
+    echo "Continuing startup as user app"
+    exec setpriv --reuid=app --regid=app --init-groups --inh-caps=-all "$0" "$@"
+  fi
+  echo "WARN: setpriv is not available; continuing as root" >&2
+fi
 
 # Seed persistent uploads from an archive on first boot when enabled.
 # This checks SEED_UPLOADS_ON_DEPLOY and extracts /app/uploads.tgz into /data/uploads

@@ -91,7 +91,7 @@ PUBLIC_ENDPOINTS: tuple[PublicEndpoint, ...] = (
         "/api/globalvalidationdata",
         ("GET",),
         "Volunteer headline",
-        "Three-year rolling mean of published volunteers, including imputed years, per zone and worldwide.",
+        "Mean of the positive published volunteer values inside a 3-year window, including imputed years, per zone and worldwide. Missing years and zeros are left out.",
     ),
     PublicEndpoint(
         "kpi_value",

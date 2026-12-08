@@ -13,9 +13,10 @@ Legacy semantics this module reproduces:
 - ``X_IP`` is reported **plus** imputed values; plain ``X`` is reported only.
 - ``KpiImputedValue`` returns every society with a value and flags imputed rows
   with ``source = "I"``.
-- ``globalvalidationdata`` is the volunteer headline: a 3-year rolling mean of
-  published values (reported, or imputed when that year has no reported figure),
-  not the single-year total.
+- ``globalvalidationdata`` is the volunteer headline: the mean of the positive
+  published values inside a 3-year window (reported, or imputed when that year
+  has no reported figure). A missing year and a zero are left out. A year from
+  before the window is not copied in. It is not the single-year total.
 - A society series with no ``year`` (the NS page line chart) includes only the
   latest published year and the five years before it. 2025 starts at 2020.
 - Sex and age series (``X_M``, ``X_F``, ``X_M_age_6_12`` ...) come from the
@@ -703,28 +704,31 @@ def build_kpi_values(kpi_codes: list[str], *, year: int) -> list[dict[str, Any]]
 
 
 def three_year_rolling_mean(values_by_year: Mapping[int, float], end_year: int) -> Optional[float]:
-    """Mean of ``end_year-2`` .. ``end_year``.
+    """Mean of the positive values in ``end_year-2`` .. ``end_year``.
 
-    A missing year uses the latest earlier value above zero. The society is left
-    out when nothing positive was published at or before the first year of the
-    window. This is the figure the public site shows for volunteers.
+    A missing year is left out of the sum and the count, so two years divide by
+    two and one year is used as it stands. A zero is left out too. Nothing from
+    before the window is copied in. The society is left out when none of the
+    three years is above zero. This is the figure the public site shows for
+    volunteers.
     """
-    filled: list[float] = []
-    for year in (end_year - 2, end_year - 1, end_year):
-        candidates = [reported_year for reported_year, value in values_by_year.items() if reported_year <= year and value > 0]
-        if not candidates:
-            return None
-        filled.append(float(values_by_year[max(candidates)]))
-    return sum(filled) / 3.0
+    filled = [
+        float(values_by_year[year])
+        for year in (end_year - 2, end_year - 1, end_year)
+        if values_by_year.get(year, 0) > 0
+    ]
+    if not filled:
+        return None
+    return sum(filled) / len(filled)
 
 
 def build_global_validation(year: int) -> list[dict[str, Any]]:
     """Volunteer headline per zone, plus a world row with an empty ``ZoneCode``.
 
     Each society contributes :func:`three_year_rolling_mean` of published
-    ``KPI_PeopleVol``. A year published as imputed is included; a reported figure
-    wins when both exist, because that is what the snapshot stores. The
-    single-year total stays on ``/api/data``.
+    ``KPI_PeopleVol`` for that year and the two before it. A year published as
+    imputed is included; a reported figure wins when both exist, because that
+    is what the snapshot stores. The single-year total stays on ``/api/data``.
     """
     spec = SeriesSpec(VOLUNTEER_BANK_CODE, KIND_TOTAL, candidates=(VOLUNTEER_BANK_CODE,), reported_only=False)
     by_don = compute_series([spec], year=None).get(spec.code, {})

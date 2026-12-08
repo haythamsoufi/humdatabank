@@ -260,7 +260,7 @@ When a code is unknown, private, or has no published value for the filters, its 
 
 `/api/lastpublishedyear` is the greatest year that has any published public FDRS value.
 
-`/api/globalvalidationdata` is the number the site shows when the selected indicator is `KPI_PeopleVol_Tot`. Other indicators sum `/api/data` in the browser; volunteers do not. The figure is a three-year rolling mean of published `KPI_PeopleVol`: the reported figure, or the imputed figure when that year was published as imputed. It is not that year's total. For year Y, each society contributes the mean of Y−2, Y−1 and Y. A missing year uses the latest earlier published value above zero. A society with nothing to carry into Y−2 is left out. Those means are summed into one row per `S1`–`S5` (0 when a zone has no data) plus a world row with an empty `ZoneCode`.
+`/api/globalvalidationdata` is the number the site shows when the selected indicator is `KPI_PeopleVol_Tot`. Other indicators sum `/api/data` in the browser; volunteers do not. The figure is a three-year rolling mean of published `KPI_PeopleVol`: the reported figure, or the imputed figure when that year was published as imputed. It is not that year's total. For year Y, each society contributes the mean of the years above zero among Y−2, Y−1 and Y. A missing year is left out of the sum and the count. A zero is left out too. A value from before the window is not copied in. A society with nothing above zero in the window is left out. Those means are summed into one row per `S1`–`S5` (0 when a zone has no data) plus a world row with an empty `ZoneCode`.
 
 ## Society reference the adapter needs
 

@@ -208,7 +208,7 @@ API_ENDPOINTS = [
         "methods": ["GET"],
         "auth": "api_key",
         "rate_limited": True,
-        "description": "Volunteer headline per zone S1-S5 plus a world row (empty ZoneCode): 3-year rolling mean of published volunteers, including imputed years.",
+        "description": "Volunteer headline per zone S1-S5 plus a world row (empty ZoneCode): mean of the positive published volunteer values inside a 3-year window, including imputed years. Missing years and zeros are left out.",
         "consumers": "data.ifrc.org",
     },
     {

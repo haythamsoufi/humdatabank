@@ -138,16 +138,21 @@ class TestValueExtraction:
         assert adapter.json_number(1500.0) == 1500
         assert adapter.json_number(1.5) == 1.5
 
-    def test_rolling_mean_carries_forward_the_last_reported_value(self):
-        # 2023 is missing, so it reuses 900. 2025 reuses 1500.
-        assert adapter.three_year_rolling_mean({2022: 900, 2024: 1500}, 2024) == (900 + 900 + 1500) / 3
-        assert adapter.three_year_rolling_mean({2022: 900, 2023: 1000, 2024: 1500}, 2025) == (1000 + 1500 + 1500) / 3
+    def test_rolling_mean_averages_the_positive_years_inside_the_window(self):
+        assert adapter.three_year_rolling_mean({2022: 900, 2023: 1000, 2024: 1500}, 2024) == (900 + 1000 + 1500) / 3
+        # 2023 is missing, so the mean is the two years that exist.
+        assert adapter.three_year_rolling_mean({2022: 900, 2024: 1500}, 2024) == (900 + 1500) / 2
+        # 2025 is missing. 2022 is outside the 2023-2025 window.
+        assert adapter.three_year_rolling_mean({2022: 900, 2023: 1000, 2024: 1500}, 2025) == (1000 + 1500) / 2
+        assert adapter.three_year_rolling_mean({2024: 1500}, 2024) == 1500
 
-    def test_rolling_mean_needs_a_value_at_or_before_the_first_year(self):
-        assert adapter.three_year_rolling_mean({2023: 1000, 2024: 1500}, 2024) is None
+    def test_rolling_mean_does_not_copy_a_year_from_before_the_window(self):
+        assert adapter.three_year_rolling_mean({2018: 384647, 2021: 316617, 2022: 521351}, 2022) == (316617 + 521351) / 2
+        assert adapter.three_year_rolling_mean({2018: 250}, 2022) is None
 
-    def test_rolling_mean_ignores_zero(self):
-        assert adapter.three_year_rolling_mean({2022: 0, 2023: 100, 2024: 200}, 2024) is None
+    def test_rolling_mean_skips_zero_and_averages_the_other_years(self):
+        assert adapter.three_year_rolling_mean({2022: 0, 2023: 100, 2024: 200}, 2024) == (100 + 200) / 2
+        assert adapter.three_year_rolling_mean({2022: 0, 2023: 0, 2024: 0}, 2024) is None
 
     def test_constants_match_the_sync_scripts(self):
         from plugins.fdrs.scripts_path import ensure_fdrs_scripts_in_path

@@ -187,6 +187,35 @@ def test_climate_yesno_is_not_a_climate_total_variant():
     assert by_kpi["KPI_Climate_plastic"].detail == "reported value"
 
 
+def test_reachm_integrated_plan_is_not_a_reach_total_variant():
+    rows = build_fdrs_snapshot_rows([
+        {
+            "ISO3": "AFG",
+            "DonCode": "DAF001",
+            "year": 2022,
+            "KPI_code": "KPI_ReachM_IntegratedPlan",
+            "Value": "True",
+            "ImputedValue": None,
+            "State": 500,
+        },
+        {
+            "ISO3": "AFG",
+            "DonCode": "DAF001",
+            "year": 2022,
+            "KPI_code": "KPI_ReachM_CPD",
+            "Value": "80",
+            "ImputedValue": None,
+            "State": 500,
+        },
+    ])
+    points = group_snapshot_to_points(rows)
+    by_kpi = {point.base_kpi: point for point in points}
+    assert set(by_kpi) == {"KPI_ReachM_IntegratedPlan", "KPI_ReachM"}
+    assert by_kpi["KPI_ReachM_IntegratedPlan"].fdrs_value == "yes"
+    assert by_kpi["KPI_ReachM_IntegratedPlan"].skip_reason is None
+    assert str(by_kpi["KPI_ReachM"].fdrs_value) == "80"
+
+
 def test_section_notes_stay_separate_and_keep_their_text():
     rows = build_fdrs_snapshot_rows([
         {

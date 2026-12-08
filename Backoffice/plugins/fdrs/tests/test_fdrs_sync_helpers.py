@@ -1584,6 +1584,35 @@ def test_climate_yesno_codes_stay_separate_and_store_yes_no():
     assert rows[0]["published_value"] == "no"
 
 
+def test_reachm_integrated_plan_stays_separate_and_stores_yes():
+    _included, reason, _year, _tokens, base_kpi = _classify_fdrs_combined_row({
+        "KPI_code": "KPI_ReachM_IntegratedPlan",
+        "Value": "True",
+        "year": 2022,
+    })
+    assert reason == ""
+    assert base_kpi == "KPI_ReachM_IntegratedPlan"
+    rows = build_ready_to_import_from_new_pipeline(
+        [
+            {
+                "ISO3": "AFG",
+                "year": "2022",
+                "BaseKPI": "KPI_ReachM_IntegratedPlan",
+                "KPI_code": "KPI_ReachM_IntegratedPlan",
+                "Value": "True",
+                "State": 500,
+            }
+        ],
+        {},
+        [{"period_name": "2022", "iso3": "AFG", "assignment_entity_status_id": 11}],
+        [{"item_id": 1702, "bank_id": 800}],
+        [{"id": 800, "fdrs_kpi_code": "KPI_ReachM_IntegratedPlan"}],
+    )
+    assert len(rows) == 1
+    assert rows[0]["value"] == "yes"
+    assert rows[0]["item_id"] == "1702"
+
+
 def test_section_note_code_is_its_own_base_kpi():
     _included, reason, _year, _tokens, base_kpi = _classify_fdrs_combined_row({
         "KPI_code": "KPI_Notes_NSR",

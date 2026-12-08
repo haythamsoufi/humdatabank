@@ -84,10 +84,11 @@ FDRS_QUESTION_KPI_TO_ITEM = {
 }
 
 # Yes/no indicators whose code is longer than the first two tokens.
-# They are sub-items of KPI_Climate, not sex/age breakdowns of that total.
+# They are sub-items of the people-reached indicator, not sex/age breakdowns.
 FDRS_YESNO_KPI_CODES = frozenset({
     "KPI_Climate_trees",
     "KPI_Climate_plastic",
+    "KPI_ReachM_IntegratedPlan",
 })
 
 

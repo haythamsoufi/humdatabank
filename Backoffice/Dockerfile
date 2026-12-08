@@ -13,7 +13,7 @@
 # drops to the unprivileged `app` user after sshd is up.
 # See docs/runbooks/operations/container-ssh-access.md.
 
-FROM python:3.11-slim@sha256:9c900dea9e8fb7e16277c179b555cc72d29a352dbc33cff48ad5a0412fd5bfc7 AS builder
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -37,7 +37,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Quarto CLI for the P&B Progress report build (OPS-7). Baked into the image instead of being
 # downloaded as root at every container start. Own stage so curl/ca-certificates never reach the
 # runtime image.
-FROM python:3.11-slim@sha256:9c900dea9e8fb7e16277c179b555cc72d29a352dbc33cff48ad5a0412fd5bfc7 AS quarto
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS quarto
 ARG QUARTO_VERSION=1.6.42
 # sha256 of quarto-${QUARTO_VERSION}-linux-amd64.deb (from the release's quarto-${QUARTO_VERSION}-checksums.txt).
 # NEEDS-USER: fill in (or pass --build-arg QUARTO_SHA256=...; the deploy workflow reads the
@@ -60,7 +60,7 @@ RUN set -eu; \
 
 # Final stage - minimal runtime image
 # Same pinned digest as the builder stage above (see comment there) — keep them in sync.
-FROM python:3.11-slim@sha256:9c900dea9e8fb7e16277c179b555cc72d29a352dbc33cff48ad5a0412fd5bfc7 AS runtime-base
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime-base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

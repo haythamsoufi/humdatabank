@@ -76,7 +76,29 @@ def apply_json_logging(app) -> bool:
     return True
 
 
-def _init_azure_monitor(connection_string: str) -> bool:
+def _instrument_flask_app(app) -> None:
+    """Trace this process's Flask app without replacing ``flask.Flask``.
+
+    Azure Monitor's default Flask instrumentor assigns ``flask.Flask`` to a
+    subclass. ``create_app`` has already constructed the app with the original
+    class, so Flask CLI's ``isinstance(app, Flask)`` check fails, ``flask db``
+    is missing, and the container exits before gunicorn starts.
+    ``instrument_app`` wraps ``wsgi_app`` on the existing instance instead.
+    """
+    try:
+        from opentelemetry.instrumentation.flask import FlaskInstrumentor
+    except ImportError:
+        _LOGGER.warning(
+            "Flask request tracing was not attached: opentelemetry-instrumentation-flask is not installed"
+        )
+        return
+    try:
+        FlaskInstrumentor().instrument_app(app)
+    except Exception:  # noqa: BLE001
+        _LOGGER.warning("Flask request tracing was not attached", exc_info=True)
+
+
+def _init_azure_monitor(connection_string: str, app) -> bool:
     try:
         from azure.monitor.opentelemetry import configure_azure_monitor
     except ImportError:
@@ -84,7 +106,11 @@ def _init_azure_monitor(connection_string: str) -> bool:
             "APPLICATIONINSIGHTS_CONNECTION_STRING is set but azure-monitor-opentelemetry is not installed"
         )
         return False
-    configure_azure_monitor(connection_string=connection_string)
+    configure_azure_monitor(
+        connection_string=connection_string,
+        instrumentation_options={"flask": {"enabled": False}},
+    )
+    _instrument_flask_app(app)
     return True
 
 
@@ -118,7 +144,7 @@ def init_telemetry(app) -> Dict[str, bool]:
     connection_string = (os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING") or "").strip()
     if connection_string:
         try:
-            result["azure_monitor"] = _init_azure_monitor(connection_string)
+            result["azure_monitor"] = _init_azure_monitor(connection_string, app)
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Azure Monitor initialisation failed; continuing without it", exc_info=True)
 

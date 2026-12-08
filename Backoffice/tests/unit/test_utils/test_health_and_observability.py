@@ -185,6 +185,37 @@ def test_telemetry_skipped_under_testing(monkeypatch):
     init.assert_not_called()
 
 
+def test_azure_monitor_does_not_replace_flask_class(monkeypatch):
+    connection_string = "InstrumentationKey=abc;IngestionEndpoint=https://example"
+    monkeypatch.setenv("APPLICATIONINSIGHTS_CONNECTION_STRING", connection_string)
+    app = _app()
+    configure = MagicMock()
+    instrument_app = MagicMock()
+    azure_mod = MagicMock()
+    azure_mod.configure_azure_monitor = configure
+    flask_mod = MagicMock()
+    flask_mod.FlaskInstrumentor.return_value.instrument_app = instrument_app
+
+    with patch.dict(
+        "sys.modules",
+        {
+            "azure": MagicMock(),
+            "azure.monitor": MagicMock(),
+            "azure.monitor.opentelemetry": azure_mod,
+            "opentelemetry": MagicMock(),
+            "opentelemetry.instrumentation": MagicMock(),
+            "opentelemetry.instrumentation.flask": flask_mod,
+        },
+    ):
+        assert observability._init_azure_monitor(connection_string, app) is True
+
+    configure.assert_called_once_with(
+        connection_string=connection_string,
+        instrumentation_options={"flask": {"enabled": False}},
+    )
+    instrument_app.assert_called_once_with(app)
+
+
 def test_telemetry_failure_never_raises(monkeypatch):
     monkeypatch.setenv("APPLICATIONINSIGHTS_CONNECTION_STRING", "InstrumentationKey=x")
     monkeypatch.setenv("SENTRY_DSN", "https://x@example.invalid/1")

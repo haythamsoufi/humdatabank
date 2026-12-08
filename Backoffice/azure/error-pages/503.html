@@ -38,7 +38,7 @@
             }catch(_){}
             if(seen){return;}
 
-            var d={error_code:e,url:window.location.href,referrer:document.referrer||null,user_agent:navigator.userAgent||null,timestamp:new Date().toISOString()};
+            var d={error_code:e,reporter:'azure_error_page',url:window.location.href,referrer:document.referrer||null,user_agent:navigator.userAgent||null,timestamp:new Date().toISOString()};
             var u='/api/v1/platform-error';
             try{
                 if(navigator.sendBeacon){

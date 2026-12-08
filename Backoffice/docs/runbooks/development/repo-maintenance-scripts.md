@@ -19,6 +19,7 @@ See **[`scripts/README.md`](../../../scripts/README.md)** for the full folder in
 | `plugins/fdrs/scripts/verify_fdrs_sync.py` | Compare FDRS API KPI values to synced `form_data` (Excel: matched / skipped / missing / mismatch). |
 | `plugins/upr/scripts/import_upr_excel_data.py` | UPR Master Excel import (CLI and admin wizard). |
 | `ops/prune_stale_matrix_cell_keys.py` | One-off cleanup for matrix `disagg_data` cell keys left over from a form-builder column rename (e.g. item 1403's `NS 2025 Total Funding` → `ns_fun`). `--dry-run` first; see [Routine maintenance](../operations/routine-maintenance.md) "After Renaming a Matrix Column" for the full procedure, including production. |
+| `ops/summarize_agw_waf_blocks.py` | Read-only, stdlib-only summary of an Application Gateway firewall-log CSV export: which WAF rules blocked requests, for which URIs and clients, per 10 minutes. Use it to get the rule ID behind a WAF 403 (see [WAF 403 guide](../incidents/waf-403-form-payload-refactor-guide.md)). |
 | `codemods/` | Template/JS bulk refactors. See `scripts/codemods/README.md`. |
 | `archive/` | Completed one-offs and incident probes — reference only. |
 

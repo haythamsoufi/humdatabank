@@ -3,7 +3,8 @@ Platform Error Logging API endpoint.
 Part of the /api/v1 blueprint.
 
 This endpoint allows Azure platform error pages and the client reporter (403, 502, 503, 504) to log errors
-for monitoring and debugging purposes. Client-side JavaScript runtime errors are accepted at
+for monitoring and debugging purposes. A burst of distinct clients reporting 403 also raises one
+``platform_403_burst`` alert (see ``maybe_raise_platform_403_burst``). Client-side JavaScript runtime errors are accepted at
 ``/api/v1/client-error`` (see ``log_client_error``).
 
 SECURITY: This endpoint is public but protected by:
@@ -15,6 +16,7 @@ SECURITY: This endpoint is public but protected by:
 
 from __future__ import annotations
 
+import logging
 import os
 from datetime import datetime
 from typing import Optional
@@ -76,9 +78,46 @@ PLATFORM_ERROR_ALERT_COOLDOWN_SECONDS = int(
 PLATFORM_ERROR_DEDUPE_TTL_SECONDS = 300
 PLATFORM_ERROR_MAX_EVENTS_PER_WINDOW = 20
 
+# Which page sent a report. Allow-listed because the endpoint is public: the Azure error
+# pages (azure/error-pages/*.html, served by the gateway / App Service when it blocks the
+# request) versus the in-page reporter (platform-error-reporter.js). Seeing
+# ``azure_error_page`` events is the proof that the custom error page is deployed.
+PLATFORM_ERROR_REPORTERS = frozenset({'azure_error_page', 'client_reporter'})
 
-def build_platform_error_fingerprint(error_code: int, url: Optional[str]) -> str:
-    """Dedupe key: error code + page path (query string ignored), hashed."""
+# A WAF / gateway 403 usually hits one rule for many people at once, but each report is
+# deduplicated and budgeted above, so the stored events alone understate it. Every 403
+# report is therefore also counted per *distinct client* in fixed windows, independent of
+# the dedupe; once enough different clients are blocked inside one window a single
+# high-severity ``platform_403_burst`` event is raised (and emailed to system managers),
+# at most once per cooldown. The report is untrusted, so the bar is several distinct
+# clients rather than one, and the email is throttled.
+PLATFORM_403_BURST_WINDOW_SECONDS = int(
+    os.environ.get('PLATFORM_403_BURST_WINDOW_SECONDS', '600')
+)
+PLATFORM_403_BURST_DISTINCT_CLIENTS = int(
+    os.environ.get('PLATFORM_403_BURST_DISTINCT_CLIENTS', '3')
+)
+PLATFORM_403_BURST_ALERT_COOLDOWN_SECONDS = int(
+    os.environ.get('PLATFORM_403_BURST_ALERT_COOLDOWN_SECONDS', '3600')
+)
+
+
+def _client_key(ip_address: Optional[str]) -> str:
+    """Stable, non-reversible token for a client IP (raw IPs never go in the shared store)."""
+    import hashlib
+
+    return hashlib.sha256(f'pe-client|{ip_address or "unknown"}'.encode('utf-8')).hexdigest()[:24]
+
+
+def build_platform_error_fingerprint(
+    error_code: int, url: Optional[str], client_key: Optional[str] = None
+) -> str:
+    """Dedupe key: error code + page path (query string ignored) [+ client], hashed.
+
+    ``client_key`` is passed for 403 so each blocked client keeps its own event for a
+    path instead of the first user's report hiding everyone else's. The per-code budget
+    still bounds how many events can be written.
+    """
     import hashlib
     from urllib.parse import urlparse
 
@@ -89,7 +128,80 @@ def build_platform_error_fingerprint(error_code: int, url: Optional[str]) -> str
             path = f'{(parsed.netloc or "").lower()}{parsed.path or ""}'[:300]
         except ValueError:
             path = ''
-    return hashlib.sha256(f'{int(error_code)}|{path}'.encode('utf-8')).hexdigest()
+    material = f'{int(error_code)}|{path}'
+    if client_key:
+        material = f'{material}|{client_key}'
+    return hashlib.sha256(material.encode('utf-8')).hexdigest()
+
+
+def count_platform_403_distinct_clients(ip_address: Optional[str]) -> int:
+    """Count ``ip_address`` in the current 403 window and return the distinct clients so far.
+
+    Fixed time buckets (``PLATFORM_403_BURST_WINDOW_SECONDS``) shared by all workers via the
+    auth-state store. Fails open: if the store is unavailable this returns 0, so monitoring
+    never breaks the endpoint and never raises a false alert.
+    """
+    import time as _time
+
+    from app.utils.auth.auth_state import NS_PLATFORM_ERROR_BURST, get_auth_state
+
+    window = max(60, PLATFORM_403_BURST_WINDOW_SECONDS)
+    bucket = int(_time.time() // window)
+    ttl = window * 2
+    try:
+        state = get_auth_state()
+        counter_key = f'403:{bucket}:clients'
+        if state.add_once(NS_PLATFORM_ERROR_BURST, f'403:{bucket}:ip:{_client_key(ip_address)}', ttl):
+            return int(state.incr(NS_PLATFORM_ERROR_BURST, counter_key, ttl))
+        return int(state.get_counter(NS_PLATFORM_ERROR_BURST, counter_key))
+    except Exception as exc:  # AuthStateUnavailable or anything else: never break reporting
+        logging.getLogger(__name__).debug('platform 403 burst counter unavailable: %s', exc)
+        return 0
+
+
+def maybe_raise_platform_403_burst(distinct_clients: int, url: Optional[str]) -> bool:
+    """Create the high-severity burst event once per cooldown when the bar is met.
+
+    Returns True when an event was written. The ``should_send_alert`` gate is claimed
+    *before* writing so a burst produces one row and one email, not one per report.
+    """
+    if distinct_clients < max(1, PLATFORM_403_BURST_DISTINCT_CLIENTS):
+        return False
+
+    from app.services.security.alert_cooldown import should_send_alert
+
+    if not should_send_alert('platform_403_burst', PLATFORM_403_BURST_ALERT_COOLDOWN_SECONDS):
+        return False
+
+    window_minutes = max(1, PLATFORM_403_BURST_WINDOW_SECONDS // 60)
+    description = (
+        f'{distinct_clients} distinct clients reported a platform 403 (WAF/gateway block) '
+        f'within about {window_minutes} minutes. Latest page: {url or "unknown URL"}. '
+        'Based on unauthenticated browser reports; check the Application Gateway WAF log '
+        'for the matching rule.'
+    )[:500]
+    try:
+        SecurityMonitor.log_security_event(
+            event_type='platform_403_burst',
+            severity='high',
+            description=description,
+            context_data={
+                'url': url or 'unknown',
+                'distinct_clients': distinct_clients,
+                'window_seconds': PLATFORM_403_BURST_WINDOW_SECONDS,
+                'threshold': PLATFORM_403_BURST_DISTINCT_CLIENTS,
+                'platform': 'azure_app_service',
+                'source': 'client_reporter',
+                'untrusted_client_report': True,
+            },
+            user_id=None,
+            notify_admins=True,
+        )
+    except Exception as exc:
+        current_app.logger.error('Failed to log platform 403 burst event: %s', exc)
+        return False
+    current_app.logger.warning('Platform 403 burst: %s', description)
+    return True
 
 
 def _platform_error_should_record(error_code: int, fingerprint: str) -> bool:
@@ -292,7 +404,13 @@ def log_platform_error():
         "ajax_save_script_delivery": "disk_cache"|"network" (optional)
         "ajax_save_script_transfer_size": int (optional)
         "response_server": str (optional) — Server header from the blocked response
+        "reporter": "azure_error_page"|"client_reporter" (optional) — which page sent it
     }
+
+    403 reports are also counted per distinct client in fixed windows; when
+    ``PLATFORM_403_BURST_DISTINCT_CLIENTS`` different clients report within one window a single
+    high-severity ``platform_403_burst`` event is created and system managers are emailed
+    (at most once per ``PLATFORM_403_BURST_ALERT_COOLDOWN_SECONDS``).
 
     When error_code is 504 and probe_delay_s is absent, a background investigation
     thread is started that re-snapshots worker state after a short delay and logs a
@@ -384,8 +502,19 @@ def log_platform_error():
         # Get client IP using utility function (handles proxies correctly)
         ip_address = get_client_ip() or 'unknown'
 
+        reporter = _strip_control_chars(data.get('reporter'), max_len=40)
+        if reporter not in PLATFORM_ERROR_REPORTERS:
+            reporter = 'client_reporter'
+
+        # 403 only: count the client *before* deduplication, so a block that hits many
+        # people is still seen when each individual report is suppressed or over budget.
+        client_key = None
+        if error_code == 403:
+            client_key = _client_key(ip_address)
+            maybe_raise_platform_403_burst(count_platform_403_distinct_clients(ip_address), url)
+
         # Unauthenticated, client-reported: record each distinct report once per window.
-        fingerprint = build_platform_error_fingerprint(error_code, url)
+        fingerprint = build_platform_error_fingerprint(error_code, url, client_key)
         if not _platform_error_should_record(error_code, fingerprint):
             return json_ok(success=True, message='Duplicate platform error suppressed')
 
@@ -407,6 +536,7 @@ def log_platform_error():
             'user_agent': user_agent or 'unknown',
             'platform': 'azure_app_service',
             'source': 'client_reporter',
+            'reporter': reporter,
             'untrusted_client_report': True,
             'fingerprint': fingerprint,
         }

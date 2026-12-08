@@ -479,6 +479,33 @@ Run these to find likely hotspots:
 
 ---
 
+## How WAF 403s Reach Security Events
+
+A WAF block never reaches Flask, so the browser reports it:
+
+- **Blocked save / API call** (the page itself loaded): `platform-error-reporter.js` reports it with
+  `reporter = "client_reporter"`, including the request-body shape.
+- **Blocked full page load** (the user sees the gateway's 403 page): only the custom error page
+  (`azure/error-pages/403.html`, `reporter = "azure_error_page"`) can report it. It must be set on the
+  Application Gateway listener, not only on App Service. Setup and a verification query are in
+  [`azure/error-pages/README.md`](../../../azure/error-pages/README.md).
+
+Events: `platform_403_forbidden` (medium, one per blocked client per page per 5 minutes) and
+`platform_403_burst` (high, emails system managers) once 3 distinct clients report a 403 within
+10 minutes. If the burst alert fires, pull the Application Gateway WAF log for that window to get the rule ID:
+export the `AGWFirewallLogs` query to CSV (query in the script's docstring) and run
+
+```powershell
+python Backoffice/scripts/ops/summarize_agw_waf_blocks.py AGWFirewallLogs.csv --since 2026-12-08T10:50 --until 2026-12-08T11:00
+```
+
+It groups rows per transaction and names the rules that actually matched, instead of the generic
+`949110 Inbound Anomaly Score Exceeded` row that does the blocking.
+A block that also rejects the beacon (IP/geo rules) cannot be reported from the browser; this export is the
+only place it shows up.
+
+---
+
 ## Verification Plan
 
 Before production:

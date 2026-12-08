@@ -306,6 +306,78 @@ class TestLogPlatformError:
         assert "suppressed" in resp.get_json()["message"].lower()
         log_event.assert_not_called()
 
+    def test_reporter_is_recorded_when_allow_listed(self, client, db_session):
+        captured = {}
+        with patch(
+            "app.services.security.monitoring.SecurityMonitor.log_security_event",
+            side_effect=lambda **kw: captured.update(kw),
+        ):
+            resp = self._post(client, {
+                "error_code": 403,
+                "url": "https://databank.ifrc.org/",
+                "reporter": "azure_error_page",
+            })
+        assert resp.status_code == 200
+        assert captured["context_data"]["reporter"] == "azure_error_page"
+
+    def test_unknown_or_missing_reporter_defaults_to_client_reporter(self, client, db_session):
+        seen = []
+        with patch(
+            "app.services.security.monitoring.SecurityMonitor.log_security_event",
+            side_effect=lambda **kw: seen.append(kw["context_data"]["reporter"]),
+        ):
+            self._post(client, {"error_code": 403, "url": "https://databank.ifrc.org/a", "reporter": "evil<script>"})
+            self._post(client, {"error_code": 403, "url": "https://databank.ifrc.org/b"})
+        assert seen == ["client_reporter", "client_reporter"]
+
+    def test_403_counts_the_client_and_checks_for_a_burst(self, client, db_session):
+        with patch(
+            "app.routes.api.error_log.count_platform_403_distinct_clients", return_value=3
+        ) as count, patch(
+            "app.routes.api.error_log.maybe_raise_platform_403_burst"
+        ) as burst, patch("app.services.security.monitoring.SecurityMonitor.log_security_event"):
+            resp = self._post(client, {"error_code": 403, "url": "https://databank.ifrc.org/"})
+        assert resp.status_code == 200
+        count.assert_called_once()
+        burst.assert_called_once_with(3, "https://databank.ifrc.org/")
+
+    def test_burst_check_runs_even_when_the_individual_report_is_deduplicated(self, client, db_session):
+        """A repeat path is suppressed as an event but must still count towards the burst."""
+        with patch("app.routes.api.error_log._platform_error_should_record", return_value=False), patch(
+            "app.routes.api.error_log.count_platform_403_distinct_clients", return_value=5
+        ), patch("app.routes.api.error_log.maybe_raise_platform_403_burst") as burst, patch(
+            "app.services.security.monitoring.SecurityMonitor.log_security_event"
+        ) as log_event:
+            resp = self._post(client, {"error_code": 403, "url": "https://databank.ifrc.org/"})
+        assert "suppressed" in resp.get_json()["message"].lower()
+        burst.assert_called_once()
+        log_event.assert_not_called()
+
+    def test_non_403_codes_are_not_counted_for_a_burst(self, client, db_session):
+        with patch("app.routes.api.error_log.count_platform_403_distinct_clients") as count, patch(
+            "app.services.security.monitoring.SecurityMonitor.log_security_event"
+        ):
+            self._post(client, {"error_code": 502, "url": "https://databank.ifrc.org/"})
+            self._post(client, {"error_code": 504, "url": "https://databank.ifrc.org/x"})
+        count.assert_not_called()
+
+    def test_403_fingerprint_is_per_client(self, client, db_session):
+        fingerprints = []
+        with patch(
+            "app.routes.api.error_log._platform_error_should_record",
+            side_effect=lambda code, fp: fingerprints.append(fp) or True,
+        ), patch("app.routes.api.error_log.count_platform_403_distinct_clients", return_value=1), patch(
+            "app.services.security.monitoring.SecurityMonitor.log_security_event"
+        ):
+            self._post(client, {"error_code": 403, "url": "https://databank.ifrc.org/"},
+                       headers={"X-Forwarded-For": "198.51.100.1"})
+            self._post(client, {"error_code": 502, "url": "https://databank.ifrc.org/"})
+        from app.routes.api.error_log import build_platform_error_fingerprint
+
+        # 403 carries a client component; the 5xx fingerprint stays the shared per-path one.
+        assert fingerprints[0] != build_platform_error_fingerprint(403, "https://databank.ifrc.org/")
+        assert fingerprints[1] == build_platform_error_fingerprint(502, "https://databank.ifrc.org/")
+
     def test_504_diagnostics_not_added_for_403(self, client, db_session):
         captured = {}
 

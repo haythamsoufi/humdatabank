@@ -43,6 +43,14 @@ before a release. Prefer [Key Vault references](https://learn.microsoft.com/azur
 
 > If deployment slots are introduced later, re-add a sticky-settings section; until then do not follow any slot-swap instructions found in older docs.
 
+### Upload temp directory (`UPLOAD_FOLDER`)
+
+`UPLOAD_FOLDER` is the local scratch directory. With `UPLOAD_STORAGE_PROVIDER=azure_blob` (set automatically when `AZURE_STORAGE_CONNECTION_STRING` is present), uploaded files go to `AZURE_STORAGE_CONTAINER` on that storage account. Changing `UPLOAD_FOLDER` does not change the account or the container. On blob storage the process only creates `UPLOAD_FOLDER/temp`.
+
+Since commit `c8ad926a` (7 December 2026, review item OPS-8) the default image runs as the unprivileged user `app` (uid 10001), not root. `init_upload_storage` creates that directory during `create_app`, and `flask db upgrade` imports the app before migrations run. A path uid 10001 cannot create makes the container exit 1. Azure still reports the site as Running, and `/health` stays on the platform 503 page. The Dockerfile creates `/data/uploads` and `/app/instance` and gives them to uid 10001. `/home/site/wwwroot/uploads` is not writable: `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`, and uid 10001 cannot create `/home/site`.
+
+Set `UPLOAD_FOLDER=/data/uploads` on every app that runs this image, before the new container starts. The one-time bootstrap `Backoffice/azure/azure-deploy.ps1` used to write `/home/site/wwwroot/uploads`; that is the value staging and production still had. On 8 December 2026 the non-root image (`31d3a717`) crash-looped on staging until the setting was changed, after which the log read `Azure Blob storage active — local temp dir: /data/uploads/temp` and migrations ran. Production (`ifrc-databank-app`) still has `/home/site/wwwroot/uploads` and is still on `databank_backend:production` from 7 November 2026, which runs as root, so the live site is fine. Apply `/data/uploads` before the first container built from `c8ad926a` or later is started. Applying it earlier is safe on that November image (root can create `/data/uploads`; the blob account stays the same) and recycles the app. Starting the new image while the old path is still set crash-loops production the same way.
+
 ---
 
 ## 3. Startup Command
@@ -102,7 +110,7 @@ If traffic passes through Application Gateway or Front Door before reaching App 
 
 The P&B Progress tab generates multilingual HTML, PDF, Word, and figure packages via a background build (Quarto + WeasyPrint/CairoSVG). **No extra App Service settings are required** — defaults are baked into [`entrypoint.sh`](../../../entrypoint.sh) and [`plugins/ifrc/pb_progress/service.py`](../../../plugins/ifrc/pb_progress/service.py):
 
-- Quarto (pinned `QUARTO_VERSION`, sha256-verified through the `QUARTO_SHA256` build arg / repository variable) is **baked into the image** at `/opt/quarto`; nothing is downloaded at container start any more (`entrypoint.sh` only checks the binary exists). Report rendering uses WeasyPrint and cairosvg (Cairo/Pango libraries are in the Docker image). The container runs as the non-root user `app` (uid 10001): files under `/data/uploads` and `/app/instance` must be writable by that uid.
+- Quarto (pinned `QUARTO_VERSION`, sha256-verified through the `QUARTO_SHA256` build arg / repository variable) is **baked into the image** at `/opt/quarto`; nothing is downloaded at container start any more (`entrypoint.sh` only checks the binary exists). Report rendering uses WeasyPrint and cairosvg (Cairo/Pango libraries are in the Docker image). The container runs as the non-root user `app` (uid 10001): `UPLOAD_FOLDER` must be `/data/uploads` (see [Upload temp directory](#upload-temp-directory-upload_folder)), and `/app/instance` must be writable by that uid.
 - On Azure (`azure_blob` storage), the build uses `PB_BUILD_WORKERS=2` (section-level parallelism in pre_render, parallel Word/PDF when appropriate) to balance App Service memory limits. Local dev defaults to `min(4, cpu_count)` with the same parallel Word/PDF behaviour. Set Flask config `PB_BUILD_WORKERS=1` to force fully sequential builds for debugging.
 - Build subprocess uses report year `2026` and blob-persisted outputs under `pb_progress/`.
 

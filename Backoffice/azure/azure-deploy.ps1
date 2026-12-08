@@ -305,6 +305,10 @@ $apiKey = New-AlphanumericSecret 40
 # Build DATABASE_URL
 $databaseUrl = "postgresql+psycopg2://${postgresAdmin}:${postgresPassword}@${postgresServer}.postgres.database.azure.com:5432/ifrc_databank?sslmode=require"
 
+# UPLOAD_FOLDER is local scratch for the non-root image (uid 10001). Blob uploads use
+# AZURE_STORAGE_CONNECTION_STRING / AZURE_STORAGE_CONTAINER. /home/site/wwwroot/uploads
+# crash-loops that image because uid 10001 cannot create /home/site.
+
 az webapp config appsettings set `
     --resource-group $ResourceGroup `
     --name $webAppName `
@@ -319,7 +323,7 @@ az webapp config appsettings set `
         POST_BUILD_COMMAND="npm install && npm run build:css" `
         WEBSITES_PORT="5000" `
         APPLICATIONINSIGHTS_CONNECTION_STRING="InstrumentationKey=$appInsightsKey" `
-        UPLOAD_FOLDER="/home/site/wwwroot/uploads" `
+        UPLOAD_FOLDER="/data/uploads" `
         AZURE_STORAGE_CONNECTION_STRING="$storageConnectionString" `
         AZURE_STORAGE_CONTAINER="uploads" `
         BASE_URL="https://$webAppName.azurewebsites.net" `

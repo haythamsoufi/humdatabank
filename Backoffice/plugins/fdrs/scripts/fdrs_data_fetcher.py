@@ -49,7 +49,7 @@ import zlib
 import urllib.parse
 import urllib.request
 import urllib.error
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
 
 from fdrs_sync_constants import (
     FDRS_NETWORK_SUPPORT_GIVEN_CODE_PREFIX,
@@ -241,6 +241,10 @@ _BASE_KPI_FULL_CODES = frozenset({
 _NEW_AGE_GROUPS_B64 = (
     "XY1LCoAwDETvknULSf89hQcoZVaCa/H+mFaE6ibJe0yY1sgzfCVDUmyo1E3TC+5r+BHRSp4cGXEKxuTACP+PqKxjQGKkNb5dx34qP3uYzMhrQjy0amlMELdy4Tfdbw=="
 )
+
+
+# FDRS already sends these bands in the form's grouping; the mapping table has no row for them.
+_NATIVE_AGE_GROUPS: Dict[str, str] = {"18_49": "18-49"}
 
 
 def _decode_new_age_groups() -> Dict[str, str]:
@@ -1146,6 +1150,9 @@ def build_disagg(
     """
     if new_age_groups is None:
         new_age_groups = _decode_new_age_groups()
+        # Bands FDRS already reports in the form's own grouping (not in the mapping table).
+        for native_age, native_new in _NATIVE_AGE_GROUPS.items():
+            new_age_groups.setdefault(native_age, native_new)
     disagg_excl = (exclusion_summary or {}).get("disagg")
     no_sex_age = 0
     age_not_mapped = 0
@@ -1175,12 +1182,13 @@ def build_disagg(
             "sex": sex,
             "age_slug": age_slug,
             "Value": r.get("Value"),
+            "native": age_group in _NATIVE_AGE_GROUPS,
         })
     from collections import defaultdict
-    group: Dict[Tuple[str, str, str], List[Tuple[str, Any]]] = defaultdict(list)
+    group: Dict[Tuple[str, str, str], List[Tuple[str, Any, bool]]] = defaultdict(list)
     for r in rows_with_sex_age:
         key = (r["ISO3"], r["year"], r["BaseKPI"])
-        group[key].append((f"{r['sex']}_{r['age_slug']}", r["Value"]))
+        group[key].append((f"{r['sex']}_{r['age_slug']}", r["Value"], r["native"]))
     # KPIs ending with _I are the indirect value; add to disagg_data.values.indirect
     indirect_by_key: Dict[Tuple[str, str, str], Any] = {}
     for r in fdrs_data:
@@ -1198,13 +1206,20 @@ def build_disagg(
     out = {}
     for key, pairs in group.items():
         direct = {}
-        for k, v in pairs:
+        native_keys: Set[str] = set()
+        for k, v, native in pairs:
             if k and v is not None:
                 try:
                     n = int(float(v))
-                    direct[k] = direct.get(k, 0) + n  # sum when multiple originals map to same new group
                 except (TypeError, ValueError):
                     direct[k] = v
+                    continue
+                if native:
+                    # FDRS reported this band itself: it wins over the sum of derived sub-bands.
+                    direct[k] = n
+                    native_keys.add(k)
+                elif k not in native_keys:
+                    direct[k] = direct.get(k, 0) + n  # sum when multiple originals map to same new group
         if direct:
             payload = {"mode": "sex_age", "values": {"direct": direct, "indirect": indirect_by_key.get(key)}}
             out[key] = json.dumps(payload)

@@ -159,6 +159,65 @@ def test_build_document_import_plan_maps_fdrs_types():
     assert plan[0]["status"] == "approved"
 
 
+def test_build_document_import_plan_resolves_two_letter_catalog_iso():
+    documents = [
+        {
+            "don_code": "DFI001",
+            "iso3": "FI",
+            "document_type": "Our Annual Report",
+            "document_typeId": 1,
+            "year": 2024,
+            "YearText": "2024",
+            "name": "Annual Report_FI_2024_en.pdf",
+            "url": "https://data-api.ifrc.org/documents/FI/Annual Report_FI_2024_en.pdf",
+            "LangCode": "en",
+            "Public": 1,
+            "ApprovalStatus": "Validated (Public)",
+            "ModifiedAt": "2025-01-01T00:00:00",
+        }
+    ]
+    assignment_rows = [{"period_name": "2024", "iso3": "FIN", "assignment_entity_status_id": 7}]
+
+    plan, summary = build_document_import_plan(documents, assignment_rows)
+    assert summary["planned"] == 0
+    assert summary["skipped_no_iso3"] == 1
+
+    plan, summary = build_document_import_plan(
+        documents, assignment_rows, iso2_to_iso3={"FI": "FIN"}
+    )
+    assert summary["planned"] == 1
+    assert plan[0]["assignment_entity_status_id"] == 7
+
+
+def test_build_disagg_maps_native_18_49_band_without_double_counting():
+    from fdrs_data_fetcher import build_disagg
+
+    def row(token_age, value):
+        return {
+            "ISO3": "KEN",
+            "year": 2024,
+            "BaseKPI": "KPI_PeopleVol",
+            "Tokens": ["KPI", "PeopleVol", "F", "age", token_age],
+            "Value": value,
+        }
+
+    summary = {"disagg": {}}
+    only_native = build_disagg([row("18_49", "50")], exclusion_summary=summary)
+    payload = json.loads(only_native[("KEN", 2024, "KPI_PeopleVol")])
+    assert payload["values"]["direct"] == {"female_18_49": 50}
+    assert summary["disagg"]["age_not_in_mapping"] == 0
+
+    both = build_disagg(
+        [row("18_29", "20"), row("30_39", "10"), row("18_49", "50")]
+    )
+    payload = json.loads(both[("KEN", 2024, "KPI_PeopleVol")])
+    assert payload["values"]["direct"] == {"female_18_49": 50}
+
+    derived_only = build_disagg([row("18_29", "20"), row("30_39", "10")])
+    payload = json.loads(derived_only[("KEN", 2024, "KPI_PeopleVol")])
+    assert payload["values"]["direct"] == {"female_18_49": 30}
+
+
 def test_fdrs_document_status_from_approval_maps_validated_and_pending():
     assert fdrs_document_status_from_approval("Validated (Public)") == "approved"
     assert fdrs_document_status_from_approval("Validated (Private)") == "approved"
@@ -1724,7 +1783,8 @@ def test_normalize_document_admin_private_file_matches_legacy_import_key():
     assert _fdrs_document_import_key(row) == _fdrs_document_import_key(legacy)
     plan, summary = build_document_import_plan(
         [row],
-        [{"period_name": "2006", "iso3": "AO", "assignment_entity_status_id": 7}],
+        [{"period_name": "2006", "iso3": "AGO", "assignment_entity_status_id": 7}],
+        iso2_to_iso3={"AO": "AGO"},
     )
     assert summary["catalog_source"] == "document_admin"
     assert summary["planned"] == 1

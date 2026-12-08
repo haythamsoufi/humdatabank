@@ -5,12 +5,15 @@ import os
 import sys
 from datetime import datetime
 
-_scripts = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "scripts",
-)
-if _scripts not in sys.path:
-    sys.path.insert(0, _scripts)
+_fdrs_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_backoffice_dir = os.path.dirname(os.path.dirname(_fdrs_dir))
+# Plugin scripts, plus core scripts/imports (form_row_upsert, imported by fdrs_sync_constants).
+for _p in (
+    os.path.join(_backoffice_dir, "scripts", "imports"),
+    os.path.join(_fdrs_dir, "scripts"),
+):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from app.models import FormPage
 from app.models.assignments import AssignmentPageStatus

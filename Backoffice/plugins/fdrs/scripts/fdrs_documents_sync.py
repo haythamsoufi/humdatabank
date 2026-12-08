@@ -622,12 +622,42 @@ def _plan_row_from_doc(
     }
 
 
+def load_iso2_to_iso3() -> Dict[str, str]:
+    """ISO2 -> ISO3 from the Backoffice countries table (needs an app context).
+
+    DocumentAdmin ``Iso`` is the two-letter code (``FI``), while assignments are
+    keyed by ISO3 (``FIN``). Returns ``{}`` when the lookup is unavailable.
+    """
+    try:
+        from app.models.core import Country
+
+        out: Dict[str, str] = {}
+        for iso2, iso3 in Country.query.with_entities(Country.iso2, Country.iso3).all():
+            code2 = (iso2 or "").strip().upper()
+            code3 = (iso3 or "").strip().upper()
+            if len(code2) == 2 and len(code3) == 3:
+                out.setdefault(code2, code3)
+        return out
+    except Exception as exc:
+        logger.warning("FDRS documents: ISO2 to ISO3 lookup failed: %s", exc)
+        return {}
+
+
+def _catalog_iso3(raw: Any, iso2_to_iso3: Optional[Dict[str, str]]) -> str:
+    """Return the ISO3 for a catalog ``Iso`` value (two- or three-letter)."""
+    code = (str(raw or "")).strip().upper()
+    if len(code) == 2:
+        return (iso2_to_iso3 or {}).get(code, "")
+    return code
+
+
 def build_document_import_plan(
     documents: List[Dict[str, Any]],
     assignment_rows: List[Dict[str, Any]],
     *,
     template_id: int = 21,
     sync_years: Optional[List[int]] = None,
+    iso2_to_iso3: Optional[Dict[str, str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """
     Select importable FDRS documents and map each file to its home assignment.
@@ -684,7 +714,7 @@ def build_document_import_plan(
             summary["skipped_approval"] += 1
             continue
 
-        iso3 = (doc.get("iso3") or "").strip()
+        iso3 = _catalog_iso3(doc.get("iso3"), iso2_to_iso3)
         if not iso3:
             summary["skipped_no_iso3"] += 1
             continue
@@ -1474,7 +1504,12 @@ def run_fdrs_documents_sync(
         total=0,
     )
     documents = fetch_fdrs_documents_api(base_url, api_key)
-    plan, summary = build_document_import_plan(documents, assignment_rows, sync_years=years)
+    plan, summary = build_document_import_plan(
+        documents,
+        assignment_rows,
+        sync_years=years,
+        iso2_to_iso3=load_iso2_to_iso3(),
+    )
     present_keys = set(summary.pop("present_import_keys", ()) or ())
     planned = int(summary.get("planned") or 0)
     _progress(

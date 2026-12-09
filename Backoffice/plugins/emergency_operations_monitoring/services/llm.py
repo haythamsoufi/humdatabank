@@ -119,7 +119,16 @@ def _stream_reply(
             moved = seen > started
             if moved:
                 started = seen
-            if only:
+            if not text.strip():
+                # A reasoning model sends nothing, or empty chunks, before its first words.
+                event = {
+                    "stage": "analysing",
+                    "message": "The model is reading the sources.",
+                    "current": 1,
+                    "total": 1 if only else total,
+                    "percent": 40,
+                }
+            elif only:
                 event = {
                     "stage": "writing",
                     "message": "Writing the chapter.",

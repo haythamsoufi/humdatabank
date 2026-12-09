@@ -92,6 +92,7 @@ PLAN_SOURCES = {
     "excel": "Excel import",
     "restored": "Restored from an earlier version",
     "strategy": "Drafted from the operational strategy",
+    "demo": "Demo data",
 }
 
 

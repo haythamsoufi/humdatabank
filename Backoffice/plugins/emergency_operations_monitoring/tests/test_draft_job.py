@@ -86,7 +86,7 @@ def test_a_draft_reports_each_stage_in_order(operation, system_manager_user):
     )
     assert result["ok"] is True and result["ai_used"] is True
     stages = [event["stage"] for event in seen]
-    assert stages == ["collecting", "documents", "writing", "writing", "saving"]
+    assert stages == ["collecting", "documents", "analysing", "writing", "saving"]
     percents = [event["percent"] for event in seen]
     assert percents == sorted(percents)
 
@@ -176,6 +176,19 @@ def test_streaming_names_the_chapter_being_written():
     assert current[0] == 1 and current[-1] == len(keys)
     assert all(event["total"] == len(keys) for event in events)
     assert events[-1]["percent"] <= 94
+
+
+def test_streaming_says_the_model_is_reading_until_its_first_words_arrive():
+    pieces = [_chunk(""), _chunk(""), _chunk('{"what_happened": "x"'), _chunk("}", finish="stop")]
+
+    class Provider:
+        def create(self, messages, model=None, **kwargs):
+            return iter(pieces)
+
+    events = []
+    _stream_reply(Provider(), [], "m", {}, "operational_update", events.append)
+    assert [event["stage"] for event in events] == ["analysing", "analysing", "writing", "writing"]
+    assert events[0]["message"] == "The model is reading the sources."
 
 
 def test_cancelling_stops_the_stream_and_closes_it():

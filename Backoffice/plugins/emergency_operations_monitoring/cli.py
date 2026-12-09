@@ -28,6 +28,27 @@ def register_cli(app):
             f"created={summary['created']} updated={summary['updated']} appeals={summary['appeals']}"
         )
 
+    @app.cli.command("emergency-operations-seed-demo")
+    @click.option("--appeal-code", default=None, help="Appeal to fill. Defaults to the demo appeal, MDRNP022.")
+    @with_appcontext
+    def emergency_operations_monitoring_seed_demo(appeal_code):
+        """Fill a stored appeal with invented monitoring data for a presentation. Staging only."""
+        from plugins.emergency_operations_monitoring.services.demo_seed import (
+            DEMO_APPEAL_CODE,
+            DemoSeedError,
+            seed_demo_monitoring,
+        )
+
+        try:
+            summary = seed_demo_monitoring(appeal_code or DEMO_APPEAL_CODE)
+        except DemoSeedError as exc:
+            raise click.ClickException(str(exc))
+        click.echo(
+            f"{summary['appeal_code']}: plan v{summary['plan_version']}, {summary['activities']} activities, "
+            f"{summary['indicators']} indicators, {summary['reports']} reports, "
+            f"{summary['cycles_opened']} cycles opened"
+        )
+
     @app.cli.command("emergency-operations-backfill-projects")
     @with_appcontext
     def emergency_operations_monitoring_backfill_projects():

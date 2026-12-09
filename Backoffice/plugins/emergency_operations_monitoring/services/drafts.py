@@ -67,6 +67,10 @@ from plugins.emergency_operations_monitoring.services.reporting import periods_f
 
 logger = logging.getLogger(__name__)
 
+# Shown from the moment the model call starts until its first words arrive. A reasoning model
+# is silent for a while, and the page should say what it is doing rather than "writing".
+ANALYSING_MESSAGE = "The model is reading the sources."
+
 
 class DraftCancelled(Exception):
     """The person asked to stop. No draft is stored, and the model call is dropped."""
@@ -742,7 +746,7 @@ def generate_draft(
     cited = None
     if complete is not None:
         catalog = stamp_catalog(payload, getattr(operation, "id", None))
-        _report(progress, "writing", "Writing the narrative.", 40)
+        _report(progress, "analysing", ANALYSING_MESSAGE, 40)
         try:
             generated = complete(payload, kind, **_listener(progress))
             parsed = parse_model_sections(generated)
@@ -832,7 +836,7 @@ def include_narrative(
                 payload["context"] = background
         payload["draft_id"] = draft.id
         catalog = stamp_catalog(payload, operation.id)
-        _report(progress, "writing", "Writing the narrative.", 40)
+        _report(progress, "analysing", ANALYSING_MESSAGE, 40)
         cited = None
         try:
             generated = complete(payload, draft.report_kind, **_listener(progress))
@@ -1043,7 +1047,7 @@ def regenerate_section(
             if other != key and other in chapter_keys_for(draft) and fmt.to_plain(text)
         },
     }
-    _report(progress, "writing", "Writing the narrative.", 40)
+    _report(progress, "analysing", ANALYSING_MESSAGE, 40)
     try:
         generated = complete_section(payload, draft.report_kind, key, **_listener(progress))
     except DraftCancelled:

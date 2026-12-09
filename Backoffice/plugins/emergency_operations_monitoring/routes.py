@@ -53,6 +53,12 @@ from plugins.emergency_operations_monitoring.models import (
     DrefSyncLog,
 )
 from plugins.emergency_operations_monitoring.services.assignment_sync import assignment_url
+from plugins.emergency_operations_monitoring.services.demo_seed import (
+    DEMO_APPEAL_CODE,
+    DemoSeedError,
+    demo_state,
+    seed_demo_monitoring,
+)
 from plugins.emergency_operations_monitoring.services.drafts import (
     chapter_keys_for,
     delete_draft,
@@ -297,7 +303,7 @@ def _operation(operation_id: int, action: str = "view") -> DrefOperation:
 
 
 _OPERATION_TABS = {"overview", "plan", "reporting", "changes", "drafts", "team"}
-_SETTINGS_TABS = {"overview", "settings", "sync"}
+_SETTINGS_TABS = {"overview", "settings", "sync", "demo"}
 
 
 def _day(value) -> str:
@@ -367,12 +373,15 @@ def _flash_error(message: str | None) -> bool:
 @admin_permission_required_any(PLUGIN_MANAGE_PERMISSION, MANAGE_PERMISSION)
 def settings_page():
     if request.method == "POST":
-        if request.form.get("action") == "sync":
+        action = request.form.get("action")
+        if action == "sync":
             _job_id, created = queue_go_sync(int(current_user.id), current_app._get_current_object())
             if created:
                 flash(_("Sync from GO is running."), "success")
             else:
                 flash(_("A GO sync is already running."), "warning")
+        elif action == "seed_demo":
+            _seed_demo_data()
         else:
             save_posted_settings(request.form)
             flash(_("Settings saved."), "success")
@@ -384,6 +393,32 @@ def settings_page():
         operations_url=url_for(f"{PLUGIN_ID}.operations_page"),
         sync_history=sync_history(),
         active_sync=prepare_settings_sync(current_app._get_current_object()),
+        demo=demo_state(),
+    )
+
+
+def _seed_demo_data() -> None:
+    """Fill the demo appeal with invented monitoring data and say what happened."""
+    try:
+        summary = seed_demo_monitoring(DEMO_APPEAL_CODE, user_id=int(current_user.id))
+    except DemoSeedError as exc:
+        flash(translate(str(exc)), "warning")
+        return
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Demo monitoring data could not be seeded for %s", DEMO_APPEAL_CODE)
+        flash(_("The demo data could not be seeded. Nothing was changed. The server log has the details."), "warning")
+        return
+    flash(
+        _(
+            "Demo data added to %(code)s: %(reports)s filed reports, %(activities)s activities and %(indicators)s indicators "
+            "on a confirmed plan, with delays, procurement, feedback, risks, and change requests.",
+            code=summary["appeal_code"],
+            reports=summary["reports"],
+            activities=summary["activities"],
+            indicators=summary["indicators"],
+        ),
+        "success",
     )
 
 

@@ -223,6 +223,11 @@ ROWS: dict[str, tuple[str, str, str]] = {
         "لم يُرجع النموذج نصًا لهذا الفصل.",
     ),
     "Writing the chapter.": ("Rédaction du chapitre.", "Redactando el capítulo.", "جارٍ كتابة الفصل."),
+    "The model is reading the sources.": (
+        "Le modèle lit les sources.",
+        "El modelo está leyendo las fuentes.",
+        "النموذج يقرأ المصادر.",
+    ),
     "Finishing the chapter.": ("Finalisation du chapitre.", "Terminando el capítulo.", "جارٍ إنهاء الفصل."),
     "The chapter is ready.": ("Le chapitre est prêt.", "El capítulo está listo.", "الفصل جاهز."),
     "The file is empty.": ("Le fichier est vide.", "El archivo está vacío.", "الملف فارغ."),

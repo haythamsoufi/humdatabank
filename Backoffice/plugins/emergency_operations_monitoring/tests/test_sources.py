@@ -51,6 +51,15 @@ def test_the_prompt_asks_for_a_sources_array_and_hides_links():
 
 
 @pytest.mark.unit
+def test_field_reports_link_to_the_go_report_page():
+    payload = {"context": {"field_reports": [{"id": 18558, "number": 1, "title": "Rasuwa Flood"}]}}
+    catalog = stamp_catalog(payload, 549)
+    row = next(item for item in catalog if item["id"] == "fr-18558")
+    assert row["url"] == "https://go.ifrc.org/reports/18558"
+    assert payload["_source_links"]["fr-18558"] == "https://go.ifrc.org/reports/18558"
+
+
+@pytest.mark.unit
 def test_only_catalog_ids_become_links_and_model_urls_are_ignored():
     payload = {
         "context": {

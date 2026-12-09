@@ -256,6 +256,7 @@ def stamp_catalog(payload: dict, operation_id: int | None = None) -> list[dict]:
                 "title": title,
                 "date": report.get("report_date"),
                 "locator": locator,
+                "url": f"https://go.ifrc.org/reports/{report_id}" if report_id else "",
             },
         )
     _add_documents(items, by_id, context.get("databank_documents") or [])

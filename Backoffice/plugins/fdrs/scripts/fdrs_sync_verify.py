@@ -813,6 +813,10 @@ def classify_point(point: FdrsDataPoint) -> Tuple[str, str]:
         return STATUS_SKIPPED, "null_or_empty_value"
 
     if db is None or not db_has_main:
+        # A saved fdrsdata row that copies a published imputed figure is stored in
+        # imputed_value, with the reported column left empty. The number is in the databank.
+        if db_has_imputed and values_equal(point.fdrs_value, db_imputed):
+            return STATUS_MATCHED, "reported value stored as imputed"
         return STATUS_MISSING, "value_not_in_databank"
 
     if values_equal(point.fdrs_value, db_main):

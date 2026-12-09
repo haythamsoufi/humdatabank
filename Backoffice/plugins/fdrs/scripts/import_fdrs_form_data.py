@@ -562,7 +562,7 @@ def _pick_total_row_for_base(rows: List[Dict[str, Any]], base_kpi: str) -> Dict[
     """
     From rows that share the same (iso3, year, BaseKPI), pick the one to use for the main value field.
     Prefer: base_kpi + '_Tot' or base_kpi; then base_kpi + '_CPD' (CPD is the total when there is no _Tot).
-    Tot_M, Tot_F and other sex/age breakdowns are already in disagg_data and must not go into the main value.
+    Sex and age cells stay in disagg_data. When they are the only figures, their sum is the reported total.
     """
     if not rows:
         raise ValueError("empty rows")
@@ -578,23 +578,45 @@ def _pick_total_row_for_base(rows: List[Dict[str, Any]], base_kpi: str) -> Dict[
         kpi = (r.get("KPI_code") or "").strip()
         if kpi == cpd_row:
             return r
-    # 1c. Sex-only direct totals and no headline or age breakdown: their sum is the reported total.
-    from fdrs_data_fetcher import fdrs_sex_only_direct_total_label
+    # 1c. No headline. A sex-only direct total, or the sex/age cells, is the reported total.
+    from fdrs_data_fetcher import (
+        fdrs_is_sex_subtotal,
+        fdrs_sex_age_cell,
+        fdrs_sex_age_direct_total,
+        fdrs_sex_only_direct_total_label,
+        fdrs_state_is_published,
+    )
 
     sex_rows = []
-    other_rows = []
+    cell_rows = []
+    blockers = []
     for r in rows:
         kpi = (r.get("KPI_code") or "").strip()
-        if fdrs_kpi_has_data_availability_suffix(kpi):
+        if fdrs_kpi_has_data_availability_suffix(kpi) or kpi == base_kpi + "_I":
             continue
         if fdrs_sex_only_direct_total_label(kpi):
             if not _main_value_empty(r.get("Value")):
                 sex_rows.append(r)
             continue
-        if kpi.endswith("_Tot_M") or kpi.endswith("_Tot_F"):
+        if fdrs_is_sex_subtotal(kpi):
             continue
-        other_rows.append(r)
-    if sex_rows and not other_rows:
+        if fdrs_sex_age_cell(kpi):
+            if not _main_value_empty(r.get("Value")):
+                cell_rows.append(r)
+            continue
+        blockers.append(r)
+    if not blockers and cell_rows:
+        total = fdrs_sex_age_direct_total(cell_rows)
+        if total is not None:
+            out = dict(cell_rows[0])
+            for r in cell_rows:
+                if fdrs_state_is_published(r.get("State")):
+                    out["State"] = r.get("State")
+                    break
+            out["KPI_code"] = base_kpi
+            out["Value"] = total
+            return out
+    if not blockers and not cell_rows and sex_rows:
         if len(sex_rows) == 1:
             return sex_rows[0]
         total = 0

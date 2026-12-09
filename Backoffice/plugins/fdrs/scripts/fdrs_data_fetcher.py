@@ -36,7 +36,8 @@ Disagg (build_disagg):
   - Age groups not in NewAgeGroups mapping (original FDRS band has no mapped "new" band).
 
 Main value (ready-to-import):
-  - Only aggregate Tot row (base_kpi + "_Tot") supplies the main value; Tot_M, Tot_F and all variant rows are not used for the main field (they feed disagg_data or are dropped for value).
+  - Aggregate Tot, then CPD, supplies the main value. Sex and age cells feed disagg_data.
+  - When those cells are the only figures, their sum is the reported total.
 """
 
 import base64
@@ -1102,6 +1103,70 @@ def build_fdrs_snapshot_rows(
 
 
 _SEX_ONLY_D_TOT_RE = re.compile(r"_D_Tot_(M|F|UnknownSex|OtherSex|NonBinary)$")
+
+
+_SEX_SUBTOTAL_RE = re.compile(r"_Tot_(M|F|UnknownSex|OtherSex|NonBinary)$")
+_cached_age_group_map: Optional[Dict[str, str]] = None
+
+
+def fdrs_is_sex_subtotal(kpi: str) -> bool:
+    """True for a sex rollup such as ``_Tot_M`` or ``_Tot_UnknownSex``."""
+    return _SEX_SUBTOTAL_RE.search((kpi or "").strip()) is not None
+
+
+def fdrs_sex_age_cell(kpi: str) -> bool:
+    """True when the code is one sex and one age band, not a total."""
+    tokens = (kpi or "").strip().split("_")
+    return _sex_from_tokens(tokens) is not None and _age_group_from_tokens(tokens) is not None
+
+
+def _age_group_map() -> Dict[str, str]:
+    """Age-band map used by ``build_disagg``. Empty when the embedded table cannot be read."""
+    global _cached_age_group_map
+    if _cached_age_group_map is None:
+        mapped = _decode_new_age_groups()
+        for native_age, native_new in _NATIVE_AGE_GROUPS.items():
+            mapped.setdefault(native_age, native_new)
+        _cached_age_group_map = mapped
+    return _cached_age_group_map
+
+
+def fdrs_sex_age_direct_total(rows: List[Dict[str, Any]]) -> Optional[int]:
+    """Sum sex/age cells the same way ``build_disagg`` stores them.
+
+    A native band replaces the sub-bands that map onto it, so the total matches
+    the breakdown on the form. None when none of the cells can be stored.
+    """
+    age_map = _age_group_map()
+    pairs: List[Tuple[str, Any, bool]] = []
+    for row in rows:
+        kpi = (row.get("KPI_code") or "").strip()
+        tokens = row.get("Tokens") or kpi.split("_")
+        sex = _sex_from_tokens(tokens)
+        age_group = _age_group_from_tokens(tokens)
+        if not sex or not age_group:
+            continue
+        if age_map and age_group not in age_map:
+            continue
+        new_age = age_map.get(age_group, age_group) if age_map else age_group
+        pairs.append((f"{sex}_{_normalize_age_slug(new_age)}", row.get("Value"), age_group in _NATIVE_AGE_GROUPS))
+    direct: Dict[str, int] = {}
+    native_keys: Set[str] = set()
+    for key, value, native in pairs:
+        if not key or value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        try:
+            amount = int(float(value))
+        except (TypeError, ValueError):
+            continue
+        if native:
+            direct[key] = amount
+            native_keys.add(key)
+        elif key not in native_keys:
+            direct[key] = direct.get(key, 0) + amount
+    if not direct:
+        return None
+    return sum(direct.values())
 
 
 def fdrs_sex_only_direct_total_label(kpi: str) -> str:

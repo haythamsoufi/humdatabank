@@ -430,6 +430,34 @@ def test_unknown_sex_total_is_the_reported_value_when_nothing_else_exists():
     assert points[0].base_kpi == "KPI_ReachSI"
 
 
+def test_sex_age_cells_are_the_reported_total_when_there_is_no_headline():
+    rows = build_fdrs_snapshot_rows([
+        {
+            "ISO3": "LVA",
+            "DonCode": "DLV001",
+            "year": 2019,
+            "KPI_code": "KPI_GB_F_age_30_39",
+            "Value": "3",
+            "ImputedValue": None,
+            "State": 500,
+        },
+        {
+            "ISO3": "LVA",
+            "DonCode": "DLV001",
+            "year": 2019,
+            "KPI_code": "KPI_GB_M_age_60_69",
+            "Value": "3",
+            "ImputedValue": None,
+            "State": 500,
+        },
+    ])
+    points = group_snapshot_to_points(rows)
+    assert len(points) == 1
+    assert points[0].skip_reason is None
+    assert str(points[0].fdrs_value) == "6"
+    assert points[0].kpi_code_used == "KPI_GB"
+
+
 def test_sex_age_rows_stay_one_point_per_base_kpi():
     rows = build_fdrs_snapshot_rows([
         {
@@ -452,6 +480,8 @@ def test_sex_age_rows_stay_one_point_per_base_kpi():
     points = group_snapshot_to_points(rows)
     assert len(points) == 1
     assert points[0].base_kpi == "KPI_PeopleVol"
+    assert points[0].kpi_code_used == "KPI_PeopleVol_Tot"
+    assert str(points[0].fdrs_value) == "10"
 
 
 def test_workflow_section_is_compared_to_page_status():
@@ -595,6 +625,18 @@ def test_classify_matched_missing_mismatch():
         databank=None,
     )
     assert classify_point(missing) == (STATUS_MISSING, "value_not_in_databank")
+
+    stored_as_imputed = FdrsDataPoint(
+        year="2024",
+        iso3="GEO",
+        don_code="DGE001",
+        base_kpi="KPI_ReachH",
+        fdrs_value="329000",
+        item_id=940,
+        aes_id=347,
+        databank=DatabankValue(value=None, imputed_value="329000", imputed_numeric_value=329000),
+    )
+    assert classify_point(stored_as_imputed) == (STATUS_MATCHED, "reported value stored as imputed")
 
     mismatch = FdrsDataPoint(
         year="2024",

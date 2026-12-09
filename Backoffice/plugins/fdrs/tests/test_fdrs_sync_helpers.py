@@ -275,6 +275,60 @@ def test_sex_only_direct_total_is_kept_when_it_is_the_only_figure():
     assert stored["values"]["direct"]["unknown"] == 6219
 
 
+def test_sex_age_cells_sum_when_there_is_no_headline():
+    from fdrs_data_fetcher import build_disagg, fdrs_sex_age_direct_total
+
+    cells = [
+        {
+            "ISO3": "LVA",
+            "year": "2019",
+            "BaseKPI": "KPI_GB",
+            "KPI_code": "KPI_GB_F_age_30_39",
+            "Tokens": ["KPI", "GB", "F", "age", "30", "39"],
+            "Value": "3",
+            "State": 500,
+        },
+        {
+            "ISO3": "LVA",
+            "year": "2019",
+            "BaseKPI": "KPI_GB",
+            "KPI_code": "KPI_GB_M_age_60_69",
+            "Tokens": ["KPI", "GB", "M", "age", "60", "69"],
+            "Value": "3",
+            "State": 500,
+        },
+    ]
+    disagg = build_disagg(cells)
+    payload = json.loads(disagg[("LVA", "2019", "KPI_GB")])
+    assert sum(payload["values"]["direct"].values()) == 6
+    rows = build_ready_to_import_from_new_pipeline(
+        cells,
+        disagg,
+        [{"period_name": "2019", "iso3": "LVA", "assignment_entity_status_id": 2237}],
+        [{"item_id": 914, "bank_id": 614}],
+        [{"id": 614, "fdrs_kpi_code": "KPI_GB"}],
+    )
+    assert len(rows) == 1
+    assert rows[0]["value"] == "6"
+    stored = json.loads(rows[0]["disagg_data"])
+    assert sum(stored["values"]["direct"].values()) == 6
+
+    # A native band replaces the sub-bands that fold into it.
+    assert fdrs_sex_age_direct_total([
+        {"KPI_code": "KPI_PeopleVol_F_age_18_29", "Value": "20"},
+        {"KPI_code": "KPI_PeopleVol_F_age_30_39", "Value": "10"},
+        {"KPI_code": "KPI_PeopleVol_F_age_18_49", "Value": "50"},
+    ]) == 50
+
+    # An id is not a sex/age breakdown, so it is not turned into a total.
+    from import_fdrs_form_data import _pick_total_row_for_base
+    picked = _pick_total_row_for_base(
+        [{"KPI_code": "KPI_SPS_ID", "Value": "6", "State": 500}],
+        "KPI_SPS",
+    )
+    assert picked["Value"] is None
+
+
 def test_fdrs_document_status_from_approval_maps_validated_and_pending():
     assert fdrs_document_status_from_approval("Validated (Public)") == "approved"
     assert fdrs_document_status_from_approval("Validated (Private)") == "approved"

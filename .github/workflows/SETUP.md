@@ -27,8 +27,8 @@ version of this file described a single `azure-deploy.yml` ZIP-deploy workflow t
 Every job has a `timeout-minutes`, and every workflow has a `concurrency` group (deploys queue per
 environment; PR runs cancel superseded runs).
 
-Third-party actions are pinned to full commit SHAs with the tag in a trailing comment, and
-`.github/dependabot.yml` bumps them weekly.
+Third-party actions are pinned to full commit SHAs with the tag in a trailing comment.
+`.github/dependabot.yml` does not open version-update pull requests; bump those SHAs by hand.
 
 ---
 

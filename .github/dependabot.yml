@@ -1,13 +1,14 @@
-# Dependabot version updates (OPS-10 / OPS-13).
+# Dependabot version-update pull requests are off.
 #
-# Security advisories are surfaced by security-scan.yml (pip-audit, npm audit) and Dependabot
-# security updates; this file adds routine version-update PRs, grouped so they stay reviewable.
+# open-pull-requests-limit: 0 is GitHub's supported way to keep this file and open nothing.
+# Dependency checks stay in security-scan.yml (pip-audit, npm audit) and
+# dependency-review-on-pr.yml. Bump a dependency in the repo when we choose to, and do not
+# raise these limits to turn the weekly pull requests back on.
 #
-# Notes:
+# Notes kept so a later edit does not drop them:
 # * Backoffice/requirements.txt pins `torch` through the CPU wheel index in the Dockerfile and CI;
-#   ignore it here so Dependabot does not propose the CUDA PyPI wheel.
-# * github-actions entries bump the SHA-pinned `uses:` refs and their `# vN` comments.
-# * Updates are weekly and capped to keep review load manageable.
+#   ignore it here so a future run does not propose the CUDA PyPI wheel.
+# * @playwright/mcp stays pinned at 0.0.78 (0.0.79 crashes on startup).
 
 version: 2
 
@@ -18,7 +19,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     labels: [dependencies, python]
     ignore:
       - dependency-name: torch
@@ -31,7 +32,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     labels: [dependencies, python]
 
   - package-ecosystem: pip
@@ -39,7 +40,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     labels: [dependencies, python]
     ignore:
       - dependency-name: torch
@@ -50,7 +51,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     labels: [dependencies, javascript]
     groups:
       backoffice-npm-minor-patch:
@@ -61,7 +62,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     labels: [dependencies, javascript]
     groups:
       website-npm-minor-patch:
@@ -72,7 +73,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     labels: [dependencies, javascript]
     ignore:
       # Pinned exactly to 0.0.78: 0.0.79 crashes on startup (see .cursor/rules/playwright-browser-testing.mdc).
@@ -84,7 +85,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     labels: [dependencies, github-actions]
     groups:
       github-actions:
@@ -96,6 +97,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 0
     labels: [dependencies, docker]
 
   - package-ecosystem: docker
@@ -103,6 +105,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 0
     labels: [dependencies, docker]
 
   - package-ecosystem: docker
@@ -110,6 +113,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 0
     labels: [dependencies, docker]
 
   - package-ecosystem: docker
@@ -117,6 +121,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    open-pull-requests-limit: 0
     labels: [dependencies, docker]
 
   # ── Flutter / Dart ────────────────────────────────────────────────────────
@@ -125,5 +130,5 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     labels: [dependencies, mobile]

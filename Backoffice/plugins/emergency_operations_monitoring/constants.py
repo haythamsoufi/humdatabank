@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 PLUGIN_ID = "emergency_operations_monitoring"
-VERSION = "0.18.0"
+VERSION = "0.19.0"
 DISPLAY_NAME = "Emergency Operations Monitoring"
 
 TEMPLATE_NAME = "Emergency Operations"

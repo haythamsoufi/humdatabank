@@ -33,18 +33,28 @@ from plugins.emergency_operations_monitoring.models import (
 from plugins.emergency_operations_monitoring.services import go_sync
 from plugins.emergency_operations_monitoring.services.demo_seed import (
     DEMO_APPEAL_CODE,
+    DEMO_APPEAL_CODES,
     DemoSeedError,
     demo_state,
+    demo_states,
     seed_demo_monitoring,
 )
 from plugins.emergency_operations_monitoring.services.drafts import build_payload, generate_draft
 from plugins.emergency_operations_monitoring.services.plans import latest_plan
 from plugins.emergency_operations_monitoring.tests.test_emergency_appeals import _appeal, _feed
+from plugins.emergency_operations_monitoring.tests.test_workflow import _row as _dref_row
 from tests.factories import create_test_country, create_test_user
 
 pytestmark = pytest.mark.db
 
 TODAY = date(2026, 12, 9)
+DEMO_DREF_CODE = "MDRBD041"
+
+
+def _button_disabled(page: str, code: str) -> bool:
+    """True when the seed button of this demo operation carries the ``disabled`` attribute."""
+    tag = page.split(f'id="dref-demo-seed-start-{code}"', 1)[1].split(">", 1)[0]
+    return re.search(r"\sdisabled(\s|=|$)", tag) is not None
 
 
 @pytest.fixture
@@ -355,12 +365,14 @@ def test_the_settings_button_seeds_the_appeal(app, nepal_appeal, logged_in_sm_cl
         page = before.get_data(as_text=True)
         assert 'id="panel-demo"' in page
         assert 'data-tab="demo"' in page
-        assert 'id="dref-demo-seed-form"' in page
+        assert 'id="dref-demo-seed-form-MDRNP022"' in page
+        assert 'id="dref-demo-seed-form-MDRBD041"' in page
         assert "Fake data. Use it on staging only." in page
         assert "demo_seed.js" in page
         assert "No demo data yet" in page
-        button_tag = page.split('id="dref-demo-seed-start"', 1)[1].split(">", 1)[0]
-        assert not re.search(r"\sdisabled(\s|=|$)", button_tag)
+        assert not _button_disabled(page, "MDRNP022")
+        # The DREF is not stored in this test, so its button is off.
+        assert _button_disabled(page, "MDRBD041")
 
         posted = logged_in_sm_client.post(url, data={"action": "seed_demo", "tab": "demo"}, follow_redirects=True)
         assert posted.status_code == 200
@@ -389,10 +401,154 @@ def test_the_settings_button_says_so_when_the_appeal_is_missing(app, db_session,
     try:
         page = logged_in_sm_client.get(f"{url}?tab=demo").get_data(as_text=True)
         assert "Not stored yet. Run Sync from GO first." in page
-        assert "disabled" in page.split('id="dref-demo-seed-start"', 1)[1].split(">", 1)[0]
+        assert _button_disabled(page, "MDRNP022") and _button_disabled(page, "MDRBD041")
 
         posted = logged_in_sm_client.post(url, data={"action": "seed_demo", "tab": "demo"}, follow_redirects=True)
         assert "Appeal MDRNP022 is not stored yet" in posted.get_data(as_text=True)
+        dref = logged_in_sm_client.post(
+            url, data={"action": "seed_demo", "tab": "demo", "appeal_code": "MDRBD041"}, follow_redirects=True
+        )
+        assert "Appeal MDRBD041 is not stored yet" in dref.get_data(as_text=True)
+    finally:
+        app.plugin_manager.active_plugins = previous
+
+
+# --- the DREF ----------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def bangladesh_dref(db_session):
+    """MDRBD041 as a GO sync stores it: an active DREF for Bangladesh with one sector from its application."""
+    create_test_country(db_session, name="Bangladesh", iso3="BGD", region="Asia Pacific")
+    go_sync.apply_rows(
+        [
+            _dref_row(
+                appeal_code=DEMO_DREF_CODE,
+                country="Bangladesh",
+                country_iso3="BGD",
+                disaster_name="Bangladesh Floods",
+                total_approved=480000,
+                amount_approved=480000,
+                people_targeted=30000,
+                start_date_of_operation="2026-06-01",
+                end_date_of_operation="2027-05-31",
+                operation_timeframe=12,
+                date_of_approval="2026-06-05",
+            )
+        ]
+    )
+    return DrefOperation.query.filter_by(appeal_code=DEMO_DREF_CODE).one()
+
+
+def test_the_demo_offers_an_appeal_and_a_dref():
+    assert DEMO_APPEAL_CODES == ("MDRNP022", "MDRBD041")
+    assert [row["appeal_code"] for row in demo_states()] == list(DEMO_APPEAL_CODES)
+
+
+def test_a_dref_is_seeded_with_a_plan_four_periods_and_the_operation_records(bangladesh_dref):
+    before_plans = DrefPlan.query.filter_by(operation_id=bangladesh_dref.id).count()
+    summary = _seed(appeal_code=DEMO_DREF_CODE)
+    operation = db.session.get(DrefOperation, bangladesh_dref.id)
+
+    assert operation.appeal_type == "DREF"
+    assert summary["appeal_code"] == "MDRBD041"
+    assert summary["periods"] == summary["reports"] == 4
+    assert operation.workflow_status == "monitoring"
+    plan = latest_plan(operation.id)
+    assert plan.source == "demo" and plan.status == "validated"
+    # GO's own plan stays as an earlier version.
+    assert DrefPlan.query.filter_by(operation_id=operation.id).count() == before_plans + 1
+
+    counts = _counts(operation.id)
+    assert counts["groups"] == 7 and counts["activities"] == 22 and counts["indicators"] == 11
+    assert counts["delays"] == 3 and counts["procurement"] == 6 and counts["feedback"] == 4
+    assert counts["risks"] == 5 and counts["funds"] == 1 and counts["changes"] == 2
+
+    periods = DrefPeriod.query.filter_by(operation_id=operation.id).order_by(DrefPeriod.sequence).limit(4).all()
+    assert [row.start_date for row in periods] == [date(2026, 8, 1), date(2026, 9, 1), date(2026, 10, 1), date(2026, 11, 1)]
+    statuses = [DrefReport.query.filter_by(period_id=row.id).one().status for row in periods]
+    assert statuses == ["reviewed", "reviewed", "validated", "submitted"]
+
+    # Budgets follow the DREF's own, much smaller, approved amount.
+    budgets = [row.budget_chf for row in DrefGroup.query.filter_by(plan_id=plan.id)]
+    assert abs(sum(budgets) - Decimal("480000")) <= Decimal("7000")
+
+
+def test_a_dref_seed_is_repeatable_and_feeds_the_narrative(bangladesh_dref):
+    _seed(appeal_code=DEMO_DREF_CODE)
+    first = _counts(bangladesh_dref.id)
+    _seed(appeal_code=DEMO_DREF_CODE)
+    assert _counts(bangladesh_dref.id)["demo_plans"] == 1
+    assert _counts(bangladesh_dref.id)["reports"] == first["reports"] == 4
+
+    payload = build_payload(db.session.get(DrefOperation, bangladesh_dref.id))
+    assert payload["appeal_code"] == "MDRBD041" and payload["appeal_type"] == "DREF"
+    assert len(payload["delays"]) == 3 and len(payload["risks"]) == 5
+    assert payload["pending_change_count"] == 1
+    history = [row for row in payload["history"] if row["report_status"]]
+    assert len(history) == 4 and history[-1]["activities"]
+
+
+def test_seeding_one_operation_leaves_the_other_alone(nepal_appeal, bangladesh_dref):
+    _seed(appeal_code=DEMO_DREF_CODE)
+    assert DrefReport.query.filter_by(operation_id=nepal_appeal.id).count() == 0
+    _seed()
+    assert DrefReport.query.filter_by(operation_id=bangladesh_dref.id).count() == 4
+    assert DrefReport.query.filter_by(operation_id=nepal_appeal.id).count() == 4
+    states = {row["appeal_code"]: row for row in demo_states()}
+    assert states["MDRNP022"]["seeded"] and states["MDRBD041"]["seeded"]
+
+
+def test_the_settings_button_seeds_the_dref(app, bangladesh_dref, logged_in_sm_client):
+    from app.plugins.lifecycle_store import save_active_plugin_ids
+
+    previous = set(app.plugin_manager.active_plugins)
+    save_active_plugin_ids(sorted(previous | {"emergency_operations_monitoring"}))
+    app.plugin_manager.sync_activation_state()
+    url = "/admin/plugins/emergency_operations_monitoring/settings"
+    try:
+        page = logged_in_sm_client.get(f"{url}?tab=demo").get_data(as_text=True)
+        assert not _button_disabled(page, "MDRBD041")
+        assert _button_disabled(page, "MDRNP022")
+
+        posted = logged_in_sm_client.post(
+            url, data={"action": "seed_demo", "tab": "demo", "appeal_code": "MDRBD041"}, follow_redirects=True
+        )
+        body = posted.get_data(as_text=True)
+        assert "Demo data added to MDRBD041" in body and "4 filed reports" in body
+        assert DrefReport.query.filter_by(operation_id=bangladesh_dref.id).count() == 4
+
+        # A DREF plan lists its activities on the plan tab, and a data-only draft can be made.
+        operation_id = bangladesh_dref.id
+        plan_body = logged_in_sm_client.get(
+            f"/emergency-operations/operations/{operation_id}?tab=plan"
+        ).get_data(as_text=True)
+        assert "Distribute multi-purpose cash grants" in plan_body
+        created = logged_in_sm_client.post(
+            f"/emergency-operations/operations/{operation_id}/drafts",
+            data={"kind": "operational_update", "narrative": "none"},
+            follow_redirects=True,
+        )
+        assert created.status_code == 200
+        assert DrefDraft.query.filter_by(operation_id=operation_id).count() == 1
+    finally:
+        app.plugin_manager.active_plugins = previous
+
+
+def test_only_the_demo_operations_can_be_seeded_from_the_page(app, nepal_appeal, logged_in_sm_client):
+    from app.plugins.lifecycle_store import save_active_plugin_ids
+
+    previous = set(app.plugin_manager.active_plugins)
+    save_active_plugin_ids(sorted(previous | {"emergency_operations_monitoring"}))
+    app.plugin_manager.sync_activation_state()
+    try:
+        posted = logged_in_sm_client.post(
+            "/admin/plugins/emergency_operations_monitoring/settings",
+            data={"action": "seed_demo", "tab": "demo", "appeal_code": "MDRXX999"},
+            follow_redirects=True,
+        )
+        assert "Only the demo operations can be seeded." in posted.get_data(as_text=True)
+        assert DrefReport.query.count() == 0
     finally:
         app.plugin_manager.active_plugins = previous
 

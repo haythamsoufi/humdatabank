@@ -29,7 +29,7 @@ def register_cli(app):
         )
 
     @app.cli.command("emergency-operations-seed-demo")
-    @click.option("--appeal-code", default=None, help="Appeal to fill. Defaults to the demo appeal, MDRNP022.")
+    @click.option("--appeal-code", default=None, help="Operation to fill: MDRNP022 (Emergency Appeal, the default) or MDRBD041 (DREF).")
     @with_appcontext
     def emergency_operations_monitoring_seed_demo(appeal_code):
         """Fill a stored appeal with invented monitoring data for a presentation. Staging only."""

@@ -55,8 +55,9 @@ from plugins.emergency_operations_monitoring.models import (
 from plugins.emergency_operations_monitoring.services.assignment_sync import assignment_url
 from plugins.emergency_operations_monitoring.services.demo_seed import (
     DEMO_APPEAL_CODE,
+    DEMO_APPEAL_CODES,
     DemoSeedError,
-    demo_state,
+    demo_states,
     seed_demo_monitoring,
 )
 from plugins.emergency_operations_monitoring.services.drafts import (
@@ -393,20 +394,24 @@ def settings_page():
         operations_url=url_for(f"{PLUGIN_ID}.operations_page"),
         sync_history=sync_history(),
         active_sync=prepare_settings_sync(current_app._get_current_object()),
-        demo=demo_state(),
+        demos=demo_states(),
     )
 
 
 def _seed_demo_data() -> None:
-    """Fill the demo appeal with invented monitoring data and say what happened."""
+    """Fill a demo operation with invented monitoring data and say what happened."""
+    code = (request.form.get("appeal_code") or DEMO_APPEAL_CODE).strip().upper()
+    if code not in DEMO_APPEAL_CODES:
+        flash(_("Only the demo operations can be seeded."), "warning")
+        return
     try:
-        summary = seed_demo_monitoring(DEMO_APPEAL_CODE, user_id=int(current_user.id))
+        summary = seed_demo_monitoring(code, user_id=int(current_user.id))
     except DemoSeedError as exc:
         flash(translate(str(exc)), "warning")
         return
     except Exception:
         db.session.rollback()
-        current_app.logger.exception("Demo monitoring data could not be seeded for %s", DEMO_APPEAL_CODE)
+        current_app.logger.exception("Demo monitoring data could not be seeded for %s", code)
         flash(_("The demo data could not be seeded. Nothing was changed. The server log has the details."), "warning")
         return
     flash(

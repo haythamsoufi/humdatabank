@@ -1,7 +1,7 @@
 """Demo monitoring data for a presentation of the plugin.
 
-The settings page has a button that fills one stored appeal (MDRNP022) with invented but coherent
-monitoring data: a confirmed plan with sectors, indicators and activities, four filed reporting
+The settings page has a button per demo operation, an Emergency Appeal (MDRNP022) and a DREF
+(MDRBD041). Each fills the stored operation with invented but coherent monitoring data: a confirmed plan with sectors, indicators and activities, four filed reporting
 periods that move through submitted, validated and reviewed, indicator actuals, delays, procurement,
 community feedback, risks, a funds event, and two change requests. Everything an operational update
 or a final report reads is then there, so the narrative can be generated and shown.
@@ -52,6 +52,7 @@ from plugins.emergency_operations_monitoring.models import (
     DrefReport,
     DrefRisk,
 )
+from plugins.emergency_operations_monitoring.services.go_parse import is_emergency_appeal
 from plugins.emergency_operations_monitoring.services.periods import build_periods
 from plugins.emergency_operations_monitoring.services.plans import (
     _apply_application,
@@ -63,13 +64,18 @@ from plugins.emergency_operations_monitoring.services.plans import (
 
 logger = logging.getLogger(__name__)
 
-DEMO_APPEAL_CODE = "MDRNP022"
+# The operations the settings page offers: an Emergency Appeal and a DREF, so both kinds can be shown.
+DEMO_APPEAL_CODES = ("MDRNP022", "MDRBD041")
+DEMO_APPEAL_CODE = DEMO_APPEAL_CODES[0]
 DEMO_PLAN_SOURCE = "demo"
 # How many past reporting periods are filled in. Fewer when the appeal has not run that long.
 SEEDED_PERIODS = 4
 _LOOKBACK_MONTHS = 6
+# Used only when GO has not stored a budget or a target for the operation. A DREF is much smaller.
 _DEFAULT_TOTAL_CHF = Decimal("5000000")
 _DEFAULT_PEOPLE = 100000
+_DEFAULT_DREF_TOTAL_CHF = Decimal("500000")
+_DEFAULT_DREF_PEOPLE = 25000
 _HOUSEHOLD_SIZE = 5
 
 
@@ -138,7 +144,7 @@ _SECTORS_PLAN = (
                 _SHELTER_ITEMS, 1, "direct_delivery", "national_society", Decimal("0.30"), _DELAYED,
                 extend_end_days=60, burn=Decimal("0.9"),
                 notes={
-                    2: "Landslides cut the main road to two municipalities, so the sets could not be trucked in.",
+                    2: "Flooding cut the main road to two municipalities, so the sets could not be trucked in.",
                     3: "Road reopened late in the period. Deliveries resumed but remain behind plan.",
                 },
             ),
@@ -309,7 +315,7 @@ _DELAYS = (
     (
         _SHELTER_ITEMS,
         2,
-        "Landslides cut the main access road to two of the affected municipalities for nine days, so household item "
+        "Flooding cut the main access road to two of the affected municipalities for nine days, so household item "
         "sets could not be trucked in. Distributions resumed once the road reopened.",
     ),
     (
@@ -363,7 +369,7 @@ _FEEDBACK = (
 
 # (title, likelihood, impact, status, mitigation). An open risk carries no mitigation note.
 _RISKS = (
-    ("Further heavy rains and landslides block access to affected areas", "high", "high", "open", ""),
+    ("Further heavy rains and flooding block access to affected areas", "high", "high", "open", ""),
     (
         "Delay in the cash provider contract postpones assistance",
         "medium",
@@ -480,8 +486,13 @@ def _clear_monitoring(operation: DrefOperation) -> None:
 
 
 def _build_plan(operation: DrefOperation, today: date, first_start: date, user_id: int | None) -> tuple[DrefPlan, _Built]:
-    total = Decimal(operation.total_approved or operation.amount_approved or _DEFAULT_TOTAL_CHF)
-    people_total = int(operation.people_targeted or _DEFAULT_PEOPLE)
+    appeal = is_emergency_appeal(operation.appeal_type or "")
+    total = Decimal(
+        operation.total_approved
+        or operation.amount_approved
+        or (_DEFAULT_TOTAL_CHF if appeal else _DEFAULT_DREF_TOTAL_CHF)
+    )
+    people_total = int(operation.people_targeted or (_DEFAULT_PEOPLE if appeal else _DEFAULT_DREF_PEOPLE))
     plan = _new_plan(operation, DEMO_PLAN_SOURCE, today)
     interventions = []
     group_people: dict[str, int | None] = {}
@@ -907,3 +918,8 @@ def demo_state(appeal_code: str = DEMO_APPEAL_CODE) -> dict:
     except Exception:
         db.session.rollback()
     return state
+
+
+def demo_states() -> list[dict]:
+    """The state of every demo operation, in the order the settings page lists them."""
+    return [demo_state(code) for code in DEMO_APPEAL_CODES]

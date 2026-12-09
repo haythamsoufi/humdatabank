@@ -274,41 +274,47 @@
                     <h3 class="text-lg font-semibold text-gray-700">
                         <i class="fas fa-flask text-gray-600 mr-2"></i>{{ dref_tr('Demo monitoring data') }}
                     </h3>
-                    <p class="text-sm text-gray-700">{{ dref_tr('For a presentation of the plugin. The button fills the appeal below with invented monitoring data, so reports and narrative chapters can be generated and shown without waiting for real reporting.') }}</p>
+                    <p class="text-sm text-gray-700">{{ dref_tr('For a presentation of the plugin. Each button fills one of the operations below, an Emergency Appeal and a DREF, with invented monitoring data, so reports and narrative chapters can be generated and shown without waiting for real reporting.') }}</p>
                     <div class="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 space-y-2" role="note">
                         <p class="font-medium"><i class="fas fa-exclamation-triangle mr-2"></i>{{ dref_tr('Fake data. Use it on staging only.') }}</p>
-                        <p>{{ dref_tr('Seeding replaces the reporting periods, reports, procurement, delays, feedback, risks, funds events, and change requests stored for this appeal, and any plan an earlier seed added. The data GO supplies and the other plan versions stay. Report drafts are not touched or created.') }}</p>
+                        <p>{{ dref_tr('Seeding replaces the reporting periods, reports, procurement, delays, feedback, risks, funds events, and change requests stored for the operation, and any plan an earlier seed added. The data GO supplies and the other plan versions stay. Report drafts are not touched or created.') }}</p>
                     </div>
-                    <dl class="space-y-2 text-sm">
-                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-gray-50 rounded p-3">
-                            <dt class="text-gray-600">{{ dref_tr('Appeal') }}</dt>
-                            <dd class="font-medium text-gray-900 text-right min-w-0" id="dref-demo-appeal">
-                                {% if demo.operation %}
-                                <a class="text-blue-700 hover:underline" href="{{ url_for('emergency_operations_monitoring.operation_page', operation_id=demo.operation.id) }}">{{ demo.appeal_code }}</a>
-                                {% if demo.operation.disaster_name %}<span class="text-gray-600"> · {{ demo.operation.disaster_name }}</span>{% endif %}
-                                {% else %}
-                                {{ demo.appeal_code }}
-                                {% endif %}
-                            </dd>
-                        </div>
-                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-gray-50 rounded p-3">
-                            <dt class="text-gray-600">{{ dref_tr('State') }}</dt>
-                            <dd class="font-medium text-gray-900 text-right min-w-0" id="dref-demo-state">
-                                {% if not demo.operation %}{{ dref_tr('Not stored yet. Run Sync from GO first.') }}
-                                {% elif demo.seeded %}{{ dref_tr('Demo data is in place') }} ({{ demo.reports }} {{ dref_tr('reports') }})
-                                {% else %}{{ dref_tr('No demo data yet') }}{% endif %}
-                            </dd>
-                        </div>
-                    </dl>
-                    <form id="dref-demo-seed-form" method="post"
-                          data-confirm="{{ dref_tr('Replace the monitoring data of this appeal with demo data?') }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="action" value="seed_demo">
-                        <input type="hidden" name="tab" value="demo">
-                        <button id="dref-demo-seed-start" class="bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-lg px-4 py-2 text-sm disabled:opacity-50" type="submit"{% if not demo.operation %} disabled{% endif %}>
-                            <i class="fas fa-seedling mr-2"></i>{{ dref_tr('Seed demo data') if not demo.seeded else dref_tr('Seed demo data again') }}
-                        </button>
-                    </form>
+                    {% for demo in demos %}
+                    <div class="border border-gray-200 rounded-lg p-4 space-y-3" data-dref-demo-card="{{ demo.appeal_code }}">
+                        <dl class="space-y-2 text-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-gray-50 rounded p-3">
+                                <dt class="text-gray-600">{{ dref_tr('Operation') }}</dt>
+                                <dd class="font-medium text-gray-900 text-right min-w-0" id="dref-demo-appeal-{{ demo.appeal_code }}">
+                                    {% if demo.operation %}
+                                    <a class="text-blue-700 hover:underline" href="{{ url_for('emergency_operations_monitoring.operation_page', operation_id=demo.operation.id) }}">{{ demo.appeal_code }}</a>
+                                    <span class="text-gray-600"> · {{ dref_appeal_label(demo.operation.appeal_type) }}</span>
+                                    {% if demo.operation.disaster_name %}<span class="text-gray-600"> · {{ demo.operation.disaster_name }}</span>{% endif %}
+                                    {% else %}
+                                    {{ demo.appeal_code }}
+                                    {% endif %}
+                                </dd>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-gray-50 rounded p-3">
+                                <dt class="text-gray-600">{{ dref_tr('State') }}</dt>
+                                <dd class="font-medium text-gray-900 text-right min-w-0" id="dref-demo-state-{{ demo.appeal_code }}">
+                                    {% if not demo.operation %}{{ dref_tr('Not stored yet. Run Sync from GO first.') }}
+                                    {% elif demo.seeded %}{{ dref_tr('Demo data is in place') }} ({{ demo.reports }} {{ dref_tr('reports') }})
+                                    {% else %}{{ dref_tr('No demo data yet') }}{% endif %}
+                                </dd>
+                            </div>
+                        </dl>
+                        <form id="dref-demo-seed-form-{{ demo.appeal_code }}" method="post" data-dref-demo-form
+                              data-confirm="{{ dref_tr('Replace the monitoring data of this operation with demo data?') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="action" value="seed_demo">
+                            <input type="hidden" name="tab" value="demo">
+                            <input type="hidden" name="appeal_code" value="{{ demo.appeal_code }}">
+                            <button id="dref-demo-seed-start-{{ demo.appeal_code }}" data-dref-demo-start class="bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-lg px-4 py-2 text-sm disabled:opacity-50" type="submit"{% if not demo.operation %} disabled{% endif %}>
+                                <i class="fas fa-seedling mr-2"></i>{{ dref_tr('Seed demo data') if not demo.seeded else dref_tr('Seed demo data again') }} · {{ demo.appeal_code }}
+                            </button>
+                        </form>
+                    </div>
+                    {% endfor %}
                 </div>
             </div>
         </div>

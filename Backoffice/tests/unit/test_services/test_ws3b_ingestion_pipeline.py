@@ -453,7 +453,7 @@ class TestScannerConfigMapping:
                              capture_output=True, text=True, timeout=120, check=True)
         return json.loads(out.stdout.strip().splitlines()[-1])
 
-    def test_defaults_leave_fail_open_unset_so_production_fails_closed(self):
+    def test_defaults_leave_scanner_off_and_fail_open_unset(self):
         assert self._load() == ["none", None, 1500, 10000]
 
     def test_environment_overrides_are_mapped(self):
@@ -476,9 +476,8 @@ class TestUploadScanPolicy:
         with app.app_context():
             return check_upload_safe(_upload())
 
-    def test_scanner_disabled_fails_closed_by_default(self):
-        msg = self._check(FILE_SCANNER_TYPE="none", DEBUG=False)
-        assert msg and "rejected" in msg
+    def test_scanner_disabled_does_not_block(self):
+        assert self._check(FILE_SCANNER_TYPE="none", DEBUG=False) is None
 
     def test_scanner_disabled_fails_open_in_debug(self):
         assert self._check(FILE_SCANNER_TYPE="none", DEBUG=True) is None

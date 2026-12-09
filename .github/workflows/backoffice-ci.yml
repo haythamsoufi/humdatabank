@@ -228,7 +228,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install Bandit (same pin as requirements-dev.txt)
-        run: pip install "bandit[toml]==1.8.6"
+        run: pip install "bandit[toml]==1.9.4"
 
       # Fails on any NEW high-severity finding. Pre-existing ones (3x B324 md5) are recorded in
       # the baseline; remove them from the baseline when fixed (use usedforsecurity=False or sha256).

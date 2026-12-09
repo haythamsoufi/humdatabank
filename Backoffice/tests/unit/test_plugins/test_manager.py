@@ -257,6 +257,39 @@ class TestIntegratingPlugins:
         admin.register_validation_packs.assert_not_called()
         gated.register_validation_packs.assert_not_called()
 
+    def test_validation_sync_opens_app_context_when_missing(self, tmp_path):
+        """create_app calls this before an app context exists; hooks may use the database."""
+        from flask import has_app_context
+
+        pm, _ = _make_manager(tmp_path)
+        plugin = MagicMock()
+        plugin.plugin_id = "emergency_operations_monitoring"
+        seen = {}
+        real_has_app_context = has_app_context
+        guard_calls = {"n": 0}
+
+        def register():
+            seen["ctx"] = real_has_app_context()
+
+        def pretend_startup_has_no_context():
+            # Only the manager's own guard should see "no context". The hook
+            # must then observe the context that guard opens.
+            guard_calls["n"] += 1
+            if guard_calls["n"] == 1:
+                return False
+            return real_has_app_context()
+
+        plugin.register_validation_packs.side_effect = register
+        pm.plugins = {plugin.plugin_id: plugin}
+        pm.active_plugins = {plugin.plugin_id}
+
+        with patch("app.services.validation.core_checks.register_core_validation_pack"), patch(
+            "app.services.validation.pack_registry.mark_synced_from_plugins"
+        ), patch("flask.has_app_context", side_effect=pretend_startup_has_no_context):
+            pm._sync_validation_packs()
+
+        assert seen["ctx"] is True
+
 
 # ---------------------------------------------------------------------------
 # _save_plugin_states

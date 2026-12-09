@@ -647,28 +647,37 @@ class PluginManager:
                 )
 
     def _sync_validation_packs(self) -> None:
-        """Register the core pack and packs from plugins that integrate with core."""
-        from app.services.validation.core_checks import register_core_validation_pack
-        from app.services.validation.pack_registry import mark_synced_from_plugins
+        """Register the core pack and packs from plugins that integrate with core.
 
-        try:
-            register_core_validation_pack()
-        except Exception as exc:
-            self.logger.error("Failed to register core validation checks: %s", exc)
+        ``load_plugins`` runs this during ``create_app``, before any app context
+        exists. Plugin hooks may still read or write the database (for example
+        Emergency Operations creates its access group here).
+        """
 
-        for plugin in self._integrating_plugins().values():
-            register = getattr(plugin, "register_validation_packs", None)
-            if not callable(register):
-                continue
+        def _sync() -> None:
+            from app.services.validation.core_checks import register_core_validation_pack
+            from app.services.validation.pack_registry import mark_synced_from_plugins
+
             try:
-                register()
+                register_core_validation_pack()
             except Exception as exc:
-                self.logger.error(
-                    "Plugin %s failed to register validation packs: %s",
-                    getattr(plugin, "plugin_id", plugin),
-                    exc,
-                )
-        mark_synced_from_plugins()
+                self.logger.error("Failed to register core validation checks: %s", exc)
+
+            for plugin in self._integrating_plugins().values():
+                register = getattr(plugin, "register_validation_packs", None)
+                if not callable(register):
+                    continue
+                try:
+                    register()
+                except Exception as exc:
+                    self.logger.error(
+                        "Plugin %s failed to register validation packs: %s",
+                        getattr(plugin, "plugin_id", plugin),
+                        exc,
+                    )
+            mark_synced_from_plugins()
+
+        self._with_app_context(_sync)
 
     def _register_section_binding_providers(self) -> None:
         """Let active plugins own dynamic-section variables and save bindings."""

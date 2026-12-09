@@ -1,4 +1,4 @@
-# Emergency Operations (`emergency_operations`)
+# Emergency Operations Data (`emergency_operations`)
 
 Adds the **Emergency Operations (GO)** form field. It lists the IFRC operations that are currently active for the entry's country, using the GO appeals feed (`appealgroupchild`). The field only displays operations; it stores no value (`normalize_value` returns `None`). Up to three operations can be bound to form sections (`EO1`–`EO3`) so a section can show an operation's name and code.
 
@@ -8,7 +8,7 @@ The plugin seeds no permissions or roles. Its admin routes use `plugin_admin_rou
 
 ## Settings
 
-Admin → Plugins → Emergency Operations → Settings (`/admin/plugins/emergency_operations/settings`). From there an admin can:
+Admin → Plugins → Emergency Operations Data → Settings (`/admin/plugins/emergency_operations/settings`). From there an admin can:
 
 - change the operation types shown (`All`, `Emergency Appeal`, `DREF`) and the item limit (1–100);
 - choose how the appeals cache refreshes (`data_cache.schedule`, `use_file_cache`);

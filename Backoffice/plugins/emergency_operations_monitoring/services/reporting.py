@@ -32,6 +32,7 @@ from plugins.emergency_operations_monitoring.models import (
     DrefReport,
     DrefRisk,
 )
+from plugins.emergency_operations_monitoring.services.go_parse import is_emergency_appeal
 from plugins.emergency_operations_monitoring.services.parsing import as_bool, as_date, as_int, as_money
 from plugins.emergency_operations_monitoring.services.periods import build_periods
 from plugins.emergency_operations_monitoring.services.schedule import schedule_start
@@ -81,18 +82,28 @@ def counts_to_shares(total, counts: dict | None) -> dict:
     return shares
 
 
+_STATUS_COLORS = {
+    "planned": "#64748b",
+    "ongoing": "#0f766e",
+    "completed": "#15803d",
+    "blocked": "#b91c1c",
+    "delayed": "#c2410c",
+}
+_SECTOR_COLORS = ("#0f766e", "#1d4ed8", "#b45309", "#7c3aed", "#be123c", "#0e7490", "#4d7c0f", "#9f1239")
+_EMPTY_COLOR = "#e5e7eb"
+
+
 def _chart_background(parts: list[dict]) -> str:
-    colors = ("#111827", "#4b5563", "#6b7280", "#9ca3af", "#d1d5db")
     total = sum(part["count"] for part in parts)
     if not total:
-        return "#e5e7eb"
+        return _EMPTY_COLOR
     start = 0.0
     stops = []
-    for index, part in enumerate(parts):
+    for part in parts:
         if not part["count"]:
             continue
         end = start + part["count"] / total * 100
-        stops.append(f"{colors[index % len(colors)]} {start:.1f}% {end:.1f}%")
+        stops.append(f"{part.get('color') or '#111827'} {start:.1f}% {end:.1f}%")
         start = end
     return f"conic-gradient({', '.join(stops)})"
 
@@ -522,9 +533,27 @@ def matrix_for_request():
     }
 
 
-def monitoring_snapshot(operation, plan=None, sections=None) -> dict:
-    """Four timeline marks, plus activity counts by sector and status.
+def _indicator_blocks(section) -> list:
+    return [block for block in section["blocks"] if block.get("indicator") is not None]
 
+
+def _paint_sectors(by_sector: list[dict]) -> None:
+    colored = 0
+    peak = max((part["count"] for part in by_sector), default=0)
+    for part in by_sector:
+        if part["count"]:
+            part["color"] = _SECTOR_COLORS[colored % len(_SECTOR_COLORS)]
+            colored += 1
+        else:
+            part["color"] = _EMPTY_COLOR
+        part["share"] = 0 if not peak else round(100 * part["count"] / peak)
+
+
+def monitoring_snapshot(operation, plan=None, sections=None) -> dict:
+    """Timeline marks, plus counts by sector.
+
+    A DREF counts activities and their status. An Emergency Appeal has indicators
+    only, so it counts those (monitored or not) and leaves out the operation row.
     The operation page already holds the latest plan and its sections, so it
     passes them in rather than reading them again.
     """
@@ -568,23 +597,45 @@ def monitoring_snapshot(operation, plan=None, sections=None) -> dict:
                 "state": "done" if operation.operation_status == "closed" else "upcoming",
             }
         )
-    known = (ACTIVITY_PLANNED, ACTIVITY_ONGOING, ACTIVITY_COMPLETED, ACTIVITY_BLOCKED, ACTIVITY_DELAYED)
-    status_counts = {key: 0 for key in known}
+    appeal = is_emergency_appeal(getattr(operation, "appeal_type", "") or "")
     by_sector = []
-    if plan is not None:
-        if sections is None:
-            sections = plan_sections(plan.id)
-        for section in sections:
-            for activity in section["activities"]:
-                status_counts[activity.status] = status_counts.get(activity.status, 0) + 1
-            by_sector.append({"label": section["group"].label, "count": len(section["activities"])})
-    by_status = [{"key": key, "count": status_counts[key]} for key in known]
+    if plan is not None and sections is None:
+        sections = plan_sections(plan.id)
+    sections = sections or []
+    if appeal:
+        monitored = 0
+        switched_off = 0
+        if plan is not None:
+            for section in sections:
+                if getattr(section["group"], "key", "") == "operation":
+                    continue
+                indicators = _indicator_blocks(section)
+                monitored += sum(1 for block in indicators if block.get("enabled"))
+                switched_off += sum(1 for block in indicators if not block.get("enabled"))
+                by_sector.append({"label": section["group"].label, "count": len(indicators)})
+        by_status = [
+            {"key": "monitored", "count": monitored, "color": "#0f766e" if monitored else _EMPTY_COLOR},
+            {"key": "not_monitored", "count": switched_off, "color": "#94a3b8" if switched_off else _EMPTY_COLOR},
+        ]
+    else:
+        known = (ACTIVITY_PLANNED, ACTIVITY_ONGOING, ACTIVITY_COMPLETED, ACTIVITY_BLOCKED, ACTIVITY_DELAYED)
+        status_counts = {key: 0 for key in known}
+        if plan is not None:
+            for section in sections:
+                for activity in section["activities"]:
+                    status_counts[activity.status] = status_counts.get(activity.status, 0) + 1
+                by_sector.append({"label": section["group"].label, "count": len(section["activities"])})
+        by_status = [
+            {"key": key, "count": status_counts[key], "color": _STATUS_COLORS[key] if status_counts[key] else _EMPTY_COLOR}
+            for key in known
+        ]
+    _paint_sectors(by_sector)
     return {
         "events": events,
         "by_status": by_status,
         "by_sector": by_sector,
         "status_chart": _chart_background(by_status),
-        "sector_chart": _chart_background(by_sector),
+        "activity_total": sum(part["count"] for part in by_status),
         "period_count": period_count,
         "filed_count": filed_count,
         "next_overdue": next_overdue,

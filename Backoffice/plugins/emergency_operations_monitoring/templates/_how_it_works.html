@@ -1,0 +1,109 @@
+{# "How it works" flow chart. Include once per page; open it with a button that has id="dref-how-open". #}
+{% from "macros/modal_shell.html" import modal_shell %}
+
+{% macro flow_box(kind, title, text) -%}
+  <div class="dref-flow-box dref-flow-box--{{ kind }}">
+    <p class="dref-flow-kind">
+      {%- if kind == 'ai' -%}<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> {{ dref_tr('LLM (AI)') }}
+      {%- elif kind == 'person' -%}<i class="fas fa-user" aria-hidden="true"></i> {{ dref_tr('A person') }}
+      {%- else -%}<i class="fas fa-gear" aria-hidden="true"></i> {{ dref_tr('Automatic') }}
+      {%- endif -%}
+    </p>
+    <h4 class="dref-flow-title">{{ title }}</h4>
+    <p class="dref-flow-text">{{ text }}</p>
+  </div>
+{%- endmacro %}
+
+{% macro flow_link(label=None) -%}
+  <div class="dref-flow-link{% if label %} dref-flow-link--labeled{% endif %}" aria-hidden="true">
+    {% if label %}<span class="dref-flow-link-label">{{ label }}</span>{% endif %}
+  </div>
+{%- endmacro %}
+
+{% macro flow_reports(title, where, first_name, first_text, second_name, second_text) -%}
+  <div class="dref-flow-box dref-flow-box--auto dref-flow-box--reports">
+    <p class="dref-flow-kind"><i class="fas fa-gear" aria-hidden="true"></i> {{ dref_tr('Automatic') }}</p>
+    <h4 class="dref-flow-title">{{ title }}</h4>
+    <p class="dref-flow-report"><span>{{ first_name }}</span>{{ first_text }}</p>
+    <p class="dref-flow-report"><span>{{ second_name }}</span>{{ second_text }}</p>
+    <p class="dref-flow-where">{{ where }}</p>
+  </div>
+{%- endmacro %}
+
+{% macro flow_fork(top_kind, top_title, top_text, bottom_kind, bottom_title, bottom_text) -%}
+  <div class="dref-flow-fork">
+    <span class="dref-flow-spine dref-flow-spine--in" aria-hidden="true"></span>
+    <div class="dref-flow-fork-arm">{{ flow_box(top_kind, top_title, top_text) }}</div>
+    <div class="dref-flow-fork-arm">{{ flow_box(bottom_kind, bottom_title, bottom_text) }}</div>
+    <span class="dref-flow-spine dref-flow-spine--out" aria-hidden="true"></span>
+  </div>
+{%- endmacro %}
+
+{% call modal_shell('dref-how-modal', dref_tr('How monitoring works'), max_width='max-w-none') %}
+<div data-dref-how>
+  <ul class="dref-flow-legend">
+    <li><span class="dref-flow-swatch" aria-hidden="true"></span>{{ dref_tr('Automatic') }}</li>
+    <li><span class="dref-flow-swatch dref-flow-swatch--person" aria-hidden="true"></span>{{ dref_tr('A person') }}</li>
+    <li><span class="dref-flow-swatch dref-flow-swatch--ai" aria-hidden="true"></span>{{ dref_tr('LLM (AI)') }}</li>
+  </ul>
+
+  <div class="dref-flow-scroll" tabindex="0" role="region" aria-label="{{ dref_tr('How monitoring works') }}">
+    <div class="dref-flow-zoom">
+    <div class="dref-flow">
+      {{ flow_box('auto', dref_tr('Sync from GO'), dref_tr('Every day, or when someone clicks Sync from GO.')) }}
+      {{ flow_link() }}
+      {{ flow_fork(
+          'auto', dref_tr('DREF plan'), dref_tr('Built by code from the approved application.'),
+          'ai', dref_tr('Appeal plan'), dref_tr('The language model reads the operational strategy.')
+      ) }}
+      {{ flow_link() }}
+      {{ flow_box('person', dref_tr('Confirm the plan'), dref_tr('The team reviews it. A validation user confirms.')) }}
+      {{ flow_link() }}
+      {{ flow_box('person', dref_tr('Routine reporting'), dref_tr('Biweekly or monthly. A focal point files each period.')) }}
+      {{ flow_link() }}
+      <div class="dref-flow-step">
+        {{ flow_box('person', dref_tr('Narrative'), dref_tr('The language model, written by hand, or tables only.')) }}
+        <div class="dref-flow-optional">
+          <div class="dref-flow-drop" aria-hidden="true"></div>
+          <p class="dref-flow-drop-label">{{ dref_tr('Optional') }}</p>
+          {{ flow_box('ai', dref_tr('LLM writes the chapters'), dref_tr('Reads the monitoring, the application, field reports and documents.')) }}
+        </div>
+      </div>
+      {{ flow_link() }}
+      {{ flow_box('person', dref_tr('Edit and validate'), dref_tr('The National Society edits, then validates.')) }}
+      {{ flow_link() }}
+      <div class="dref-flow-fork">
+        <span class="dref-flow-spine dref-flow-spine--in" aria-hidden="true"></span>
+        <div class="dref-flow-fork-arm">
+          {{ flow_reports(
+              dref_tr('DREF'),
+              dref_tr('Posted to GO as a draft.'),
+              dref_tr('Operational update'),
+              dref_tr('Reports implementation progress, changes to activities, challenges and any revisions to the operation.'),
+              dref_tr('Final report'),
+              dref_tr('Documents achievements, people reached, expenditure, challenges and lessons learned.')
+          ) }}
+        </div>
+        <div class="dref-flow-fork-arm">
+          {{ flow_reports(
+              dref_tr('Emergency Appeal'),
+              dref_tr('Stays in the Databank. Word or PDF.'),
+              dref_tr('Operations update'),
+              dref_tr('Reports implementation progress, achievements, challenges, changes and financial information.'),
+              dref_tr('Final report'),
+              dref_tr('Provides an overall account of implementation, achievements, expenditure and lessons learned.')
+          ) }}
+        </div>
+        <span class="dref-flow-spine dref-flow-spine--out" aria-hidden="true"></span>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <p class="dref-flow-note"><i class="fas fa-circle-info" aria-hidden="true"></i> {{ dref_tr('The LLM only drafts. People review and confirm every plan and report.') }}</p>
+
+  <div class="mt-4 flex justify-end">
+    <button type="button" class="btn btn-secondary close-modal">{{ dref_tr('Close') }}</button>
+  </div>
+</div>
+{% endcall %}

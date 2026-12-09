@@ -19,6 +19,7 @@ from app.models.assignments import AssignmentEntityStatus
 from app.models.enums import EntityType
 from app.utils.common.datetime_helpers import utcnow
 from plugins.emergency_operations_monitoring.constants import (
+    PLUGIN_ID,
     REPORT_DRAFT,
     REPORT_REVIEWED,
     REPORT_SUBMITTED,
@@ -84,7 +85,25 @@ def _text(value) -> str:
     return str(value)
 
 
+def _plugin_active() -> bool:
+    """False once the plugin has been deactivated. A missing manager does not block the mirror."""
+    try:
+        from flask import current_app, has_app_context
+
+        if not has_app_context():
+            return True
+        manager = getattr(current_app, "plugin_manager", None)
+        if manager is None:
+            return True
+        return bool(manager.is_plugin_active(PLUGIN_ID))
+    except Exception:
+        logging.getLogger(__name__).warning("Emergency Operations activation check failed", exc_info=True)
+        return True
+
+
 def _before_flush(session, flush_context, instances) -> None:
+    if not _plugin_active():
+        return
     try:
         changed = []
         for obj in list(session.new) + list(session.dirty):

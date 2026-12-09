@@ -7,6 +7,7 @@ manual drafts take no model and stay in the request.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 import uuid
@@ -64,7 +65,19 @@ def status_payload(job: BackgroundJob) -> dict:
 
 
 def _key(user_id: int, params: dict) -> str:
-    """Two requests with the same key are the same piece of work."""
+    """Two requests with the same key are the same piece of work.
+
+    Language, narrative, and the chapter instruction are part of the key, so a second
+    request that asks for something different is not folded into the one already running.
+    """
+    option = hashlib.sha256(
+        "\n".join(
+            (
+                str(params.get("instruction") or ""),
+                str(params.get("current") or ""),
+            )
+        ).encode("utf-8")
+    ).hexdigest()[:12]
     parts = (
         user_id,
         params.get("action"),
@@ -72,6 +85,9 @@ def _key(user_id: int, params: dict) -> str:
         params.get("kind"),
         params.get("draft_id"),
         params.get("section"),
+        params.get("language"),
+        params.get("narrative"),
+        option,
     )
     return ":".join(str(part or "") for part in parts)
 

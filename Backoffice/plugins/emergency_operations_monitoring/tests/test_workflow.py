@@ -555,9 +555,14 @@ def test_sync_keeps_dref_and_emergency_appeals_and_drops_other_types(seeded):
     db.session.add(DrefOperation(appeal_code="MDRIN002", disaster_name="Stored international", appeal_type="INTL"))
     db.session.commit()
     again = apply_rows([_row()])
-    assert again["removed"] == 1
-    assert DrefOperation.query.filter_by(appeal_code="MDRIN002").count() == 0
+    assert again["unsupported"] == 1
+    assert DrefOperation.query.filter_by(appeal_code="MDRIN002").count() == 1
     assert DrefOperation.query.filter_by(appeal_code="MDREA001").count() == 1
+    from app.models.system import AdminActionLog
+
+    audit = AdminActionLog.query.filter_by(action_type="emergency_operations_unsupported").one()
+    assert "MDRIN002" in audit.action_description
+    assert audit.risk_level == "medium"
 
 
 def test_fetch_rows_reads_the_feed_without_a_status_filter():

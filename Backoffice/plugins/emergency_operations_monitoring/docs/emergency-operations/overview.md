@@ -58,13 +58,13 @@ GO does not push a webhook when an application is approved. The plugin pulls.
 | Endpoint | `https://goadmin.ifrc.org/api/v2/dref3/` |
 | Access | Public. No API key. Read only. |
 | Filter | None. Active, closed, and rows GO left blank are all read in one pull. |
-| Page size | 200 rows, up to 50 pages |
+| Page size | 200 rows, up to 100 pages, read in parallel |
 | When | Every day at 05:10 UTC, and when someone with manage access clicks **Sync from GO** on the settings page |
 | Manual command | `flask emergency-operations-sync` from `Backoffice/`. `--include-closed` is accepted and does the same thing. |
 
 **Sync from GO** queues a background job and returns immediately. The settings page shows the status and progress (reading the feed, reading emergency pages, saving operations) and keeps polling until the job finishes. Leaving the page does not stop the job; opening the sync tab again resumes the same progress while the plugin is active. Finished sync jobs are kept for 7 days and then deleted; the sync history on the page is a separate log and stays. Cancelling stops the pull and rolls back operations that have not been saved yet. The daily job and the command skip the pull when one is already running.
 
-Each pull writes a row to the sync log (time, status, and how many appeals were created or updated). The settings page shows the last result.
+Each pull writes a row to the sync log (time, status, how many appeals were created or updated, and how long each phase took). Feed pages and the operational-strategy lookups run in parallel. A closed appeal that already has a stored application and operational strategy is not read again. After a successful pull, plans that still need to be drafted from an operational strategy continue in a background job, and the sync result says so. An operation that is not a DREF, an Imminent DREF, or an Emergency Appeal is left in place; the pull records those appeal codes once in the admin audit log. The settings page shows the last result.
 
 Authenticated GO endpoints (`/api/v2/dref/`, operational update, and final report) are not used. Those accept writes, but this plugin does not call them and does not send monitoring data back.
 
@@ -120,7 +120,7 @@ A DREF counts its periods from its start date. An Emergency Appeal may have star
 
 ### Indicators of an Emergency Appeal
 
-An Emergency Appeal has no approved plan on GO. The operational strategy document is the source of its sectors, indicators, and activities. On the plan tab, **Draft plan from the operational strategy** reads that file and drafts the monitoring plan. AI draft reports must be on, because the draft uses the same engine as the Databank AI agent. Review the sectors, indicators, and activities, then confirm.
+An Emergency Appeal has no approved plan on GO. The operational strategy document is the source of its sectors, indicators, and activities. After a sync, a background job drafts those plans. On the plan tab, **Draft plan from the operational strategy** reads that file again and drafts the monitoring plan. AI draft reports must be on, because the draft uses the same engine as the Databank AI agent. A document that cannot be read is tried twice and then left until someone uses that button. Review the sectors, indicators, and activities, then confirm.
 
 Until that draft exists, the plan lists every Emergency indicator of the indicator bank under its sector, on the **Indicators** part of the monitoring plan. Those rows do not expand, because that starting plan has no activities under them yet. Press **Edit plan** and untick **Report on this indicator** for the ones the operation will not report on, one by one, per sector or for the whole plan (**Switch all on** and **Switch all off**), then save with the justification as usual. A switched-off indicator stays in the table, dimmed and marked "Not monitored", and is left out of the reporting form. At least one must stay on to confirm the plan. Changing the switches on a confirmed plan opens a new draft, as adding a sector or activity does. DREF plans do not use this list.
 

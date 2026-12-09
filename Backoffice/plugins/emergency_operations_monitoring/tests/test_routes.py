@@ -13,7 +13,7 @@ pytestmark = pytest.mark.db
 def test_plugin_class_loads():
     plugin = EmergencyOperationsMonitoringPlugin()
     assert plugin.plugin_id == "emergency_operations_monitoring"
-    assert plugin.version == "0.16.1"
+    assert plugin.version == "0.17.0"
     assert plugin.get_blueprint().name == "emergency_operations_monitoring"
     assert plugin.get_seed_permissions()
     assert plugin.get_scheduled_jobs()
@@ -279,5 +279,13 @@ def test_an_earlier_plan_can_be_viewed_and_copied_back(app, db_session, logged_i
         )
         assert "Reporting uses the current version, so it cannot be deleted." in kept.get_data(as_text=True)
         assert DrefPlan.query.filter_by(operation_id=operation.id, version=3).one().status == "draft"
+
+        odd = logged_in_sm_client.post(
+            f"/emergency-operations/operations/{operation.id}/plan/restore",
+            data={"version": "²", "tab": "plan"},
+            follow_redirects=True,
+        )
+        assert odd.status_code == 200
+        assert "That plan version was not found." in odd.get_data(as_text=True)
     finally:
         app.plugin_manager.active_plugins = previous

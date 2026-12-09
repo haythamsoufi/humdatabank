@@ -95,7 +95,12 @@ def _process_go_sync_item(app, *, job_id: str, item_id: int) -> None:
             return checked["stop"]
 
         try:
-            summary = sync_from_go(progress=progress, should_stop=should_stop)
+            job = db.session.get(BackgroundJob, str(job_id))
+            summary = sync_from_go(
+                progress=progress,
+                should_stop=should_stop,
+                actor_user_id=getattr(job, "user_id", None),
+            )
             _mark_item(item_id, "completed", None)
             finished = completion_progress(summary)
             _write_progress(
@@ -112,7 +117,7 @@ def _process_go_sync_item(app, *, job_id: str, item_id: int) -> None:
                         "created": int(summary.get("created") or 0),
                         "updated": int(summary.get("updated") or 0),
                         "unchanged": int(summary.get("unchanged") or 0),
-                        "removed": int(summary.get("removed") or 0),
+                        "unsupported": int(summary.get("unsupported") or 0),
                         "appeals": int(summary.get("appeals") or 0),
                     },
                 },

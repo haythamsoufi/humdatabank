@@ -1,0 +1,298 @@
+/* Horizontal flow chart inside the "How monitoring works" dialog. */
+
+#dref-how-modal .modal-shell-content {
+    max-width: 96vw;
+}
+
+.dref-flow-scroll {
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+}
+
+.dref-flow-scroll.is-dragging {
+    cursor: grabbing;
+}
+
+/* Moved by the hand drag. The script sets the translate. */
+.dref-flow-zoom {
+    position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
+}
+
+.dref-flow {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    width: max-content;
+    margin: 0;
+    transform-origin: top left;
+    padding: 0.75rem 0.25rem 10rem;
+}
+
+.dref-flow > * {
+    flex-shrink: 0;
+}
+
+.dref-flow-box {
+    box-sizing: border-box;
+    width: 8.1rem;
+    min-height: 7.5rem;
+    margin: 0;
+    padding: 0.55rem 0.65rem 0.6rem;
+    border: 1px solid #e5e7eb;
+    border-top: 3px solid #64748b;
+    border-radius: 0.4rem;
+    background: #fff;
+    text-align: start;
+}
+
+.dref-flow-box--person {
+    border-top-color: #0f766e;
+    background: #f0fdfa;
+}
+
+.dref-flow-box--ai {
+    border-top-color: #7e22ce;
+    background: #faf5ff;
+}
+
+.dref-flow-kind {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin: 0 0 0.3rem;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.dref-flow-box--person .dref-flow-kind {
+    color: #0f766e;
+}
+
+.dref-flow-box--ai .dref-flow-kind {
+    color: #7e22ce;
+}
+
+.dref-flow-title {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 650;
+    line-height: 1.25;
+    color: #111827;
+}
+
+.dref-flow-text {
+    margin: 0.3rem 0 0;
+    font-size: 0.7rem;
+    line-height: 1.35;
+    color: #4b5563;
+}
+
+.dref-flow-box--reports {
+    width: 16.5rem;
+}
+
+.dref-flow-report {
+    margin: 0.45rem 0 0;
+    font-size: 0.7rem;
+    line-height: 1.35;
+    color: #4b5563;
+}
+
+.dref-flow-report span {
+    display: block;
+    font-weight: 700;
+    color: #111827;
+}
+
+.dref-flow-where {
+    margin: 0.55rem 0 0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #374151;
+}
+
+/* Line and arrowhead between steps. Points toward the next box, including in RTL. */
+.dref-flow-link {
+    position: relative;
+    flex: 0 0 1rem;
+    align-self: center;
+    height: 2px;
+    margin-inline: 0.1rem;
+    background: #9ca3af;
+}
+
+.dref-flow-link::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    inset-inline-end: -1px;
+    transform: translateY(-50%);
+    border-block-start: 5px solid transparent;
+    border-block-end: 5px solid transparent;
+    border-inline-start: 7px solid #9ca3af;
+}
+
+/* The language-model step hangs under Narrative. It stays out of the row so the solid arrows keep their line. */
+.dref-flow-step {
+    position: relative;
+}
+
+.dref-flow-optional {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 8.1rem;
+    padding-top: 0.15rem;
+    transform: translateX(-50%);
+}
+
+.dref-flow-drop {
+    position: relative;
+    width: 0;
+    height: 1.35rem;
+    border-inline-start: 2px dotted #7e22ce;
+}
+
+.dref-flow-drop::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border-inline-start: 5px solid transparent;
+    border-inline-end: 5px solid transparent;
+    border-top: 7px solid #7e22ce;
+}
+
+.dref-flow-drop-label {
+    position: absolute;
+    top: 0.45rem;
+    inset-inline-start: calc(50% + 0.55rem);
+    margin: 0;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+    color: #7e22ce;
+    white-space: nowrap;
+}
+
+/* Two stacked boxes joined to the arrows on either side, so the path splits and merges. */
+.dref-flow-fork {
+    display: grid;
+    grid-template-columns: 0.8rem auto 0.8rem;
+    grid-template-rows: 1fr 1fr;
+    row-gap: 0.55rem;
+    align-items: stretch;
+}
+
+.dref-flow-fork .dref-flow-box {
+    height: 100%;
+}
+
+.dref-flow-fork-arm {
+    position: relative;
+    grid-column: 2;
+}
+
+.dref-flow-fork-arm::before,
+.dref-flow-fork-arm::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 0.8rem;
+    height: 2px;
+    background: #9ca3af;
+}
+
+.dref-flow-fork-arm::before {
+    inset-inline-start: -0.8rem;
+}
+
+.dref-flow-fork-arm::after {
+    inset-inline-end: -0.8rem;
+}
+
+.dref-flow-spine {
+    position: relative;
+    grid-row: 1 / span 2;
+}
+
+.dref-flow-spine--in {
+    grid-column: 1;
+}
+
+.dref-flow-spine--out {
+    grid-column: 3;
+}
+
+.dref-flow-spine::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 25%;
+    bottom: 25%;
+    width: 2px;
+    background: #9ca3af;
+}
+
+.dref-flow-spine--out::before {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+}
+
+.dref-flow-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem 1.25rem;
+    margin: 0 0 0.75rem;
+    padding: 0;
+    list-style: none;
+}
+
+.dref-flow-legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.75rem;
+    color: #4b5563;
+}
+
+.dref-flow-swatch {
+    width: 0.85rem;
+    height: 0.65rem;
+    border: 1px solid #e5e7eb;
+    border-top: 3px solid #64748b;
+    border-radius: 2px;
+    background: #fff;
+}
+
+.dref-flow-swatch--person {
+    border-top-color: #0f766e;
+    background: #f0fdfa;
+}
+
+.dref-flow-swatch--ai {
+    border-top-color: #7e22ce;
+    background: #faf5ff;
+}
+
+.dref-flow-note {
+    margin: 0.85rem 0 0;
+    font-size: 0.75rem;
+    color: #4b5563;
+}

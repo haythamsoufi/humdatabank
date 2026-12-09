@@ -357,6 +357,21 @@ ROWS: dict[str, tuple[str, str, str]] = {
         "%(created)s operaciones nuevas y %(updated)s actualizadas sincronizadas. %(unchanged)s ya estaban al día.",
         "تمت مزامنة %(created)s عمليات جديدة و%(updated)s عمليات محدّثة. %(unchanged)s كانت محدّثة مسبقاً.",
     ),
+    "Synced %(created)s new and %(updated)s updated operations. Plan drafting continues in the background.": (
+        "%(created)s nouvelles opérations et %(updated)s mises à jour synchronisées. La rédaction des plans se poursuit en arrière-plan.",
+        "%(created)s operaciones nuevas y %(updated)s actualizadas sincronizadas. La redacción de los planes continúa en segundo plano.",
+        "تمت مزامنة %(created)s عمليات جديدة و%(updated)s عمليات محدّثة. تستمر صياغة الخطط في الخلفية.",
+    ),
+    "Synced %(created)s new and %(updated)s updated operations. %(unchanged)s were already current. Plan drafting continues in the background.": (
+        "%(created)s nouvelles opérations et %(updated)s mises à jour synchronisées. %(unchanged)s étaient déjà à jour. La rédaction des plans se poursuit en arrière-plan.",
+        "%(created)s operaciones nuevas y %(updated)s actualizadas sincronizadas. %(unchanged)s ya estaban al día. La redacción de los planes continúa en segundo plano.",
+        "تمت مزامنة %(created)s عمليات جديدة و%(updated)s عمليات محدّثة. %(unchanged)s كانت محدّثة مسبقاً. تستمر صياغة الخطط في الخلفية.",
+    ),
+    "Plan drafting continues in the background.": (
+        "La rédaction des plans se poursuit en arrière-plan.",
+        "La redacción de los planes continúa en segundo plano.",
+        "تستمر صياغة الخطط في الخلفية.",
+    ),
     "GO sync failed. The public dref3 service did not return data.": (
         "La synchronisation GO a échoué. Le service public dref3 n'a pas renvoyé de données.",
         "Falló la sincronización con GO. El servicio público dref3 no devolvió datos.",
@@ -909,10 +924,12 @@ CODE_LABELS = {
 
 
 from plugins.emergency_operations_monitoring.phrases_appeal import ROWS as _APPEAL_ROWS  # noqa: E402
+from plugins.emergency_operations_monitoring.phrases_flow import ROWS as _FLOW_ROWS  # noqa: E402
 from plugins.emergency_operations_monitoring.phrases_matching import ROWS as _MATCHING_ROWS  # noqa: E402
 from plugins.emergency_operations_monitoring.phrases_narrative import ROWS as _NARRATIVE_ROWS  # noqa: E402
 
 ROWS.update(_NARRATIVE_ROWS)
 ROWS.update(_APPEAL_ROWS)
 ROWS.update(_MATCHING_ROWS)
+ROWS.update(_FLOW_ROWS)
 

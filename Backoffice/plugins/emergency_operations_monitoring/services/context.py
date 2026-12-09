@@ -21,7 +21,7 @@ from typing import Any, Callable
 
 from app.extensions import db
 from plugins.emergency_operations_monitoring.constants import GO_API_ROOT, SECTION_KEYS
-from plugins.emergency_operations_monitoring.services.parsing import as_date, plain_text
+from plugins.emergency_operations_monitoring.services.parsing import as_date, as_positive_int, plain_text
 
 logger = logging.getLogger(__name__)
 
@@ -57,16 +57,9 @@ def _say(progress: Callable | None, stage: str, message: str, percent: float) ->
 
 
 def _fast_get(url: str, params=None):
-    import requests
+    from plugins.emergency_operations_monitoring.services.go_http import get_json
 
-    response = requests.get(
-        url,
-        params=params,
-        timeout=(3, 10),
-        headers={"Accept": "application/json", "User-Agent": "IFRC-Network-Databank/emergency-operations"},
-    )
-    response.raise_for_status()
-    return response.json()
+    return get_json(url, params=params, timeout=(3, 10))
 
 
 def field_report_summary(report: dict) -> dict:
@@ -360,7 +353,11 @@ def load_context(
                 },
                 1800,
             )
-    report_ids = [int(item) for item in emergency.pop("field_report_ids", []) or [] if str(item).isdigit()]
+    report_ids = [
+        number
+        for item in emergency.pop("field_report_ids", []) or []
+        if (number := as_positive_int(item)) is not None
+    ]
     if emergency:
         context["emergency"] = emergency
     _say(progress, "field_reports", "Reading recent GO field reports.", 20)

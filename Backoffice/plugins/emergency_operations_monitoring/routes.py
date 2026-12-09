@@ -29,8 +29,9 @@ from plugins.emergency_operations_monitoring.constants import (
     ENTER_PERMISSION,
     MANAGE_PERMISSION,
     NARRATIVE_AI,
+    NARRATIVE_MODES,
     NARRATIVE_NONE,
-    PLAN_DRAFT,
+    REPORT_LANGUAGES,
     PLAN_VALIDATED,
     PLUGIN_ID,
     PORTFOLIO_PERMISSION,
@@ -102,9 +103,8 @@ from plugins.emergency_operations_monitoring.services.go_sync_job import (
     status_payload,
 )
 from plugins.emergency_operations_monitoring.services import matching, origin
-from plugins.emergency_operations_monitoring.services.ops_strategy import draft_plan_from_strategy, public_strategy
+from plugins.emergency_operations_monitoring.services.ops_strategy import public_strategy, strategy_record
 from plugins.emergency_operations_monitoring.services.plans import (
-    add_appeal_indicators,
     decide_change,
     delete_plan_version,
     edit_activity,
@@ -117,8 +117,6 @@ from plugins.emergency_operations_monitoring.services.plans import (
     plan_sections,
     plan_source_label,
     plans_for,
-    realign_plan_activities,
-    refresh_indicator_matches,
     remove_member,
     reset_plan_from_sync,
     restore_plan_version,
@@ -126,7 +124,6 @@ from plugins.emergency_operations_monitoring.services.plans import (
     save_plan_activities,
     set_member,
     update_governance,
-    uses_bank_indicators,
     validate_plan,
 )
 from plugins.emergency_operations_monitoring.services.schedule import (
@@ -154,20 +151,6 @@ def _(message, **variables):
 
 bp = Blueprint(PLUGIN_ID, __name__, template_folder="templates")
 
-
-@bp.before_request
-def _ensure_dref_access_group():
-    """Create the Emergency Operations access group and apply it to reporting assignments already opened."""
-    try:
-        from plugins.emergency_operations_monitoring.services.access_group import ensure_dref_assignment_access
-
-        ensure_dref_assignment_access()
-    except Exception:
-        current_app.logger.warning("Emergency Operations access group setup failed", exc_info=True)
-        from plugins.emergency_operations_monitoring.services import access_group as access_group_module
-
-        access_group_module._backfilled_for = None
-        db.session.rollback()
 
 _ANY = (
     ENTER_PERMISSION,
@@ -573,24 +556,6 @@ def operation_page(operation_id: int):
     operation = _operation(operation_id)
     actor = _actor()
     plan = latest_plan(operation.id)
-    # Tidying older plans writes rows, so only someone who can edit the plan triggers it.
-    if plan is not None and actor.allows(operation, "enter"):
-        try:
-            changed = realign_plan_activities(plan.id)
-            changed = refresh_indicator_matches(plan.id) or changed
-            if (
-                plan.status == PLAN_DRAFT
-                and is_emergency_appeal(operation.appeal_type or "")
-                and uses_bank_indicators(latest_baseline(operation.id))
-            ):
-                # A draft appeal plan made before it listed the bank indicators gets them on the first visit.
-                changed = bool(add_appeal_indicators(plan)) or changed
-            if changed:
-                db.session.commit()
-        except Exception:
-            db.session.rollback()
-            current_app.logger.warning("Plan tidy-up failed for operation %s", operation.id, exc_info=True)
-            plan = latest_plan(operation.id)
     view_plan = plan
     plan_history = False
     requested_version = request.args.get("plan_version", type=int)
@@ -686,6 +651,7 @@ def operation_page(operation_id: int):
         baseline=baseline,
         operational_strategy=strategy_link,
         strategy_can_draft=strategy_link is not None and plan_can_take_strategy(plan) and not plan_history,
+        strategy_job=_strategy_job_for_page(operation.id) if can_enter else None,
         go_source_notices=go_source_notices(baseline),
         sections=sections,
         snapshot=monitoring_snapshot(operation, plan, current_sections),
@@ -718,15 +684,118 @@ def validate_plan_route(operation_id: int):
     return _operation_redirect(operation.id)
 
 
+def _strategy_job_for_page(operation_id: int) -> dict | None:
+    """The appeal's unfinished plan draft, so a reloaded page keeps showing its progress."""
+    from plugins.emergency_operations_monitoring.services.strategy_job import (
+        active_operation_strategy_job,
+        ensure_strategy_job_running,
+        status_payload as strategy_status_payload,
+    )
+
+    job = active_operation_strategy_job(operation_id)
+    if job is None:
+        return None
+    ensure_strategy_job_running(current_app._get_current_object(), str(job.id))
+    db.session.expire_all()
+    job = active_operation_strategy_job(operation_id)
+    if job is None:
+        return None
+    return strategy_status_payload(job)
+
+
+def _strategy_block(operation) -> str | None:
+    """Why this appeal cannot be drafted now, or None when a job may start."""
+    baseline = latest_baseline(operation.id)
+    application = baseline.application if baseline is not None and isinstance(baseline.application, dict) else None
+    if strategy_record(application) is None:
+        return "GO has not published an operational strategy for this appeal."
+    if not plan_can_take_strategy(latest_plan(operation.id)):
+        return "This plan was edited or confirmed, so it was left as it is."
+    if not ai_enabled():
+        return "Turn on AI draft reports before drafting a plan from the operational strategy."
+    return None
+
+
+def _strategy_job_or_404(operation_id: int, job_id: str):
+    from plugins.emergency_operations_monitoring.services.strategy_job import JOB_TYPE as STRATEGY_JOB_TYPE
+
+    operation = _operation(operation_id, "enter")
+    if not job_id or len(job_id) > 36:
+        abort(404)
+    job = db.session.get(AIJob, job_id)
+    meta = dict(job.meta or {}) if job is not None else {}
+    if (
+        job is None
+        or str(job.job_type) != STRATEGY_JOB_TYPE
+        or meta.get("scope") != "operation"
+        or meta.get("operation_id") != operation.id
+    ):
+        abort(404)
+    return operation, job
+
+
 @bp.route("/emergency-operations/operations/<int:operation_id>/plan/strategy", methods=["POST"])
 @permission_required_any(*_ANY)
 def draft_strategy_route(operation_id: int):
-    """Read the appeal's operational strategy and replace the draft monitoring plan."""
+    """Queue a background draft of this appeal's monitoring plan from its operational strategy."""
+    from plugins.emergency_operations_monitoring.services.strategy_job import (
+        queue_operation_strategy,
+        status_payload as strategy_status_payload,
+    )
+
     operation = _operation(operation_id, "enter")
-    result = draft_plan_from_strategy(operation, force=True)
-    if not _flash_error(None if result.get("ok") else result.get("error")):
-        flash(translate("The monitoring plan was drafted from the operational strategy."), "success")
+    blocked = _strategy_block(operation)
+    if blocked:
+        if _wants_json():
+            return jsonify({"error": translate(blocked)}), 400
+        flash(translate(blocked), "warning")
+        return _operation_redirect(operation.id)
+    job_id, created = queue_operation_strategy(
+        current_app._get_current_object(), operation.id, getattr(_actor(), "user_id", None)
+    )
+    job = db.session.get(AIJob, job_id)
+    body = strategy_status_payload(job) if job is not None else {"job_id": job_id, "status": "queued"}
+    body["created"] = created
+    body["redirect_url"] = url_for(f"{PLUGIN_ID}.operation_page", operation_id=operation.id, tab="plan")
+    if _wants_json():
+        return jsonify(body), 202
+    flash(translate("Plan drafting continues in the background."), "success")
     return _operation_redirect(operation.id)
+
+
+@bp.route("/emergency-operations/operations/<int:operation_id>/plan/strategy/jobs/<job_id>", methods=["GET"])
+@permission_required_any(*_ANY)
+def strategy_job_status(operation_id: int, job_id: str):
+    from plugins.emergency_operations_monitoring.services.strategy_job import (
+        ensure_strategy_job_running,
+        status_payload as strategy_status_payload,
+    )
+
+    operation, job = _strategy_job_or_404(operation_id, job_id)
+    ensure_strategy_job_running(current_app._get_current_object(), str(job.id))
+    db.session.expire_all()
+    job = db.session.get(AIJob, str(job.id))
+    body = strategy_status_payload(job)
+    if body["status"] == "completed":
+        body["redirect_url"] = url_for(f"{PLUGIN_ID}.operation_page", operation_id=operation.id, tab="plan")
+    return jsonify(body)
+
+
+@bp.route("/emergency-operations/operations/<int:operation_id>/plan/strategy/jobs/<job_id>/cancel", methods=["POST"])
+@permission_required_any(*_ANY)
+def strategy_job_cancel(operation_id: int, job_id: str):
+    from plugins.emergency_operations_monitoring.services.strategy_job import (
+        request_strategy_cancel,
+        status_payload as strategy_status_payload,
+    )
+
+    _, job = _strategy_job_or_404(operation_id, job_id)
+    outcome = request_strategy_cancel(str(job.id))
+    db.session.expire_all()
+    job = db.session.get(AIJob, str(job.id))
+    body = strategy_status_payload(job)
+    body["outcome"] = outcome
+    return jsonify(body), 202 if outcome == "cancel_requested" else 200
 
 
 def _schedule_context(operation, frequency, *, plan_history: bool) -> dict:
@@ -779,8 +848,9 @@ def plan_schedule_route(operation_id: int):
 def restore_plan_route(operation_id: int):
     """Copy a stored plan version into a new draft. The stored version stays."""
     operation = _operation(operation_id, "enter")
-    raw = str(request.form.get("version") or "").strip()
-    version = int(raw) if raw.isdigit() else 0
+    from plugins.emergency_operations_monitoring.services.parsing import as_positive_int
+
+    version = as_positive_int(request.form.get("version")) or 0
     error = restore_plan_version(operation, version, _actor(), date.today())
     if _flash_error(error):
         db.session.rollback()
@@ -795,8 +865,9 @@ def restore_plan_route(operation_id: int):
 def delete_plan_route(operation_id: int):
     """Remove a stored plan version. The version reporting uses stays."""
     operation = _operation(operation_id, "enter")
-    raw = str(request.form.get("version") or "").strip()
-    version = int(raw) if raw.isdigit() else 0
+    from plugins.emergency_operations_monitoring.services.parsing import as_positive_int
+
+    version = as_positive_int(request.form.get("version")) or 0
     error = delete_plan_version(operation, version, _actor())
     if _flash_error(error):
         db.session.rollback()
@@ -1060,13 +1131,38 @@ def _assignment_return(value: str | None) -> str | None:
     return text if _ASSIGNMENT_PATH.match(text) else None
 
 
+def _draft_params_error(kind: str, narrative: str | None, language: str | None) -> str | None:
+    """Reject a report type, narrative choice, or language the drafter does not know."""
+    if kind not in {"operational_update", "final_report"}:
+        return "Unknown report type."
+    if narrative not in (None, "") and narrative not in NARRATIVE_MODES:
+        return "Unknown narrative option."
+    if language not in (None, ""):
+        code = str(language).strip().lower().replace("-", "_").split("_")[0]
+        if code not in REPORT_LANGUAGES:
+            return "Unknown report language."
+    return None
+
+
+def _reject_draft_params(operation, message: str):
+    if _wants_json():
+        return jsonify({"error": translate(message)}), 400
+    flash(translate(message), "warning")
+    return_to = _assignment_return(request.form.get("return_to"))
+    return redirect(return_to) if return_to else _operation_redirect(operation.id)
+
+
 @bp.route("/emergency-operations/operations/<int:operation_id>/drafts", methods=["POST"])
 @permission_required_any(*_ANY)
 def draft_generate_route(operation_id: int):
     operation = _operation(operation_id, "enter")
     kind = request.form.get("kind") or "operational_update"
-    language = report_language(request.form.get("language") or current_language())
     narrative = (request.form.get("narrative") or "").strip() or None
+    posted_language = request.form.get("language")
+    error = _draft_params_error(kind, narrative, posted_language)
+    if error:
+        return _reject_draft_params(operation, error)
+    language = report_language(posted_language or current_language())
     model_name = configured_model(kind)
     complete = complete_with_engine if ai_enabled() else None
     if _wants_json() and complete is not None and narrative in (None, NARRATIVE_AI):
@@ -1114,6 +1210,11 @@ def draft_include_narrative_route(operation_id: int, draft_id: int):
     operation = _operation(operation_id, "enter")
     draft = _draft_row(operation, draft_id)
     narrative = (request.form.get("narrative") or "").strip()
+    if narrative not in NARRATIVE_MODES:
+        if _wants_json():
+            return jsonify({"error": translate("Unknown narrative option.")}), 400
+        flash(translate("Unknown narrative option."), "warning")
+        return redirect(url_for(f"{PLUGIN_ID}.draft_page", operation_id=operation.id, draft_id=draft.id))
     complete = complete_with_engine if ai_enabled() and narrative == NARRATIVE_AI else None
     draft_url = url_for(f"{PLUGIN_ID}.draft_page", operation_id=operation.id, draft_id=draft.id)
     if _wants_json() and complete is not None:

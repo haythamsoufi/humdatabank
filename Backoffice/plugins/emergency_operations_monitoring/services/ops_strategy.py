@@ -16,7 +16,7 @@ import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from plugins.emergency_operations_monitoring.constants import GO_API_ROOT, SECTOR_LABELS, SECTORS
+from plugins.emergency_operations_monitoring.constants import GO_API_ROOT, GO_DOCUMENT_HOSTS, SECTOR_LABELS, SECTORS
 from plugins.emergency_operations_monitoring.services.go_application import INTERVENTION_TO_SECTOR
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,20 @@ _LABEL_TO_KEY.update(
 )
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
+_REDIRECTS = {301, 302, 303, 307, 308}
+_MAX_REDIRECTS = 3
+_ATTEMPT_LIMIT = 2
+
+
+def strategy_url_allowed(url: str) -> bool:
+    """True for an https URL on a GO host, with no embedded credentials."""
+    from urllib.parse import urlparse
+
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme != "https" or parsed.username or parsed.password:
+        return False
+    host = (parsed.hostname or "").rstrip(".").lower()
+    return bool(host) and host in GO_DOCUMENT_HOSTS
 
 
 def document_id(value) -> int | str | None:
@@ -74,7 +88,7 @@ def select_strategy(documents) -> dict | None:
         if str(item.get("type") or "").strip().casefold() != STRATEGY_TYPE:
             continue
         url = str(item.get("document_url") or item.get("document") or "").strip()
-        if not url.startswith("https://"):
+        if not strategy_url_allowed(url):
             continue
         created = str(item.get("created_at") or "")[:40]
         if chosen is not None and created < chosen_at:
@@ -94,7 +108,7 @@ def strategy_record(application) -> dict | None:
     if not isinstance(application, dict):
         return None
     raw = application.get("operational_strategy")
-    if not isinstance(raw, dict) or not str(raw.get("url") or "").startswith("https://"):
+    if not isinstance(raw, dict) or not strategy_url_allowed(str(raw.get("url") or "")):
         return None
     return raw
 
@@ -116,20 +130,48 @@ def _results(payload) -> list:
     return payload if isinstance(payload, list) else []
 
 
+def _closed_with_strategy(row: dict) -> bool:
+    """A closed appeal that already carries a stored strategy is not looked up again."""
+    if (row.get("operation_status") or "").strip().lower() == "active":
+        return False
+    application = row.get("application")
+    return isinstance(application, dict) and strategy_record(application) is not None
+
+
 def attach_strategies(rows: list[dict], http_get) -> dict:
     """Store the operational strategy address on each Emergency Appeal row. The file is not downloaded."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
     found = 0
     errors = 0
     root = GO_API_ROOT.rstrip("/")
+    pending: list[tuple[dict, int]] = []
     for row in rows:
-        if not isinstance(row, dict) or not row.get("appeal_feed"):
+        if not isinstance(row, dict) or not row.get("appeal_feed") or _closed_with_strategy(row):
             continue
         appeal_id = document_id(row.get("appeal_id"))
-        if not isinstance(appeal_id, int):
-            continue
+        if isinstance(appeal_id, int):
+            pending.append((row, appeal_id))
+
+    payloads: dict[int, tuple[object, Exception | None]] = {}
+
+    def read(appeal_id: int):
         try:
-            payload = http_get(f"{root}/appeal_document/", {"appeal": appeal_id, "limit": 100})
+            return appeal_id, http_get(f"{root}/appeal_document/", {"appeal": appeal_id, "limit": 100}), None
         except Exception as exc:
+            return appeal_id, None, exc
+
+    if pending:
+        workers = min(8, len(pending))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(read, appeal_id) for _row, appeal_id in pending]
+            for future in as_completed(futures):
+                appeal_id, payload, exc = future.result()
+                payloads[appeal_id] = (payload, exc)
+
+    for row, appeal_id in pending:
+        payload, exc = payloads.get(appeal_id, (None, None))
+        if exc is not None:
             errors += 1
             logger.info("Operational strategy lookup failed for appeal %s: %s", appeal_id, exc)
             continue
@@ -434,18 +476,49 @@ def default_complete(messages: list[dict]) -> str:
         return ""
 
 
-def fetch_bytes(url: str) -> bytes:
-    import requests
+def fetch_bytes(url: str, *, session=None) -> bytes:
+    """Download a strategy file, following only redirects that stay on a GO host.
 
-    if not str(url).startswith("https://"):
-        raise ValueError("The operational strategy address is not a public https URL.")
-    response = requests.get(
-        url,
-        timeout=(5, 60),
-        headers={"User-Agent": _USER_AGENT},
-    )
-    response.raise_for_status()
-    return response.content[:_MAX_BYTES]
+    Reading stops once the file passes ``_MAX_BYTES`` instead of buffering the whole body first.
+    ``session`` is a requests-like object; tests pass a double. The default is the shared GO session.
+    """
+    from urllib.parse import urljoin
+
+    from plugins.emergency_operations_monitoring.services.go_http import USER_AGENT, session as shared_session
+
+    client = session or shared_session()
+    current = str(url or "").strip()
+    for _hop in range(_MAX_REDIRECTS + 1):
+        if not strategy_url_allowed(current):
+            raise ValueError("The operational strategy address is not a public GO https URL.")
+        response = client.get(
+            current,
+            timeout=(5, 60),
+            headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
+            stream=True,
+            allow_redirects=False,
+        )
+        try:
+            if response.status_code in _REDIRECTS:
+                location = response.headers.get("Location") or ""
+                if not location:
+                    raise ValueError("The operational strategy address redirected without a destination.")
+                current = urljoin(current, location.strip())
+                continue
+            response.raise_for_status()
+            chunks: list[bytes] = []
+            total = 0
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > _MAX_BYTES:
+                    raise ValueError("The operational strategy is larger than the limit.")
+                chunks.append(chunk)
+            return b"".join(chunks)
+        finally:
+            response.close()
+    raise ValueError("The operational strategy address redirected too many times.")
 
 
 def _untouched(operation, plan, baseline) -> bool:
@@ -470,6 +543,97 @@ def _untouched(operation, plan, baseline) -> bool:
     return True
 
 
+def _attempt_count(strategy: dict) -> int:
+    try:
+        return int(strategy.get("attempts") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def gave_up(strategy: dict | None) -> bool:
+    """True after two failed reads of the same strategy document."""
+    if not isinstance(strategy, dict):
+        return False
+    if document_id(strategy.get("attempted_document_id")) != document_id(strategy.get("id")):
+        return False
+    return _attempt_count(strategy) >= _ATTEMPT_LIMIT
+
+
+def _remember_attempt(operation, strategy: dict) -> None:
+    """Store that this document was tried, so a file that cannot be read is not fetched on every sync."""
+    from app.extensions import db
+    from plugins.emergency_operations_monitoring.services.plans import latest_baseline
+
+    baseline = latest_baseline(operation.id)
+    if baseline is None or not isinstance(baseline.application, dict):
+        return
+    application = dict(baseline.application)
+    stored = dict(strategy_record(application) or strategy)
+    doc = document_id(strategy.get("id"))
+    if document_id(stored.get("attempted_document_id")) != doc:
+        stored["attempts"] = 1
+    else:
+        stored["attempts"] = _attempt_count(stored) + 1
+    stored["attempted_document_id"] = doc
+    application["operational_strategy"] = stored
+    baseline.application = application
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.warning("Operational strategy attempt was not recorded for %s", operation.appeal_code, exc_info=True)
+
+
+def pending_strategy_operations() -> list:
+    """Emergency Appeals whose strategy still needs a plan, loaded in one pass."""
+    from sqlalchemy import func
+
+    from app.extensions import db
+    from plugins.emergency_operations_monitoring.models import DrefBaseline, DrefOperation, DrefPlan
+    from plugins.emergency_operations_monitoring.services.go_parse import is_emergency_appeal
+
+    operations = [
+        row
+        for row in DrefOperation.query.order_by(DrefOperation.id).all()
+        if is_emergency_appeal(row.appeal_type or "")
+    ]
+    if not operations:
+        return []
+    ids = [row.id for row in operations]
+    baselines = {
+        row.operation_id: row
+        for row in DrefBaseline.query.filter(
+            DrefBaseline.operation_id.in_(ids),
+            DrefBaseline.is_latest.is_(True),
+        )
+    }
+    latest_version = (
+        db.session.query(DrefPlan.operation_id, func.max(DrefPlan.version).label("version"))
+        .filter(DrefPlan.operation_id.in_(ids))
+        .group_by(DrefPlan.operation_id)
+        .subquery()
+    )
+    plans = {
+        plan.operation_id: plan
+        for plan in db.session.query(DrefPlan).join(
+            latest_version,
+            (DrefPlan.operation_id == latest_version.c.operation_id)
+            & (DrefPlan.version == latest_version.c.version),
+        )
+    }
+    pending = []
+    for operation in operations:
+        baseline = baselines.get(operation.id)
+        application = baseline.application if baseline is not None and isinstance(baseline.application, dict) else None
+        strategy = strategy_record(application)
+        if strategy is None or _extracted(strategy) or gave_up(strategy):
+            continue
+        if not _untouched(operation, plans.get(operation.id), baseline):
+            continue
+        pending.append(operation)
+    return pending
+
+
 def draft_plan_from_strategy(
     operation,
     *,
@@ -478,6 +642,7 @@ def draft_plan_from_strategy(
     complete=None,
     today: date | None = None,
     force: bool = False,
+    progress=None,
 ) -> dict:
     """Read the operational strategy and replace the draft monitoring plan with what it contains.
 
@@ -509,23 +674,38 @@ def draft_plan_from_strategy(
             "ok": False,
             "error": "Turn on AI draft reports before drafting a plan from the operational strategy.",
         }
+    if not force and gave_up(strategy):
+        return {"ok": False, "error": "The operational strategy could not be read."}
+
+    def _step(stage: str, message: str, percent: float) -> None:
+        if progress is not None:
+            progress({"stage": stage, "message": message, "percent": percent})
+
+    _step("reading", "Reading the operational strategy.", 20)
     try:
         data = (fetch or fetch_bytes)(strategy["url"])
         text = (read_text or document_text)(data)
     except Exception:
         logger.info("Operational strategy download failed for %s", operation.appeal_code, exc_info=True)
+        _remember_attempt(operation, strategy)
         return {"ok": False, "error": "The operational strategy could not be read."}
     if len(str(text or "").strip()) < _MIN_TEXT:
+        _remember_attempt(operation, strategy)
         return {"ok": False, "error": "The operational strategy could not be read."}
+    _step("drafting", "Drafting the monitoring plan with AI.", 55)
     reply = (complete or default_complete)(extraction_messages(operation, text))
     interventions = interventions_from_model(reply)
     if not interventions:
+        _remember_attempt(operation, strategy)
         return {"ok": False, "error": "The operational strategy did not yield a monitoring plan."}
+    _step("saving", "Saving the monitoring plan.", 85)
     updated = dict(application)
     updated["interventions"] = interventions
     updated["source"] = STRATEGY_SOURCE
     stored = dict(strategy)
     stored["extracted_document_id"] = document_id(strategy.get("id"))
+    stored.pop("attempts", None)
+    stored.pop("attempted_document_id", None)
     updated["operational_strategy"] = stored
     baseline.application = updated
     try:
@@ -537,6 +717,7 @@ def draft_plan_from_strategy(
     except Exception:
         db.session.rollback()
         logger.warning("Operational strategy plan could not be saved for %s", operation.appeal_code, exc_info=True)
+        _remember_attempt(operation, strategy)
         return {"ok": False, "error": "The monitoring plan could not be drafted from the operational strategy."}
     return {"ok": True, "sectors": len(interventions)}
 
@@ -545,23 +726,7 @@ def draft_pending_strategies(*, fetch=None, read_text=None, complete=None, shoul
     """Draft plans for appeals whose operational strategy has not been read, when AI drafting is on."""
     if complete is None and not _ai_on():
         return 0
-    from plugins.emergency_operations_monitoring.models import DrefOperation
-    from plugins.emergency_operations_monitoring.services.go_parse import is_emergency_appeal
-    from plugins.emergency_operations_monitoring.services.plans import latest_baseline, latest_plan
-
-    pending = []
-    for operation in DrefOperation.query.all():
-        if not is_emergency_appeal(operation.appeal_type or ""):
-            continue
-        baseline = latest_baseline(operation.id)
-        application = baseline.application if baseline is not None and isinstance(baseline.application, dict) else None
-        strategy = strategy_record(application)
-        if strategy is None or _extracted(strategy):
-            continue
-        plan = latest_plan(operation.id)
-        if not _untouched(operation, plan, baseline):
-            continue
-        pending.append(operation)
+    pending = pending_strategy_operations()
     drafted = 0
     total = len(pending)
     for index, operation in enumerate(pending, start=1):

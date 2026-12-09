@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 PLUGIN_ID = "emergency_operations_monitoring"
-VERSION = "0.16.1"
-DISPLAY_NAME = "Emergency Operations"
+VERSION = "0.17.0"
+DISPLAY_NAME = "Emergency Operations Monitoring"
 
 TEMPLATE_NAME = "Emergency Operations"
 FIELD_TYPE = "emergency_operations_report"
 PORTFOLIO = "Emergency Operations"
-
 MANAGE_PERMISSION = "admin.emergency_operations_monitoring.manage"
 ENTER_PERMISSION = "admin.emergency_operations_monitoring.enter"
 VALIDATE_PERMISSION = "admin.emergency_operations_monitoring.validate"
@@ -75,6 +74,8 @@ DRAFT_OPEN = "draft"
 DRAFT_VALIDATED = "validated"
 DRAFT_SUBMITTED = "submitted"
 GO_API_ROOT = "https://goadmin.ifrc.org/api/v2/"
+# Hosts an operational strategy file may be downloaded from. Any other host is ignored.
+GO_DOCUMENT_HOSTS = frozenset({"go-api.ifrc.org", "goadmin.ifrc.org", "go.ifrc.org"})
 
 SIGN_OFF_NS = "ns"
 SIGN_OFF_DELEGATION = "delegation"

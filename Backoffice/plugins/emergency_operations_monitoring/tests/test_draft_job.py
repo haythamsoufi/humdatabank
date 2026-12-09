@@ -349,6 +349,48 @@ def test_the_page_starts_polls_and_cancels_a_job(app, operation, logged_in_sm_cl
         app.plugin_manager.active_plugins = previous
 
 
+def test_an_unknown_report_type_is_refused_before_a_job_starts(app, operation, logged_in_sm_client, monkeypatch):
+    def queued(*args, **kwargs):
+        raise AssertionError("a draft job was queued")
+
+    monkeypatch.setattr("plugins.emergency_operations_monitoring.routes._queue_draft_response", queued)
+    previous = _activate_plugin(app)
+    try:
+        url = f"/emergency-operations/operations/{operation.id}/drafts"
+        refused = logged_in_sm_client.post(
+            url,
+            data={"kind": "not-a-report", "narrative": "ai", "language": "en"},
+            headers={"Accept": "application/json"},
+        )
+        assert refused.status_code == 400
+        assert "Unknown report type" in refused.get_json()["error"]
+        language = logged_in_sm_client.post(
+            url,
+            data={"kind": "operational_update", "narrative": "ai", "language": "zz"},
+            headers={"Accept": "application/json"},
+        )
+        assert language.status_code == 400
+        assert "Unknown report language" in language.get_json()["error"]
+    finally:
+        app.plugin_manager.active_plugins = previous
+
+
+def test_a_different_language_is_not_the_same_job(app, operation, system_manager_user, monkeypatch):
+    monkeypatch.setattr("app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None)
+    params = {
+        "action": "generate",
+        "operation_id": operation.id,
+        "kind": "operational_update",
+        "narrative": "ai",
+        "language": "en",
+    }
+    first, created = queue_draft_job(system_manager_user.id, params, app)
+    again, created_again = queue_draft_job(system_manager_user.id, params, app)
+    assert created is True and created_again is False and again == first
+    other, created_other = queue_draft_job(system_manager_user.id, {**params, "language": "fr"}, app)
+    assert created_other is True and other != first
+
+
 def test_a_draft_without_a_model_comes_back_at_once(app, operation, logged_in_sm_client):
     previous = _activate_plugin(app)
     try:

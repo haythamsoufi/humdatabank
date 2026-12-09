@@ -9,6 +9,11 @@ ROWS: dict[str, tuple[str, str, str]] = {
         "عمليات الطوارئ",
     ),
     "Emergency Appeal": ("Appel d'urgence", "Llamamiento de emergencia", "نداء الطوارئ"),
+    "No indicators on this plan yet": (
+        "Aucun indicateur sur ce plan pour le moment",
+        "Todavía no hay indicadores en este plan",
+        "لا مؤشرات في هذه الخطة بعد",
+    ),
     "Imminent DREF": ("DREF imminent", "DREF inminente", "صندوق الطوارئ الاستباقي"),
     "Reading Emergency Appeals, page %(current)s.": (
         "Lecture des appels d'urgence, page %(current)s.",
@@ -147,6 +152,9 @@ ROWS: dict[str, tuple[str, str, str]] = {
         "التبليغ عن هذا المؤشر",
     ),
     "Not monitored": ("Non suivi", "Sin seguimiento", "غير مُتابَع"),
+    "Monitored": ("Suivi", "En seguimiento", "مُتابَع"),
+    "Indicators monitored": ("Indicateurs suivis", "Indicadores en seguimiento", "المؤشرات المُتابَعة"),
+    "Indicators by sector": ("Indicateurs par secteur", "Indicadores por sector", "المؤشرات حسب القطاع"),
     "Switch all on": ("Tout activer", "Activar todos", "تفعيل الكل"),
     "Switch all off": ("Tout désactiver", "Desactivar todos", "تعطيل الكل"),
     "Switch on at least one indicator before confirming the plan.": (
@@ -179,20 +187,45 @@ ROWS: dict[str, tuple[str, str, str]] = {
         "Redactar el plan a partir de la estrategia operativa",
         "صياغة الخطة من الاستراتيجية التشغيلية",
     ),
+    "Regenerate": (
+        "Régénérer",
+        "Regenerar",
+        "إعادة التوليد",
+    ),
+    "Reading the operational strategy.": (
+        "Lecture de la stratégie opérationnelle.",
+        "Leyendo la estrategia operativa.",
+        "جارٍ قراءة الاستراتيجية التشغيلية.",
+    ),
+    "Drafting the monitoring plan with AI.": (
+        "Rédaction du plan de suivi par l'IA.",
+        "Redactando el plan de seguimiento con IA.",
+        "جارٍ صياغة خطة المتابعة بالذكاء الاصطناعي.",
+    ),
+    "Saving the monitoring plan.": (
+        "Enregistrement du plan de suivi.",
+        "Guardando el plan de seguimiento.",
+        "جارٍ حفظ خطة المتابعة.",
+    ),
+    "Waiting to draft the monitoring plan.": (
+        "En attente de la rédaction du plan de suivi.",
+        "Esperando para redactar el plan de seguimiento.",
+        "بانتظار صياغة خطة المتابعة.",
+    ),
     "Operational strategy": (
         "Stratégie opérationnelle",
         "Estrategia operativa",
         "الاستراتيجية التشغيلية",
     ),
-    "This monitoring plan was drafted from the operational strategy. Review the sectors, indicators, and activities, then confirm it.": (
-        "Ce plan de suivi a été rédigé à partir de la stratégie opérationnelle. Vérifiez les secteurs, les indicateurs et les activités, puis confirmez-le.",
-        "Este plan de seguimiento se redactó a partir de la estrategia operativa. Revise los sectores, los indicadores y las actividades, y después confírmelo.",
-        "صيغت خطة المتابعة هذه من الاستراتيجية التشغيلية. راجعوا القطاعات والمؤشرات والأنشطة ثم أكّدوها.",
+    "This is an Emergency Appeal. GO has no approved application for it, so this monitoring plan was drafted from the operational strategy by AI. Review the sectors, indicators, and activities, then confirm it.": (
+        "Il s'agit d'un appel d'urgence. GO n'a pas de demande approuvée pour lui, ce plan de suivi a donc été rédigé par l'IA à partir de la stratégie opérationnelle. Vérifiez les secteurs, les indicateurs et les activités, puis confirmez-le.",
+        "Este es un llamamiento de emergencia. GO no tiene una solicitud aprobada para él, así que la IA redactó este plan de seguimiento a partir de la estrategia operativa. Revise los sectores, los indicadores y las actividades, y después confírmelo.",
+        "هذا نداء طوارئ. ليس لدى GO طلب معتمد له، لذا صاغ الذكاء الاصطناعي خطة المتابعة هذه من الاستراتيجية التشغيلية. راجعوا القطاعات والمؤشرات والأنشطة ثم أكّدوها.",
     ),
-    "GO has no approved plan for this appeal. An operational strategy is available: draft the monitoring plan from it.": (
-        "GO n'a pas de plan approuvé pour cet appel. Une stratégie opérationnelle est disponible : rédigez le plan de suivi à partir d'elle.",
-        "GO no tiene un plan aprobado para este llamamiento. Hay una estrategia operativa: redacte el plan de seguimiento a partir de ella.",
-        "ليس لدى GO خطة معتمدة لهذا النداء. تتوفر استراتيجية تشغيلية: صيغوا خطة المتابعة منها.",
+    "This is an Emergency Appeal. GO has no approved application for it, so AI drafts the monitoring plan from the operational strategy.": (
+        "Il s'agit d'un appel d'urgence. GO n'a pas de demande approuvée pour lui, l'IA rédige donc le plan de suivi à partir de la stratégie opérationnelle.",
+        "Este es un llamamiento de emergencia. GO no tiene una solicitud aprobada para él, así que la IA redacta el plan de seguimiento a partir de la estrategia operativa.",
+        "هذا نداء طوارئ. ليس لدى GO طلب معتمد له، لذا يصوغ الذكاء الاصطناعي خطة المتابعة من الاستراتيجية التشغيلية.",
     ),
     "The monitoring plan was drafted from the operational strategy.": (
         "Le plan de suivi a été rédigé à partir de la stratégie opérationnelle.",

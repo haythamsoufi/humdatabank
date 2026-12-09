@@ -26,7 +26,14 @@ _TIER_FOR_LEVEL = {
 _RANK_FOR_LEVEL = {"reminder": 1, "validate": 2, "review": 3, "portfolio": 4}
 
 
-def _country_recipients(operation_id: int, level: str) -> list[int]:
+def _recipient_actors() -> list:
+    """One actor per capable user, loaded once for the whole reminder run."""
+    from plugins.emergency_operations_monitoring.access import actor_for_user, capable_users_query
+
+    return [actor_for_user(user) for user in capable_users_query().all()]
+
+
+def _country_recipients(operation_id: int, level: str, actors: list | None = None) -> list[int]:
     """People with a DREF role and access to the operation's country, who are not members.
 
     Most National Society staff are given country access and a role and are never
@@ -37,36 +44,35 @@ def _country_recipients(operation_id: int, level: str) -> list[int]:
     if needed is None or operation is None or not operation.country_id:
         return []
     try:
-        from app.models.core import User, UserEntityPermission
-        from plugins.emergency_operations_monitoring.access import actor_for_user, capable_users_query
-
-        scoped = db.session.query(UserEntityPermission.user_id).filter(
-            UserEntityPermission.entity_type == "country",
-            UserEntityPermission.entity_id == operation.country_id,
-        )
-        users = capable_users_query().filter(User.id.in_(scoped)).all()
-        return [user.id for user in users if actor_for_user(user).rank_on(operation) >= needed]
+        chosen = actors if actors is not None else _recipient_actors()
+        return [
+            actor.user_id
+            for actor in chosen
+            if actor.user_id is not None
+            and operation.country_id in actor.country_ids
+            and actor.rank_on(operation) >= needed
+        ]
     except Exception:
         logger.warning("DREF country recipients lookup failed for operation %s", operation_id, exc_info=True)
         db.session.rollback()
         return []
 
 
-def recipients(operation_id: int, level: str) -> list[int]:
+def recipients(operation_id: int, level: str, actors: list | None = None) -> list[int]:
     tiers = _TIER_FOR_LEVEL.get(level, set())
     found = [
         row.user_id
         for row in DrefMember.query.filter_by(operation_id=operation_id).all()
         if row.tier in tiers
     ]
-    for user_id in _country_recipients(operation_id, level):
+    for user_id in _country_recipients(operation_id, level, actors):
         if user_id not in found:
             found.append(user_id)
     return found
 
 
 def _already_sent(period_id: int, level: str, today: date) -> bool:
-    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    start = utcnow().replace(year=today.year, month=today.month, day=today.day, hour=0, minute=0, second=0, microsecond=0)
     existing = (
         DrefEscalation.query.filter_by(period_id=period_id, level=level)
         .filter(DrefEscalation.created_at >= start)
@@ -124,7 +130,7 @@ def default_notify(user_ids: list[int], operation, period, level: str) -> None:
         )
 
 
-def remind_unvalidated_plans(today: date, settings: dict, notify) -> int:
+def remind_unvalidated_plans(today: date, settings: dict, notify, actors: list | None = None) -> int:
     """Once a day, ask the validation tier to confirm a plan that is still a draft."""
     reminder_days = int(settings.get("reminder_days_before") or 0)
     sent = 0
@@ -143,7 +149,7 @@ def remind_unvalidated_plans(today: date, settings: dict, notify) -> int:
             continue
         if today < plan.validation_due - timedelta(days=reminder_days):
             continue
-        user_ids = recipients(operation.id, "validate")
+        user_ids = recipients(operation.id, "validate", actors)
         if not user_ids:
             continue
         try:
@@ -161,6 +167,12 @@ def run_escalation(today: date | None = None, notify=None) -> int:
     today = today or date.today()
     settings = schedule_settings()
     notify = notify or default_notify
+    try:
+        actors = _recipient_actors()
+    except Exception:
+        logger.warning("DREF recipient lookup failed", exc_info=True)
+        db.session.rollback()
+        actors = []
     sent = 0
     # Closed operations are never reminded, so leave their periods out of the read.
     open_periods = DrefPeriod.query.join(DrefOperation, DrefOperation.id == DrefPeriod.operation_id).filter(
@@ -183,7 +195,7 @@ def run_escalation(today: date | None = None, notify=None) -> int:
         operation = db.session.get(DrefOperation, period.operation_id)
         if operation is None or operation.operation_status == "closed":
             continue
-        user_ids = recipients(operation.id, level)
+        user_ids = recipients(operation.id, level, actors)
         try:
             notify(user_ids, operation, period, level)
         except Exception:
@@ -202,7 +214,7 @@ def run_escalation(today: date | None = None, notify=None) -> int:
             period.status = "overdue"
         sent += 1
     db.session.commit()
-    sent += remind_unvalidated_plans(today, settings, notify)
+    sent += remind_unvalidated_plans(today, settings, notify, actors)
     db.session.commit()
     try:
         from plugins.emergency_operations_monitoring.services.drafts import generate_scheduled_drafts

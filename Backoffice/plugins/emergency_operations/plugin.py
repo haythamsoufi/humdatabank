@@ -114,7 +114,7 @@ class EmergencyOperationsPlugin(FirstPartyPluginMetadata, BasePlugin):
 
     @property
     def display_name(self) -> str:
-        return "Emergency Operations Plugin"
+        return "Emergency Operations Data"
 
     @property
     def version(self) -> str:

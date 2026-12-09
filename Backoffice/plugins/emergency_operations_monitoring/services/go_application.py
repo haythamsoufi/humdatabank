@@ -405,16 +405,9 @@ def appeal_application_from_emergency(payload: Any, event_id: int | None = None)
 
 def _fast_get(url, params):
     """Emergency pages are large. A short timeout keeps one missing page from stalling the sync."""
-    import requests
+    from plugins.emergency_operations_monitoring.services.go_http import get_json
 
-    response = requests.get(
-        url,
-        params=params,
-        timeout=(3, 8),
-        headers={"Accept": "application/json", "User-Agent": "IFRC-Network-Databank/emergency-operations"},
-    )
-    response.raise_for_status()
-    return response.json()
+    return get_json(url, params=params, timeout=(3, 8))
 
 
 def _read_emergency(http_get, url: str):

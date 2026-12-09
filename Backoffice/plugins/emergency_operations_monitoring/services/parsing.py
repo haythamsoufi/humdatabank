@@ -23,6 +23,25 @@ def as_date(value: Any) -> date | None:
         return None
 
 
+def as_positive_int(value: Any) -> int | None:
+    """A positive integer written with ASCII digits. Never raises.
+
+    ``str.isdigit`` is true for characters such as ``²``, and ``int`` then raises.
+    """
+    if isinstance(value, bool) or value is None or value == "":
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    text = str(value).strip()
+    if not text.isascii() or not text.isdigit():
+        return None
+    try:
+        number = int(text)
+    except ValueError:
+        return None
+    return number if number > 0 else None
+
+
 def as_int(value: Any) -> int | None:
     if value is None or value == "":
         return None

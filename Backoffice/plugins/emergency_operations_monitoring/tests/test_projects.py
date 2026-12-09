@@ -247,6 +247,36 @@ def test_saving_a_cycle_stores_the_report_and_submit_moves_its_status(seeded, ap
     assert report.status == "draft"
 
 
+def test_a_deactivated_plugin_does_not_mirror_assignment_status(seeded, app):
+    _country, user = seeded
+    apply_rows([_row()])
+    operation = DrefOperation.query.filter_by(appeal_code="MDRZZ001").one()
+    assert validate_plan(operation, _manager(user.id), date(2026, 1, 10)) is None
+    period = DrefPeriod.query.filter_by(operation_id=operation.id).order_by(DrefPeriod.sequence).first()
+    activity = activities_for(groups_for(latest_plan(operation.id).id)[0].id)[0]
+    assert (
+        apply_cycle_payload(
+            operation,
+            period,
+            {"activities": {str(activity.id): {"status": "ongoing", "percent": 10, "expenditure": "1"}}},
+            user.id,
+        )
+        is None
+    )
+    report = DrefReport.query.filter_by(period_id=period.id).one()
+    aes = AssignmentEntityStatus.query.filter_by(assigned_form_id=period.assigned_form_id).one()
+    previous = set(app.plugin_manager.active_plugins)
+    app.plugin_manager.active_plugins = previous - {"emergency_operations_monitoring"}
+    try:
+        with app.app_context():
+            aes.status = AssignmentEntityStatusValue.submitted
+            aes.status_changed_by_user_id = user.id
+            db.session.commit()
+        assert db.session.get(DrefReport, report.id).status == "draft"
+    finally:
+        app.plugin_manager.active_plugins = previous
+
+
 def test_a_percentage_split_is_stored_as_counts(seeded):
     _country, user = seeded
     apply_rows([_row()])

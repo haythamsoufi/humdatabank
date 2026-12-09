@@ -322,8 +322,9 @@
             .replace(/__GROUP__/g, groupId)
             .replace(/__START__/g, button.getAttribute('data-start') || '')
             .replace(/__END__/g, button.getAttribute('data-end') || '');
+        if (!window.SafeDom || !window.SafeDom.setHtml) return null;
         var holder = document.createElement('tbody');
-        holder.innerHTML = html.trim();
+        window.SafeDom.setHtml(holder, html.trim(), { allowControls: true });
         var row = holder.querySelector('tr');
         if (!row) return null;
         var rows = activityRows(indicatorKey);

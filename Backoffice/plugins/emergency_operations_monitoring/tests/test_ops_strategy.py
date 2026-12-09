@@ -16,9 +16,11 @@ from plugins.emergency_operations_monitoring.services.ops_strategy import (
     document_text,
     draft_pending_strategies,
     draft_plan_from_strategy,
+    fetch_bytes,
     interventions_from_model,
     sector_key,
     select_strategy,
+    strategy_record,
 )
 from plugins.emergency_operations_monitoring.services.plans import (
     activities_for,
@@ -191,7 +193,11 @@ def test_a_sync_stores_the_operational_strategy_and_keeps_a_plan_extracted_from_
     assert "operational strategy" in go_source_notices(baseline)[0].lower()
     assert [group.key for group in groups_for(latest_plan(operation.id).id)] == ["operation"]
 
-    result = draft_plan_from_strategy(operation, fetch=_fetch, read_text=_read, complete=_reply, force=True)
+    events = []
+    result = draft_plan_from_strategy(
+        operation, fetch=_fetch, read_text=_read, complete=_reply, force=True, progress=events.append
+    )
+    assert [event["stage"] for event in events] == ["reading", "drafting", "saving"]
     assert result["ok"] is True and result["sectors"] == 1
     plan = latest_plan(operation.id)
     assert plan.source == "strategy"
@@ -310,19 +316,98 @@ def test_the_plan_page_links_the_strategy_and_drafts_it(seeded, app, logged_in_s
     monkeypatch.setattr(ops_strategy, "document_text", _read)
     monkeypatch.setattr(ops_strategy, "default_complete", _reply)
     monkeypatch.setattr(ops_strategy, "_ai_on", lambda: True)
+    monkeypatch.setattr(
+        "plugins.emergency_operations_monitoring.routes.ai_enabled", lambda: True
+    )
     try:
         page = logged_in_sm_client.get(f"/emergency-operations/operations/{operation.id}?tab=plan")
         assert page.status_code == 200
         body = page.get_data(as_text=True)
         assert STRATEGY_URL in body
-        assert "Draft plan from the operational strategy" in body
+        if latest_plan(operation.id) is None:
+            assert "Draft plan from the operational strategy" in body
+        else:
+            assert "Regenerate" in body
+        monkeypatch.setattr(
+            "app.services.platform.background_jobs.runner.start_ai_job_thread", lambda *args, **kwargs: None
+        )
         posted = logged_in_sm_client.post(
             f"/emergency-operations/operations/{operation.id}/plan/strategy",
             data={"tab": "plan"},
-            follow_redirects=True,
+            headers={"Accept": "application/json"},
         )
-        assert posted.status_code == 200
-        assert "People reached with health services" in posted.get_data(as_text=True)
+        assert posted.status_code == 202
+        queued = posted.get_json()
+        assert queued["status"] == "queued"
+        assert queued["message"]
+        assert "Processing" not in queued["message"]
+        from app.models import BackgroundJobItem
+
+        from plugins.emergency_operations_monitoring.services.strategy_job import _process_item
+
+        item = BackgroundJobItem.query.filter_by(job_id=queued["job_id"]).one()
+        _process_item(app, job_id=queued["job_id"], item_id=item.id)
+        done = logged_in_sm_client.get(f"/emergency-operations/operations/{operation.id}?tab=plan")
+        assert "People reached with health services" in done.get_data(as_text=True)
+        assert "Regenerate" in done.get_data(as_text=True)
+        db.session.expire_all()
         assert latest_plan(operation.id).source == "strategy"
     finally:
         app.plugin_manager.active_plugins = previous
+
+
+def test_a_strategy_address_must_stay_on_a_go_host():
+    foreign = {"operational_strategy": {"id": 1, "url": "https://files.example/strategy.pdf"}}
+    private = {"operational_strategy": {"id": 1, "url": "https://127.0.0.1/strategy.pdf"}}
+    assert strategy_record(foreign) is None
+    assert strategy_record(private) is None
+    with pytest.raises(ValueError):
+        fetch_bytes("https://files.example/strategy.pdf", session=object())
+    with pytest.raises(ValueError):
+        fetch_bytes("https://10.0.0.8/strategy.pdf", session=object())
+
+
+class _Response:
+    def __init__(self, status, headers=None, chunks=None):
+        self.status_code = status
+        self.headers = headers or {}
+        self._chunks = chunks or [b"ok"]
+        self.closed = False
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+    def iter_content(self, chunk_size=65536):
+        return iter(self._chunks)
+
+    def close(self):
+        self.closed = True
+
+
+class _Session:
+    def __init__(self, responses):
+        self.calls = []
+        self._responses = list(responses)
+
+    def get(self, url, **kwargs):
+        self.calls.append(url)
+        return self._responses.pop(0)
+
+
+def test_a_redirect_off_go_is_not_followed():
+    session = _Session([_Response(302, {"Location": "https://files.example/stolen.pdf"})])
+    with pytest.raises(ValueError):
+        fetch_bytes(STRATEGY_URL, session=session)
+    assert session.calls == [STRATEGY_URL]
+
+
+def test_an_oversized_strategy_stops_before_the_rest_is_read(monkeypatch):
+    import plugins.emergency_operations_monitoring.services.ops_strategy as module
+
+    monkeypatch.setattr(module, "_MAX_BYTES", 4)
+    response = _Response(200, chunks=[b"abcd", b"more"])
+    session = _Session([response])
+    with pytest.raises(ValueError):
+        fetch_bytes(STRATEGY_URL, session=session)
+    assert response.closed is True

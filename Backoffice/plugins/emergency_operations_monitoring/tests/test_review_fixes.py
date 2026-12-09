@@ -364,6 +364,19 @@ def test_the_feed_reports_when_the_page_cap_stopped_the_read(monkeypatch):
     assert fetch_rows(lambda url, params: [], "https://example.test/dref3/").truncated is False
 
 
+def test_counted_pages_are_read_in_order(monkeypatch):
+    import plugins.emergency_operations_monitoring.services.go_sync as module
+
+    monkeypatch.setattr(module, "_PAGE_LIMIT", 1)
+
+    def http_get(url, params):
+        return {"count": 3, "results": [{"id": str(params["offset"])}]}
+
+    rows = fetch_rows(http_get, "https://example.test/dref3/")
+    assert [row["id"] for row in rows] == ["0", "1", "2"]
+    assert rows.truncated is False
+
+
 @pytest.mark.db
 def test_one_appeal_that_fails_to_save_does_not_stop_the_others(seeded, monkeypatch):
     import plugins.emergency_operations_monitoring.services.go_sync as module

@@ -120,6 +120,27 @@ def latest_baseline(operation_id: int) -> DrefBaseline | None:
     return DrefBaseline.query.filter_by(operation_id=operation_id, is_latest=True).first()
 
 
+def tidy_current_plan(operation) -> bool:
+    """Realign the current plan and top up a draft appeal with bank indicators.
+
+    The GO sync does this for every operation it reads, including ones that did not change.
+    """
+    from plugins.emergency_operations_monitoring.services.go_parse import is_emergency_appeal
+
+    plan = latest_plan(operation.id)
+    if plan is None:
+        return False
+    changed = realign_plan_activities(plan.id)
+    changed = refresh_indicator_matches(plan.id) or changed
+    if (
+        plan.status == PLAN_DRAFT
+        and is_emergency_appeal(getattr(operation, "appeal_type", "") or "")
+        and uses_bank_indicators(latest_baseline(operation.id))
+    ):
+        changed = bool(add_appeal_indicators(plan)) or changed
+    return changed
+
+
 def _shape_text(value) -> str:
     return " ".join(str(value or "").casefold().split())
 
@@ -800,15 +821,16 @@ def go_source_notices(baseline: DrefBaseline | None) -> list[str]:
         if drafted:
             return [
                 translate(
-                    "This monitoring plan was drafted from the operational strategy. "
+                    "This is an Emergency Appeal. GO has no approved application for it, "
+                    "so this monitoring plan was drafted from the operational strategy by AI. "
                     "Review the sectors, indicators, and activities, then confirm it."
                 )
             ]
         if strategy is not None:
             return [
                 translate(
-                    "GO has no approved plan for this appeal. "
-                    "An operational strategy is available: draft the monitoring plan from it."
+                    "This is an Emergency Appeal. GO has no approved application for it, "
+                    "so AI drafts the monitoring plan from the operational strategy."
                 )
             ]
         return [

@@ -448,6 +448,13 @@ def test_opening_an_older_draft_appeal_plan_lists_the_indicators(app, seeded, lo
         assert 'name="indicator_on"' not in logged_in_sm_client.get(url).get_data(as_text=True)
 
         _bank()
+        opened = logged_in_sm_client.get(url).get_data(as_text=True)
+        assert 'name="indicator_on"' not in opened
+
+        from plugins.emergency_operations_monitoring.services.plans import tidy_current_plan
+
+        assert tidy_current_plan(operation) is True
+        db.session.commit()
         body = logged_in_sm_client.get(url).get_data(as_text=True)
         assert body.count('name="indicator_on"') == 3
         assert "EA test clinics supported" in body

@@ -130,7 +130,17 @@ class EmergencyOperationsMonitoringPlugin(FirstPartyPluginMetadata, BasePlugin):
         return [value for value in vars(module).values() if isinstance(value, type) and hasattr(value, "__tablename__")]
 
     def get_migrations(self) -> List[str]:
-        return ["add_dref_monitoring", "dref_monitoring_project_links"]
+        return [
+            "add_dref_monitoring",
+            "dref_monitoring_project_links",
+            "dref_monitoring_plan_shape",
+            "dref_monitoring_plan_reminder",
+            "dref_monitoring_draft_pipeline",
+            "dref_monitoring_application",
+            "dref_monitoring_indicator_adapter",
+            "dref_monitoring_appeal_plan",
+            "rename_emergency_operations_monitoring",
+        ]
 
     def get_field_types(self) -> List:
         from plugins.emergency_operations_monitoring.fields import DrefOperationalReportField
@@ -203,7 +213,7 @@ class EmergencyOperationsMonitoringPlugin(FirstPartyPluginMetadata, BasePlugin):
         return PluginDocsSource(
             category="emergency-operations",
             root_dir=Path(__file__).resolve().parent / "docs",
-            display_name="Emergency Operations",
+            display_name=DISPLAY_NAME,
             icon="fas fa-clipboard-list",
             include_in_help=True,
         )
@@ -265,6 +275,8 @@ class EmergencyOperationsMonitoringPlugin(FirstPartyPluginMetadata, BasePlugin):
         from plugins.emergency_operations_monitoring.services.draft_job import _run_job
         from plugins.emergency_operations_monitoring.services.go_sync_job import JOB_TYPE as SYNC_JOB_TYPE
         from plugins.emergency_operations_monitoring.services.go_sync_job import _run_go_sync_job
+        from plugins.emergency_operations_monitoring.services.strategy_job import JOB_TYPE as STRATEGY_JOB_TYPE
+        from plugins.emergency_operations_monitoring.services.strategy_job import _run_job as _run_strategy_job
 
         shared = dict(
             domain="emergency_operations",
@@ -277,6 +289,7 @@ class EmergencyOperationsMonitoringPlugin(FirstPartyPluginMetadata, BasePlugin):
         return [
             JobTypeSpec(job_type=SYNC_JOB_TYPE, runner=_run_go_sync_job, **shared),
             JobTypeSpec(job_type=DRAFT_JOB_TYPE, runner=_run_job, **shared),
+            JobTypeSpec(job_type=STRATEGY_JOB_TYPE, runner=_run_strategy_job, **shared),
         ]
 
     def get_scheduled_jobs(self) -> List[ScheduledJob]:

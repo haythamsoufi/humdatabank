@@ -68,6 +68,27 @@
     border-spacing: 0;
 }
 
+/* An Emergency Appeal lists sectors and indicators. Facts sit above the table. */
+.dref-appeal-facts {
+    margin-bottom: 1rem;
+}
+
+.dref-appeal-scroll {
+    max-height: none;
+}
+
+.dref-appeal-plan {
+    width: 100%;
+    min-width: 0;
+}
+
+.dref-appeal-plan .dref-plan-fold-body,
+.dref-appeal-plan .dref-plan-name {
+    width: auto;
+    max-width: none;
+    white-space: normal;
+}
+
 .dref-plan-table thead th {
     position: sticky;
     top: 0;
@@ -150,11 +171,31 @@ tr[data-dref-indicator-row]:not(.dref-plan-flat) td:first-child {
     overflow-wrap: anywhere;
 }
 
-/* An indicator with no activities spans Activity and Status, so the title uses both. */
-.dref-plan-flat .dref-plan-fold-body,
-.dref-plan-flat .dref-plan-name {
-    width: auto;
-    max-width: none;
+/* Notice, strategy file, and draft button share one row, and wrap when the row is too narrow. */
+.dref-strategy-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+}
+
+.dref-strategy-note {
+    flex: 1 1 18rem;
+    min-width: min(100%, 18rem);
+}
+
+.dref-strategy-note p + p {
+    margin-top: 0.25rem;
+}
+
+.dref-strategy-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    flex: 0 1 auto;
+    min-width: min(100%, max-content);
 }
 
 .dref-plan-toggle {
@@ -315,10 +356,135 @@ html[dir="rtl"] .dref-plan-toggle[aria-expanded="false"] .fa-chevron-down {
 }
 
 .dref-donut {
-    width: 7.5rem;
-    height: 7.5rem;
+    width: 6.25rem;
+    height: 6.25rem;
     border-radius: 9999px;
     flex: none;
+    position: relative;
+}
+
+.dref-donut::after {
+    content: attr(data-total);
+    position: absolute;
+    inset: 18%;
+    border-radius: 9999px;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #111827;
+}
+
+.dref-chart-row {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    margin-top: 0.85rem;
+}
+
+.dref-status-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    font-size: 0.875rem;
+    color: #1f2937;
+}
+
+.dref-status-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.dref-status-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.dref-swatch {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 9999px;
+    flex: none;
+}
+
+.dref-sector-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.65rem 1.75rem;
+    margin: 0.85rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+@media (min-width: 768px) {
+    .dref-sector-list {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .dref-status-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem 1.5rem;
+    }
+
+    .dref-status-list li {
+        flex: 1 1 9rem;
+        max-width: 16rem;
+    }
+}
+
+.dref-sector-row {
+    min-width: 0;
+}
+
+.dref-sector-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: #1f2937;
+}
+
+.dref-sector-label span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dref-sector-count {
+    color: #6b7280;
+    font-variant-numeric: tabular-nums;
+}
+
+.dref-sector-track {
+    margin-top: 0.2rem;
+    height: 0.35rem;
+    border-radius: 9999px;
+    background: #f3f4f6;
+    overflow: hidden;
+}
+
+.dref-sector-bar {
+    height: 100%;
+    border-radius: 9999px;
+    min-width: 0;
+}
+
+.dref-sector-row.is-empty .dref-sector-label {
+    color: #6b7280;
 }
 
 .is-editing .dref-plan-save {

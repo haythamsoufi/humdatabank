@@ -55,7 +55,7 @@
 
 {% block extra_css %}
 {% include "components/_ui_style_stylesheets.html" %}
-<link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='css/plan_inline.css') }}?v=24">
+<link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='css/plan_inline.css') }}?v=31">
 <link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='css/ai_writing.css') }}?v=2">
 {% endblock %}
 
@@ -112,7 +112,7 @@
     <div class="p-6">
         <div id="panel-overview" class="settings-panel space-y-6{% if active_tab != 'overview' %} hidden{% endif %}" role="tabpanel" aria-labelledby="dref-tab-overview">
             {% if snapshot %}
-            <section class="space-y-4">
+            <section class="border border-gray-200 rounded-lg px-4 py-4">
                 <h2 class="text-sm font-semibold text-gray-800">{{ dref_tr('Reporting timeline') }}</h2>
                 {% if snapshot.events %}
                 <ol class="dref-timeline" style="grid-template-columns: repeat({{ snapshot.events|length }}, minmax(0, 1fr));">
@@ -125,36 +125,46 @@
                     {% endfor %}
                 </ol>
                 {% if snapshot.period_count %}
-                <p class="text-sm text-gray-600">{{ snapshot.filed_count }} / {{ snapshot.period_count }} {{ dref_tr('updates filed') }}{% if snapshot.next_overdue %} · {{ dref_tr('Overdue') }}{% endif %}</p>
+                <p class="mt-3 text-sm text-gray-600">{{ snapshot.filed_count }} / {{ snapshot.period_count }} {{ dref_tr('updates filed') }}{% if snapshot.next_overdue %} · {{ dref_tr('Overdue') }}{% endif %}</p>
                 {% endif %}
                 {% endif %}
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div>
-                        <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ dref_tr('Activities by sector') }}</h3>
-                        <div class="mt-3 flex items-center gap-4">
-                            <div class="dref-donut" style="background: {{ snapshot.sector_chart }}"></div>
-                            <ul class="text-sm text-gray-700 space-y-1">
-                                {% for part in snapshot.by_sector %}
-                                <li>{{ dref_label(part.label) }} · {{ part.count }}</li>
-                                {% else %}
-                                <li class="text-gray-500">{{ dref_tr('No activities on this plan yet') }}</li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-                    </div>
-                    <div>
-                        <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ dref_tr('Activities by status') }}</h3>
-                        <div class="mt-3 flex items-center gap-4">
-                            <div class="dref-donut" style="background: {{ snapshot.status_chart }}"></div>
-                            <ul class="text-sm text-gray-700 space-y-1">
-                                {% for part in snapshot.by_status %}
-                                <li>{{ dref_enum(part.key) }} · {{ part.count }}</li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-                    </div>
-                </div>
             </section>
+            <div class="space-y-4">
+                <section class="border border-gray-200 rounded-lg px-4 py-4">
+                    <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ dref_tr('Indicators monitored') if plan_is_appeal else dref_tr('Activities by status') }}</h3>
+                    <div class="dref-chart-row">
+                        <div class="dref-donut" style="background: {{ snapshot.status_chart }}" data-total="{{ snapshot.activity_total }}" role="img" aria-label="{{ snapshot.activity_total }}"></div>
+                        <ul class="dref-status-list">
+                            {% for part in snapshot.by_status %}
+                            <li>
+                                <span class="dref-status-name"><span class="dref-swatch" style="background: {{ part.color }}"></span>{{ dref_enum(part.key) }}</span>
+                                <span class="dref-sector-count">{{ part.count }}</span>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </section>
+                <section class="border border-gray-200 rounded-lg px-4 py-4">
+                    <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">{{ dref_tr('Indicators by sector') if plan_is_appeal else dref_tr('Activities by sector') }}</h3>
+                    {% if snapshot.by_sector %}
+                    <ul class="dref-sector-list">
+                        {% for part in snapshot.by_sector %}
+                        <li class="dref-sector-row{% if not part.count %} is-empty{% endif %}">
+                            <div class="dref-sector-label">
+                                <span>{{ dref_label(part.label) }}</span>
+                                <span class="dref-sector-count">{{ part.count }}</span>
+                            </div>
+                            {% if part.count %}
+                            <div class="dref-sector-track"><div class="dref-sector-bar" style="width: {{ part.share }}%; background: {{ part.color }}"></div></div>
+                            {% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="mt-3 text-sm text-gray-500">{{ dref_tr('No indicators on this plan yet') if plan_is_appeal else dref_tr('No activities on this plan yet') }}</p>
+                    {% endif %}
+                </section>
+            </div>
             {% endif %}
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
@@ -312,26 +322,43 @@
                 </div>
             </div>
 
-            {% if go_source_notices %}
+            {% if operational_strategy %}
+            <div class="{% if go_source_notices %}border border-amber-300 bg-amber-50{% else %}border border-gray-200 bg-white{% endif %} rounded-lg px-4 py-3 dref-strategy-bar" role="status">
+                {% if go_source_notices %}
+                <div class="dref-strategy-note text-sm text-amber-950">
+                    {% for notice in go_source_notices %}
+                    <p>{{ notice }}</p>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                <div class="dref-strategy-actions">
+                    <a class="inline-flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm font-medium text-gray-900" href="{{ operational_strategy.url }}" target="_blank" rel="noopener noreferrer">
+                        <i class="fas fa-file-alt text-gray-500" aria-hidden="true"></i>
+                        <span>{{ operational_strategy.name or dref_tr('Operational strategy') }}</span>
+                    </a>
+                    {% if strategy_can_draft and plan_editable %}
+                    <form class="no-submit-guard" data-dref-strategy-form action="{{ url_for('emergency_operations_monitoring.draft_strategy_route', operation_id=operation.id) }}" method="POST" data-status-url="{{ url_for('emergency_operations_monitoring.strategy_job_status', operation_id=operation.id, job_id='__JOB__') }}" data-msg-start-failed="{{ dref_tr('Could not start the draft.') }}" data-msg-status-failed="{{ dref_tr('Could not read the draft progress. Reload the page to check.') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="tab" value="plan">
+                        <button type="submit" class="btn btn-secondary btn-sm" {% if strategy_job %}disabled{% endif %}>{{ dref_tr('Regenerate') if current_plan else dref_tr('Draft plan from the operational strategy') }}</button>
+                    </form>
+                    {% endif %}
+                </div>
+                <div class="{% if not strategy_job %}hidden {% endif %}w-full space-y-2" data-dref-strategy-panel role="status" aria-live="polite" {% if strategy_job %}data-active-job="{{ strategy_job|tojson|e }}"{% endif %}>
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-sm text-amber-950" data-strategy-message>{{ strategy_job.message if strategy_job else '' }}</p>
+                        <span class="text-xs font-medium text-amber-900" data-strategy-count>{% if strategy_job %}{{ strategy_job.percent|round|int }}%{% endif %}</span>
+                    </div>
+                    <div class="w-full bg-white rounded h-2 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (strategy_job.percent if strategy_job else 0)|round|int }}" data-strategy-meter>
+                        <div class="bg-blue-600 h-2 rounded" style="width: {{ (strategy_job.percent if strategy_job else 0)|round|int }}%" data-strategy-bar></div>
+                    </div>
+                </div>
+            </div>
+            {% elif go_source_notices %}
             <div class="border border-amber-300 bg-amber-50 rounded-lg px-4 py-3 text-sm text-amber-950 space-y-1" role="status">
                 {% for notice in go_source_notices %}
                 <p>{{ notice }}</p>
                 {% endfor %}
-            </div>
-            {% endif %}
-
-            {% if operational_strategy %}
-            <div class="border border-gray-200 rounded-lg px-4 py-3 text-sm text-gray-700 flex flex-wrap items-center justify-between gap-3">
-                <p>
-                    <a class="text-blue-700 underline" href="{{ operational_strategy.url }}" target="_blank" rel="noopener noreferrer">{{ operational_strategy.name or dref_tr('Operational strategy') }}</a>
-                </p>
-                {% if strategy_can_draft and plan_editable %}
-                <form action="{{ url_for('emergency_operations_monitoring.draft_strategy_route', operation_id=operation.id) }}" method="POST">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="tab" value="plan">
-                    <button type="submit" class="btn btn-secondary btn-sm">{{ dref_tr('Draft plan from the operational strategy') }}</button>
-                </form>
-                {% endif %}
             </div>
             {% endif %}
 
@@ -357,6 +384,7 @@
                 </button>
             {% endcall %}
             <div id="dref-plan-panel-schedule" class="dref-plan-subpanel pt-4{% if plan_subtab != 'schedule' %} hidden{% endif %}" role="tabpanel" aria-labelledby="dref-plan-subtab-schedule">
+            <form id="dref-schedule-save" method="post" action="{{ url_for('emergency_operations_monitoring.plan_schedule_route', operation_id=operation.id) }}" class="hidden"></form>
             {% include "plugins/emergency_operations_monitoring/_plan_schedule.html" %}
             </div>
             <div id="dref-plan-panel-indicators" class="dref-plan-subpanel space-y-4 pt-4{% if plan_subtab != 'indicators' %} hidden{% endif %}" role="tabpanel" aria-labelledby="dref-plan-subtab-indicators">
@@ -407,12 +435,121 @@
                 </div>
             {% endif %}
             {% endif %}
+            {% if plan_is_appeal %}
+            {% set appeal_ns = namespace(operation_section=none, shown=false) %}
+            {% for section in sections if section.group.key == 'operation' %}
+            {% set appeal_ns.operation_section = section %}
+            {% endfor %}
+            {% set op_group = appeal_ns.operation_section.group if appeal_ns.operation_section else none %}
+            <div class="dref-appeal-facts grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+                    <p class="text-xs font-medium text-gray-500">{{ dref_tr('Approved allocation') }}</p>
+                    <p class="mt-1 text-lg font-semibold text-gray-900">{{ money(op_group.budget_chf if op_group and op_group.budget_chf is not none else allocation) }}</p>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+                    <p class="text-xs font-medium text-gray-500">{{ dref_tr('People targeted') }}</p>
+                    <p class="mt-1 text-lg font-semibold text-gray-900">{{ count(op_group.people_targeted if op_group and op_group.people_targeted is not none else operation.people_targeted) }}</p>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+                    <p class="text-xs font-medium text-gray-500">{{ dref_tr('Timeframe') }}</p>
+                    <p class="mt-1 text-lg font-semibold text-gray-900">{{ operation.start_date or '-' }} – {{ operation.end_date or '-' }}</p>
+                </div>
+            </div>
+            <div class="border border-gray-200 rounded-lg overflow-hidden">
+                <div class="dref-plan-scroll dref-appeal-scroll">
+                    <table class="dref-plan-table dref-appeal-plan text-sm text-left">
+                        <thead class="bg-gray-50 text-gray-600 border-b border-gray-200">
+                            <tr>
+                                <th class="px-4 py-2 font-medium">{{ dref_tr('Indicator') }}</th>
+                            </tr>
+                        </thead>
+                        {% for section in sections %}
+                        {% set sector_indicators = section.blocks|selectattr('indicator')|list %}
+                        {% if section.group.key != 'operation' or sector_indicators %}
+                        {% set appeal_ns.shown = true %}
+                        <tbody data-dref-sector-body="{{ section.group.id }}">
+                            {% if section.group.key != 'operation' %}
+                            <tr class="dref-plan-sector border-t border-gray-200" data-dref-sector="{{ section.group.id }}">
+                                <td class="px-4 py-3" data-dref-sector-cell="{{ section.group.id }}">
+                                    <div class="dref-plan-fold-head">
+                                        {{ fold_button('sector', dref_label(section.group.label)) }}
+                                        <div class="dref-plan-fold-body">
+                                            <p class="font-medium text-gray-900">{{ dref_tr('Sector') }}: {{ dref_label(section.group.label) }}</p>
+                                            {% if section.indicators_total %}
+                                            <p class="mt-1 text-xs text-gray-500" data-dref-indicator-count>{{ dref_tr('{on} of {all} on').format(on=section.indicators_on, all=section.indicators_total) }}</p>
+                                            {% endif %}
+                                            {% if section.group.budget_chf is not none or section.group.people_targeted is not none %}
+                                            <p class="mt-1 text-xs text-gray-500">
+                                                {% if section.group.budget_chf is not none %}{{ dref_tr('Budget') }} {{ money(section.group.budget_chf) }}{% endif %}
+                                                {% if section.group.people_targeted is not none %}{% if section.group.budget_chf is not none %} · {% endif %}{{ dref_tr('People targeted') }} {{ count(section.group.people_targeted) }}{% endif %}
+                                            </p>
+                                            {% endif %}
+                                            {% if actor_can_enter %}
+                                            <span class="dref-plan-write mt-2">
+                                                <button type="button" class="btn btn-secondary btn-sm" data-dref-indicators-set="on" data-dref-indicators-scope="{{ section.group.id }}">{{ dref_tr('Switch all on') }}</button>
+                                                <button type="button" class="btn btn-secondary btn-sm" data-dref-indicators-set="off" data-dref-indicators-scope="{{ section.group.id }}">{{ dref_tr('Switch all off') }}</button>
+                                            </span>
+                                            {% endif %}
+                                            {% if section.group.unmatched %}
+                                            <p class="mt-1 text-xs font-medium text-amber-700">{{ dref_tr('No match in the indicator bank') }}</p>
+                                            {% endif %}
+                                            {% if actor_can_enter and not section.activities %}
+                                            <input type="hidden" class="dref-plan-field" name="group_id" value="{{ section.group.id }}" disabled>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endif %}
+                            {% for block in sector_indicators %}
+                            {% set indicator = block.indicator %}
+                            {% set indicator_key = indicator.id %}
+                            <tr class="dref-plan-indicator dref-plan-flat border-t border-gray-200{% if not block.enabled %} dref-plan-off{% endif %}" data-dref-sector="{{ section.group.id }}" data-dref-indicator="{{ indicator_key }}" data-dref-indicator-row>
+                                <td class="px-4 py-3" data-dref-indicator-cell="{{ indicator_key }}">
+                                    <p class="dref-plan-name font-medium text-gray-900">{{ dref_tr('Indicator') }}: {{ dref_label(indicator.title) }}</p>
+                                    {% if indicator.indicator_bank_id and not block.enabled %}
+                                    <p class="dref-plan-read mt-1 text-xs font-medium text-gray-500">{{ dref_tr('Not monitored') }}</p>
+                                    {% endif %}
+                                    {% if actor_can_enter and indicator.indicator_bank_id %}
+                                    <label class="dref-plan-write mt-2 inline-flex items-center gap-2 text-xs text-gray-700">
+                                        <input type="hidden" class="dref-plan-field" name="indicator_listed" value="{{ indicator.id }}" disabled>
+                                        <input type="checkbox" class="dref-plan-field" name="indicator_on" value="{{ indicator.id }}" data-dref-indicator-group="{{ section.group.id }}" {% if block.enabled %}checked{% endif %} disabled>
+                                        {{ dref_tr('Report on this indicator') }}
+                                    </label>
+                                    {% endif %}
+                                    {% if indicator.bank_adapted %}
+                                    <p class="mt-1 text-xs font-medium text-amber-700">{{ dref_tr('Temporarily matched to the indicator bank') }}</p>
+                                    {% if indicator.bank_name %}
+                                    <p class="text-xs text-gray-500">{{ indicator.bank_name }}</p>
+                                    {% endif %}
+                                    {% elif indicator.unmatched %}
+                                    <p class="mt-1 text-xs font-medium text-amber-700">{{ dref_tr('No match in the indicator bank') }}</p>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr data-dref-sector="{{ section.group.id }}">
+                                <td class="px-4 py-3 text-gray-500">{{ dref_tr('No indicators on this plan yet') }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        {% endif %}
+                        {% endfor %}
+                        {% if not appeal_ns.shown %}
+                        <tbody>
+                            <tr><td class="px-4 py-6 text-gray-500">{{ dref_tr('No indicators on this plan yet') }}</td></tr>
+                        </tbody>
+                        {% endif %}
+                    </table>
+                </div>
+            </div>
+            {% else %}
             <div class="border border-gray-200 rounded-lg overflow-hidden">
                 <div class="dref-plan-scroll">
                     <table class="dref-plan-table text-sm text-left">
                         <thead class="bg-gray-50 text-gray-600 border-b border-gray-200">
                             <tr>
-                                <th class="dref-plan-wrap px-4 py-2 font-medium">{{ dref_tr('Activity') }}</th>
+                                <th class="dref-plan-wrap px-4 py-2 font-medium"></th>
                                 <th class="dref-plan-col dref-plan-col--status px-4 py-2 font-medium">{{ dref_tr('Status') }}</th>
                                 <th class="dref-plan-col dref-plan-col--choice px-4 py-2 font-medium">{{ dref_tr('Activity type') }}</th>
                                 <th class="dref-plan-col dref-plan-col--choice px-4 py-2 font-medium">{{ dref_tr('Activity carried out by') }}</th>
@@ -459,7 +596,7 @@
                             {% set flat = plan_is_appeal and not block.activities %}
                             {% if not block.bare %}
                             <tr class="dref-plan-indicator border-t border-gray-200{% if flat %} dref-plan-flat{% endif %}{% if not block.enabled %} dref-plan-off{% endif %}" data-dref-sector="{{ section.group.id }}" data-dref-indicator="{{ indicator_key }}" data-dref-indicator-row>
-                                <td class="px-4 py-3" colspan="{{ 2 if flat else 4 }}" data-dref-indicator-cell="{{ indicator_key }}">
+                                <td class="px-4 py-3" data-dref-indicator-cell="{{ indicator_key }}">
                                     <div class="dref-plan-fold-head">
                                         {% if not flat %}
                                         {{ fold_button('indicator', dref_label(indicator.title) if indicator else dref_tr('Other activities')) }}
@@ -498,10 +635,9 @@
                                         </div>
                                     </div>
                                 </td>
-                                {% if flat %}
+                                <td class="dref-plan-col dref-plan-col--status px-4 py-3 text-gray-500">-</td>
                                 <td class="dref-plan-col dref-plan-col--choice px-4 py-3 text-gray-500">-</td>
                                 <td class="dref-plan-col dref-plan-col--choice px-4 py-3 text-gray-500">-</td>
-                                {% endif %}
                                 <td class="dref-plan-col dref-plan-col--budget px-4 py-3 text-gray-500">-</td>
                                 <td class="dref-plan-col dref-plan-col--target px-4 py-3" data-dref-indicator-target="{{ indicator_key }}">
                                     {% if indicator %}
@@ -640,6 +776,7 @@
                     </table>
                 </div>
             </div>
+            {% endif %}
             {% if actor_can_enter %}
             <div class="dref-plan-save mt-4 border border-gray-200 rounded-lg p-4 space-y-3">
                 <label class="block text-sm font-medium text-gray-700" for="dref-plan-justification">{{ dref_tr('Justification') }}
@@ -1258,5 +1395,6 @@
 <script src="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='js/operation_tabs.js') }}?v=5" nonce="{{ csp_nonce() }}" defer></script>
 <script src="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='js/report_actions.js') }}?v=3" nonce="{{ csp_nonce() }}" defer></script>
 <script src="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='js/plan_inline.js') }}?v=13" nonce="{{ csp_nonce() }}" defer></script>
+<script src="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='js/strategy_draft.js') }}?v=1" nonce="{{ csp_nonce() }}" defer></script>
 {% include "components/_ui_style_root_end.html" %}
 {% endblock %}

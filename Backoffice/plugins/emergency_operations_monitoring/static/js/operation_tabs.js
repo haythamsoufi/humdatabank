@@ -232,7 +232,16 @@
                     }
                     return;
                 }
-                section.outerHTML = html;
+                if (!window.SafeDom || !window.SafeDom.setHtml) {
+                    throw new Error('schedule');
+                }
+                var holder = document.createElement('div');
+                window.SafeDom.setHtml(holder, html, { allowControls: true });
+                var next = holder.querySelector('[data-dref-plan-schedule]');
+                if (!next) {
+                    throw new Error('schedule');
+                }
+                section.replaceWith(next);
                 var pageUrl = new URL(window.location.href);
                 var refreshed = document.getElementById('dref-plan-schedule');
                 var saved = refreshed ? (refreshed.getAttribute('data-dref-saved-frequency') || '') : '';

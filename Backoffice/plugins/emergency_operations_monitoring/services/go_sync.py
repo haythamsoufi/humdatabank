@@ -81,6 +81,115 @@ def _json_sectors(sectors: list[dict]) -> list[dict]:
     return safe
 
 
+def _page_batch(payload) -> list[dict]:
+    if isinstance(payload, list):
+        batch = payload
+    elif isinstance(payload, dict):
+        batch = payload.get("results") or []
+    else:
+        batch = []
+    if not isinstance(batch, list):
+        return []
+    return [item for item in batch if isinstance(item, dict)]
+
+
+def _page_total(payload, batch_len: int) -> int | None:
+    """How many pages ``count`` implies. None when the payload has no count, so the caller reads one page at a time."""
+    if not isinstance(payload, dict) or batch_len <= 0:
+        return None
+    try:
+        count = int(payload.get("count"))
+    except (TypeError, ValueError):
+        return None
+    if count < 0:
+        return None
+    return max(1, (count + _PAGE_LIMIT - 1) // _PAGE_LIMIT)
+
+
+def _read_remaining_pages(
+    rows: FeedRows,
+    http_get,
+    url: str,
+    extra: dict,
+    *,
+    start_page: int,
+    max_pages: int,
+    page_total: int | None,
+    progress,
+    should_stop,
+    message: str,
+    percent_at,
+) -> FeedRows:
+    """Read pages after the first. A known page count is fetched together; otherwise one page at a time."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    if page_total is not None:
+        last = min(page_total, max_pages)
+        if page_total > max_pages:
+            rows.truncated = True
+        indexes = list(range(start_page, last))
+    else:
+        indexes = None
+
+    def report(done: int, total) -> None:
+        if not progress:
+            return
+        progress(
+            {
+                "stage": "fetching",
+                "message": message,
+                "message_vars": {"current": done},
+                "current": done,
+                "total": total,
+                "percent": percent_at(done, total),
+            }
+        )
+
+    if indexes is not None:
+        if not indexes:
+            report(1, 1)
+            return rows
+        found: dict[int, list] = {}
+
+        def read(page: int):
+            payload = http_get(url, {**extra, "limit": _PAGE_LIMIT, "offset": page * _PAGE_LIMIT})
+            return page, _page_batch(payload)
+
+        workers = min(6, len(indexes))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(read, page) for page in indexes]
+            done = 1
+            for future in as_completed(futures):
+                if should_stop and should_stop():
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise GoSyncCancelled()
+                page, batch = future.result()
+                found[page] = batch
+                done += 1
+                report(done, len(indexes) + 1)
+        for page in indexes:
+            rows.extend(found.get(page) or [])
+        return rows
+
+    for page in range(start_page, max_pages):
+        if should_stop and should_stop():
+            raise GoSyncCancelled()
+        report(page + 1, None)
+        payload = http_get(url, {**extra, "limit": _PAGE_LIMIT, "offset": page * _PAGE_LIMIT})
+        batch = _page_batch(payload)
+        if not batch:
+            report(page + 1, page + 1)
+            break
+        rows.extend(batch)
+        if len(batch) < _PAGE_LIMIT:
+            report(page + 1, page + 1)
+            break
+    else:
+        rows.truncated = True
+        logger.warning("Emergency Operations GO sync stopped after %s rows; more pages may remain.", len(rows))
+    return rows
+
+
 def fetch_rows(
     http_get,
     base_url: str,
@@ -90,62 +199,38 @@ def fetch_rows(
     should_stop=None,
 ) -> list[dict]:
     """Read the public dref3 feed. Omit ``operation_status`` to include active and closed rows."""
-    rows = FeedRows()
-    for page in range(_MAX_PAGES):
-        if should_stop and should_stop():
-            raise GoSyncCancelled()
+    if should_stop and should_stop():
+        raise GoSyncCancelled()
+    extra = {"operation_status": operation_status} if operation_status else {}
+    payload = http_get(base_url, {**extra, "limit": _PAGE_LIMIT, "offset": 0})
+    batch = _page_batch(payload)
+    rows = FeedRows(batch)
+    if len(batch) < _PAGE_LIMIT:
         if progress:
             progress(
                 {
                     "stage": "fetching",
                     "message": "Reading the GO feed, page %(current)s.",
-                    "message_vars": {"current": page + 1},
-                    "current": page + 1,
-                    "total": None,
-                    "percent": min(19.0, float((page + 1) * 4)),
+                    "message_vars": {"current": 1},
+                    "current": 1,
+                    "total": 1,
+                    "percent": 20.0,
                 }
             )
-        params = {"limit": _PAGE_LIMIT, "offset": page * _PAGE_LIMIT}
-        if operation_status:
-            params["operation_status"] = operation_status
-        payload = http_get(base_url, params)
-        if isinstance(payload, list):
-            batch = payload
-        elif isinstance(payload, dict):
-            batch = payload.get("results") or []
-        else:
-            batch = []
-        if not isinstance(batch, list) or not batch:
-            if progress:
-                progress(
-                    {
-                        "stage": "fetching",
-                        "message": "Reading the GO feed, page %(current)s.",
-                        "message_vars": {"current": page + 1},
-                        "current": page + 1,
-                        "total": page + 1,
-                        "percent": 20.0,
-                    }
-                )
-            break
-        rows.extend(item for item in batch if isinstance(item, dict))
-        if len(batch) < _PAGE_LIMIT:
-            if progress:
-                progress(
-                    {
-                        "stage": "fetching",
-                        "message": "Reading the GO feed, page %(current)s.",
-                        "message_vars": {"current": page + 1},
-                        "current": page + 1,
-                        "total": page + 1,
-                        "percent": 20.0,
-                    }
-                )
-            break
-    else:
-        rows.truncated = True
-        logger.warning("Emergency Operations GO sync stopped after %s rows; more pages may remain.", len(rows))
-    return rows
+        return rows
+    return _read_remaining_pages(
+        rows,
+        http_get,
+        base_url,
+        extra,
+        start_page=1,
+        max_pages=_MAX_PAGES,
+        page_total=_page_total(payload, len(batch)),
+        progress=progress,
+        should_stop=should_stop,
+        message="Reading the GO feed, page %(current)s.",
+        percent_at=lambda done, total: min(19.0, float(done * 4)) if not total else 20.0,
+    )
 
 
 def fetch_appeal_rows(
@@ -162,33 +247,41 @@ def fetch_appeal_rows(
     An appeal found by both reads is kept once.
     """
     found: dict[str, dict] = {}
-    pages = 0
     for query in appeal_queries(closed_since_year):
-        for page in range(_MAX_APPEAL_PAGES):
-            if should_stop and should_stop():
-                raise GoSyncCancelled()
-            pages += 1
-            if progress:
-                progress(
-                    {
-                        "stage": "fetching",
-                        "message": "Reading Emergency Appeals, page %(current)s.",
-                        "message_vars": {"current": pages},
-                        "current": pages,
-                        "total": None,
-                        "percent": min(19.5, 16.0 + pages),
-                    }
-                )
-            payload = http_get(url, {**query, "limit": _PAGE_LIMIT, "offset": page * _PAGE_LIMIT})
-            batch = payload.get("results") if isinstance(payload, dict) else payload
-            if not isinstance(batch, list) or not batch:
-                break
-            for item in batch:
-                row = appeal_row(item)
-                if row is not None:
-                    found.setdefault(row["appeal_code"], row)
-            if len(batch) < _PAGE_LIMIT:
-                break
+        if should_stop and should_stop():
+            raise GoSyncCancelled()
+        payload = http_get(url, {**query, "limit": _PAGE_LIMIT, "offset": 0})
+        batch = _page_batch(payload)
+        pages = FeedRows(batch)
+        if len(batch) >= _PAGE_LIMIT:
+            _read_remaining_pages(
+                pages,
+                http_get,
+                url,
+                query,
+                start_page=1,
+                max_pages=_MAX_APPEAL_PAGES,
+                page_total=_page_total(payload, len(batch)),
+                progress=progress,
+                should_stop=should_stop,
+                message="Reading Emergency Appeals, page %(current)s.",
+                percent_at=lambda done, total: min(19.5, 16.0 + done),
+            )
+        elif progress:
+            progress(
+                {
+                    "stage": "fetching",
+                    "message": "Reading Emergency Appeals, page %(current)s.",
+                    "message_vars": {"current": 1},
+                    "current": 1,
+                    "total": 1,
+                    "percent": 17.0,
+                }
+            )
+        for item in pages:
+            row = appeal_row(item)
+            if row is not None:
+                found.setdefault(row["appeal_code"], row)
     return list(found.values())
 
 
@@ -242,7 +335,12 @@ def _country_id(iso3: str) -> int | None:
     return country.id if country else None
 
 
-def _apply_operation(parsed: dict, operation: DrefOperation | None) -> tuple[DrefOperation, bool]:
+_COUNTRY_UNSET = object()
+
+
+def _apply_operation(
+    parsed: dict, operation: DrefOperation | None, country_id=_COUNTRY_UNSET
+) -> tuple[DrefOperation, bool]:
     created = operation is None
     if operation is None:
         operation = DrefOperation(
@@ -263,7 +361,10 @@ def _apply_operation(parsed: dict, operation: DrefOperation | None) -> tuple[Dre
     operation.allocation_type = parsed["allocation_type"][:32]
     operation.country_name = parsed["country_name"][:120]
     operation.country_iso3 = parsed["country_iso3"][:3]
-    operation.country_id = _country_id(parsed["country_iso3"])
+    if country_id is _COUNTRY_UNSET:
+        operation.country_id = _country_id(parsed["country_iso3"])
+    else:
+        operation.country_id = country_id
     operation.hazard = parsed["hazard"][:120]
     operation.districts = parsed["districts"]
     operation.region = parsed["region"][:80]
@@ -320,8 +421,10 @@ def _sync_workflow(operation: DrefOperation) -> None:
             operation.workflow_status = WORKFLOW_PLAN_DRAFT
 
 
-def _upsert_baseline(operation: DrefOperation, parsed: dict) -> DrefBaseline:
-    row = DrefBaseline.query.filter_by(go_stage_id=parsed["go_stage_id"]).first()
+def _upsert_baseline(operation: DrefOperation, parsed: dict, known: dict | None = None) -> DrefBaseline:
+    row = (known or {}).get(parsed["go_stage_id"])
+    if row is None:
+        row = DrefBaseline.query.filter_by(go_stage_id=parsed["go_stage_id"]).first()
     if row is None:
         row = DrefBaseline(operation_id=operation.id, go_stage_id=parsed["go_stage_id"])
         db.session.add(row)
@@ -481,7 +584,7 @@ def _country_ids(iso3s: set[str]) -> dict[str, int]:
     return found
 
 
-def _write_appeal(operation, stages, latest, baselines, today) -> bool:
+def _write_appeal(operation, stages, latest, baselines, today, country_id=_COUNTRY_UNSET) -> bool:
     """Save one appeal: header, stages, plan, workflow, and project. True when it is new."""
     previous = None
     current = next((row for row in baselines.values() if row.is_latest), None)
@@ -494,11 +597,11 @@ def _write_appeal(operation, stages, latest, baselines, today) -> bool:
                 "application": current.application,
             }
         )
-    operation, was_created = _apply_operation(latest, operation)
+    operation, was_created = _apply_operation(latest, operation, country_id)
     db.session.flush()
     DrefBaseline.query.filter_by(operation_id=operation.id).update({"is_latest": False})
     for stage in stages:
-        baseline = _upsert_baseline(operation, stage)
+        baseline = _upsert_baseline(operation, stage, baselines)
         baseline.is_latest = stage["go_stage_id"] == latest["go_stage_id"]
     db.session.flush()
     latest_row = DrefBaseline.query.filter_by(operation_id=operation.id, is_latest=True).first()
@@ -511,7 +614,14 @@ def _write_appeal(operation, stages, latest, baselines, today) -> bool:
     return was_created
 
 
-def apply_rows(rows: list[dict], today: date | None = None, *, progress=None, should_stop=None) -> dict:
+def apply_rows(
+    rows: list[dict],
+    today: date | None = None,
+    *,
+    progress=None,
+    should_stop=None,
+    actor_user_id: int | None = None,
+) -> dict:
     """Upsert operations from parsed or raw dref3 rows. Commits once.
 
     An appeal whose header and stages already match what is stored is left as it
@@ -571,19 +681,26 @@ def apply_rows(rows: list[dict], today: date | None = None, *, progress=None, sh
 
             stored = baselines.get(latest["go_stage_id"])
             carry_strategy_plan(latest, stored.application if stored is not None else None)
-        if _appeal_is_current(operation, stages, latest, baselines, country_ids.get((latest.get("country_iso3") or "").upper())):
+        country_id = country_ids.get((latest.get("country_iso3") or "").upper())
+        saved = operation
+        if _appeal_is_current(operation, stages, latest, baselines, country_id):
             unchanged += 1
         else:
             try:
                 with db.session.begin_nested():
-                    was_created = _write_appeal(operation, stages, latest, baselines, today)
+                    was_created = _write_appeal(operation, stages, latest, baselines, today, country_id)
                 if was_created:
                     created += 1
+                    saved = DrefOperation.query.filter_by(appeal_code=appeal_code).first()
                 else:
                     updated += 1
+                    saved = operation or DrefOperation.query.filter_by(appeal_code=appeal_code).first()
             except Exception:
                 logger.warning("Emergency Operations GO sync could not save %s", appeal_code, exc_info=True)
                 failed.append(appeal_code)
+                saved = None
+        if saved is not None:
+            _tidy_operation(saved)
         if progress and total:
             progress(
                 {
@@ -597,7 +714,7 @@ def apply_rows(rows: list[dict], today: date | None = None, *, progress=None, sh
             )
     if should_stop and should_stop():
         raise GoSyncCancelled()
-    removed = _drop_unsupported_operations()
+    unsupported = _note_unsupported_operations(actor_user_id)
     try:
         with db.session.begin_nested():
             backfill_appeal_indicators()
@@ -608,7 +725,7 @@ def apply_rows(rows: list[dict], today: date | None = None, *, progress=None, sh
         "created": created,
         "updated": updated,
         "unchanged": unchanged,
-        "removed": removed,
+        "unsupported": unsupported,
         "failed": len(failed),
         "failed_codes": failed[:20],
         "appeals": len(grouped),
@@ -651,34 +768,91 @@ def _carry_event_details(latest: dict, operation: DrefOperation | None) -> None:
         latest["people_affected"] = operation.people_affected
 
 
-def _drop_unsupported_operations() -> int:
-    """Remove operations of a type this plugin does not monitor, such as an International Appeal."""
+def _tidy_operation(operation: DrefOperation) -> None:
+    """Realign the current plan and top up appeal indicators. A failure here does not undo the appeal."""
+    from plugins.emergency_operations_monitoring.services.plans import tidy_current_plan
+
+    try:
+        with db.session.begin_nested():
+            tidy_current_plan(operation)
+    except Exception:
+        logger.warning(
+            "Emergency Operations plan tidy-up failed for %s",
+            operation.appeal_code,
+            exc_info=True,
+        )
+
+
+def _note_unsupported_operations(actor_user_id: int | None = None) -> int:
+    """Leave operations this plugin does not monitor in place, and record them in the admin audit log.
+
+    Deleting them used to cascade through plans, reports, and drafts that had already been sent to GO.
+    """
     stale = [row for row in DrefOperation.query.all() if not is_monitored_appeal(row.appeal_type)]
     if not stale:
         return 0
-    ids = [row.id for row in stale]
-    # This cascades to plans, reports, and drafts, so name what is removed.
+    codes = [row.appeal_code for row in stale if row.appeal_code]
     logger.warning(
-        "Emergency Operations GO sync is removing unsupported operations with their monitoring data: %s",
+        "Emergency Operations GO sync left unsupported operations in place: %s",
         ", ".join(f"{row.appeal_code} ({row.appeal_type or 'no type'})" for row in stale),
     )
-    for row in stale:
-        db.session.expunge(row)
-    DrefOperation.query.filter(DrefOperation.id.in_(ids)).delete(synchronize_session=False)
-    return len(ids)
+    description = (
+        "Unsupported emergency operations were left in place and not deleted: "
+        + ", ".join(f"{row.appeal_code} ({row.appeal_type or 'no type'})" for row in stale)
+    )
+    _audit_unsupported(description[:2000], codes, actor_user_id)
+    return len(stale)
+
+
+def _audit_unsupported(description: str, codes: list[str], actor_user_id: int | None) -> None:
+    """Write one audit row. A signed-in request uses the shared helper; a scheduled sync writes the row itself."""
+    try:
+        from flask import has_request_context
+        from flask_login import current_user
+
+        if has_request_context() and getattr(current_user, "is_authenticated", False):
+            from app.services.platform.user_analytics_service import log_admin_action
+
+            log_admin_action(
+                "emergency_operations_unsupported",
+                description,
+                target_type="dref_operation",
+                target_description=", ".join(codes)[:255],
+                new_values={"appeal_codes": codes[:50]},
+                risk_level="medium",
+            )
+            return
+        from app.models.core import User
+        from app.models.system import AdminActionLog
+
+        email = "emergency-operations-sync"
+        if actor_user_id:
+            user = db.session.get(User, int(actor_user_id))
+            if user is not None and getattr(user, "email", None):
+                email = user.email
+        db.session.add(
+            AdminActionLog(
+                admin_user_id=int(actor_user_id) if actor_user_id else None,
+                actor_email_snapshot=email,
+                actor_name_snapshot="Emergency Operations sync",
+                action_type="emergency_operations_unsupported",
+                action_description=description,
+                target_type="dref_operation",
+                target_description=", ".join(codes)[:255],
+                ip_address="0.0.0.0",
+                new_values={"appeal_codes": codes[:50]},
+                risk_level="medium",
+                requires_review=False,
+            )
+        )
+    except Exception:
+        logger.warning("Unsupported operations were not written to the audit log", exc_info=True)
 
 
 def _default_http_get(url, params):
-    import requests
+    from plugins.emergency_operations_monitoring.services.go_http import get_json
 
-    response = requests.get(
-        url,
-        params=params,
-        timeout=20,
-        headers={"Accept": "application/json", "User-Agent": "IFRC-Network-Databank/emergency-operations"},
-    )
-    response.raise_for_status()
-    return response.json()
+    return get_json(url, params=params, timeout=20)
 
 
 @contextmanager
@@ -825,33 +999,44 @@ def stamp_stored_applications(rows: list[dict]) -> int:
     """
     pending = []
     for row in rows:
-        # An appeal has no interventions to reuse, and its event summary changes, so it is read every time.
-        if not isinstance(row, dict) or isinstance(row.get("application"), dict) or row.get("appeal_feed"):
+        if not isinstance(row, dict) or isinstance(row.get("application"), dict):
             continue
         stage_id = str(row.get("id") or "").strip()
-        if stage_id:
-            pending.append((row, stage_id))
+        if not stage_id:
+            continue
+        if row.get("appeal_feed"):
+            # An active appeal's event summary can change, so it is read every time.
+            # A closed appeal that already has a strategy keeps the stored application.
+            if (row.get("operation_status") or "").strip().lower() == "active":
+                continue
+            pending.append((row, stage_id, True))
+            continue
+        pending.append((row, stage_id, False))
     if not pending:
         return 0
+    from plugins.emergency_operations_monitoring.services.ops_strategy import strategy_record
+
     stored: dict[str, dict] = {}
-    stage_ids = list({stage_id for _row, stage_id in pending})
+    stage_ids = list({stage_id for _row, stage_id, _appeal in pending})
     for baseline in DrefBaseline.query.filter(
         DrefBaseline.go_stage_id.in_(stage_ids),
         DrefBaseline.application.isnot(None),
     ).all():
         application = baseline.application
-        # A plan stored before the written application was kept is read once more.
-        if (
-            isinstance(application, dict)
-            and application.get("interventions")
-            and application.get("narrative_version") == NARRATIVE_VERSION
-        ):
-            stored[baseline.go_stage_id] = application
-    reused = 0
-    for row, stage_id in pending:
-        if stage_id not in stored:
+        if not isinstance(application, dict) or application.get("narrative_version") != NARRATIVE_VERSION:
             continue
-        row["application"] = stored[stage_id]
+        stored[baseline.go_stage_id] = application
+    reused = 0
+    for row, stage_id, appeal in pending:
+        application = stored.get(stage_id)
+        if application is None:
+            continue
+        if appeal:
+            if strategy_record(application) is None:
+                continue
+        elif not application.get("interventions"):
+            continue
+        row["application"] = application
         reused += 1
     return reused
 
@@ -866,6 +1051,8 @@ def completion_progress(summary: dict) -> dict:
         message = "Synced %(created)s new and %(updated)s updated operations. %(unchanged)s were already current."
     else:
         message = "Synced %(created)s new and %(updated)s updated operations."
+    if summary.get("strategy_draft_queued"):
+        message += " Plan drafting continues in the background."
     return {"message": message, "message_vars": variables}
 
 
@@ -886,22 +1073,39 @@ def _success_text(summary: dict, applications: dict) -> str:
         message += f" Read the application for {applications['with_plan']} emergency page(s)."
     if applications.get("missing"):
         message += f" {applications['missing']} emergency page(s) are not published."
-    if summary.get("removed"):
-        message += f" Removed {summary['removed']} unsupported operation(s)."
+    if summary.get("unsupported"):
+        message += f" Left {summary['unsupported']} unsupported operation(s) in place."
+    if summary.get("strategy_draft_queued"):
+        message += " Plan drafting continues in the background."
     if summary.get("failed"):
         codes = ", ".join(summary.get("failed_codes") or [])
         message += f" {summary['failed']} appeal(s) could not be saved and were skipped: {codes}."
     if summary.get("truncated"):
         message += " The GO feed is longer than one sync reads, so some appeals were not read."
-    if summary.get("strategies_drafted"):
-        message += f" Drafted {summary['strategies_drafted']} monitoring plan(s) from operational strategies."
     return message
 
 
-def _run_sync(http_get, operation_status, progress, should_stop, log_id: int) -> dict:
+def _queue_strategy_drafts(actor_user_id: int | None) -> bool:
+    """Queue plan drafting when an appeal still needs one. A failure here does not fail the sync."""
+    try:
+        from flask import current_app, has_app_context
+
+        if not has_app_context():
+            return False
+        from plugins.emergency_operations_monitoring.services.strategy_job import queue_strategy_drafts
+
+        return queue_strategy_drafts(current_app._get_current_object(), actor_user_id) is not None
+    except Exception:
+        logger.warning("Emergency Operations could not queue plan drafting", exc_info=True)
+        return False
+
+
+def _run_sync(http_get, operation_status, progress, should_stop, log_id: int, actor_user_id: int | None = None) -> dict:
     def report(payload: dict) -> None:
         _emit(progress, should_stop, log_id, payload)
 
+    phases: dict[str, float] = {}
+    started = time.perf_counter()
     getter = http_get or _default_http_get
     rows = fetch_rows(
         getter,
@@ -910,10 +1114,12 @@ def _run_sync(http_get, operation_status, progress, should_stop, log_id: int) ->
         progress=report,
         should_stop=should_stop,
     )
+    phases["fetch"] = round(time.perf_counter() - started, 1)
     from plugins.emergency_operations_monitoring.services.go_application import attach_applications
 
     appeals_unavailable = False
     settings = emergency_appeal_settings()
+    started = time.perf_counter()
     if not settings["enabled"]:
         # Switched off: Emergency Appeals are neither read nor changed. Stored ones stay as they are.
         rows[:] = [row for row in rows if not is_emergency_appeal(row.get("appeal_type") or "")]
@@ -934,12 +1140,16 @@ def _run_sync(http_get, operation_status, progress, should_stop, log_id: int) ->
             # The DREF pull still stands. Stored appeals are left alone rather than rebuilt from a partial read.
             logger.warning("Emergency Operations GO sync could not read Emergency Appeals: %s", exc)
             appeals_unavailable = True
+    phases["appeals"] = round(time.perf_counter() - started, 1)
     # With the appeal feed off or unreachable, the loan stages of a stored appeal must not take over.
     loans_held = _hold_stored_appeals(rows)
 
+    started = time.perf_counter()
     reused = stamp_stored_applications(rows)
     applications = attach_applications(rows, http_get, progress=report, should_stop=should_stop)
     applications["reused"] = reused
+    phases["pages"] = round(time.perf_counter() - started, 1)
+    started = time.perf_counter()
     if not appeals_unavailable and settings["enabled"]:
         from plugins.emergency_operations_monitoring.services.ops_strategy import attach_strategies
 
@@ -947,25 +1157,27 @@ def _run_sync(http_get, operation_status, progress, should_stop, log_id: int) ->
             applications["strategies"] = attach_strategies(rows, getter)["found"]
         except Exception:
             logger.warning("Emergency Operations GO sync could not read operational strategies", exc_info=True)
+    phases["strategies"] = round(time.perf_counter() - started, 1)
     if applications.get("cancelled"):
         raise GoSyncCancelled()
-    summary = apply_rows(rows, progress=report, should_stop=should_stop)
-    summary["strategies_drafted"] = 0
-    if not appeals_unavailable and settings["enabled"]:
-        from plugins.emergency_operations_monitoring.services.ops_strategy import draft_pending_strategies
-
-        try:
-            summary["strategies_drafted"] = draft_pending_strategies(should_stop=should_stop, progress=report)
-        except GoSyncCancelled:
-            raise
-        except Exception:
-            logger.warning("Emergency Operations GO sync could not draft plans from operational strategies", exc_info=True)
+    started = time.perf_counter()
+    summary = apply_rows(rows, progress=report, should_stop=should_stop, actor_user_id=actor_user_id)
+    phases["apply"] = round(time.perf_counter() - started, 1)
+    logger.info(
+        "Emergency Operations GO sync timings (s): %s",
+        ", ".join(f"{name} {seconds}" for name, seconds in phases.items()),
+    )
+    summary["strategy_draft_queued"] = _queue_strategy_drafts(actor_user_id)
+    summary["timings"] = phases
     summary["truncated"] = bool(getattr(rows, "truncated", False))
     summary["appeals_unavailable"] = appeals_unavailable
     summary["loans_held"] = loans_held
     if summary["failed"] and not (summary["created"] or summary["updated"] or summary["unchanged"]):
         raise RuntimeError(f"Every appeal failed to save: {', '.join(summary['failed_codes'])}")
     message = _success_text(summary, applications)
+    timing = ", ".join(f"{name} {seconds}s" for name, seconds in phases.items())
+    if timing:
+        message = f"{message} Timings: {timing}."
     _finish_log(log_id, "ok", message, summary["created"], summary["updated"])
     if progress:
         finished = completion_progress(summary)
@@ -981,7 +1193,7 @@ def _run_sync(http_get, operation_status, progress, should_stop, log_id: int) ->
                     "created": summary["created"],
                     "updated": summary["updated"],
                     "unchanged": summary["unchanged"],
-                    "removed": summary["removed"],
+                    "unsupported": summary["unsupported"],
                     "appeals": summary["appeals"],
                 },
             }
@@ -990,7 +1202,14 @@ def _run_sync(http_get, operation_status, progress, should_stop, log_id: int) ->
     return summary
 
 
-def sync_from_go(http_get=None, *, operation_status: str | None = None, progress=None, should_stop=None) -> dict:
+def sync_from_go(
+    http_get=None,
+    *,
+    operation_status: str | None = None,
+    progress=None,
+    should_stop=None,
+    actor_user_id: int | None = None,
+) -> dict:
     """Pull the public dref3 feed. Raises ``GoSyncBusy`` when a sync is already running."""
     with _single_sync():
         log = DrefSyncLog(status="running", message="Waiting to start the GO sync.")
@@ -998,7 +1217,7 @@ def sync_from_go(http_get=None, *, operation_status: str | None = None, progress
         db.session.commit()
         log_id = int(log.id)
         try:
-            return _run_sync(http_get, operation_status, progress, should_stop, log_id)
+            return _run_sync(http_get, operation_status, progress, should_stop, log_id, actor_user_id)
         except GoSyncCancelled:
             db.session.rollback()
             _finish_log(log_id, "cancelled", "GO sync was cancelled.")

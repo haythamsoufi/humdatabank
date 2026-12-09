@@ -14,13 +14,11 @@
                 </select>
             </label>
             {% if schedule_editable and schedule_previewing %}
-            <form method="post" action="{{ url_for('emergency_operations_monitoring.plan_schedule_route', operation_id=operation.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="tab" value="plan">
-                <input type="hidden" name="plan_tab" value="schedule">
-                <input type="hidden" name="frequency" value="{{ schedule.frequency }}">
-                <button type="submit" class="btn btn-primary"><i class="fas fa-save" aria-hidden="true"></i>{{ dref_tr('Use this frequency') }}</button>
-            </form>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" form="dref-schedule-save">
+                <input type="hidden" name="tab" value="plan" form="dref-schedule-save">
+                <input type="hidden" name="plan_tab" value="schedule" form="dref-schedule-save">
+                <input type="hidden" name="frequency" value="{{ schedule.frequency }}" form="dref-schedule-save">
+                <button type="submit" class="btn btn-primary" form="dref-schedule-save"><i class="fas fa-save" aria-hidden="true"></i>{{ dref_tr('Use this frequency') }}</button>
             {% endif %}
         </div>
 

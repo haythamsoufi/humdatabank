@@ -8,6 +8,7 @@
 
 {% block extra_css %}
 {% include "components/_ui_style_stylesheets.html" %}
+<link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='css/how_it_works.css') }}?v=9">
 {% endblock %}
 
 {% macro match_label(state) -%}
@@ -34,6 +35,13 @@
 <div class="container mx-auto px-4 py-6">
     {% set header_actions = namespace(items=[]) %}
     {% set tab_args = {'tab': 'matching'} if active_tab == 'matching' else {} %}
+    {% set __ = header_actions.items.append({
+        'type': 'button',
+        'text': dref_tr('How it works'),
+        'icon': 'fas fa-diagram-project',
+        'classes': 'professional-action-btn',
+        'attributes': {'id': 'dref-how-open', 'aria-haspopup': 'dialog'}
+    }) %}
     {% if include_closed %}
         {% set __ = header_actions.items.append({
             'type': 'link',
@@ -360,5 +368,10 @@
         {% endif %}
     </div>
 </div>
+{% include "plugins/emergency_operations_monitoring/_how_it_works.html" %}
 {% include "components/_ui_style_root_end.html" %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('plugin_static.serve_plugin_static', plugin_name='emergency_operations_monitoring', filename='js/how_it_works.js') }}?v=3" nonce="{{ csp_nonce() }}" defer></script>
 {% endblock %}

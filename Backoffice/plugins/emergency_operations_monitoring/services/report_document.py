@@ -185,8 +185,11 @@ def _sector_token(sector: dict, index: int) -> str:
     raw = sector.get("id")
     if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
         return str(raw)
-    if isinstance(raw, str) and raw.isdigit() and int(raw) > 0:
-        return str(int(raw))
+    from plugins.emergency_operations_monitoring.services.parsing import as_positive_int
+
+    number = as_positive_int(raw) if isinstance(raw, str) else None
+    if number is not None:
+        return str(number)
     return str(index + 1)
 
 

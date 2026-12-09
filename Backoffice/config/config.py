@@ -977,9 +977,10 @@ class Config:
         MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024
 
     # Upload malware scanning (SEC-2). Read by app/utils/files/file_scanning.py.
-    # FILE_SCANNER_TYPE: none | clamav | virustotal | cloud. With 'none' (default) every upload is
-    # REJECTED unless fail-open applies: FILE_SCANNER_FAIL_OPEN unset => fail-open only in DEBUG
-    # (and under FLASK_CONFIG=testing so fixtures can upload); set it to true/false to force.
+    # FILE_SCANNER_TYPE: none | clamav | virustotal | cloud. 'none' (default) does not scan and
+    # does not block uploads, unless FILE_SCANNER_FAIL_OPEN=false. When a scanner is configured,
+    # a scanner error fails open only in DEBUG (and under FLASK_CONFIG=testing) unless
+    # FILE_SCANNER_FAIL_OPEN is set true/false to force it.
     FILE_SCANNER_TYPE = (os.environ.get('FILE_SCANNER_TYPE') or 'none').strip().lower() or 'none'
     _file_scanner_fail_open_env = (os.environ.get('FILE_SCANNER_FAIL_OPEN') or '').strip()
     if _file_scanner_fail_open_env:

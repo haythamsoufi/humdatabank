@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 _fail_open_warned = False
+_scanner_disabled_logged = False
 
 
 class FileScanError(RuntimeError):
@@ -61,6 +62,25 @@ class FileScanner:
             "UNSCANNED whenever the file scanner is disabled, misconfigured or unreachable. "
             "Unset FILE_SCANNER_FAIL_OPEN (fail-closed) unless this is an accepted risk."
         )
+
+    @staticmethod
+    def _allow_disabled_scanner() -> Dict[str, any]:
+        """Accept an upload because no malware scanner is configured."""
+        global _scanner_disabled_logged
+        if not _scanner_disabled_logged:
+            _scanner_disabled_logged = True
+            logger.info(
+                "File scanner is not configured (FILE_SCANNER_TYPE=none); "
+                "uploads are accepted without a malware scan."
+            )
+        return {
+            'clean': False,
+            'infected': None,
+            'threats': [],
+            'scanner': 'none',
+            'error': 'File scanner disabled',
+            'fail_open': True,
+        }
 
     @staticmethod
     def _handle_failure(scanner: str, message: str, fail_open: bool) -> Dict[str, any]:
@@ -120,9 +140,12 @@ class FileScanner:
 
         try:
             if scanner_type == 'none' or not scanner_type:
-                # When scanner is explicitly disabled, apply the configured fail-open policy.
-                # Callers that set FILE_SCANNER_FAIL_OPEN=False expect FileScanError to be raised.
-                return FileScanner._handle_failure('none', 'File scanner disabled', fail_open)
+                # No scanner is configured. Accept the upload. FILE_SCANNER_FAIL_OPEN=false
+                # is the explicit opt-in to reject instead.
+                explicit = current_app.config.get('FILE_SCANNER_FAIL_OPEN')
+                if explicit is not None and str(explicit).lower() not in ('true', '1', 'yes'):
+                    return FileScanner._handle_failure('none', 'File scanner disabled', False)
+                return FileScanner._allow_disabled_scanner()
             if scanner_type == 'clamav':
                 return FileScanner._scan_with_clamav(file_storage, fail_open)
             if scanner_type == 'virustotal':
@@ -394,9 +417,11 @@ def check_upload_safe(file_storage: FileStorage, *, label: Optional[str] = None)
     """Scan an upload and return a user-facing rejection message, or ``None`` when it may proceed.
 
     Single entry point for every upload route (AI documents, content management, guidance
-    documents, ...). Never raises: scanner failures follow the fail-open/fail-closed policy
-    (closed outside DEBUG unless ``FILE_SCANNER_FAIL_OPEN`` is explicitly enabled), infected or
-    indeterminate results are rejected. The stream is rewound afterwards.
+    documents, ...). Never raises. With no scanner configured (``FILE_SCANNER_TYPE=none``)
+    the upload is accepted unless ``FILE_SCANNER_FAIL_OPEN`` is explicitly false. A configured
+    scanner that errors follows the fail-open/fail-closed policy (closed outside DEBUG unless
+    ``FILE_SCANNER_FAIL_OPEN`` is explicitly enabled). Infected or indeterminate results are
+    rejected. The stream is rewound afterwards.
     """
     name = label or getattr(file_storage, 'filename', None) or 'file'
     try:
@@ -409,7 +434,8 @@ def check_upload_safe(file_storage: FileStorage, *, label: Optional[str] = None)
         return "The file could not be scanned for malware, so the upload was rejected."
 
     if result.get('fail_open'):
-        logger.warning("Upload '%s' accepted unscanned (fail-open): %s", name, result.get('error'))
+        if result.get('scanner') != 'none':
+            logger.warning("Upload '%s' accepted unscanned (fail-open): %s", name, result.get('error'))
         return None
     if result.get('infected'):
         threats = ', '.join(str(t) for t in (result.get('threats') or [])) or 'unknown threat'

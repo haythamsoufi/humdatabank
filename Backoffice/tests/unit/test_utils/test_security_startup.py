@@ -24,7 +24,8 @@ STRONG = "s" * 48
 
 def _run_config(env_overrides, snippet, *, unset=()):
     env = {k: v for k, v in os.environ.items() if k not in unset and k != "FLASK_CONFIG"}
-    env.update({"SECRET_KEY": STRONG, "PYTHONPATH": BACKOFFICE_DIR})
+    # A developer's local .env (FLASK_CONFIG=development) must not leak into these subprocesses.
+    env.update({"SECRET_KEY": STRONG, "PYTHONPATH": BACKOFFICE_DIR, "PYTHON_DOTENV_DISABLED": "1"})
     env.update(env_overrides)
     return subprocess.run(
         [sys.executable, "-c", snippet], cwd=BACKOFFICE_DIR, env=env, capture_output=True, text=True, timeout=120,
@@ -289,6 +290,11 @@ class TestDetectWorkerCount:
     def test_gunicorn_without_env_uses_conf_default(self, monkeypatch):
         monkeypatch.setenv("SERVER_SOFTWARE", "gunicorn/22.0")
         assert detect_worker_count() == security_startup._GUNICORN_CONF_DEFAULT_WORKERS
+
+    def test_dev_server_ignores_inherited_worker_env(self, monkeypatch):
+        monkeypatch.setenv("GUNICORN_WORKERS", "4")
+        monkeypatch.setattr(security_startup.sys, "argv", ["run.py"])
+        assert detect_worker_count() == 1
 
     def test_garbage_value_is_ignored(self, monkeypatch):
         monkeypatch.setenv("GUNICORN_WORKERS", "lots")

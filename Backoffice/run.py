@@ -63,7 +63,61 @@ elif _should_use_gevent() and _running_from_flask_cli():
         "(and ensure `gevent-websocket` is installed)."
     )
 
-from app import create_app
+def _parse_bool_env(value: str | None, default: bool = False) -> bool:
+    """Parse env as boolean. Only 'true' and 'false' accepted (case-insensitive)."""
+    if value is None or str(value).strip() == "":
+        return default
+    normalized = value.strip().lower()
+    if normalized == "true":
+        return True
+    if normalized == "false":
+        return False
+    return default
+
+
+def _resolve_debug() -> bool:
+    """Whether `python run.py` runs in Flask debug mode (needs .env already loaded)."""
+    debug_env = os.environ.get("FLASK_DEBUG")
+    if debug_env is not None:
+        return _parse_bool_env(debug_env, default=False)
+    # Only enable debug when FLASK_CONFIG is *explicitly* set to a development
+    # value. An absent or empty FLASK_CONFIG must NOT silently enable the
+    # Werkzeug interactive debugger (which allows arbitrary code execution).
+    return os.environ.get("FLASK_CONFIG", "").lower() in ("development",)
+
+
+def _use_dev_reloader(enabled_debug: bool) -> bool:
+    """Whether to enable Werkzeug's stat reloader in the Flask dev server."""
+    if not enabled_debug:
+        return False
+    env = os.environ.get("FLASK_USE_RELOADER")
+    if env is not None:
+        return _parse_bool_env(env, default=True)
+    return True
+
+
+def _is_reloader_supervisor() -> bool:
+    """True in the Werkzeug reloader *parent* of ``python run.py``.
+
+    That process only binds the socket and respawns the child on file changes; the
+    child (WERKZEUG_RUN_MAIN=true) builds the app and serves every request. Building
+    the full app in the parent as well doubled startup time for no benefit, so the
+    parent skips ``create_app``.
+    """
+    if __name__ != "__main__":
+        return False
+    if os.environ.get("WERKZEUG_RUN_MAIN") == "true" or _should_use_gevent():
+        return False
+    import config.config  # noqa: F401  (loads .env so FLASK_DEBUG / FLASK_CONFIG are visible)
+
+    return _use_dev_reloader(_resolve_debug())
+
+
+def _supervisor_wsgi(environ, start_response):
+    """Placeholder WSGI app for the reloader parent; it never receives traffic."""
+    start_response("503 Service Unavailable", [("Content-Type", "text/plain")])
+    return [b"Reloader supervisor process does not serve requests."]
+
 
 # Create the Flask app instance
 # Use FLASK_CONFIG from environment (loaded via config) to select config;
@@ -73,23 +127,20 @@ from app import create_app
 # points Babel at Backoffice/translations (absolute path). Docker/Azure may symlink
 # /app/translations to a persistent share via entrypoint.sh; override locally with
 # BACKOFFICE_TRANSLATIONS_DIR if needed.
-app = create_app(os.getenv('FLASK_CONFIG'))
+if _is_reloader_supervisor():
+    app = None
+else:
+    from app import create_app
+
+    app = create_app(os.getenv('FLASK_CONFIG'))
 
 # Logging configuration is now handled centrally in app/__init__.py
 # Custom Flask CLI commands are registered in app/cli_commands/cli.py via create_app.
 
 
 if __name__ == '__main__':
-    def _parse_bool_env(value: str | None, default: bool = False) -> bool:
-        """Parse env as boolean. Only 'true' and 'false' accepted (case-insensitive)."""
-        if value is None or str(value).strip() == "":
-            return default
-        normalized = value.strip().lower()
-        if normalized == "true":
-            return True
-        if normalized == "false":
-            return False
-        return default
+    # In the reloader supervisor there is no app (and no app logger) yet.
+    _log = app.logger if app is not None else logging.getLogger("run")
 
     # Prefer Flask CLI for development:
     #   python -m flask --app run --debug run
@@ -111,7 +162,7 @@ if __name__ == '__main__':
     # reloader child must re-bind after a restart.
     if should_guard_existing_server() and port_has_listener(host, port):
         msg = occupied_server_message(host, port)
-        app.logger.error(msg)
+        _log.error(msg)
         raise SystemExit(msg)
 
     if not port_env and should_guard_existing_server():
@@ -119,25 +170,9 @@ if __name__ == '__main__':
         # because another Flask is listening — that case already exited above.
         port = find_available_port(host, port)
 
-    debug_env = os.environ.get("FLASK_DEBUG")
-    if debug_env is not None:
-        debug = _parse_bool_env(debug_env, default=False)
-    else:
-        # Only enable debug when FLASK_CONFIG is *explicitly* set to a development
-        # value. An absent or empty FLASK_CONFIG must NOT silently enable the
-        # Werkzeug interactive debugger (which allows arbitrary code execution).
-        debug = os.environ.get("FLASK_CONFIG", "").lower() in ("development",)
+    debug = _resolve_debug()
 
     threaded = _parse_bool_env(os.environ.get("FLASK_THREADED"), default=True)
-
-    def _use_dev_reloader(enabled_debug: bool) -> bool:
-        """Whether to enable Werkzeug's stat reloader in the Flask dev server."""
-        if not enabled_debug:
-            return False
-        env = os.environ.get("FLASK_USE_RELOADER")
-        if env is not None:
-            return _parse_bool_env(env, default=True)
-        return True
 
     use_reloader = _use_dev_reloader(debug)
 
@@ -186,8 +221,8 @@ if __name__ == '__main__':
         _install_windows_reloader_socket_error_filter()
 
     if os.environ.get("FLASK_CONFIG", "").lower() == "production":
-        app.logger.warning("FLASK_CONFIG=production but running via `python run.py`.")
-        app.logger.warning("For production/Azure, prefer Gunicorn (see `config/gunicorn.conf.py` and `entrypoint.sh`).")
+        _log.warning("FLASK_CONFIG=production but running via `python run.py`.")
+        _log.warning("For production/Azure, prefer Gunicorn (see `config/gunicorn.conf.py` and `entrypoint.sh`).")
 
     # Explicit opt-in for gevent (useful for WebSocket debugging on Windows).
     if _should_use_gevent():
@@ -240,11 +275,11 @@ if __name__ == '__main__':
     # We pass exclude_patterns to the reloader to skip these noisy paths.
     use_stat_reloader = os.name == "nt"
     if debug and not use_reloader:
-        app.logger.info(
+        _log.info(
             "Flask auto-reloader disabled (FLASK_USE_RELOADER=false). "
             "Useful on Windows while running P&B report builds."
         )
-    app.logger.debug(
+    _log.debug(
         f"Starting Flask dev server on {host}:{port} "
         f"(debug={debug}, threaded={threaded}, use_reloader={use_reloader})"
     )
@@ -281,7 +316,24 @@ if __name__ == '__main__':
     except Exception:
         pass
 
-    if use_stat_reloader:
+    if app is None:
+        # Reloader supervisor: bind the socket, print the banner and spawn the child
+        # (which re-runs this file with WERKZEUG_RUN_MAIN=true and builds the real app).
+        from flask import cli as _flask_cli
+        from werkzeug.serving import run_simple
+
+        _flask_cli.show_server_banner(debug, "app")
+        run_simple(
+            host,
+            port,
+            _supervisor_wsgi,
+            use_reloader=True,
+            use_debugger=debug,
+            threaded=threaded,
+            reloader_type="stat" if use_stat_reloader else "auto",
+            exclude_patterns=_exclude_patterns,
+        )
+    elif use_stat_reloader:
         app.run(
             debug=debug,
             host=host,

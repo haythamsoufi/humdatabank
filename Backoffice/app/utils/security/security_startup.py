@@ -43,8 +43,21 @@ def _running_under_gunicorn() -> bool:
     return software.lower().startswith("gunicorn") or "gunicorn" in os.path.basename(sys.argv[0] or "")
 
 
+def _running_under_dev_server() -> bool:
+    """True for ``python run.py`` (Werkzeug dev server, incl. its reloader child).
+
+    These are always a single serving process, so a stray ``GUNICORN_WORKERS`` /
+    ``WEB_CONCURRENCY`` inherited from the shell must not trigger multi-worker warnings.
+    """
+    if _running_under_gunicorn():
+        return False
+    return os.path.basename(sys.argv[0] or "").lower() == "run.py"
+
+
 def detect_worker_count() -> int:
     """Best-effort number of web workers sharing this deployment (never below 1)."""
+    if _running_under_dev_server():
+        return 1
     for name in ("GUNICORN_WORKERS", "WEB_CONCURRENCY"):
         raw = (os.environ.get(name) or "").strip().lower()
         if not raw:

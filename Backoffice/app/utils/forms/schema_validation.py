@@ -2,10 +2,34 @@
 
 import json
 import logging
+import sys
 from typing import Dict, Any, List, Optional, Union
+
+
+def _import_jsonschema_without_format_extras():
+    """Import jsonschema, skipping its optional ``rfc3987_syntax`` format helper.
+
+    ``jsonschema._format`` imports ``rfc3987_syntax`` when it happens to be installed
+    (pulled in by ``jsonschema[format-nongpl]``, e.g. via Jupyter). That package compiles
+    ~40 lark grammars at import time and adds several seconds to every app boot. We never
+    pass a ``format_checker``, so the URI/IRI format validators it registers are unused.
+    Blocking it only for the duration of the import keeps it importable elsewhere.
+    """
+    blocked = "rfc3987_syntax"
+    already_loaded = blocked in sys.modules
+    if not already_loaded:
+        sys.modules[blocked] = None  # makes `import rfc3987_syntax` raise ImportError
+    try:
+        from jsonschema import validate, ValidationError, SchemaError
+        from jsonschema.validators import validator_for
+    finally:
+        if not already_loaded and sys.modules.get(blocked, ...) is None:
+            del sys.modules[blocked]
+    return validate, ValidationError, SchemaError, validator_for
+
+
 try:
-    from jsonschema import validate, ValidationError, SchemaError
-    from jsonschema.validators import validator_for
+    validate, ValidationError, SchemaError, validator_for = _import_jsonschema_without_format_extras()
     JSONSCHEMA_AVAILABLE = True
 except Exception as e:  # ModuleNotFoundError or other import issues
     logging.getLogger(__name__).debug("jsonschema not available: %s", e)

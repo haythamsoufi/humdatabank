@@ -5,7 +5,15 @@ from datetime import timedelta
 from dotenv import load_dotenv
 
 # Bootstrap logging for config module (runs before app init)
-logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="%(message)s")
+# The handler is tagged so DebugManager.configure_logging() can drop it once the app's
+# own (timestamped) root handler is installed; otherwise every record that propagates to
+# the root logger (werkzeug, apscheduler, ...) is printed twice, once unformatted.
+if not logging.getLogger().handlers:
+    _bootstrap_handler = logging.StreamHandler(sys.stderr)
+    _bootstrap_handler.setFormatter(logging.Formatter("%(message)s"))
+    _bootstrap_handler._hdb_bootstrap_logging_handler = True
+    logging.getLogger().addHandler(_bootstrap_handler)
+    logging.getLogger().setLevel(logging.WARNING)
 _config_logger = logging.getLogger(__name__)
 
 # Load environment variables from .env file(s)

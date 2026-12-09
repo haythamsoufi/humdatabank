@@ -38,6 +38,17 @@ def create_app(config_name=None):
     app.config.from_object(config_class)
     app.config['FLASK_CONFIG'] = selected_config_name
 
+    # Configure logging first so every startup message (security findings, Compress, CORS, ...)
+    # goes through the same timestamped handler instead of Flask's bare default handler.
+    from app.services.monitoring.debug import debug_manager
+    verbose_debug = bool(app.config.get("VERBOSE_FORM_DEBUG", False)) or (
+        str(app.config.get("LOG_MODE") or "").strip().lower() == "debug"
+    )
+    debug_manager.configure_logging(app, verbose_debug)
+
+    from app.runtime.logging_config import configure_access_log_filters
+    configure_access_log_filters(app)
+
     from app.utils.security.security_startup import validate_security_settings
     validate_security_settings(app)
 
@@ -106,15 +117,6 @@ def create_app(config_name=None):
     app.config['SESSION_COOKIE_SECURE'] = Config.SESSION_COOKIE_SECURE
     app.config['SESSION_COOKIE_HTTPONLY'] = Config.SESSION_COOKIE_HTTPONLY
     app.config['SESSION_COOKIE_SAMESITE'] = Config.SESSION_COOKIE_SAMESITE
-
-    from app.services.monitoring.debug import debug_manager
-    verbose_debug = bool(app.config.get("VERBOSE_FORM_DEBUG", False)) or (
-        str(app.config.get("LOG_MODE") or "").strip().lower() == "debug"
-    )
-    debug_manager.configure_logging(app, verbose_debug)
-
-    from app.runtime.logging_config import configure_access_log_filters
-    configure_access_log_filters(app)
 
     # OPS-5: JSON logs (LOG_FORMAT=json) + Azure Monitor / Sentry, all env-gated and non-fatal.
     from app.runtime.observability import init_observability

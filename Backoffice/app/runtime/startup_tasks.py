@@ -71,7 +71,8 @@ def deferred_rbac_seed(app, selected_config_name, is_reloader):
         try:
             with app.app_context():
                 last_err = None
-                for attempt in range(1, 6):
+                max_attempts = 5
+                for attempt in range(1, max_attempts + 1):
                     try:
                         with db.engine.connect() as conn:
                             conn.execute(db.text("SELECT 1"))
@@ -79,7 +80,7 @@ def deferred_rbac_seed(app, selected_config_name, is_reloader):
                         break
                     except Exception as e:
                         last_err = e
-                        if attempt < 6:
+                        if attempt < max_attempts:
                             _time.sleep(min(2**attempt, 15))
                 if last_err is not None:
                     raise last_err

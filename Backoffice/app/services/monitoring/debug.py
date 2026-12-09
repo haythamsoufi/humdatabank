@@ -72,13 +72,6 @@ class DebugManager:
             '[%(asctime)s] %(levelname)s in %(name)s: %(message)s',
         )
 
-        if self.verbose_debug:
-            app.logger.info("Terminal logging: DEBUG enabled (LOG_MODE=debug / LOG_LEVEL=DEBUG)")
-        elif log_level <= logging.INFO:
-            app.logger.info("Terminal logging: INFO enabled (LOG_MODE=normal / LOG_LEVEL=INFO)")
-        else:
-            app.logger.info("Terminal logging: quiet mode enabled (LOG_MODE=quiet / LOG_LEVEL>=WARNING)")
-
         managed_handler_attr = "_hdb_managed_logging_handler"
 
         def _mark_managed(handler):
@@ -168,10 +161,25 @@ class DebugManager:
         else:
             app.application_log_file_path = None
 
+        # Emit after the handlers exist so the line is timestamped like every other record.
+        if self.verbose_debug:
+            app.logger.info("Terminal logging: DEBUG enabled (LOG_MODE=debug / LOG_LEVEL=DEBUG)")
+        elif log_level <= logging.INFO:
+            app.logger.info("Terminal logging: INFO enabled (LOG_MODE=normal / LOG_LEVEL=INFO)")
+        else:
+            app.logger.info("Terminal logging: quiet mode enabled (LOG_MODE=quiet / LOG_LEVEL>=WARNING)")
+
         # Configure root logger
         root_logger = logging.getLogger()
         root_logger.setLevel(log_level)
         _clear_managed_handlers(root_logger)
+
+        if log_to_stdout:
+            # Drop the unformatted bootstrap handler installed by config/config.py; the
+            # formatted stdout handler below replaces it (avoids duplicate console lines).
+            for handler in list(root_logger.handlers):
+                if getattr(handler, "_hdb_bootstrap_logging_handler", False):
+                    root_logger.removeHandler(handler)
 
         # Third-party libraries such as APScheduler log through the root logger.
         # Give them the same format as app logs instead of Python's raw fallback.

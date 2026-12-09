@@ -4,48 +4,48 @@
 Flask==3.1.3
 Flask-SQLAlchemy==3.1.1
 Flask-Login==0.6.3
-Flask-Migrate==4.0.5
+Flask-Migrate==4.1.0
 Flask-Mail==0.10.0
-Flask-WTF==1.2.1
-Flask-Cors==6.0.2
+Flask-WTF==1.3.0
+Flask-Cors==6.0.5
 Flask-Babel==4.0.0
 Babel==2.17.0                   # pinned explicitly (Flask-Babel only asks for >=2.12): pybabel generates the committed translations/ catalog (Generated-By: Babel 2.17.0), so an unpinned bump rewrites every .po header
-Flask-Compress==1.14
+Flask-Compress==1.26
 Flask-Limiter==3.5.0
 flask-sock==0.7.0
 Werkzeug==3.1.9                # was 3.1.7 — CVE-2026-102598 (safe_join Windows device names)
 polib==1.2.0
-filelock==4.2.1                # was 3.20.3 — CVE-2026-112909/112910; cross-process PO file write locking (prevents Gunicorn race conditions)
-APScheduler==3.10.4
-python-dotenv==1.2.3                # was 1.0.0 - CVE-2026-12112 (symlink following in set_key)
+filelock==4.3.3                # was 3.20.3 — CVE-2026-112909/112910; cross-process PO file write locking (prevents Gunicorn race conditions)
+APScheduler==3.11.3
+python-dotenv==1.2.4                # was 1.0.0 - CVE-2026-12112 (symlink following in set_key)
 psutil==5.9.8
-email_validator==2.2.0
-alembic==1.15.2
-psycopg2-binary==2.9.10
+email_validator==2.4.0
+alembic==1.20.1
+psycopg2-binary==2.9.13
 PyMuPDF==1.25.5
 Pillow==13.0.0                  # was 12.3.0 — Pillow 13 security release (CVE-2026-96639 and related)
-openpyxl==3.1.2
+openpyxl==3.1.5
 pandas==2.2.3
 # XlsxWriter and reportlab removed (OPS-16): no import/engine reference anywhere in app/, plugins/, config/, scripts/, tests/.
 user-agents==2.2.0
 weasyprint==70.0                # was 69.0 — CVE-2026-55073 (EPS rendering / URL fetcher bypass)
-requests==2.33.0                # was 2.32.3 — CVE-2024-47081, CVE-2026-25645
+requests==2.34.2                # was 2.32.3 — CVE-2024-47081, CVE-2026-25645
 PyJWT==2.15.1                   # was 2.14.0 — CVE-2026-101918 (pip-audit); 2.14.0 was 2.13.0 — CVE-2026-102274
-google-auth==2.40.3
-google-auth-oauthlib==1.2.3
-google-auth-httplib2==0.2.0
+google-auth==2.63.3
+google-auth-oauthlib==1.5.0
+google-auth-httplib2==0.4.4
 # AI Chatbot Services
 openai==1.109.1
 # google-generativeai removed (OPS-16/SEC-18): deprecated upstream and never imported in app/, plugins/, config/, scripts/, tests/.
 # Security Dependencies
 bleach==6.4.0                   # was 6.2.0 — GHSA-gj48-438w-jh9v (formaction URI sanitization)
-jsonschema==4.25.1
+jsonschema==4.26.0
 # WSGI Servers (waitress removed, OPS-16: never imported; production = gunicorn, opt-in WS debugging = gevent)
 gunicorn==23.0.0
 gevent==25.9.1
 gevent-websocket==0.10.1
 # Azure-specific dependencies
-azure-storage-blob==12.27.1
+azure-storage-blob==12.31.1
 # NOTE: opencensus-ext-azure and opencensus-ext-flask have been removed.
 # The opencensus project is deprecated and opencensus-ext-flask caps Flask < 3.0.
 # Azure Monitor telemetry on Flask 3.x (OPS-5): initialised only when APPLICATIONINSIGHTS_CONNECTION_STRING
@@ -55,19 +55,19 @@ azure-monitor-opentelemetry==1.8.12
 # torch is intentionally not listed: Dockerfile/CI install the CPU wheel first from the PyTorch CPU index
 # (pinning it here would pull CUDA wheels). Pin it there once a version is chosen.
 # API Documentation
-PyYAML==6.0.3
+PyYAML==6.0.4
 
 # ==================== AI/RAG System Dependencies ====================
 # Vector database and embeddings
-pgvector==0.2.5
+pgvector==0.5.1
 # sentence-transformers 2.x/3.x/4.x all cap at transformers<5.0.0.
 # sentence-transformers 5.x lifts that cap to transformers<6.0.0, making
 # the transformers 5.x upgrade possible. Both must be upgraded together.
 # CVE-2026-1839 has no fix in any 4.x release; 5.0.0 is the minimum stable fix.
 # CVE-2026-68770 is fixed in 5.6.0. Stay on 5.6.x so transformers stays <6.
 sentence-transformers==5.6.1    # was 5.4.0 — CVE-2026-68770 (pip-audit); 5.4.0 was 2.7.0
-transformers==5.10.0            # was 5.5.0 — CVE-2026-9856 path traversal in save_pretrained (min fix: 5.10.0)
-tiktoken==0.11.0
+transformers==5.26.0            # was 5.5.0 — CVE-2026-9856 path traversal in save_pretrained (min fix: 5.10.0)
+tiktoken==0.14.0
 
 # Document processing
 # unstructured removed: unused, CVE-2026-71428; 0.24.0 needs psutil>=7.2.2 + spacy/numba.
@@ -79,9 +79,9 @@ cairosvg==2.9.1
 matplotlib==3.11.2
 argon2-cffi==23.1.0
 
-markdown==3.10
-beautifulsoup4==4.14.3
-lxml==6.1.3                         # was 6.0.2 - CVE XXE via iterparse() default config
+markdown==3.11.4
+beautifulsoup4==4.15.0
+lxml==6.2.1                         # was 6.0.2 - CVE XXE via iterparse() default config
 defusedxml==0.7.1                   # hardened XML parse for user-uploaded OOXML (UPR)
 
 # Performance and caching

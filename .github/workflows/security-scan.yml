@@ -90,7 +90,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install Bandit (same pin as Backoffice/requirements-dev.txt)
-        run: pip install "bandit[toml]==1.8.6"
+        run: pip install "bandit[toml]==1.9.4"
 
       - name: Bandit report (JSON, medium and above)
         run: bandit -c pyproject.toml -r Backoffice/app -ll -f json -o bandit-results.json --exit-zero

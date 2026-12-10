@@ -35,7 +35,13 @@ from app.utils.security.rate_limiting import api_rate_limit
 from app import db
 
 # Import utility functions
-from app.utils.api.api_helpers import json_response, json_data_response, api_error, extract_numeric_value
+from app.utils.api.api_helpers import (
+    MAX_PER_PAGE,
+    json_response,
+    json_data_response,
+    api_error,
+    extract_numeric_value,
+)
 from app.utils.api.api_percentage import orm_item_is_percentage, scale_percentage_rows
 from app.utils.api.api_serialization import (
     format_country_info,
@@ -1235,6 +1241,35 @@ def _build_star_data_response(
 _build_star_tables_response = _build_star_data_response
 
 
+# One Power Query request for a template or assignment. Matches the session
+# unpaginated ceiling (MAX_USER_AUTH_ROWS). Other endpoints stay at MAX_PER_PAGE.
+SCOPED_DATA_MAX_PER_PAGE = 50_000
+
+
+def data_list_per_page_cap(
+    *,
+    scoped_extract: bool,
+    key_authenticated: bool,
+    public_data_access: bool,
+    configured_key_cap: int,
+) -> int:
+    """Page-size ceiling for GET /api/v1/data.
+
+    A key call filtered by template_id or assignment_id may return one page of up to
+    ``SCOPED_DATA_MAX_PER_PAGE`` rows. An operator who sets ``API_KEY_MAX_PER_PAGE``
+    below the global default still clamps this call. Unscoped key calls use that
+    configured cap. Public calls stay at ``PUBLIC_DATA_MAX_PER_PAGE``.
+    """
+    if public_data_access:
+        return PUBLIC_DATA_MAX_PER_PAGE
+    if key_authenticated:
+        cap = max(1, int(configured_key_cap))
+        if scoped_extract and cap >= MAX_PER_PAGE:
+            return SCOPED_DATA_MAX_PER_PAGE
+        return cap
+    return MAX_PER_PAGE
+
+
 @api_bp.route('/data', methods=['GET'])
 @api_capability(DATA_READ, scope_aware=True)
 @api_rate_limit()
@@ -1257,7 +1292,11 @@ def get_all_data():
           item_type accepts legacy indicator/question and data types (number, yesno, ...).
           linked=true keeps rows whose field is linked to a standard indicator. type and form_item_type
           still report indicator/question; data_type is the canonical field type.
-        - date_from, date_to, sort, order, page, per_page
+        - date_from, date_to, sort, order, page, per_page.
+          Key calls paginate (default 20). Unscoped per_page is capped at API_KEY_MAX_PER_PAGE
+          (10000). template_id or assignment_id may use per_page up to 50000 unless
+          API_KEY_MAX_PER_PAGE is set lower. Public calls stay at 5000. A session that
+          omits per_page receives up to 50000 rows.
         - related: scope of related form_items ('page' or 'all'); default 'page'
         - layout: ``flat`` (default) or ``star`` (dimensional tables for BI)
         - include_dynamic / include_repeat: default true; pass ``false`` to omit extended arrays
@@ -1502,15 +1541,21 @@ def get_all_data():
         key_authenticated = api_key_record is not None
         should_paginate = elevated_access or public_data_access or key_authenticated
 
-        # Validate and sanitize parameters
+        # Validate and sanitize parameters.
+        # A template or assignment scope may fill one page up to SCOPED_DATA_MAX_PER_PAGE
+        # so Power Query can take the whole template without paging. Unscoped key calls
+        # stay at API_KEY_MAX_PER_PAGE. Public calls stay at PUBLIC_DATA_MAX_PER_PAGE.
         if should_paginate:
-            validated_params = validate_data_endpoint_params(request.args)
+            scoped_extract = template_id is not None or bool(assignment_ids)
+            page_cap = data_list_per_page_cap(
+                scoped_extract=scoped_extract,
+                key_authenticated=key_authenticated,
+                public_data_access=public_data_access,
+                configured_key_cap=api_key_max_per_page() if key_authenticated else MAX_PER_PAGE,
+            )
+            validated_params = validate_data_endpoint_params(request.args, max_per_page=page_cap)
             page = validated_params['page']
             per_page = validated_params['per_page']
-            if public_data_access:
-                per_page = min(int(per_page), PUBLIC_DATA_MAX_PER_PAGE)
-            elif key_authenticated:
-                per_page = min(int(per_page), api_key_max_per_page())
         else:
             page = 1
             per_page = None

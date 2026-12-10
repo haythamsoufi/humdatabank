@@ -178,12 +178,16 @@ def get_sort_params(request_args, default_sort='submitted_at', default_order='de
     return sort_field, sort_order, valid_sort_fields.get(sort_field)
 
 
-def validate_data_endpoint_params(request_args):
+def validate_data_endpoint_params(request_args, max_per_page=None):
     """
     Validate and sanitize query parameters for data endpoints.
 
     SECURITY: Validates all input parameters to prevent injection and DoS attacks.
+
+    ``max_per_page`` overrides the global ``MAX_PER_PAGE`` for this call. GET /api/v1/data
+    uses a higher ceiling when the request is scoped to a template or assignment.
     """
+    page_cap = MAX_PER_PAGE if max_per_page is None else max(1, int(max_per_page))
     # Validate pagination with error handling
     try:
         page = request_args.get('page', 1, type=int)
@@ -197,7 +201,7 @@ def validate_data_endpoint_params(request_args):
         per_page = request_args.get('per_page', 20, type=int)
         if per_page is None or per_page < 1:
             per_page = 20
-        per_page = min(max(1, int(per_page)), MAX_PER_PAGE)
+        per_page = min(max(1, int(per_page)), page_cap)
     except (ValueError, TypeError):
         per_page = 20
 

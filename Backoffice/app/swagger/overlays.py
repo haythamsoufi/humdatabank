@@ -288,7 +288,10 @@ def operation_overlays() -> Dict[str, dict]:
             ],
             "description_extra": (
                 "Unauthenticated calls are allowed only when scoped filters are present, and then "
-                "only privacy=public items are returned (pagination required). "
+                "only privacy=public items are returned (pagination required, 5000 rows per page). "
+                "Key calls paginate. Unscoped `per_page` is capped at API_KEY_MAX_PER_PAGE (10000). "
+                "`template_id` or `assignment_id` may set `per_page` up to 50000 so one request can "
+                "return a whole template, unless API_KEY_MAX_PER_PAGE is set lower. "
                 "`include_dimensions` defaults to true for authenticated callers and false for public callers. "
                 "fact_form_values in the star layout includes static, dynamic, and repeat rows."
             ),

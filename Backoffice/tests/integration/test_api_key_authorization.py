@@ -402,8 +402,31 @@ def test_per_page_is_clamped_for_key_requests(app, client, db_session, world):
         assert _get(client, "/api/v1/submissions?per_page=100000", key).get_json()["per_page"] == 7
         assert _get(client, "/api/v1/templates?per_page=100000", key).get_json()["per_page"] == 7
         assert _get(client, "/api/v1/data?per_page=100000", key).get_json()["per_page"] == 7
+        # A lowered key cap still applies when the call names a template.
+        scoped = _get(client, "/api/v1/data?template_id=33&per_page=50000", key).get_json()
+        assert scoped["per_page"] == 7
     finally:
         app.config.pop("API_KEY_MAX_PER_PAGE", None)
+
+
+def test_scoped_data_extract_accepts_one_template_page(client, db_session, world):
+    from app.models.assignments import AssignmentEntityStatus
+
+    key = _key(db_session, _caps(DATA_READ))
+    by_template = _get(client, f"/api/v1/data?template_id={world['t1']}&per_page=50000", key).get_json()
+    assert by_template["per_page"] == 50_000
+    above_cap = _get(client, f"/api/v1/data?template_id={world['t1']}&per_page=80000", key).get_json()
+    assert above_cap["per_page"] == 50_000
+    unscoped = _get(client, "/api/v1/data?per_page=50000", key).get_json()
+    assert unscoped["per_page"] == 10_000
+    assignment_id = db_session.get(AssignmentEntityStatus, world["aes1"]).assigned_form_id
+    by_assignment = _get(
+        client, f"/api/v1/data?assignment_id={assignment_id}&per_page=50000", key
+    ).get_json()
+    assert by_assignment["per_page"] == 50_000
+    public = client.get(f"/api/v1/data?template_id={world['t1']}&per_page=50000")
+    assert public.status_code == 200
+    assert public.get_json()["per_page"] == 5_000
 
 
 def test_users_and_lists_have_a_low_hard_cap(client, db_session, world):

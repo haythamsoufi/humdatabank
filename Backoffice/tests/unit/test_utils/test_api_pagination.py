@@ -21,6 +21,8 @@ from app.utils.api.api_pagination import (
     fetch_paginated_rows,
 )
 from app.utils.api.api_helpers import MAX_PER_PAGE, DEFAULT_PER_PAGE, DEFAULT_PAGE
+from app.routes.api.data import SCOPED_DATA_MAX_PER_PAGE, data_list_per_page_cap
+from app.services.security.public_data_access import PUBLIC_DATA_MAX_PER_PAGE
 
 
 # ---------------------------------------------------------------------------
@@ -326,6 +328,16 @@ class TestValidateDataEndpointParams:
         result = validate_data_endpoint_params(args)
         assert result['per_page'] == MAX_PER_PAGE
 
+    def test_per_page_cap_can_be_raised_for_one_call(self):
+        args = ImmutableMultiDict([('per_page', '50000')])
+        result = validate_data_endpoint_params(args, max_per_page=50_000)
+        assert result['per_page'] == 50_000
+
+    def test_per_page_still_clamps_to_the_call_cap(self):
+        args = ImmutableMultiDict([('per_page', '80000')])
+        result = validate_data_endpoint_params(args, max_per_page=50_000)
+        assert result['per_page'] == 50_000
+
     def test_per_page_zero_uses_default_20(self):
         args = ImmutableMultiDict([('per_page', '0')])
         result = validate_data_endpoint_params(args)
@@ -340,6 +352,46 @@ class TestValidateDataEndpointParams:
         args = ImmutableMultiDict([('per_page', 'nope')])
         result = validate_data_endpoint_params(args)
         assert result['per_page'] == 20
+
+
+# ---------------------------------------------------------------------------
+# GET /api/v1/data page cap
+# ---------------------------------------------------------------------------
+
+@pytest.mark.unit
+class TestDataListPerPageCap:
+    def test_scoped_key_can_take_one_template_page(self):
+        assert data_list_per_page_cap(
+            scoped_extract=True,
+            key_authenticated=True,
+            public_data_access=False,
+            configured_key_cap=MAX_PER_PAGE,
+        ) == SCOPED_DATA_MAX_PER_PAGE
+
+    def test_unscoped_key_stays_at_the_configured_cap(self):
+        assert data_list_per_page_cap(
+            scoped_extract=False,
+            key_authenticated=True,
+            public_data_access=False,
+            configured_key_cap=MAX_PER_PAGE,
+        ) == MAX_PER_PAGE
+
+    def test_lowered_key_cap_still_applies_to_a_scoped_extract(self):
+        assert data_list_per_page_cap(
+            scoped_extract=True,
+            key_authenticated=True,
+            public_data_access=False,
+            configured_key_cap=7,
+        ) == 7
+
+    def test_public_stays_at_the_public_cap(self):
+        assert data_list_per_page_cap(
+            scoped_extract=True,
+            key_authenticated=False,
+            public_data_access=True,
+            configured_key_cap=MAX_PER_PAGE,
+        ) == PUBLIC_DATA_MAX_PER_PAGE
+
 
 # ---------------------------------------------------------------------------
 # build_paginated_response

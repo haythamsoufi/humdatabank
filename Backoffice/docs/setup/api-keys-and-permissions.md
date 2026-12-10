@@ -50,7 +50,7 @@ Names, email addresses and contact details are returned only to keys holding `us
 
 ### Pagination ceilings
 
-Key-authenticated requests always paginate. Maximum `per_page`: `API_KEY_MAX_PER_PAGE` (default 10000). `MAX_PER_PAGE` in `app/utils/api/api_helpers.py` is 10000 for all callers (was 100000). `/users`, `/indicator-suggestions` and `/resources` are capped at 500.
+Key-authenticated requests always paginate. Maximum `per_page`: `API_KEY_MAX_PER_PAGE` (default 10000). `MAX_PER_PAGE` in `app/utils/api/api_helpers.py` is 10000 for all callers (was 100000). `GET /api/v1/data` with `template_id` or `assignment_id` may request up to 50000 rows in one page (a single Power Query pull of one template). A lower `API_KEY_MAX_PER_PAGE` still applies to that call. `/users`, `/indicator-suggestions` and `/resources` are capped at 500.
 
 ### Rate limits
 
@@ -96,7 +96,7 @@ Every key-accepting route must declare a capability; `undeclared_key_routes(app)
 |---|---|---|
 | `MOBILE_APP_API_KEY_CAPABILITIES` | `reference:read,content:read,mobile:client` | Capabilities of the env mobile key |
 | `API_KEY_ALLOW_LEGACY_FULL_ACCESS` | `true` | Kill switch: set to `false` to stop honoring keys marked `legacy.full_access` (they then hold nothing until edited) |
-| `API_KEY_MAX_PER_PAGE` | `10000` | `per_page` ceiling for key requests |
+| `API_KEY_MAX_PER_PAGE` | `10000` | `per_page` ceiling for key requests. `GET /api/v1/data` scoped by `template_id` or `assignment_id` allows 50000 unless this is set lower. |
 
 ## 5. How permissions worked before (and why it was misleading)
 

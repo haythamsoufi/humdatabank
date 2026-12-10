@@ -180,11 +180,13 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-h
     <button type="button" class="chip active" data-show="open">Open</button>
     <button type="button" class="chip"        data-show="all">All</button>
   </div>
-  {% if projects %}
+  {% if fund_groups %}
   <div class="chip-group">
     <span class="chip-lbl">Fund</span>
     <button type="button" class="chip active" data-fund="all">All</button>
-    <button type="button" class="chip cbf"    data-fund="CBF">CBF</button>
+    {% for fund, group in fund_groups %}
+    <button type="button" class="chip{% if fund == 'CBF' %} cbf{% endif %}" data-fund="{{ fund }}">{{ fund }}</button>
+    {% endfor %}
   </div>
   {% endif %}
   <div class="legend-inline">
@@ -197,14 +199,15 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-h
 </div>
 
 <div class="content" id="content">
-  {% if projects %}
-  <div class="fund-section" data-fund-section="CBF">
+  {% if fund_groups %}
+  {% for fund, group in fund_groups %}
+  <div class="fund-section" data-fund-section="{{ fund }}">
     <div class="fund-header">
-      <span class="fund-badge CBF">CBF</span>
+      <span class="fund-badge {{ fund }}">{{ fund }}</span>
       <span class="fund-proj-count"></span>
     </div>
-    {% for p in projects %}
-    <div class="proj-card sev-{{ p.severity }}" data-open="{{ 'true' if p.is_open else 'false' }}" data-fund="CBF"
+    {% for p in group %}
+    <div class="proj-card sev-{{ p.severity }}" data-open="{{ 'true' if p.is_open else 'false' }}" data-fund="{{ fund }}"
          data-sev="{{ p.severity }}" data-amount="{{ p.amount }}">
       <div class="proj-main">
         <div class="proj-title">{{ p.title }}</div>
@@ -236,6 +239,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-h
     </div>
     {% endfor %}
   </div>
+  {% endfor %}
   {% endif %}
   <div class="empty-msg" id="empty-msg" {% if projects %}hidden{% endif %}>
     {% if projects %}No projects match the current filter.{% elif previewing %}No project names {{ email }} as IFRC project manager.{% else %}No projects found where you are named as IFRC project manager.{% endif %}

@@ -11,7 +11,7 @@ NSD admins (and System Managers) may add ``?as=<email>`` to preview another PM's
 """
 from pathlib import Path
 
-from flask import Blueprint, abort, current_app, jsonify, redirect, request, url_for
+from flask import Blueprint, abort, current_app, jsonify, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app.routes.admin.shared import permission_required
@@ -50,8 +50,34 @@ def _viewing():
 @pm_bp.route("/pm-overview", methods=["GET"])
 @permission_required(NSD_PM_PERMISSION)
 def pm_overview():
-    email, _previewing = _viewing()
-    return redirect(url_for("assignment_management.manage_assignments", type="project", manager=email))
+    """NSD projects that name this person as IFRC project manager.
+
+    Not the core Assignments list: that grid is assignment records, and a manager filter there does not
+    list the NSD project portfolio.
+    """
+    email, previewing = _viewing()
+    payload = data.pm_projects(email)
+    groups: dict[str, list] = {}
+    order: list[str] = []
+    for card in payload["projects"]:
+        card["url"] = url_for("nsd_pm.project_detail", reference=card["reference"])
+        fund = card.get("fund") or "CBF"
+        card["fund"] = fund
+        if fund not in groups:
+            order.append(fund)
+            groups[fund] = []
+        groups[fund].append(card)
+    return render_template(
+        "plugins/nsd_projects/nsd_pm/pm_overview.html",
+        email=payload["email"],
+        pm_name=payload["pm_name"],
+        problems=payload["problems"],
+        projects=payload["projects"],
+        fund_groups=[(fund, groups[fund]) for fund in order],
+        previewing=previewing,
+        can_preview=_can_preview(),
+        explore_url=url_for("data_exploration.explore_data", tab="nsd_funds"),
+    )
 
 
 @pm_bp.route("/projects/<path:reference>", methods=["GET"])

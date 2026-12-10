@@ -176,6 +176,8 @@ def _project_dict_from_row(row: Project) -> dict:
         'ns_focal_email': row.focal_email or '',
         'pm': row.manager_name or '',
         'pm_email': row.manager_email or '',
+        'portfolio': (row.portfolio or '').strip(),
+        'fund': (row.fund or '').strip() or 'CBF',
         'country_id': row.country_id,
         'logframe': row.plan_data if isinstance(row.plan_data, list) else None,
         'aes_id': None,
@@ -671,6 +673,7 @@ def _pm_project(p: dict, reports: List[dict], countries: Dict[int, dict], today:
     c = countries.get(p['country_id'], {})
     return {'reference': p['reference'], 'title': p.get('title') or p['reference'],
             'country': c.get('name') or p.get('ns') or '', 'status': p['status'], 'is_open': is_open,
+            'fund': (p.get('fund') or 'CBF'),
             'amount': p.get('granted') or 0, 'overall': overall, 'activities': activities, 'spending': rate,
             'spending_light': sr, 'severity': severity, 'next_deadline': nxt}
 
@@ -682,7 +685,10 @@ def pm_projects(email: str) -> dict:
     ctx = Ctx()
     if ctx.problems:
         return {**empty, 'problems': ctx.problems}
-    profiles = {ref: p for ref, p in _profiles(ctx, pm_email=email).items() if norm_email(p.get('pm_email')) == email}
+    profiles = {
+        ref: p for ref, p in _profiles(ctx, pm_email=email).items()
+        if norm_email(p.get('pm_email')) == email and (p.get('portfolio') or 'NSD') == 'NSD'
+    }
     if not profiles:
         return empty
     today = utcnow().date()

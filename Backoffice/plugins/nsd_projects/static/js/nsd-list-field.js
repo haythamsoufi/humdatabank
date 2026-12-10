@@ -35,7 +35,9 @@ export class NsdListField {
         const cfg = context.pluginConfig || {};
         if (Array.isArray(cfg.columns) && cfg.columns.length) this.columns = cfg.columns;
         if (cfg.add_label) this.addLabel = cfg.add_label;
+        this.startWithRow = cfg.start_with_row === true;
         this.rows = this.extract(context.existingData);
+        if (this.startWithRow && this.canEdit && !this.rows.length) this.rows.push({});
 
         root.classList.add('nsdli');
         root.addEventListener('input', (e) => this.onInput(e));
@@ -52,6 +54,7 @@ export class NsdListField {
             if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return []; } continue; }
             if (Array.isArray(v)) return v.filter((r) => r && typeof r === 'object');
             if (typeof v === 'object') {
+                if (Array.isArray(v.rows)) return v.rows.filter((r) => r && typeof r === 'object');
                 if (v.value !== undefined) { v = v.value; continue; }
                 if (v.original !== undefined) { v = v.original; continue; }
                 return [];
@@ -70,7 +73,8 @@ export class NsdListField {
             input.name = `field_value[${this.fieldId}]`;
             this.container.appendChild(input);
         }
-        input.value = JSON.stringify(this.rows.filter((r) => this.columns.some((c) => String(r[c.key] || '').trim())));
+        const rows = this.rows.filter((r) => this.columns.some((c) => String(r[c.key] || '').trim()));
+        input.value = JSON.stringify({ rows: rows });
     }
 
     onInput(e) {
@@ -99,7 +103,8 @@ export class NsdListField {
 
     cell(col, r, i) {
         const value = r[col.key] == null ? '' : r[col.key];
-        const attrs = `data-row="${i}" data-key="${esc(col.key)}" ${this.canEdit ? '' : 'disabled'}`;
+        const req = col.required ? ' required' : '';
+        const attrs = `data-row="${i}" data-key="${esc(col.key)}" ${this.canEdit ? '' : 'disabled'}${req}`;
         if (col.type === 'select') {
             const opts = ['<option value="">Select...</option>'].concat((col.options || []).map((o) =>
                 `<option value="${esc(o)}"${o === value ? ' selected' : ''}>${esc(o)}</option>`)).join('');

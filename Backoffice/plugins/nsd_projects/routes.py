@@ -12,7 +12,8 @@ from flask_login import current_user
 from werkzeug.utils import secure_filename
 
 from app import db
-from app.routes.admin.shared import admin_permission_required
+from app.plugins.plugin_utils import PLUGIN_MANAGE_PERMISSION
+from app.routes.admin.shared import admin_permission_required, system_manager_required
 from app.services.imports.import_change_log import (
     attach_import_change_log_to_activity,
     change_log_url_for,
@@ -21,14 +22,14 @@ from app.services.imports.import_change_log import (
     publish_import_log,
     set_import_audit_details,
 )
+from app.utils.audit.audit_context import set_audit_details
+from app.utils.files.file_scanning import check_upload_safe
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
 from app.utils.api.api_helpers import get_json_safe
 from app.utils.api.api_responses import json_bad_request, json_ok
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS
-from app.utils.files.file_scanning import check_upload_safe
 
 from plugins.nsd_projects import bp
-from plugins.nsd_projects.plugin import NSD_ADMIN_PERMISSION
 from plugins.nsd_projects.importer import apply as importer_apply
 from plugins.nsd_projects.importer import jobs, layout, workbook
 
@@ -48,6 +49,12 @@ _STAT_LABELS = {
     "quarterly_reports": "Quarterly reports",
     "final_reports": "Final reports",
     "values": "Values written",
+    "values_unchanged": "Values already up to date",
+    "reports_skipped_handed_in": "Handed-in reports left as-is",
+    "contacts_inactive": "Contacts with a deactivated account (no access given)",
+    "contacts_ambiguous": "Contacts with more than one account (no access given)",
+    "access_revoked": "Former contacts' access removed",
+    "projects_not_in_momo": "Projects no longer in MOMO (kept)",
 }
 
 MAX_UPLOAD_BYTES = 40 * 1024 * 1024
@@ -177,14 +184,16 @@ def _preview_payload(path: Path, file_id: str, filename: str) -> dict:
 
 
 @bp.route('/', methods=['GET'])
-@admin_permission_required(NSD_ADMIN_PERMISSION)
+@admin_permission_required(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
 def import_page():
     """Legacy URL — import UI lives on the plugin settings page."""
     return redirect(url_for('nsd_settings.settings_page', tab='import'))
 
 
 @bp.route('/sample', methods=['GET'])
-@admin_permission_required(NSD_ADMIN_PERMISSION)
+@admin_permission_required(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
 def download_blank():
     """An empty workbook with the right sheets and column headers."""
     import openpyxl
@@ -208,11 +217,14 @@ def download_blank():
 
 
 @bp.route('/upload', methods=['POST'])
-@admin_permission_required(NSD_ADMIN_PERMISSION)
+@admin_permission_required(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
 def upload():
     f = request.files.get('file')
     if not f or not f.filename:
         return json_bad_request('No file selected')
+    # The file itself stays on disk. The audit row keeps the name only.
+    set_audit_details(filename=secure_filename(f.filename) or 'workbook.xlsx')
     valid, error_msg, _ext = validate_upload_extension_and_mime(f, EXCEL_EXTENSIONS)
     if not valid:
         return json_bad_request(error_msg or 'Invalid file type')
@@ -231,23 +243,29 @@ def upload():
 
 
 @bp.route('/stored/<file_id>/check', methods=['POST'])
-@admin_permission_required(NSD_ADMIN_PERMISSION)
+@admin_permission_required(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
 def check_stored(file_id):
     """Re-check a workbook that is already stored on disk."""
     path = _stored_path(file_id)
     if path is None:
         return json_bad_request('Uploaded file not found. Please upload it again.')
+    set_audit_details(filename=_display_name(path), file_id=file_id)
     return json_ok(**_preview_payload(path, file_id, _display_name(path)))
 
 
 @bp.route('/run', methods=['POST'])
-@admin_permission_required(NSD_ADMIN_PERMISSION)
+@admin_permission_required(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
 def run_import():
     data = get_json_safe()
     path = _stored_path(str(data.get('file_id') or ''))
     if path is None:
         return json_bad_request('Uploaded file not found. Please upload it again.')
-    if jobs.any_running():
+    from plugins.nsd_projects.importer.lock import import_running
+
+    # this process, or another instance (the shared database lock)
+    if jobs.any_running() or import_running():
         return json_bad_request('Another NSD import is still running.')
     overwrite = bool(data.get('overwrite_reports', False))
     user_id = current_user.id
@@ -339,6 +357,7 @@ def _publish_nsd_log(
     stats: dict | None = None,
     messages: list | None = None,
     failed: int = 0,
+    source: str = 'upload',
 ) -> None:
     stats = dict(stats or {})
     counts = [
@@ -360,7 +379,7 @@ def _publish_nsd_log(
         kind=IMPORT_KIND,
         log_id=log_id,
         filename=filename,
-        source='upload',
+        source=source,
         dry_run=False,
         success=success,
         summary=summary,
@@ -385,7 +404,8 @@ def _publish_nsd_log(
 
 
 @bp.route('/status/<job_id>', methods=['GET'])
-@admin_permission_required(NSD_ADMIN_PERMISSION)
+@admin_permission_required(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
 def status(job_id):
     job = jobs.get(job_id)
     if not job:
@@ -395,9 +415,11 @@ def status(job_id):
 
 
 @bp.route('/cancel/<job_id>', methods=['POST'])
-@admin_permission_required(NSD_ADMIN_PERMISSION)
+@admin_permission_required(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
 def cancel(job_id):
     if not jobs.get(job_id):
         return json_bad_request('Unknown job')
+    set_audit_details(job_id=job_id)
     jobs.request_cancel(job_id)
     return json_ok(success=True)

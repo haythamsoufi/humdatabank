@@ -4,7 +4,7 @@
 
 {% block title %}NSD Projects Settings{% endblock %}
 
-{% set can_import = has_permission('admin.nsd_funds.manage') or current_user_has_role('system_manager') %}
+{% set can_import = current_user_has_role('system_manager') %}
 {% set initial_tab = request.args.get('tab', 'overview') %}
 {% if initial_tab not in ('overview', 'import') %}
   {% set initial_tab = 'overview' %}
@@ -62,10 +62,10 @@
                         </div>
                         <div class="mt-4 pt-4 border-t border-gray-200">
                             <p class="text-sm text-gray-600">
-                                Master import upserts core <code>project</code> rows and attaches them to shared
-                                report slots (<code>Y1Q1</code>…<code>{{ settings.final_slot }}</code>).
-                                Import and overview need the <strong>Admin: NSD funds</strong> role
-                                (or System Manager).
+                                Master import upserts core <code>project</code> rows and their report cycles
+                                (<code>Y1Q1</code>…<code>{{ settings.final_slot }}</code>).
+                                The import is for System Managers only. The NSD overview stays with
+                                <strong>Admin: NSD funds</strong>.
                             </p>
                         </div>
                     </div>

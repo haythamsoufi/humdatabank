@@ -46,19 +46,23 @@ def _clean(v: Any) -> str:
 
 
 def _to_date(v: Any) -> Optional[str]:
+    """yyyy-mm-dd, '' when empty, None when not a date. Excel's zero date (a formula on an empty cell, shown as
+    1900-01-00 or 1899-12-30) counts as empty."""
     if v is None or v == '':
         return ''
     if isinstance(v, dt.datetime):
-        return v.date().isoformat()
-    if isinstance(v, dt.date):
-        return v.isoformat()
-    s = str(v).strip()
-    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%Y-%m-%d %H:%M:%S'):
-        try:
-            return dt.datetime.strptime(s[:19] if ' ' in s else s, fmt).date().isoformat()
-        except ValueError:
-            continue
-    return None
+        v = v.date()
+    if not isinstance(v, dt.date):
+        s = str(v).strip()
+        for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%Y-%m-%d %H:%M:%S'):
+            try:
+                v = dt.datetime.strptime(s[:19] if ' ' in s else s, fmt).date()
+                break
+            except ValueError:
+                continue
+        else:
+            return None
+    return '' if v.year <= 1900 else v.isoformat()
 
 
 def _to_number(v: Any) -> Optional[str]:
@@ -181,8 +185,8 @@ def _cross_check(book: Book):
             book.error(f'Projects row {r["_row"]}: reference {ref} appears more than once')
         projects[ref] = r
     for r in list(book.rows['Projects']):
-        if r['fund'] != 'CBF':
-            book.warn('fund', f'Projects row {r["_row"]}: {r["reference"]} is not CBF, skipped')
+        if r['fund'] not in layout.FUNDS:
+            book.warn('fund', f'Projects row {r["_row"]}: {r["reference"]} is not CBF or NSIA, skipped')
             book.rows['Projects'].remove(r)
             projects.pop(r['reference'], None)
 
@@ -195,7 +199,7 @@ def _cross_check(book: Book):
                 book.warn(f'{sheet}-ref', f'{sheet} row {r["_row"]}: project {r["reference"]} is not in the Projects sheet (row skipped)')
         return keep
 
-    for sheet in ('Logframe', 'Schedule', 'Quarterly', 'FinalCBF'):
+    for sheet in ('Logframe', 'Schedule', 'Quarterly', 'FinalCBF', 'NSIAReports'):
         book.rows[sheet] = known(sheet, book.rows[sheet])
 
     seen = set()
@@ -211,6 +215,20 @@ def _cross_check(book: Book):
         if (r['reference'], r['period']) not in quarters:
             book.warn('quarterly-period', f'Quarterly row {r["_row"]}: {r["reference"]} has no CBF quarter {r["period"]} in Schedule (row skipped)')
             book.rows['Quarterly'].remove(r)
+
+    scheduled = {(r['reference'], r['report_type'], r['period']) for r in book.rows['Schedule']}
+    seen_nsia = set()
+    for r in list(book.rows['NSIAReports']):
+        key = (r['reference'], r['report_type'], r['period'])
+        if key not in scheduled and not (r['report_type'] == 'NSIA final report' and any(
+                s[0] == r['reference'] and s[1] == r['report_type'] for s in scheduled)):
+            book.warn('nsia-period', f'NSIAReports row {r["_row"]}: {r["reference"]} has no {r["report_type"]} {r["period"]} '
+                                     f'in Schedule (row skipped)')
+            book.rows['NSIAReports'].remove(r)
+        elif key in seen_nsia:
+            book.warn('nsia-dup', f'NSIAReports row {r["_row"]}: duplicate {key[0]} / {key[1]} / {key[2]} (skipped)')
+            book.rows['NSIAReports'].remove(r)
+        seen_nsia.add(key)
 
     seen_final = set()
     for r in list(book.rows['FinalCBF']):
@@ -259,4 +277,6 @@ def logframe_structure(rows: List[dict]) -> List[dict]:
                 out['activities'].append({'name': r['text'], 'planned_budget': num(r.get('planned_budget_chf')) or 0})
             elif t == 'Indicator':
                 out['indicators'].append({'name': r['text'], 'baseline': r.get('baseline') or '', 'target': r.get('target') or ''})
-    return [outcomes[o] for o in sorted(order)]
+    from plugins.nsd_projects.logframe_clean import drop_empty_outcomes
+
+    return drop_empty_outcomes([outcomes[o] for o in sorted(order)])

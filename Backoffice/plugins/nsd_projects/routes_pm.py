@@ -11,8 +11,8 @@ NSD admins (and System Managers) may add ``?as=<email>`` to preview another PM's
 """
 from pathlib import Path
 
-from flask import Blueprint, abort, jsonify, redirect, request, url_for
-from flask_login import current_user
+from flask import Blueprint, abort, current_app, jsonify, redirect, request, url_for
+from flask_login import current_user, login_required
 
 from app.routes.admin.shared import permission_required
 from app.services.organization.authorization_service import AuthorizationService
@@ -55,13 +55,147 @@ def pm_overview():
 
 
 @pm_bp.route("/projects/<path:reference>", methods=["GET"])
-@permission_required(NSD_PM_PERMISSION)
+@login_required
 def project_detail(reference):
-    email, _previewing = _viewing()
+    """The whole project on one page, for its project manager and whoever may see every project.
+
+    The National Society focal point does not get this page: they go straight to the final report.
+    """
+    from flask import render_template
+    from sqlalchemy.orm import joinedload
+
+    from app.models import AssignedForm, AssignmentEntityStatus
+    from app.models.enums import AssignmentScope, EntityType
+    from app.services.assignments.access_service import apply_assignment_access
+    from app.services.projects.access import can_see_project
+    from app.services.projects.dashboard_cards import project_report_progress
+    from app.utils.common.datetime_helpers import utcnow
+
     project = Project.query.filter_by(reference=reference.strip()).first()
-    if project is None or data.norm_email(project.manager_email) != email:
+    if project is None:
         abort(404)
-    return redirect(url_for("project_assignments.project_page", project_id=project.id))
+    # its project manager, the NSD team, and project admins (the same people as core's project page)
+    if not can_see_project(current_user, project):
+        abort(404)
+
+    detail = data.project_detail(project.reference) or {}
+    today = utcnow().date()
+    rows = (
+        apply_assignment_access(
+            AssignmentEntityStatus.query.join(AssignedForm, AssignedForm.id == AssignmentEntityStatus.assigned_form_id),
+            current_user, AssignmentEntityStatus.assigned_form_id,
+        )
+        .options(joinedload(AssignmentEntityStatus.assigned_form))
+        .filter(AssignedForm.scope == AssignmentScope.project_cycle.value,
+                AssignedForm.project_id == project.id, AssignedForm.is_active.is_(True),
+                AssignmentEntityStatus.entity_type == EntityType.project.value)
+        .all()
+    )
+    visible = {r.id for r in rows}
+    reports = [r for r in detail.get("reports", []) if r.get("aes_id") in visible]
+    outcomes = _outcomes_view(project, detail)
+    from urllib.parse import urlsplit
+
+    from flask_babel import gettext as _
+
+    from app.services.organization.authorization_service import AuthorizationService
+    from app.utils.http.redirect_utils import is_safe_redirect_url
+
+    # Back goes to where the user came from (the link carries ?back=); without it the NSD team goes back to the
+    # programme page and everyone else to the dashboard.
+    programme_url = url_for("project_assignments.portfolio_page", portfolio_key="NSD")
+    back = (request.args.get("back") or "").strip()
+    if back and is_safe_redirect_url(back):
+        back_url = back
+    elif AuthorizationService.has_rbac_permission(current_user, NSD_ADMIN_PERMISSION) and not AuthorizationService.is_system_manager(current_user):
+        back_url = programme_url
+    else:
+        back_url = url_for("main.dashboard")
+    back_label = _("Back to projects") if urlsplit(back_url).path == urlsplit(programme_url).path else _("Back to dashboard")
+
+    can_settings = AuthorizationService.is_system_manager(current_user) or AuthorizationService.has_rbac_permission(
+        current_user, "admin.assignments.view"
+    )
+    return render_template(
+        "plugins/nsd_projects/nsd_pm/project_overview.html",
+        project=project, detail=detail, reports=reports, outcomes=outcomes, can_settings=can_settings, back_url=back_url, back_label=back_label,
+        light=data.assessment_light, final_kind=data.FINAL, nsia=data.nsia_info(project, detail),
+    )
+
+
+def _pct(actual, planned):
+    """actual / planned as a whole-number percentage, or None when either is missing or planned is zero."""
+    a, b = data.parse_amount(actual), data.parse_amount(planned)
+    return round(100.0 * a / b) if a is not None and b else None
+
+
+def _outcomes_view(project, detail) -> list:
+    """Planned outcomes from the project plan, with the actual budget and indicator values of the final report."""
+    plan = project.plan_data if isinstance(project.plan_data, list) else []
+    from plugins.nsd_projects.logframe_clean import drop_empty_outcomes
+
+    plan = drop_empty_outcomes(plan)
+    actual = drop_empty_outcomes(detail.get("outcomes") or [])
+    base = plan or actual
+    out = []
+    for i, o in enumerate(base):
+        done = actual[i] if i < len(actual) else {}
+        done_inds = [x for x in (done.get("indicators") or []) if isinstance(x, dict)]
+        indicators = []
+        for j, ind in enumerate([x for x in (o.get("indicators") or []) if isinstance(x, dict)]):
+            reported = done_inds[j] if j < len(done_inds) else {}
+            actual_target = reported.get("actual_target")
+            indicators.append({
+                "name": ind.get("name"), "baseline": ind.get("baseline"), "target": ind.get("target"),
+                "actual_target": actual_target, "pct": _pct(actual_target, ind.get("target")),
+            })
+        planned = o.get("planned_budget")
+        actual_budget = done.get("actual_budget")
+        out.append({
+            "category": o.get("category"), "definition": o.get("definition"), "planned_budget": planned,
+            "actual_budget": actual_budget or None, "budget_pct": _pct(actual_budget, planned), "indicators": indicators,
+        })
+    return out
+
+
+@pm_bp.route("/tracking/<path:reference>", methods=["GET"])
+@login_required
+def tracking(reference):
+    """The NSIA tracking table of a project as JSON (project page and the end of the NSIA reports).
+
+    Open to whoever may see the project page, and to whoever may open one of the project's reports (the National
+    Society focal point fills the NSIA reports that show this table).
+    """
+    from app.services.projects.access import can_see_project
+
+    project = Project.query.filter_by(reference=reference.strip()).first()
+    if project is None or not (can_see_project(current_user, project) or _can_open_a_report(current_user, project)):
+        abort(404)
+    resp = jsonify(data.tracking_table(project.reference) or {})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+def _can_open_a_report(user, project) -> bool:
+    """Whether ``user`` may open at least one report of ``project`` (Access Groups and project access)."""
+    from app.models import AssignedForm, AssignmentEntityStatus
+    from app.models.enums import AssignmentScope, EntityType
+    from app.services.assignments.access_service import apply_assignment_access
+    from app.services.organization.authorization_service import AuthorizationService
+
+    if not AuthorizationService.user_can_access_entity(user, EntityType.project.value, project.id):
+        return False
+    return (
+        apply_assignment_access(
+            AssignmentEntityStatus.query.join(AssignedForm, AssignedForm.id == AssignmentEntityStatus.assigned_form_id),
+            user, AssignmentEntityStatus.assigned_form_id,
+        )
+        .filter(AssignedForm.scope == AssignmentScope.project_cycle.value,
+                AssignedForm.project_id == project.id,
+                AssignmentEntityStatus.entity_type == EntityType.project.value)
+        .first()
+        is not None
+    )
 
 
 @pm_bp.route("/links", methods=["GET"])

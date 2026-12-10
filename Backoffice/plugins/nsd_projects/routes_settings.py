@@ -5,8 +5,7 @@ from pathlib import Path
 from flask import Blueprint, render_template
 
 from app.plugins.plugin_utils import PLUGIN_MANAGE_PERMISSION, settings_plugin_info
-from app.routes.admin.shared import admin_permission_required_any
-from plugins.nsd_projects.plugin import NSD_ADMIN_PERMISSION
+from app.routes.admin.shared import admin_permission_required_any, system_manager_required
 
 _PLUGIN_DIR = Path(__file__).resolve().parent
 
@@ -64,7 +63,8 @@ def nsd_settings_status() -> dict:
 
 
 @settings_bp.route("/admin/plugins/nsd_projects/settings", methods=["GET"])
-@admin_permission_required_any(PLUGIN_MANAGE_PERMISSION, NSD_ADMIN_PERMISSION)
+@admin_permission_required_any(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
 def settings_page():
     from plugins.nsd_projects.importer import layout
 

@@ -167,19 +167,24 @@
           ? ' · <b>' + a.ns.unmatched_count + '</b> names not found (these projects are skipped): ' +
             esc(a.ns.unmatched_names.slice(0, 8).join('; ')) + (a.ns.unmatched_count > 8 ? ' …' : '')
           : '') + '</p>';
-      out += '<p>Access by email: <b>' + a.access.matched + '</b> of ' + a.access.emails +
-        ' addresses already have accounts' +
-        (a.access.will_create || a.access.unknown
-          ? ' · <b>' + (a.access.will_create || a.access.unknown) +
-            '</b> will be created and added to Access Groups' +
-            (a.access.focal_group && a.access.pm_group
-              ? ' (<code>' + esc(a.access.focal_group) + '</code> → Final only; <code>' +
-                esc(a.access.pm_group) + '</code> → all reports)'
-              : '') +
-            (a.access.will_create_sample || a.access.unknown_sample
-              ? ', e.g. ' + esc((a.access.will_create_sample || a.access.unknown_sample).slice(0, 4).join(', '))
+      var users = a.users || {};
+      out += '<p>Users sheet: <b>' + (users.rows || 0) + '</b> row(s). Accounts and access groups change only for these rows' +
+        (users.will_create
+          ? '. <b>' + users.will_create + '</b> will be created' +
+            (users.will_create_sample && users.will_create_sample.length
+              ? ' (e.g. ' + esc(users.will_create_sample.slice(0, 4).join(', ')) + ')'
               : '')
           : '') + '.</p>';
+      var own = a.ownership || {};
+      if (own.untracked_cycles) {
+        out += '<p><b>' + own.untracked_cycles + '</b> existing report cycle(s) have no import record yet. ' +
+          'This run will set their due date, active flag and groups from the workbook once, then track them.' +
+          (own.due && own.due.length ? ' Due date: ' + esc(own.due.slice(0, 8).join(', ')) + '.' : '') +
+          '</p>';
+      }
+      if (a.templates_to_create && a.templates_to_create.length) {
+        out += '<p>Templates that will be created: ' + esc(a.templates_to_create.join(', ')) + '.</p>';
+      }
     }
     $('nsdi-analysis').innerHTML = out;
     show('nsdi-preview', true);

@@ -4,10 +4,12 @@ Access Groups (``RbacRole.kind == 'group'``) decide who may open an NSD
 assignment when the slot's audience is restricted. Permission roles still
 answer what a user can do (enter/submit). The importer:
 
-- ensures the ``NSD Focal Points`` and ``NSD PMs`` Access Groups exist
-- creates missing contact users and adds them to the right group
-- grants country entity access and the Assignment Editor/Submitter role
-- grants the NSD PM overview permission role to IFRC project managers
+- ensures the ``NSD Focal Points``, ``NSD PMs`` and ``NSD Team`` Access Groups exist
+- creates or updates a user only for a row on the Users sheet; a deactivated account is left deactivated
+- assigns only the NSD Focal Points and NSD PMs groups named on that row, and never removes a group
+- grants country access for projects that name the listed email as focal person or IFRC project manager
+
+Emails are matched as ``lower(trim(email))`` equality (no LIKE patterns: ``_`` and ``%`` are ordinary characters).
 """
 from __future__ import annotations
 
@@ -15,9 +17,10 @@ import logging
 import secrets
 from typing import Dict, List, Optional, Tuple
 
+from sqlalchemy import func
+
 from app import db
 from app.models import User
-from app.utils.database.sql_utils import ilike_equals, ilike_prefix
 from app.models.rbac import ROLE_KIND_GROUP, RbacRole, RbacUserRole
 
 from ..plugin import NSD_ADMIN_ROLE, NSD_PM_PERMISSION
@@ -29,12 +32,20 @@ FOCAL_GROUP_CODE = "group_nsd_focal_points"
 FOCAL_GROUP_NAME = "NSD Focal Points"
 PM_GROUP_CODE = "group_nsd_pms"
 PM_GROUP_NAME = "NSD PMs"
+TEAM_GROUP_CODE = "group_nsd_team"
+TEAM_GROUP_NAME = "NSD Team"
 
 # Permission role so PMs can open Explore Data → NSD funds / My projects
 PM_OVERVIEW_ROLE_CODE = "nsd_pm_overview"
 PM_OVERVIEW_ROLE_NAME = "NSD funds: my projects"
 
 EDITOR_ROLE_CODE = "assignment_editor_submitter"
+
+# ensure_contact_user outcomes
+CONTACT_CREATED = "created"
+CONTACT_EXISTING = "existing"
+CONTACT_INACTIVE = "inactive"      # the account exists but is deactivated: nothing granted, not reactivated
+CONTACT_AMBIGUOUS = "ambiguous"    # more than one active account has this email: nothing granted
 
 
 def load_roles() -> Dict[str, RbacRole]:
@@ -72,7 +83,7 @@ def ensure_access_group(code: str, name: str, description: str = "") -> RbacRole
         group = (
             RbacRole.query.filter(
                 RbacRole.kind == ROLE_KIND_GROUP,
-                ilike_prefix(RbacRole.name, name.rstrip("s")),
+                RbacRole.name.ilike(name.rstrip("s") + "%"),
             ).first()
         )
     if group is None:
@@ -98,17 +109,23 @@ def ensure_access_group(code: str, name: str, description: str = "") -> RbacRole
 
 
 def ensure_nsd_access_groups() -> Dict[str, RbacRole]:
-    """Ensure both NSD contact Access Groups exist. Keys: ``focal``, ``pm``."""
+    """Ensure the NSD Access Groups exist. Keys: ``focal``, ``pm``, ``team``."""
     return {
         "focal": ensure_access_group(
             FOCAL_GROUP_CODE,
             FOCAL_GROUP_NAME,
-            "National Society focal persons for NSD CBF projects. Audience: Final reports only.",
+            "National Society focal persons for NSD projects. Audience: the reports they fill (CBF final; NSIA "
+            "half-year, annual and final).",
         ),
         "pm": ensure_access_group(
             PM_GROUP_CODE,
             PM_GROUP_NAME,
-            "IFRC project managers for NSD CBF projects. Audience: all report slots (quarters + Final).",
+            "IFRC project managers for NSD projects. Audience: every report.",
+        ),
+        "team": ensure_access_group(
+            TEAM_GROUP_CODE,
+            TEAM_GROUP_NAME,
+            "NSD staff who follow every NSD project. Audience: every report. Membership is managed in Access Groups.",
         ),
     }
 
@@ -150,43 +167,62 @@ def _ensure_user_in_role(user_id: int, role: RbacRole) -> bool:
     return True
 
 
+def email_key(email: str) -> str:
+    """The form an email is compared in: trimmed and lower case (``lower(trim(email))`` in SQL)."""
+    return (email or "").strip().lower()
+
+
+def users_with_email(email: str) -> List[User]:
+    """Accounts whose email equals ``email`` ignoring case and surrounding spaces (oldest first)."""
+    key = email_key(email)
+    if not key:
+        return []
+    return User.query.filter(func.lower(func.trim(User.email)) == key).order_by(User.id.asc()).all()
+
+
 def ensure_contact_user(
     *,
     email: str,
     name: str = "",
     group: RbacRole,
     also_roles: Optional[List[RbacRole]] = None,
-) -> Tuple[User, bool]:
-    """Get or create a user for an NSD contact email and put them in ``group``.
+) -> Tuple[Optional[User], str]:
+    """Get or create the account of an NSD contact email and put it in ``group``.
 
-    Returns ``(user, created)``. New users are active with a random unusable
-    password (SSO accounts); existing users are left as-is aside from group/role links.
+    Returns ``(user, outcome)`` with one of the ``CONTACT_*`` outcomes. New accounts are active with a random unusable
+    password (SSO sign-in). An existing account keeps its state: a deactivated one comes back as ``CONTACT_INACTIVE``
+    and gets no group, role or access, so an account an admin switched off stays off. Two active accounts with the
+    same email give ``CONTACT_AMBIGUOUS`` and nothing is granted.
     """
     email_clean = (email or "").strip()
     if not email_clean or "@" not in email_clean:
         raise ValueError("email required")
 
-    user = User.query.filter(ilike_equals(User.email, email_clean)).first()
-    created = False
-    if user is None:
+    matches = users_with_email(email_clean)
+    active = [u for u in matches if u.active]
+    if len(active) > 1:
+        log.warning("NSD import: %s matches %s active accounts; no access granted", email_key(email_clean), len(active))
+        return None, CONTACT_AMBIGUOUS
+    if not active and matches:
+        return matches[0], CONTACT_INACTIVE
+    if active:
+        user, outcome = active[0], CONTACT_EXISTING
+        if not (user.name or "").strip() and (name or "").strip():
+            user.name = name.strip()[:100]
+    else:
         display = (name or "").strip() or email_clean.split("@", 1)[0]
         user = User(email=email_clean, name=display[:100], active=True)
         # Random password so the account is not blank-loginable; SSO/invite still works.
         user.set_password(secrets.token_urlsafe(32))
         db.session.add(user)
         db.session.flush()
-        created = True
+        outcome = CONTACT_CREATED
         log.info("NSD import: created user %s", email_clean)
-    else:
-        if not (user.name or "").strip() and (name or "").strip():
-            user.name = name.strip()[:100]
-        if not user.active:
-            user.active = True
 
     _ensure_user_in_role(user.id, group)
     for role in also_roles or []:
         _ensure_user_in_role(user.id, role)
-    return user, created
+    return user, outcome
 
 
 def ensure_editor_role() -> RbacRole:
@@ -238,29 +274,21 @@ def attach_groups_to_assignment(assigned_form_id: int, groups: List[RbacRole]) -
         )
 
 
-def sync_nsd_audience_on_assignment(
-    assigned_form_id: int,
-    *,
-    allow_focal: bool,
-    allow_pm: bool = True,
-) -> None:
-    """Set NSD Access Group audience for a project-cycle assignment.
+def nsd_audience(assigned_form_id: int, *, allow_focal: bool, allow_pm: bool = True) -> Tuple[List[int], List[int]]:
+    """(NSD groups on the assignment now, NSD groups it should have), as sorted role ids.
 
-    Only the two NSD groups are managed; any other audience groups are left alone.
-    - Final cycles: Focal Points + PMs
-    - Quarter cycles: PMs only
+    Every cycle: NSD Team. Cycles the focal point fills: NSD Focal Points. Every cycle: NSD PMs.
+    Other audience groups are not NSD's and are never counted or touched.
     """
     from app.models.assignments import assigned_form_allowed_role
-    from app.utils.common.datetime_helpers import utcnow
 
     groups = ensure_nsd_access_groups()
-    managed = {int(groups["focal"].id), int(groups["pm"].id)}
-    desired = set()
+    managed = {int(groups["focal"].id), int(groups["pm"].id), int(groups["team"].id)}
+    desired = {int(groups["team"].id)}
     if allow_focal:
         desired.add(int(groups["focal"].id))
     if allow_pm:
         desired.add(int(groups["pm"].id))
-
     existing = {
         int(r[0])
         for r in db.session.execute(
@@ -269,17 +297,23 @@ def sync_nsd_audience_on_assignment(
             )
         ).all()
     }
+    return sorted(existing & managed), sorted(desired)
 
-    for role_id in sorted(desired - existing):
+
+def set_nsd_audience(assigned_form_id: int, current: List[int], desired: List[int]) -> None:
+    """Add the missing NSD groups and remove the NSD groups that should not be there (others stay)."""
+    from app.models.assignments import assigned_form_allowed_role
+    from app.utils.common.datetime_helpers import utcnow
+
+    for role_id in sorted(set(desired) - set(current)):
         db.session.execute(
             assigned_form_allowed_role.insert().values(
                 assigned_form_id=int(assigned_form_id),
-                role_id=role_id,
+                role_id=int(role_id),
                 created_at=utcnow(),
             )
         )
-
-    stale = (existing & managed) - desired
+    stale = set(current) - set(desired)
     if stale:
         db.session.execute(
             assigned_form_allowed_role.delete().where(
@@ -287,3 +321,15 @@ def sync_nsd_audience_on_assignment(
                 assigned_form_allowed_role.c.role_id.in_(sorted(stale)),
             )
         )
+
+
+def sync_nsd_audience_on_assignment(
+    assigned_form_id: int,
+    *,
+    allow_focal: bool,
+    allow_pm: bool = True,
+) -> List[int]:
+    """Set the NSD Access Group audience of a project-cycle assignment; returns the NSD group ids it now has."""
+    current, desired = nsd_audience(assigned_form_id, allow_focal=allow_focal, allow_pm=allow_pm)
+    set_nsd_audience(assigned_form_id, current, desired)
+    return desired

@@ -30,11 +30,12 @@ plugin supplies the overall/activities assessment and spending to date of the qu
 2. Open the project row. **Settings** (PDF, Excel, review, access groups, data owner) is saved once and copied onto every report. **Reports** adds `Y1Qn` or `Final`. Each report keeps its own dates and open or closed state. Plugin audiences stay: Final includes focal points and project managers; quarterly reports include project managers. Admin-chosen groups are added on top.
 3. Focal points with **country** access (and the right assignment roles / NSD Access Groups) open those submissions. The entry form reads the flags on the report, which match the project settings.
 
-**CBF master import** (automates projects + scheduled cycles):  
-Settings → Master import. Needs **Admin: NSD funds** (or System Manager).  
-The tab uses the standard Excel dropzone. Uploaded workbooks stay on disk (name, size, upload time), and each run records a last-import line plus a change log.  
-Missing published templates (`NSD Quarterly report - CBF`, `NSD Final report - CBF`) are auto-created on first import/check.  
-Inactive National Societies are matched (not skipped). Missing contact emails create users and add them to Access Groups **NSD Focal Points** (`ns_focal_email`, Final reports only) and **NSD PMs** (`ifrc_pm_email`, all report slots), with country access and Assignment Editor/Submitter.
+**CBF and NSIA master import** (automates projects + scheduled cycles):  
+Settings → Master import. **System Managers only.** An NSD admin, and a non-System-Manager who holds plugin management, are refused.  
+The tab uses the standard Excel dropzone. Uploaded workbooks stay on disk (name, size, upload time). Upload, file check, cancel and the run are all written to the audit trail.  
+Missing published templates are created on the first import and then left alone: an existing template is never changed by the import (edit it in the Form Builder).  
+Focal and PM emails on the Projects sheet are project information only. Accounts, access groups and country access change only for rows on the optional **Users** sheet. Country access is the country of each project that names that email as NS focal person or IFRC PM. A new account created elsewhere (Manage Users or a first sign-in) still receives country access when their email is already a project contact (`access_on_create.py`); that path never assigns an access group.  
+There is no scheduled import.
 
 ## Assignment model
 

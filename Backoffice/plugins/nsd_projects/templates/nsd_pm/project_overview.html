@@ -1,0 +1,203 @@
+{# One NSD project on one page, laid out like MOMO's project page: Project Information, Implementation monitoring,
+   Outcomes & Indicators. Colours, badges and fonts are the Databank's own. #}
+{% extends "core/layout.html" %}
+{% from "components/_status_label.html" import status_label %}
+{% macro chf(n) -%}{% if n is none or n == '' %}-{% else %}{{ '{:,.0f}'.format(n|float) }}{% endif %}{%- endmacro %}
+{% macro dmy(d) -%}{% if d %}{{ d.strftime('%d/%m/%Y') }}{% else %}-{% endif %}{%- endmacro %}
+{% macro field(label) %}
+    <div>
+        <p class="text-xs text-gray-500">{{ label }}</p>
+        <div class="text-sm font-semibold text-gray-900 break-words">{{ caller() }}</div>
+    </div>
+{% endmacro %}
+{% set tone_of = {'green': 'success', 'amber': 'warning', 'red': 'danger'} %}
+{% set kind_names = {'CBF quarter': _('CBF quarter'), 'CBF final': _('CBF final'), 'NSIA quarter': _('NSIA quarter'),
+                     'NSIA semi-annual': _('NSIA semi-annual'), 'NSIA annual': _('NSIA annual'), 'NSIA final': _('NSIA final')} %}
+
+{% block title %}{{ project.reference }} — {{ project.title }}{% endblock %}
+
+{% block content %}
+<div class="py-2 max-w-7xl mx-auto space-y-4" data-nsd-project-overview>
+
+    <div class="flex items-center justify-between gap-3">
+        <a href="{{ back_url }}" class="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50" data-project-back>
+            <i class="fas fa-arrow-left text-xs rtl:rotate-180" aria-hidden="true"></i> {{ back_label }}
+        </a>
+        {% if can_settings %}
+        <a href="{{ url_for('project_assignments.project_page', project_id=project.id) }}"
+           class="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50" data-project-settings-link>
+            <i class="fas fa-sliders text-xs" aria-hidden="true"></i> {{ _('Project settings') }}
+        </a>
+        {% endif %}
+    </div>
+
+    <section class="bg-white rounded-lg shadow-sm border border-gray-200" data-project-information>
+        <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">{{ _('Project Information') }}</h2>
+        <div class="p-5 grid grid-cols-1 md:grid-cols-4 gap-x-6 gap-y-4">
+            {% call field(_('National Society')) %}{{ detail.ns or project.organization_name or '-' }}{% endcall %}
+            {% if nsia %}
+            <div class="md:col-span-3">{% call field(_('Title')) %}{{ project.title or '-' }}{% endcall %}</div>
+            {% call field(_('Level of implementation')) %}{{ nsia.level or '-' }}{% endcall %}
+            {% call field(_('Current Year')) %}{{ nsia.current_year or '-' }}{% endcall %}
+            {% call field(_('Reference')) %}{{ project.reference }}{% endcall %}
+            {% call field(_('Funding Modality')) %}{{ project.funding_modality or '-' }}{% endcall %}
+            {% else %}
+            <div class="md:col-span-3">{% call field(_('Title')) %}{{ project.title or '-' }}{% endcall %}</div>
+
+            {% call field(_('Reference')) %}{{ project.reference }}{% endcall %}
+            {% call field(_('Funding Modality')) %}{{ project.funding_modality or '-' }}{% endcall %}
+            {% endif %}
+            <div class="md:col-span-2">
+                {% call field(_('Categories/Thematics')) %}
+                    {% if detail.categories_list|length > 1 %}
+                        <span class="flex flex-wrap gap-1.5">{% for c in detail.categories_list %}<span class="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">{{ c }}</span>{% endfor %}</span>
+                    {% else %}{{ project.categories or '-' }}{% endif %}
+                {% endcall %}
+            </div>
+            {% if nsia %}{% call field(_('Sub-Thematic')) %}{{ nsia.sub or '-' }}{% endcall %}{% endif %}
+
+            {% call field(_('Start Date')) %}{{ dmy(project.start_date) }}{% endcall %}
+            {% call field(_('End Date')) %}{{ dmy(project.end_date) }}{% endcall %}
+            {% call field(_('Amount Granted (in CHF)')) %}{{ chf(project.amount_granted) }}{% endcall %}
+            {% if nsia %}
+            {% call field(_('Cumulative Actual Expenditure (in CHF)')) %}{{ chf(detail.expenditure) }}<span class="block text-xs font-normal text-gray-500">{{ _('from Quarterly, Annual and Final Reports') }}</span>{% endcall %}
+            {% else %}
+            {% call field(_('Actual Expenditure (in CHF)')) %}{{ chf(detail.expenditure) }}{% endcall %}
+            {% endif %}
+
+            {% call field(_('NS Focal Person')) %}{{ project.focal_name or '-' }}{% if project.focal_email %}<span class="block text-xs font-normal text-gray-500">{{ project.focal_email }}</span>{% endif %}{% endcall %}
+            <div class="{{ 'md:col-span-1' if nsia else 'md:col-span-3' }}">
+                {% call field(_('IFRC Project Manager')) %}{{ project.manager_name or '-' }}{% if project.manager_email %}<span class="block text-xs font-normal text-gray-500">{{ project.manager_email }}</span>{% endif %}{% endcall %}
+            </div>
+            {% if nsia %}{% call field(_('ICRC Liaison')) %}{{ nsia.icrc or '-' }}{% endcall %}{% endif %}
+        </div>
+    </section>
+
+    <section class="bg-white rounded-lg shadow-sm border border-gray-200" data-project-monitoring>
+        <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">{{ _('Implementation monitoring') }}</h2>
+        <div class="p-5 overflow-x-auto">
+            {% if reports %}
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-gray-700 border-b border-gray-200">
+                        <th class="py-2 pr-3 font-semibold">{{ _('Period') }}</th>
+                        <th class="py-2 pr-3 font-semibold">{{ _('Reporting period start') }}</th>
+                        <th class="py-2 pr-3 font-semibold">{{ _('Reporting period end') }}</th>
+                        <th class="py-2 pr-3 font-semibold">{{ _('Deadline') }}</th>
+                        <th class="py-2 pr-3 font-semibold">{{ _('Submission Date') }}</th>
+                        <th class="py-2 pr-3 font-semibold">{{ _('Reports') }}</th>
+                        <th class="py-2 pr-3 font-semibold">{{ _('Overall implementation assessment') }}</th>
+                        <th class="py-2 pr-3 font-semibold">{{ _('Spending rate:') }}</th>
+                        <th class="py-2 font-semibold">{{ _("Activities' implementation according to the plan") }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for r in reports %}
+                    <tr class="border-b border-gray-100 odd:bg-gray-50/60">
+                        <td class="py-2 pr-3">{{ r.label or r.period or '-' }}</td>
+                        <td class="py-2 pr-3 tabular-nums">{{ dmy(r.start) }}</td>
+                        <td class="py-2 pr-3 tabular-nums">{{ dmy(r.end) }}</td>
+                        <td class="py-2 pr-3 tabular-nums">
+                            {% if r.done %}{{ status_label(dmy(r.due), 'success', '') }}
+                            {% elif r.deadline_status == 'red' %}{{ status_label(dmy(r.due), 'danger', '') }}
+                            {% elif r.deadline_status == 'yellow' %}{{ status_label(dmy(r.due), 'warning', '') }}
+                            {% else %}{{ dmy(r.due) }}{% endif %}
+                        </td>
+                        <td class="py-2 pr-3 tabular-nums">{{ dmy(r.submitted) }}</td>
+                        <td class="py-2 pr-3">
+                            <a href="{{ url_for('assignments.view_assignment', aes_id=r.aes_id) }}" class="no-underline">
+                                {{ status_label(kind_names.get(r.kind_name, r.kind_name), 'info', '') }}
+                            </a>
+                        </td>
+                        <td class="py-2 pr-3">
+                            {% if r.overall %}{{ status_label(r.overall, tone_of.get(light(r.overall), 'neutral'), '') }}{% else %}-{% endif %}
+                        </td>
+                        <td class="py-2 pr-3 tabular-nums">{% if r.rate is not none %}{{ r.rate }}%{% else %}-{% endif %}</td>
+                        <td class="py-2">
+                            {% if r.activities %}{{ status_label(r.activities, tone_of.get(light(r.activities), 'neutral'), '') }}{% else %}-{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="py-4 text-center text-sm text-gray-500">{{ _('No reports found.') }}</p>
+            {% endif %}
+        </div>
+    </section>
+
+    {% if nsia %}
+    <section class="bg-white rounded-lg shadow-sm border border-gray-200" data-project-tracking hidden>
+        <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">{{ _('Outcomes & outputs indicators tracking table') }}</h2>
+        <div class="p-5" id="nsd-tracking-table"></div>
+    </section>
+    <link rel="stylesheet" href="{{ url_for('plugin_static.serve_plugin_static', plugin_name='nsd_projects', filename='css/nsd-tracking-field.css') }}">
+    <script type="module" nonce="{{ csp_nonce() }}">
+        import { loadTracking } from "{{ url_for('plugin_static.serve_plugin_static', plugin_name='nsd_projects', filename='js/nsd-tracking-field.js') }}";
+        const box = document.getElementById('nsd-tracking-table');
+        loadTracking(box, {{ project.reference|tojson }}).then(() => { if (box.querySelector('table')) box.closest('section').hidden = false; });
+    </script>
+    {% endif %}
+
+    {% if outcomes and not nsia %}
+    <section class="bg-white rounded-lg shadow-sm border border-gray-200" data-project-outcomes>
+        <h2 class="px-5 py-3 border-b border-gray-200 text-base font-semibold text-gray-900">{{ _('Outcomes & Indicators') }}</h2>
+        <div class="p-5 space-y-4">
+            {% for o in outcomes %}
+            <div class="rounded-md border border-gray-200 p-4">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div class="md:col-span-3">
+                        <p class="text-xs text-gray-500">{{ _('Outcome') }} {{ loop.index }}</p>
+                        <p class="mt-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-sm text-gray-700">{{ o.category or '-' }}</p>
+                    </div>
+                    <div class="md:col-span-3">
+                        <p class="text-xs text-gray-500">{{ _('Definition') }}</p>
+                        <p class="mt-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-sm text-gray-700">{{ o.definition or '-' }}</p>
+                    </div>
+                    <div class="md:col-span-2">
+                        <p class="text-xs text-gray-500">{{ _('Planned budget') }}</p>
+                        <p class="mt-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-sm text-gray-700 tabular-nums">{{ chf(o.planned_budget) }}</p>
+                    </div>
+                    <div class="md:col-span-2">
+                        <p class="text-xs text-gray-500">{{ _('Actual budget (sum)') }}</p>
+                        <p class="mt-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-sm text-gray-700 tabular-nums">{{ chf(o.actual_budget) }}</p>
+                    </div>
+                    <div class="md:col-span-2">
+                        <p class="text-xs text-gray-500">%</p>
+                        <p class="mt-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-sm text-gray-700 tabular-nums">{{ o.budget_pct ~ '%' if o.budget_pct is not none else '-' }}</p>
+                    </div>
+                </div>
+                {% if o.indicators %}
+                <div class="mt-3 overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-gray-700 border-b border-gray-200">
+                                <th class="py-2 pr-3 font-semibold w-[35%]">{{ _('Indicator') }}</th>
+                                <th class="py-2 pr-3 font-semibold">{{ _('Baseline') }}</th>
+                                <th class="py-2 pr-3 font-semibold">{{ _('Planned target') }}</th>
+                                <th class="py-2 pr-3 font-semibold">{{ _('Actual target') }}</th>
+                                <th class="py-2 font-semibold">%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for ind in o.indicators %}
+                            <tr class="border-b border-gray-100">
+                                <td class="py-2 pr-3">{{ ind.name or '-' }}</td>
+                                <td class="py-2 pr-3">{{ ind.baseline or '-' }}</td>
+                                <td class="py-2 pr-3">{{ ind.target or '-' }}</td>
+                                <td class="py-2 pr-3">{{ ind.actual_target or '-' }}</td>
+                                <td class="py-2 tabular-nums">{{ ind.pct ~ '%' if ind.pct is not none else '-' }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            <p class="text-xs text-gray-500"><strong>{{ _('Note:') }}</strong> {{ _('Planned values come from the project plan; actual values are those submitted in the final report.') }}</p>
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

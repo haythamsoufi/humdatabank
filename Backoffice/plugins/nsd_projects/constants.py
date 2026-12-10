@@ -37,3 +37,71 @@ def parse_quarter_slot(period: str):
     if not m:
         return None
     return int(m.group(1)), int(m.group(2))
+
+
+# --- NSIA: quarter reports in Q1 and Q3, the half-year report in Q2, the annual report in Q4, the final report last ---
+MAX_NSIA_YEARS = 6
+
+
+def is_nsia(fund) -> bool:
+    return (fund or "").strip().upper() == "NSIA"
+
+
+def nsia_key_for_slot(slot: str):
+    """The NSIA template key (``NSIA quarter`` / ``NSIA half`` / ``NSIA year`` / ``NSIA final report``) of a slot."""
+    from plugins.nsd_projects import nsia_labels as nl
+
+    if (slot or "").strip() == FINAL_SLOT:
+        return nl.FINAL
+    parsed = parse_quarter_slot(slot)
+    if not parsed:
+        return None
+    return {2: nl.SEMI, 4: nl.ANNUAL}.get(parsed[1], nl.QUARTER)
+
+
+def nsia_slots(max_years: int = MAX_NSIA_YEARS) -> list:
+    """(slot, template key) for every quarter slot of an NSIA project, then Final."""
+    from plugins.nsd_projects import nsia_labels as nl
+
+    out = [(slot, nsia_key_for_slot(slot)) for slot in all_quarter_slots(max_years)]
+    out.append((FINAL_SLOT, nl.FINAL))
+    return out
+
+
+def template_key_for(fund, slot: str):
+    """The template key of the report ``slot`` of a project of ``fund`` (CBF unless the fund is NSIA)."""
+    if is_nsia(fund):
+        return nsia_key_for_slot(slot)
+    if (slot or "").strip() == FINAL_SLOT:
+        return FINAL_TEMPLATE_KEY
+    return QUARTER_TEMPLATE_KEY if parse_quarter_slot(slot) else None
+
+
+def focal_may_report(fund, slot: str) -> bool:
+    """Who fills the report: the final report of a CBF project goes to the National Society focal point and the project
+    manager, the other CBF reports to the project manager. NSIA: the quarterly report is the project manager's, the
+    half-year, annual and final reports are filled by the focal point together with the project manager."""
+    slot = (slot or "").strip()
+    if is_nsia(fund):
+        return nsia_key_for_slot(slot) not in (None, "NSIA quarter")
+    return slot == FINAL_SLOT
+
+
+def total_years(start, end):
+    """The number of project years between two dates (date or ISO string), None when either is missing."""
+    import datetime as dt
+
+    def as_date(v):
+        if isinstance(v, dt.datetime):
+            return v.date()
+        if isinstance(v, dt.date):
+            return v
+        try:
+            return dt.date.fromisoformat(str(v)[:10])
+        except ValueError:
+            return None
+
+    a, b = as_date(start), as_date(end)
+    if not a or not b or b < a:
+        return None
+    return max(1, round((b - a).days / 365.25))

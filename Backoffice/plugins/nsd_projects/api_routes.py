@@ -34,8 +34,8 @@ API_ENDPOINTS = [
         "rate_limited": True,
         "description": (
             "One row per NSD report deadline (CBF quarterly and final reports): project reference, country, period, "
-            "due date, status, submission_status (0 not started, 1 saved, 2 submitted), submitted_at, completion and "
-            "the report id. Filters: reference, project_status (Open | Closed | Active | Archived), report_type "
+            "due date, status, submission_status (0 not started, 1 saved, 2 submitted), submitted_at and the "
+            "report id. Filters: reference, project_status (Open | Closed | Active | Archived), report_type "
             "(CBF quarter | CBF final report), due_from, due_to (yyyy-mm-dd), overdue (true), active_only (true), "
             "include_contacts (true adds NS focal / IFRC PM names and emails), page, per_page (max 5000)."
         ),
@@ -148,7 +148,7 @@ def deadlines():
                 "national_society": p.get("ns") or None, "fund_type": "CBF", "report_type": kind_label,
                 "period": r["period"], "due_date": _iso(due), "status": r["status"],
                 "submission_status": SUBMISSION_STATUS.get(r["status"], 0), "overdue": overdue,
-                "submitted_at": _iso(r["submitted_at"]), "completion_rate": r["completion"],
+                "submitted_at": _iso(r["submitted_at"]),
                 "assignment_id": r["aes_id"], "report_url": f"/assignment/{r['aes_id']}", "report_active": r["active"],
             }
             if include_contacts:

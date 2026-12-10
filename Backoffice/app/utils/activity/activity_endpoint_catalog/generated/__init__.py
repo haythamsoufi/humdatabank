@@ -31,6 +31,8 @@ from app.utils.activity.activity_endpoint_catalog.generated.partials.interactive
 from app.utils.activity.activity_endpoint_catalog.generated.partials.main import SPECS as _S_main
 from app.utils.activity.activity_endpoint_catalog.generated.partials.monitoring import SPECS as _S_monitoring
 from app.utils.activity.activity_endpoint_catalog.generated.partials.notifications import SPECS as _S_notifications
+from app.utils.activity.activity_endpoint_catalog.generated.partials.nsd_import import SPECS as _S_nsd_import
+from app.utils.activity.activity_endpoint_catalog.generated.partials.nsd_projects import SPECS as _S_nsd_projects
 from app.utils.activity.activity_endpoint_catalog.generated.partials.organization import SPECS as _S_organization
 from app.utils.activity.activity_endpoint_catalog.generated.partials.pb_progress import SPECS as _S_pb_progress
 from app.utils.activity.activity_endpoint_catalog.generated.partials.plugin_management import SPECS as _S_plugin_management
@@ -68,6 +70,8 @@ GENERATED_ACTIVITY_SPECS: dict[tuple[str, str], ActivityEndpointSpec] = merge_ac
     _S_main,
     _S_monitoring,
     _S_notifications,
+    _S_nsd_import,
+    _S_nsd_projects,
     _S_organization,
     _S_pb_progress,
     _S_plugin_management,

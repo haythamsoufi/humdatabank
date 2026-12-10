@@ -105,6 +105,9 @@ class TestShouldSkipActivityEndpoint:
     def test_wizard_and_plumbing_endpoints_skipped(self):
         from app.utils.activity.activity_logging_skip import SKIP_AUTOMATIC_ACTIVITY_ENDPOINTS
 
+        assert should_skip_activity_endpoint("nsd_import.upload") is False
+        assert should_skip_activity_endpoint("nsd_import.check_stored") is False
+        assert should_skip_activity_endpoint("nsd_import.cancel") is False
         assert should_skip_activity_endpoint("upr_excel_import.analyze") is True
         assert should_skip_activity_endpoint("excel.validate_upr_country_reporting_import") is True
         assert should_skip_activity_endpoint("excel.validate_unified_country_plan_import") is True

@@ -15,6 +15,7 @@ for p in (backoffice_dir, fdrs_scripts, imports_dir):
         sys.path.insert(0, p)
 
 from fdrs_assignment_ensure import (  # noqa: E402
+    periods_to_mark_closed,
     plan_missing_fdrs_assignments,
     years_from_fdrs_data,
 )
@@ -2376,6 +2377,17 @@ def test_plan_missing_fdrs_assignments_creates_period_and_aes():
         ("2018", "KEN", 10),
         ("2024", "FRA", 20),
     }
+
+
+def test_periods_to_mark_closed_includes_every_open_synced_year():
+    assert periods_to_mark_closed(
+        [2018, 2024, 2025],
+        {"2018": True, "2024": False},
+    ) == ["2024"]
+
+
+def test_periods_to_mark_closed_is_empty_when_every_synced_year_is_closed():
+    assert periods_to_mark_closed([2018, 2024], {"2018": True, "2024": True}) == []
 
 
 def test_plan_missing_fdrs_assignments_noop_when_complete():

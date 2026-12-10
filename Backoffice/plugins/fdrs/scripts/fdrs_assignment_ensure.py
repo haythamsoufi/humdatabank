@@ -3,6 +3,9 @@
 The FDRS import maps API rows onto ``assignment_entity_status`` by
 ``(period_name, iso3)``. Years that were never opened in the Backoffice
 (or countries missing from an existing year) would otherwise be skipped.
+
+Every year this sync assigns is marked closed. FDRS is the source for those
+rounds, so an existing open year is closed as well as one created here.
 """
 
 from __future__ import annotations
@@ -71,6 +74,25 @@ def plan_missing_fdrs_assignments(
     }
 
 
+def periods_to_mark_closed(
+    years: Sequence[int],
+    closed_by_period: Dict[str, bool],
+) -> List[str]:
+    """Assigned period names in ``years`` that are still open.
+
+    ``closed_by_period`` maps an existing period name to its ``is_closed``
+    flag. Years with no assignment yet are omitted; those are created closed.
+    """
+    pending: List[str] = []
+    for year in years:
+        name = str(int(year))
+        if name not in closed_by_period:
+            continue
+        if not closed_by_period[name]:
+            pending.append(name)
+    return pending
+
+
 def _reference_fdrs_assignment(template_id: int):
     """Most recent existing FDRS assignment to copy feature flags from."""
     from app.models.assignments import AssignedForm
@@ -115,6 +137,46 @@ def _ensure_annual_reporting_period(period_name: str) -> None:
     )
 
 
+def _mark_synced_years_closed(
+    form_by_period: Dict[str, Any],
+    years: Sequence[int],
+) -> Tuple[int, int]:
+    """Close every synced year and clear per-entity reopen overrides.
+
+    Matches the admin Close action: ``AssignedForm.is_closed`` and
+    ``AssignmentEntityStatus.reopened_after_close = False``. Years created in
+    this run are already closed and are not counted again.
+
+    Returns ``(periods_closed, reopen_flags_cleared)``.
+    """
+    from app.extensions import db
+    from app.models.assignments import AssignmentEntityStatus
+
+    periods_closed = 0
+    reopen_flags_cleared = 0
+    for year in years:
+        period_name = str(int(year))
+        assigned = form_by_period.get(period_name)
+        if assigned is None or getattr(assigned, "id", None) is None:
+            continue
+        if not bool(getattr(assigned, "is_closed", False)):
+            assigned.is_closed = True
+            periods_closed += 1
+        cleared = (
+            db.session.query(AssignmentEntityStatus)
+            .filter(
+                AssignmentEntityStatus.assigned_form_id == int(assigned.id),
+                AssignmentEntityStatus.reopened_after_close.is_(True),
+            )
+            .update(
+                {AssignmentEntityStatus.reopened_after_close: False},
+                synchronize_session=False,
+            )
+        )
+        reopen_flags_cleared += int(cleared or 0)
+    return periods_closed, reopen_flags_cleared
+
+
 def ensure_fdrs_assignments_for_sync(
     *,
     template_id: int = 21,
@@ -125,9 +187,11 @@ def ensure_fdrs_assignments_for_sync(
 
     For each year: ensure one ``AssignedForm`` (period_name = ``YYYY``) with
     ``enable_page_submission`` on, and one ``AssignmentEntityStatus`` per country
-    that has an ISO3 code. Caller should reload assignment rows afterwards.
+    that has an ISO3 code. Every synced year is marked closed, including years
+    that already existed, and per-country reopen overrides are cleared.
+    Caller should reload assignment rows afterwards.
 
-    Returns a stats dict (``periods_created``, ``aes_created``, …).
+    Returns a stats dict (``periods_created``, ``aes_created``, ``periods_closed``, …).
     """
     from app.extensions import db
     from app.models.assignments import AssignedForm, AssignmentEntityStatus
@@ -141,6 +205,9 @@ def ensure_fdrs_assignments_for_sync(
         "years_requested": year_list,
         "periods_created": 0,
         "aes_created": 0,
+        "periods_closed": 0,
+        "reopen_flags_cleared": 0,
+        "periods_to_close": [],
         "page_modes_enabled": 0,
         "dry_run": bool(dry_run),
         "skipped_no_years": False,
@@ -199,19 +266,35 @@ def ensure_fdrs_assignments_for_sync(
     stats["periods_to_create"] = list(plan["periods_to_create"])
     stats["aes_to_create"] = len(plan["aes_to_create"])
     stats["countries_considered"] = len(country_iso3_to_id)
+    stats["periods_to_close"] = periods_to_mark_closed(
+        year_list,
+        {name: bool(af.is_closed) for name, af in form_by_period.items()},
+    )
 
     if dry_run:
         logger.info(
-            "FDRS assignment ensure dry-run: periods=%s aes=%s countries=%s years=%s",
+            "FDRS assignment ensure dry-run: periods=%s aes=%s close=%s countries=%s years=%s",
             plan["periods_to_create"],
             len(plan["aes_to_create"]),
+            stats["periods_to_close"],
             len(country_iso3_to_id),
             year_list,
         )
         return stats
 
     if not plan["periods_to_create"] and not plan["aes_to_create"]:
-        logger.info("FDRS assignment ensure: nothing missing for years %s", year_list)
+        _record_year_closures(stats, form_by_period, year_list)
+        if stats["periods_closed"] or stats["reopen_flags_cleared"]:
+            db.session.commit()
+            logger.info(
+                "FDRS assignment ensure closed years: periods_closed=%s "
+                "reopen_flags_cleared=%s years=%s",
+                stats["periods_closed"],
+                stats["reopen_flags_cleared"],
+                year_list,
+            )
+        else:
+            logger.info("FDRS assignment ensure: nothing missing for years %s", year_list)
         return stats
 
     reference = _reference_fdrs_assignment(int(template_id))
@@ -222,7 +305,7 @@ def ensure_fdrs_assignments_for_sync(
             template_id=int(template_id),
             period_name=period_name,
             is_active=True,
-            is_closed=False,
+            is_closed=True,
             enable_page_submission=True,
             enable_export_excel=bool(getattr(reference, "enable_export_excel", True)),
             enable_import_excel=bool(getattr(reference, "enable_import_excel", True)),
@@ -317,12 +400,28 @@ def ensure_fdrs_assignments_for_sync(
                 apply_page_submission_mode_change(af, True, None)
                 seen_form_ids.add(int(af.id))
 
+    _record_year_closures(stats, form_by_period, year_list)
     db.session.commit()
     logger.info(
-        "FDRS assignment ensure complete: periods_created=%s aes_created=%s page_modes_enabled=%s years=%s",
+        "FDRS assignment ensure complete: periods_created=%s aes_created=%s "
+        "periods_closed=%s reopen_flags_cleared=%s page_modes_enabled=%s years=%s",
         stats["periods_created"],
         stats["aes_created"],
+        stats["periods_closed"],
+        stats["reopen_flags_cleared"],
         stats["page_modes_enabled"],
         year_list,
     )
     return stats
+
+
+def _record_year_closures(
+    stats: Dict[str, Any],
+    form_by_period: Dict[str, Any],
+    year_list: Sequence[int],
+) -> None:
+    periods_closed, reopen_flags_cleared = _mark_synced_years_closed(
+        form_by_period, year_list
+    )
+    stats["periods_closed"] = periods_closed
+    stats["reopen_flags_cleared"] = reopen_flags_cleared

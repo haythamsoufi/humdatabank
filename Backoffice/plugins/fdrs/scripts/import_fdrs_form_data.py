@@ -2505,15 +2505,22 @@ def run_import(
                     if (
                         ensure_stats.get("periods_created")
                         or ensure_stats.get("aes_created")
+                        or ensure_stats.get("periods_closed")
+                        or ensure_stats.get("reopen_flags_cleared")
                         or ensure_stats.get("dry_run")
                     ):
                         logger.info(
                             "FDRS assignment ensure: periods_created=%s aes_created=%s "
-                            "to_create_periods=%s to_create_aes=%s dry_run=%s years=%s",
+                            "periods_closed=%s reopen_flags_cleared=%s "
+                            "to_create_periods=%s to_create_aes=%s to_close=%s "
+                            "dry_run=%s years=%s",
                             ensure_stats.get("periods_created"),
                             ensure_stats.get("aes_created"),
+                            ensure_stats.get("periods_closed"),
+                            ensure_stats.get("reopen_flags_cleared"),
                             ensure_stats.get("periods_to_create"),
                             ensure_stats.get("aes_to_create"),
+                            ensure_stats.get("periods_to_close"),
                             ensure_stats.get("dry_run"),
                             ensure_stats.get("years_requested"),
                         )

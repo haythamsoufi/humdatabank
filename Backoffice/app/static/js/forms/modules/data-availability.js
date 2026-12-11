@@ -226,6 +226,31 @@ function getFieldInfo(checkboxName) {
     return null;
 }
 
+/**
+ * For each reporting-mode radio group in the container that has no selection,
+ * select "Total" (falling back to the first available mode if Total isn't offered)
+ * and fire a change event so the matching disaggregation inputs are shown.
+ */
+function restoreDefaultReportingMode(fieldContainer) {
+    const radios = fieldContainer.querySelectorAll('input[type="radio"][name$="_reporting_mode"]');
+    if (!radios.length) return;
+
+    const groups = new Map();
+    radios.forEach(radio => {
+        if (!groups.has(radio.name)) groups.set(radio.name, []);
+        groups.get(radio.name).push(radio);
+    });
+
+    groups.forEach((groupRadios, name) => {
+        if (groupRadios.some(r => r.checked)) return;
+        const target = groupRadios.find(r => r.value === 'total') || groupRadios[0];
+        if (!target) return;
+        debugLog(MODULE_NAME, `Restoring default reporting mode "${target.value}" for ${name}`);
+        target.checked = true;
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+}
+
 function toggleFieldInputs(fieldContainer, disable, processedIds = new Set()) {
     if (!fieldContainer) {
         debugWarn(MODULE_NAME, 'No field container provided to toggleFieldInputs');
@@ -438,6 +463,12 @@ function toggleFieldInputs(fieldContainer, disable, processedIds = new Set()) {
             debugLog(MODULE_NAME, 'Removed disabled styling from multi-select button');
         }
     });
+
+    // Disabling clears the reporting-mode radios. When re-enabling, restore the
+    // default "Total" mode so the field is never left with no mode selected.
+    if (!disable) {
+        restoreDefaultReportingMode(fieldContainer);
+    }
 
     // Handle cloned fields in flexible layouts
     if (fieldId) {

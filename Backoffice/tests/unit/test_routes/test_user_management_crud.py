@@ -725,7 +725,12 @@ class TestNewUser:
         assert resp.status_code in (301, 302)
 
     def test_admin_get_returns_200(self, logged_in_client, db_session):
-        resp = logged_in_client.get("/admin/users/new")
+        # Pin B2C off: a developer .env with B2C settings would otherwise redirect non-sysmanagers.
+        with patch(
+            "app.routes.admin.user_management.crud.is_azure_b2c_configured",
+            return_value=False,
+        ):
+            resp = logged_in_client.get("/admin/users/new")
         assert resp.status_code == 200
 
     def test_azure_b2c_configured_redirects(self, logged_in_client, db_session):

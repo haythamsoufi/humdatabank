@@ -414,6 +414,13 @@ class UserDevice(db.Model):
 
     # Relationships
     user = db.relationship('User', backref='devices')
+    logins = db.relationship(
+        'UserDeviceLogin',
+        backref='device',
+        cascade='all, delete-orphan',
+        passive_deletes=True,
+        lazy='select',
+    )
 
     __table_args__ = (
         db.Index('ix_user_device_user', 'user_id'),
@@ -424,6 +431,38 @@ class UserDevice(db.Model):
 
     def __repr__(self):
         return f'<UserDevice {self.id}: {self.platform} for User {self.user_id}>'
+
+
+class UserDeviceLogin(db.Model):
+    """A sign-in (mobile token family) that has been used from a registered device.
+
+    ``UserDevice`` is keyed by the push token and knows nothing about authentication. This
+    table records which logins the device presented, so ending the device can also end them.
+
+    One device can hold several: a login keeps one ``family_id`` while the session id inside
+    it changes whenever the idle sweep closes the session and a refresh opens a new one, and
+    signing in again without logging out first starts a second family that stays valid for
+    the refresh-token lifetime. ``family_id`` is the refresh-token ``fam`` claim (for cookie
+    sessions, the session id). ``session_id`` is the latest session seen for that login.
+    """
+    __tablename__ = 'user_device_login'
+
+    id = db.Column(db.Integer, primary_key=True)
+    device_id = db.Column(
+        db.Integer, db.ForeignKey('user_devices.id', ondelete='CASCADE'), nullable=False,
+    )
+    family_id = db.Column(db.String(255), nullable=False)
+    session_id = db.Column(db.String(255), nullable=True)
+    first_seen_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    last_seen_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    __table_args__ = (
+        db.UniqueConstraint('device_id', 'family_id', name='uq_user_device_login_family'),
+        db.Index('ix_user_device_login_last_seen', 'last_seen_at'),
+    )
+
+    def __repr__(self):
+        return f'<UserDeviceLogin device={self.device_id} family={(self.family_id or "")[:8]}>'
 
 
 class EntityActivityLog(db.Model):

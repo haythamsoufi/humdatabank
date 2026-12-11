@@ -128,6 +128,7 @@ def issue_access_token(
     user_id: int,
     ttl_minutes: Optional[int] = None,
     session_id: Optional[str] = None,
+    family_id: Optional[str] = None,
 ) -> str:
     ttl = int(
         ttl_minutes
@@ -145,6 +146,10 @@ def issue_access_token(
     }
     if session_id:
         payload["sid"] = session_id
+    if family_id:
+        # Lets a request be tied to its login (the sid changes when a refresh opens a new
+        # session) so revoking the family also kills access tokens that are still unexpired.
+        payload["fam"] = family_id
     return jwt.encode(payload, _signing_secret(), algorithm=MOBILE_TOKEN_ALGORITHM)
 
 
@@ -215,9 +220,11 @@ def issue_token_pair(
     access_ttl = int(
         current_app.config.get("MOBILE_ACCESS_TOKEN_TTL_MINUTES", DEFAULT_ACCESS_TTL_MINUTES)
     )
+    # Resolve the family once so the access and refresh tokens of a pair always agree.
+    family = family_id or session_id or secrets.token_urlsafe(16)
     return {
-        "access_token": issue_access_token(user_id, session_id=session_id),
-        "refresh_token": issue_refresh_token(user_id, session_id=session_id, family_id=family_id),
+        "access_token": issue_access_token(user_id, session_id=session_id, family_id=family),
+        "refresh_token": issue_refresh_token(user_id, session_id=session_id, family_id=family),
         "token_type": "Bearer",
         "expires_in": access_ttl * 60,
     }

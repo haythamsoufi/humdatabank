@@ -1229,6 +1229,47 @@ def should_block_mobile_jwt_session(session_id: str | None) -> bool:
         return True
 
 
+_not_revoked_family = BoundedTtlSet(max_entries=20000, ttl_seconds=3)
+
+
+def revoke_mobile_token_family(family_id) -> None:
+    """Revoke a mobile login (refresh-token family) on every worker.
+
+    Rejects its refresh tokens and, because access tokens carry the family too, any
+    unexpired access token of it regardless of which session id it was minted under.
+    Raises ``AuthStateUnavailable`` when shared storage is down: callers must not report
+    the login as ended in that case.
+    """
+    if not family_id:
+        return
+    from app.utils.mobile.mobile_jwt import revoke_token_family
+    revoke_token_family(family_id)
+    _not_revoked_family.discard(family_id)
+
+
+def is_mobile_token_family_blocked(family_id: str | None) -> bool:
+    """Whether the login (``fam`` claim) behind a mobile access token has been revoked.
+
+    Fails closed when shared storage is unreachable. Access tokens issued before the family
+    claim existed carry none (``family_id`` is ``None``) and are covered by the session check.
+    """
+    if not family_id:
+        return False
+    use_negative_cache = _negative_cache_enabled()
+    if use_negative_cache and family_id in _not_revoked_family:
+        return False
+    from app.utils.auth.auth_state import AuthStateUnavailable
+    from app.utils.mobile.mobile_jwt import is_token_family_revoked
+    try:
+        if is_token_family_revoked(family_id):
+            return True
+    except AuthStateUnavailable:
+        return True
+    if use_negative_cache:
+        _not_revoked_family.add(family_id)
+    return False
+
+
 def remove_session_from_blacklist(session_id):
     """
     Drop a session ID from this process's cache once the cookie has been cleared.

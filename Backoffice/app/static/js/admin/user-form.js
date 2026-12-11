@@ -1988,7 +1988,7 @@
                         row.classList.add('bg-gray-50', 'hover:bg-gray-100');
 
                         if (typeof window.showFlashMessage === 'function') {
-                            window.showFlashMessage(window.t('Device session ended successfully.'), 'success');
+                            window.showFlashMessage(data.message || window.t('Device session ended successfully.'), 'success');
                         }
                     } else {
                         throw new Error(data.error || 'Failed to kick out device');

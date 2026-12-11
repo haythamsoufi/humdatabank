@@ -2042,28 +2042,38 @@ def kickout_own_device(device_id):
         # Verify device exists and belongs to current user
         device = UserDevice.query.filter_by(id=device_id, user_id=current_user.id).first_or_404()
 
-        # Check if device is already logged out
-        if device.logged_out_at:
+        # Already logged out and nothing signed in is linked to it: nothing left to end.
+        # (A device whose push was unregistered can still hold a live sign-in, so that
+        # case proceeds.)
+        if device.logged_out_at and not device.logins:
             return json_bad_request(
                 'Device is already logged out',
                 success=False,
                 error='Device is already logged out'
             )
 
-        # Mark device as logged out
-        device.logged_out_at = utcnow()
-        db.session.flush()
+        # End every sign-in linked to the device, then mark it logged out.
+        from app.services.notification.device_sessions import kick_out_device, kick_out_message
+        revoked = kick_out_device(device)
 
         current_app.logger.info(
-            f"User {current_user.id} kicked out their own device {device_id}"
+            f"User {current_user.id} kicked out their own device {device_id} (sign-ins revoked: {revoked})"
         )
 
-        return json_ok(message='Device session ended successfully')
+        return json_ok(message=kick_out_message(revoked), sessions_revoked=revoked)
 
     except Exception as e:
         from werkzeug.exceptions import HTTPException
         if isinstance(e, HTTPException):
             raise
+        from app.utils.auth.auth_state import AuthStateUnavailable
+        if isinstance(e, AuthStateUnavailable):
+            # Shared revocation store is down: the device was NOT signed out. Say so.
+            request_transaction_rollback()
+            current_app.logger.error("Device kick-out aborted: shared auth-state store unavailable")
+            return json_server_error(
+                'Could not sign the device out right now. Please try again shortly.', success=False,
+            )
         from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
         return handle_json_view_exception(
             e,

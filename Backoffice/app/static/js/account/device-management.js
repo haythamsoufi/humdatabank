@@ -180,9 +180,14 @@
 
                     const successMsg = document.createElement('div');
                     successMsg.className = 'fixed top-4 right-4 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded shadow-lg z-50';
-                    successMsg.innerHTML = '<i class="fas fa-check-circle mr-2"></i>Device session ended successfully.';
+                    const icon = document.createElement('i');
+                    icon.className = 'fas fa-check-circle mr-2';
+                    successMsg.appendChild(icon);
+                    // The server says whether a sign-in was actually revoked or only push was stopped.
+                    successMsg.appendChild(document.createTextNode(
+                        (data && data.message) || 'Device session ended successfully.'));
                     document.body.appendChild(successMsg);
-                    setTimeout(() => successMsg.remove(), 3000);
+                    setTimeout(() => successMsg.remove(), 6000);
                 } catch (error) {
                     console.error('Error ending device session:', error);
                     btn.disabled = false;

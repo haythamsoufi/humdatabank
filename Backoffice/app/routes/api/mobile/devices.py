@@ -61,6 +61,9 @@ def register_device():
         timezone=device_timezone,
     )
     if result.get('success'):
+        # Remember which login registered this device so a later kick-out can end it.
+        from app.services.notification.device_sessions import link_current_login
+        link_current_login(result.get('device_id'))
         if result.get('message') == 'Device registered':
             from app.services.platform.user_analytics_service import log_user_activity
             log_user_activity(
@@ -118,6 +121,10 @@ def device_heartbeat():
     updated = PushNotificationService.update_device_activity(
         user_id=current_user.id, device_token=device_token
     )
+
+    # Keep the device linked to the login now in use (a refresh may have opened a new session).
+    from app.services.notification.device_sessions import link_current_login_by_token
+    link_current_login_by_token(current_user.id, device_token)
 
     session_id = flask_session.get('session_id') or getattr(g, '_mobile_jwt_sid', None)
     if session_id:

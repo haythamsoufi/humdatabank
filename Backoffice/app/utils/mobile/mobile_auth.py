@@ -125,10 +125,18 @@ def _try_jwt_auth() -> bool:
         if should_block_mobile_jwt_session(claims.sid):
             return False
 
+    # The whole login can be revoked (device kick-out) even though its session id has since
+    # rotated; tokens issued before the family claim existed have none and skip this.
+    if claims.fam:
+        from app.services.platform.user_analytics_service import is_mobile_token_family_blocked
+        if is_mobile_token_family_blocked(claims.fam):
+            return False
+
     login_user(user, remember=False)
     _bind_session_to_jwt(claims.sid)
     g._mobile_jwt_auth = True
     g._mobile_jwt_sid = claims.sid  # expose for downstream use if needed
+    g._mobile_jwt_family = claims.family_id
     return True
 
 

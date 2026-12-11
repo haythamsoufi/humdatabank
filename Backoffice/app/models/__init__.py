@@ -114,6 +114,7 @@ from .system import (
     CountryAccessRequest,
     SystemSettings,
     UserDevice,
+    UserDeviceLogin,
     EmailDeliveryLog
 )
 
@@ -324,6 +325,7 @@ __all__ = [
     'CountryAccessRequest',
     'SystemSettings',
     'UserDevice',
+    'UserDeviceLogin',
     'EmailDeliveryLog',
     'GovernanceIssue',
     'AuthStateEntry',

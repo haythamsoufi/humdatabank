@@ -704,7 +704,7 @@ class TestKickoutOwnDeviceAlreadyLoggedOut:
             with patch(
                 "app.utils.notifications.notification_push.is_notifications_push_enabled",
                 return_value=True,
-            ), patch("app.routes.auth.db") as mock_db:
+            ), patch("app.services.notification.device_sessions.db") as mock_db:
                 mock_db.session.flush.side_effect = Exception("db err")
                 resp, status = _view_result(kickout_own_device(device_id))
         assert status == 500
@@ -846,14 +846,23 @@ class TestAzureLoginRoute:
             "client_secret": "csec", "redirect_uri": "http://r", "scope": "openid",
         }
 
+        def _real_redirect(location):
+            # azure_login attaches the browser-binding cookie, so it needs a real response.
+            return app.response_class(status=302, headers={"Location": location})
+
         with app.test_request_context("/login/azure?mobile_return_scheme=humdatabank"):
             login_user(test_user)
+            # A mobile start without a PKCE challenge is rejected unless the legacy deep link
+            # is allowed; this test is about the stale-session clearing.
             with patch("app.routes.auth._b2c_get_required_config", return_value=cfg), \
                  patch("app.routes.auth._b2c_metadata", return_value=meta), \
-                 patch("app.routes.auth.redirect", side_effect=lambda loc: loc) as mock_redirect:
-                azure_login()
-        # After clearing session and falling through to Azure redirect
+                 patch.dict(app.config, {"MOBILE_OAUTH_ALLOW_LEGACY_TOKEN_DEEP_LINK": True}), \
+                 patch("app.routes.auth.redirect", side_effect=_real_redirect) as mock_redirect:
+                resp = azure_login()
+        # The stale web session was dropped and the user was sent on to Azure.
         mock_redirect.assert_called()
+        assert resp.headers["Location"].startswith("https://b2c.example.com/authorize")
+        assert any(c.startswith("b2c_bind=") for c in resp.headers.getlist("Set-Cookie"))
 
 
 # =====================================================================
@@ -1037,8 +1046,11 @@ class TestLogoutB2c:
         ("localhost", None),
         ("loopback", None),
     ])
-    def test_logout_redirect_and_local_cleanup(self, app, caplog, scenario, token_source):
+    def test_logout_redirect_and_local_cleanup(self, app, caplog, monkeypatch, scenario, token_source):
         import logging
+        # monitoring/debug.py sets app.logger.propagate = False (avoids double console output),
+        # which hides the records from caplog's root-logger handler.
+        monkeypatch.setattr(app.logger, "propagate", True)
         import jwt
         import requests
         from flask import session

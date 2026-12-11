@@ -25,7 +25,7 @@ from app.services.platform.user_analytics_service import log_admin_action
 from app.services.platform.user_analytics_query_service import get_user_management_overview_stats
 from app.services.organization.authorization_service import AuthorizationService
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
-from app.utils.api.api_responses import json_bad_request, json_forbidden, json_ok
+from app.utils.api.api_responses import json_bad_request, json_forbidden, json_ok, json_server_error
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.http.pagination_params import clamp_int
 from app.utils.organization.entity_groups import get_enabled_entity_groups
@@ -1508,13 +1508,14 @@ def kickout_device(user_id, device_id):
         # Verify device exists and belongs to user
         device = UserDevice.query.filter_by(id=device_id, user_id=user_id).first_or_404()
 
-        # Check if device is already logged out
-        if device.logged_out_at:
+        # Already logged out and nothing signed in is linked to it: nothing left to end.
+        # (A device whose push was unregistered can still hold a live sign-in.)
+        if device.logged_out_at and not device.logins:
             return json_bad_request('Device is already logged out')
 
-        # Mark device as logged out
-        device.logged_out_at = utcnow()
-        db.session.flush()
+        # End every sign-in linked to the device, then mark it logged out.
+        from app.services.notification.device_sessions import kick_out_device, kick_out_message
+        revoked = kick_out_device(device)
 
         log_admin_action(
             action_type='kickout_device',
@@ -1527,20 +1528,27 @@ def kickout_device(user_id, device_id):
                 'platform': device.platform,
                 'device_name': device.device_name,
                 'device_token_preview': device.device_token[:15] + '...' if device.device_token else None,
+                'sign_ins_revoked': revoked,
             },
             risk_level='medium',
         )
 
         current_app.logger.info(
-            f"Admin {current_user.id} kicked out device {device_id} for user {user_id}"
+            f"Admin {current_user.id} kicked out device {device_id} for user {user_id} (sign-ins revoked: {revoked})"
         )
 
-        return json_ok(message='Device session ended successfully')
+        return json_ok(message=kick_out_message(revoked), sessions_revoked=revoked)
 
     except HTTPException:
         # Keep get_or_404 / first_or_404 answering 404 instead of a generic 500.
         raise
     except Exception as e:
+        from app.utils.auth.auth_state import AuthStateUnavailable
+        if isinstance(e, AuthStateUnavailable):
+            # Shared revocation store is down: the device was NOT signed out. Say so.
+            request_transaction_rollback()
+            current_app.logger.error("Device kick-out aborted: shared auth-state store unavailable")
+            return json_server_error('Could not sign the device out right now. Please try again shortly.')
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
 @bp.route("/users/<int:user_id>/devices/<int:device_id>/remove", methods=["DELETE"])

@@ -119,6 +119,8 @@ class TestAiTokenSecrets:
         from app.utils.ai.ai_tokens import decode_ai_token, issue_ai_token
 
         monkeypatch.setitem(app.config, "AI_JWT_SECRET", None)
+        # monitoring/debug.py sets app.logger.propagate=False, which hides records from caplog.
+        monkeypatch.setattr(app.logger, "propagate", True)
         app.extensions.pop("ai_jwt_fallback_warned", None)
         with app.app_context(), caplog.at_level("WARNING"):
             token = issue_ai_token(user_id=6, role="user")

@@ -114,6 +114,19 @@ def metadata():
     return db.metadata
 
 
+def _plugin_table_names() -> set:
+    """Tables owned by plugin models. The FK policy / index lists here govern core tables only;
+    plugins ship and review their own schema (see plugins/README.md), and the test app loads
+    them into the shared metadata."""
+    from app.extensions import db
+
+    return {
+        m.local_table.name
+        for m in db.Model.registry.mappers
+        if (m.class_.__module__ or "").split(".")[0] == "plugins"
+    }
+
+
 def _model_index(metadata, table_name: str, index_name: str):
     table = metadata.tables[table_name]
     for ix in table.indexes:
@@ -279,11 +292,14 @@ def test_fk_policy_lists_match_models(metadata):
 
 def test_every_fk_to_user_has_an_explicit_policy(metadata):
     policy = {(t, c): a for t, c, _rt, _rc, a in _load_migration("c4a2b8d3e516").USER_FK_POLICY}
+    plugin_tables = _plugin_table_names()
     for table in metadata.tables.values():
         for fk in table.foreign_keys:
             if fk.column.table.name != "user" or fk.column.name != "id":
                 continue
             key = (table.name, fk.parent.name)
+            if table.name in plugin_tables and key not in policy:
+                continue  # plugin-owned schema that the core policy migration never listed
             if key in USER_FK_NO_ACTION:
                 assert not fk.ondelete, f"{key} is expected to stay NO ACTION"
             else:
@@ -324,10 +340,12 @@ def test_all_fks_are_indexed_or_explicitly_waived(metadata):
     tool = ilu.module_from_spec(spec)
     sys.modules[spec.name] = tool
     spec.loader.exec_module(tool)
-    missing = sorted(
-        (t.name, c.name) for t, c, _fk, covered in tool.iter_fks(metadata) if not covered
-    )
-    unexpected = [m for m in missing if m not in INTENTIONALLY_UNINDEXED_FKS]
+    plugin_tables = _plugin_table_names()
+    missing = sorted((t.name, c.name) for t, c, _fk, covered in tool.iter_fks(metadata) if not covered)
+    # Plugins own their schema; only core tables (and plugin tables already waived) are enforced.
+    unexpected = [
+        m for m in missing if m not in INTENTIONALLY_UNINDEXED_FKS and m[0] not in plugin_tables
+    ]
     assert not unexpected, f"FK columns without index: {unexpected}"
     stale = [k for k in INTENTIONALLY_UNINDEXED_FKS if k not in missing]
     assert not stale, f"waived FK columns that are indexed now (remove from waiver list): {stale}"

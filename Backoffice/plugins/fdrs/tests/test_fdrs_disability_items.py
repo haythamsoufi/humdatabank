@@ -283,7 +283,9 @@ def test_ensure_creates_both_questions_with_relevance(app, db_session):
         assert (ddd.order, wgq.order) == (3.1, 3.2)
         assert ddd.item_type == "yesno" and wgq.item_type == "yesno"
         assert ddd.section_id == parent.section_id and ddd.version_id == parent.version_id
-        assert ddd.is_sub_item and ddd.entry_style == "disability_followup"
+        assert ddd.is_sub_item
+        assert ddd.config["entry_style"] == "disability_followup"
+        assert wgq.config["entry_style"] == "washington_group_followup"
         assert ddd.relevance_condition is None
         assert json.loads(wgq.relevance_condition) == {
             "logic": "AND",
@@ -310,6 +312,7 @@ def test_ensure_is_idempotent_and_repairs_the_relevance_rule(app, db_session):
 
         wgq = _children(db_session, parent)[WGQ]
         wgq.relevance_condition = None
+        wgq.config = {**dict(wgq.config or {}), "entry_style": "disability_followup"}
         db_session.commit()
 
         again = ensure_disability_subquestions(template_id=template.id, base_kpis=["KPI_PeopleVol"])
@@ -317,6 +320,7 @@ def test_ensure_is_idempotent_and_repairs_the_relevance_rule(app, db_session):
         assert again["existing"] == 2
         db_session.refresh(wgq)
         assert wgq.relevance_condition
+        assert wgq.config["entry_style"] == "washington_group_followup"
         assert len(_children(db_session, parent)) == 2
 
 
@@ -380,3 +384,13 @@ def test_local_lookup_returns_subquestions_but_not_archived_ones(app, db_session
         db_session.commit()
         _, form_items, _ = _fetch_databank_tables_local(template.id, disability_base_kpis=["KPI_PeopleVol"])
         assert disability_item_ids(form_items, ["KPI_PeopleVol"]) == {"KPI_PeopleVol": {DDD: kids[DDD].id}}
+
+
+def test_entry_form_assets_include_disability_followup(app):
+    from plugins.fdrs.plugin import FdrsPlugin
+
+    with app.app_context():
+        urls = [asset["url"] for asset in FdrsPlugin().get_entry_form_assets(21)]
+        assert any("fdrs-disability-followup.css" in url for url in urls)
+        assert any("fdrs-disability-followup.js" in url for url in urls)
+        assert FdrsPlugin().get_entry_form_assets(99) == []

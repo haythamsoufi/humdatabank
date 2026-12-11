@@ -21,7 +21,7 @@ import logging
 from typing import Any, Dict, Iterable, List, Optional, Set
 
 from plugins.fdrs.disability_questions import (
-    FDRS_DISABILITY_ENTRY_STYLE,
+    FDRS_DISABILITY_ENTRY_STYLES,
     FDRS_DISABILITY_KIND_DDD,
     FDRS_DISABILITY_KIND_WGQ,
     FDRS_DISABILITY_KINDS,
@@ -45,7 +45,7 @@ def _subquestion_config(base_kpi: str, kind: str, parent_config: Optional[Dict[s
         "layout_break_after": False,
         "exclude_from_completion_rate": True,
         "privacy": parent_cfg.get("privacy") or "ifrc_network",
-        "entry_style": FDRS_DISABILITY_ENTRY_STYLE,
+        "entry_style": FDRS_DISABILITY_ENTRY_STYLES[kind],
         "fdrs_kpi_code": fdrs_disability_kpi_code(base_kpi, kind),
         "fdrs_disability_kind": kind,
     }
@@ -156,6 +156,14 @@ def ensure_disability_subquestions(
             stats["existing"] += 1
             if item.archived:
                 stats["archived_skipped"] += 1
+                continue
+            wanted_style = FDRS_DISABILITY_ENTRY_STYLES[kind]
+            cfg = dict(item.config or {}) if isinstance(item.config, dict) else {}
+            if cfg.get("entry_style") != wanted_style:
+                cfg["entry_style"] = wanted_style
+                if not dry_run:
+                    item.config = cfg
+                    changed = True
 
         missing = [kind for kind in FDRS_DISABILITY_KINDS if items[kind] is None]
         if missing:

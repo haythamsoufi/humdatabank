@@ -347,13 +347,6 @@ class FormItem(db.Model):
         self.set_allow_disability_questions(value)
 
     @property
-    def entry_style(self):
-        """Optional entry-form look from config (e.g. ``disability_followup``), else ``''``."""
-        if not isinstance(self.config, dict):
-            return ''
-        return str(self.config.get('entry_style') or '')
-
-    @property
     def indirect_reach(self):
         """Get indirect_reach from config."""
         return self.config.get('indirect_reach', False) if self.config else False

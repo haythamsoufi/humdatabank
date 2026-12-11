@@ -7,9 +7,9 @@ FDRS stores two logical KPIs next to many people-reached indicators:
 
 The sync creates them as yes/no sub-items under the indicator whose ``fdrs_kpi_code``
 is the base KPI. The Washington Group question is only relevant when the disability
-question is answered yes. This module holds the identifiers shared by the sync scripts,
-the entry form and the data-quality methodology. It imports nothing from the sync scripts
-so it is safe to load from the app.
+question is answered yes. This module holds the identifiers shared by the sync scripts and the
+data-quality methodology. It imports nothing from the sync scripts so it is
+safe to load from plugin code.
 """
 
 from __future__ import annotations
@@ -23,9 +23,14 @@ FDRS_DISABILITY_KEY_NAMESPACE = uuid.UUID("5d0b7c3e-2a94-4f61-8e1d-9c6a3b7f4e20"
 FDRS_DISABILITY_KIND_DDD = "ddd"
 FDRS_DISABILITY_KIND_WGQ = "wgq"
 FDRS_DISABILITY_KINDS = (FDRS_DISABILITY_KIND_DDD, FDRS_DISABILITY_KIND_WGQ)
-# ``FormItem.config["entry_style"]`` value. The entry form renders these items with
-# their own look (forms.css, ``entry-disability-followup``).
+# ``FormItem.config["entry_style"]`` values. Core forwards them as ``data-entry-style``;
+# ``plugins/fdrs/static`` tucks the items into the parent indicator. Do not branch on these names in ``app/``.
 FDRS_DISABILITY_ENTRY_STYLE = "disability_followup"
+FDRS_WASHINGTON_GROUP_ENTRY_STYLE = "washington_group_followup"
+FDRS_DISABILITY_ENTRY_STYLES = {
+    FDRS_DISABILITY_KIND_DDD: FDRS_DISABILITY_ENTRY_STYLE,
+    FDRS_DISABILITY_KIND_WGQ: FDRS_WASHINGTON_GROUP_ENTRY_STYLE,
+}
 FDRS_DISABILITY_LABELS = {
     FDRS_DISABILITY_KIND_DDD: (
         "Is your National Society capturing disaggregated data based on disability "

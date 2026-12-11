@@ -1,9 +1,0 @@
-{# Small tag above the question text of a disability follow-up item (config.entry_style == 'disability_followup'). #}
-{% set _followup_kind = field.config.get('fdrs_disability_kind', '') if field.config is mapping else '' %}
-<span class="entry-disability-followup__badge">
-    <svg class="entry-disability-followup__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="4.5" r="1.8"></circle>
-        <path d="M5 9h14M12 9v5.5M12 14.5l-3.5 6M12 14.5l3.5 6"></path>
-    </svg>
-    {% if _followup_kind == 'wgq' %}{{ _('Washington Group questions') }}{% else %}{{ _('Disability disaggregation') }}{% endif %}
-</span>

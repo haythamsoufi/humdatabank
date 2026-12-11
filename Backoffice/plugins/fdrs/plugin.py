@@ -305,6 +305,8 @@ class FdrsPlugin(FirstPartyPluginMetadata, BasePlugin):
         return [
             {"kind": "stylesheet", "url": fdrs_static_url("css/fdrs-currency.css")},
             {"kind": "script", "url": fdrs_static_url("js/fdrs-currency.js")},
+            {"kind": "stylesheet", "url": fdrs_static_url("css/fdrs-disability-followup.css")},
+            {"kind": "script", "url": fdrs_static_url("js/fdrs-disability-followup.js")},
         ]
 
     def register_validation_packs(self) -> None:

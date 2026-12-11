@@ -68,14 +68,24 @@ def test_hybrid_row_mode_is_accepted():
     assert plan["needs_fix"] is False
 
 
-def test_filters_are_warned_about_not_fixed():
+def test_americas_filter_is_flagged():
     plan = plan_network_support_matrix_fix(
         lookup_list_id="national_society",
         list_display_column="name",
         matrix_config=_good_config(list_filters=[{"column": "region", "operator": "equals", "value": "Americas"}]),
     )
-    assert plan["needs_fix"] is False
-    assert plan["warnings"]
+    assert plan["needs_fix"] is True
+    assert any("list_filters" in p for p in plan["problems"])
+
+
+def test_filters_on_the_item_column_are_flagged():
+    plan = plan_network_support_matrix_fix(
+        lookup_list_id="national_society",
+        list_display_column="name",
+        matrix_config=_good_config(),
+        list_filters_json=[{"column": "region", "operator": "equals", "value": "Americas"}],
+    )
+    assert plan["needs_fix"] is True
 
 
 def _matrix_item(db_session, template, section, label, **config_over):
@@ -115,6 +125,8 @@ def test_ensure_repoints_item_to_national_society_list(app, db_session):
         assert item.list_display_column == "name"
         assert item.config["matrix_config"]["lookup_list_id"] == "national_society"
         assert item.config["matrix_config"]["list_display_column"] == "name"
+        assert item.config["matrix_config"]["list_filters"] == []
+        assert item.list_filters_json is None
         # Everything else in the config is kept.
         assert item.config["matrix_config"]["columns"] == [{"name": "Funding Received", "type": "number"}]
 
@@ -140,6 +152,34 @@ def test_ensure_dry_run_changes_nothing(app, db_session):
         assert stats["findings"] and stats["findings"][0]["problems"]
         db_session.refresh(item)
         assert item.lookup_list_id == "1"
+
+
+def test_ensure_clears_americas_filter(app, db_session):
+    from tests.factories import create_test_item, create_test_section, create_test_template
+
+    with app.app_context():
+        template = create_test_template(db_session)
+        section = create_test_section(db_session, template)
+        filters = [{"column": "region", "operator": "equals", "value": "Americas"}]
+        item = create_test_item(
+            db_session,
+            section,
+            template,
+            item_type="matrix",
+            label="Support given",
+            config={"matrix_config": _good_config(list_filters=filters)},
+            lookup_list_id="national_society",
+            list_display_column="name",
+            list_filters_json=filters,
+        )
+
+        stats = ensure_network_support_matrix_config(template_id=template.id, items=[(item.id, "given")])
+
+        assert stats["fixed"] == 1
+        db_session.refresh(item)
+        assert item.config["matrix_config"]["list_filters"] == []
+        assert item.list_filters_json is None
+        assert item.lookup_list_id == "national_society"
 
 
 def test_ensure_reports_missing_item(app, db_session):

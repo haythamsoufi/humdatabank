@@ -10,11 +10,13 @@ never writes.
 
 ``ensure_network_support_matrix_config`` finds that drift on the "support given" and
 "support received" items and, unless ``dry_run``, points them at ``national_society`` /
-``name``. Item filters are reported but never rewritten.
+``name`` and clears row filters (a leftover Americas filter would hide societies the
+sync still writes).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -25,12 +27,27 @@ NATIONAL_SOCIETY_DISPLAY_COLUMN = "name"
 _LIST_ROW_MODES = ("list_library", "hybrid")
 
 
+def _as_filter_list(value: Any) -> List[Any]:
+    """Normalise stored filters (JSON list, dumped string, or empty) to a list."""
+    if value in (None, "", [], {}):
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            return [value] if value.strip() else []
+    if isinstance(value, list):
+        return [row for row in value if row not in (None, "", {})]
+    return [value]
+
+
 def plan_network_support_matrix_fix(
     *,
     lookup_list_id: Any,
     list_display_column: Any,
     matrix_config: Optional[Dict[str, Any]],
     lookup_list_exists: Optional[bool] = None,
+    list_filters_json: Any = None,
 ) -> Dict[str, Any]:
     """Pure check of one matrix item. Returns the problems found and whether to fix.
 
@@ -64,15 +81,14 @@ def plan_network_support_matrix_fix(
             f"expected {NATIONAL_SOCIETY_DISPLAY_COLUMN!r}"
         )
 
-    filters = mc.get("list_filters") or []
-    warnings: List[str] = []
+    filters = _as_filter_list(mc.get("list_filters")) or _as_filter_list(list_filters_json)
     if filters:
-        warnings.append(
+        problems.append(
             "list_filters limit which societies can be picked (the sync writes every society): "
             f"{filters!r}"
         )
 
-    return {"problems": problems, "warnings": warnings, "needs_fix": bool(problems)}
+    return {"problems": problems, "warnings": [], "needs_fix": bool(problems)}
 
 
 def _items_to_check(db, FormItem, template_id: int, item_id: int) -> List[Any]:
@@ -96,7 +112,7 @@ def ensure_network_support_matrix_config(
     items: Optional[Sequence[Tuple[int, str]]] = None,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
-    """Make the network-support matrices read their rows from the national-society list.
+    """Make the network-support matrices read every national society.
 
     ``items`` is ``[(item_id, label)]``; it defaults to the FDRS "support given" and
     "support received" items. Returns a stats dict; never raises for a missing item.
@@ -147,8 +163,9 @@ def ensure_network_support_matrix_config(
                 list_display_column=item.list_display_column,
                 matrix_config=matrix_config,
                 lookup_list_exists=exists,
+                list_filters_json=item.list_filters_json,
             )
-            if not plan["needs_fix"] and not plan["warnings"]:
+            if not plan["needs_fix"]:
                 continue
 
             finding = {
@@ -176,10 +193,12 @@ def ensure_network_support_matrix_config(
                         matrix_config["row_mode"] = "list_library"
                     matrix_config["lookup_list_id"] = NATIONAL_SOCIETY_LIST_ID
                     matrix_config["list_display_column"] = NATIONAL_SOCIETY_DISPLAY_COLUMN
+                    matrix_config["list_filters"] = []
                     config["matrix_config"] = matrix_config
                     item.config = config  # new dict so the JSON column registers the change
                     item.lookup_list_id = NATIONAL_SOCIETY_LIST_ID
                     item.list_display_column = NATIONAL_SOCIETY_DISPLAY_COLUMN
+                    item.list_filters_json = None
                     finding["fixed"] = True
                     stats["fixed"] += 1
                     changed = True

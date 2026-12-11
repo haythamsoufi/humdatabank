@@ -28,7 +28,7 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
 
     @property
     def version(self) -> str:
-        return "0.9.0"
+        return "0.9.2"
 
     @property
     def description(self) -> str:
@@ -103,6 +103,17 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
                 }
             )
         return types
+
+    def get_section_heading_html(self, section, *, surface: str) -> str:
+        """Logframe level chip. The entry form shows none."""
+        from flask import render_template
+
+        from plugins.global_award.section_heading import badge_kind
+
+        kind = badge_kind(section, surface)
+        if not kind:
+            return ""
+        return render_template("plugins/global_award/section_kind_badge.html", kind=kind)
 
     def get_seed_permissions(self) -> List[SeedPermission]:
         return [

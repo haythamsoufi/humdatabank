@@ -1,0 +1,13 @@
+{# Logframe level chip. The plugin decides whether to render this. #}
+{% from "components/_status_label.html" import status_label %}
+{% if kind == 'objective' %}
+    {{ status_label(_('Objective'), 'info') }}
+{% elif kind == 'outcome' %}
+    {{ status_label(_('Outcome'), 'success') }}
+{% elif kind == 'goal' %}
+    {{ status_label(_('Goal'), 'neutral') }}
+{% elif kind == 'cross_cutting' %}
+    {{ status_label(_('Cross-cutting'), 'warning') }}
+{% elif kind == 'topic' %}
+    {{ status_label(_('Sector'), 'neutral') }}
+{% endif %}

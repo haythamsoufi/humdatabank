@@ -28,6 +28,19 @@ ACCESS_GROUP_CODE = "group_global_award"
 DEFAULT_USER_ROLE_CODE = "assignment_viewer"
 SHEET_NAME = "Logframe_Mastersheet"
 
+# Portfolio counts. Data Explorer derives these; they are not questions on the
+# country entry form. G-02 counts countries with an award-funded intervention.
+ANALYSIS_LEVEL_CODES = frozenset({"G-02"})
+
+
+def is_analysis_level(code: str) -> bool:
+    """True when this logframe line is calculated for the award, not reported by a country."""
+    return (code or "").strip().upper() in ANALYSIS_LEVEL_CODES
+
+# Household-survey lines reported as five percentages (All, Most, Half, Some, None) that add
+# up to 100. O3-OC3.2-01 and CC-CVA-03 ask the same question; add them here when agreed.
+FIVE_POINT_SCALE_CODES = frozenset({"O2-OC2.1-01"})
+
 PLUGIN_DIR = Path(__file__).resolve().parent
 # Backoffice/plugins/global_award -> repository root
 REPO_ROOT = PLUGIN_DIR.parents[2]

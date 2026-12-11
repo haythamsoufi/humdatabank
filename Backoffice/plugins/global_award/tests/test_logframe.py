@@ -128,7 +128,7 @@ def test_annex_logframe_keeps_bank_ids_and_country_targets():
     by_code = {item.display_code: item for item in parsed.indicators}
 
     # The identifier column is called "Indicator ID" in the annex; every line keeps it.
-    assert {"G-01", "O1-OC1.1-01", "CC-HLT-01", "CC-FOOD-03"} <= codes
+    assert {"G-01", "G-02", "O1-OC1.1-01", "CC-HLT-01", "CC-FOOD-03"} <= codes
     assert all(item.code for item in parsed.indicators)
     assert all(item.key == f"id:{item.code.casefold().replace('.', '-')}" for item in parsed.indicators)
     assert bank_ids == {606, 1124, 627, 624, 969}

@@ -20,6 +20,10 @@ _META_HEADERS = {
     "assumptions",
     "disaggregation",
     "collection / reporting frequency",
+    "data reporting frequency",
+    "monitoring question",
+    "type of measurement",
+    "aggregation rule",
     "responsibility",
     "measurement and aggregation rule",
     "baseline value",
@@ -37,6 +41,23 @@ _NOT_A_CODE = {"", "custom", "na", "n/a"}
 _NO_TARGET = {"not applicable", "n/a", "na", "n.a.", "none", "-", "–", "—"}
 # Header names the identifier column has gone by across revisions of the annex.
 _CODE_HEADERS = ("code", "indicator id", "indicator code", "id")
+
+
+QUESTION_SHEET = "Monitoring Questions"
+
+
+@dataclass
+class MonitoringQuestion:
+    """One question a country answers for an indicator, from the Monitoring Questions sheet."""
+
+    number: int
+    text: str
+    measurement_type: str = ""
+    unit: str = ""
+    disaggregation: str = ""
+    skip_logic: str = ""
+    # ``None`` when the sheet says "Not applicable".
+    required: Optional[bool] = True
 
 
 @dataclass
@@ -61,6 +82,31 @@ class LogframeIndicator:
     results_level: str
     topic: str = ""
     targets: Dict[str, str] = field(default_factory=dict)
+    # Added in the data-collection revision of the annex; empty on older workbooks.
+    monitoring_question: str = ""
+    measurement_type: str = ""
+    aggregation_rule: str = ""
+    # One row per question from the Monitoring Questions sheet; empty when the sheet is absent.
+    questions: List[MonitoringQuestion] = field(default_factory=list)
+
+    def effective_questions(self) -> List[MonitoringQuestion]:
+        """The questions to put on the form, never empty.
+
+        Uses the Monitoring Questions sheet. Without it, the mastersheet's single
+        monitoring question; without that, the indicator wording itself.
+        """
+        if self.questions:
+            return list(self.questions)
+        return [
+            MonitoringQuestion(
+                number=1,
+                text=" ".join((self.monitoring_question or self.label or "").split()),
+                measurement_type=self.measurement_type,
+                unit=self.unit,
+                disaggregation=self.disaggregation,
+                required=True,
+            )
+        ]
 
     @property
     def cited_bank_id(self) -> Optional[int]:
@@ -447,11 +493,17 @@ def parse_workbook(workbook) -> ParsedLogframe:
                 results_level=clean_text(_at(padded, columns.get("results"))),
                 topic=outline.topic,
                 targets=targets,
+                monitoring_question=_question_text(_at(padded, columns.get("question"))),
+                measurement_type=clean_text(_at(padded, columns.get("measurement_type"))),
+                aggregation_rule=clean_text(_at(padded, columns.get("aggregation"))),
             )
         )
 
     if not indicators:
         raise ValueError(f"{SHEET_NAME} has a header but no indicator rows.")
+    questions = _parse_questions(workbook)
+    for indicator in indicators:
+        indicator.questions = questions.get((indicator.code or indicator.display_code).strip().upper(), [])
     return ParsedLogframe(
         goal=outline.goal,
         countries=[name for name, _index in columns["countries"]],
@@ -533,7 +585,10 @@ def _columns(header: tuple) -> dict:
         "unit": index.get("unit of measurement"),
         "scope": index.get("scope"),
         "disaggregation": index.get("disaggregation"),
-        "frequency": index.get("collection / reporting frequency"),
+        "frequency": index.get("collection / reporting frequency", index.get("data reporting frequency")),
+        "question": index.get("monitoring question"),
+        "measurement_type": index.get("type of measurement"),
+        "aggregation": index.get("aggregation rule"),
         "results": index.get("results level / placement"),
         "countries": countries,
     }
@@ -552,6 +607,67 @@ def _put_section(sections: Dict[str, LogframeSection], outline: _Outline) -> Non
         parent_key=outline.section_parent_key,
         kind=outline.section_kind,
     )
+
+
+def _parse_questions(workbook) -> Dict[str, List[MonitoringQuestion]]:
+    """Questions per indicator code from the Monitoring Questions sheet, in question order.
+
+    Rows without a question number (such as G-02, "No question is asked") are skipped.
+    """
+    if QUESTION_SHEET not in getattr(workbook, "sheetnames", []):
+        return {}
+    rows = [tuple(row) for row in workbook[QUESTION_SHEET].iter_rows(values_only=True)]
+    header_at = None
+    for index, row in enumerate(rows[:10]):
+        labels = {_header_key(cell) for cell in row}
+        if "indicator id" in labels and "monitoring question" in labels:
+            header_at = index
+            break
+    if header_at is None:
+        return {}
+    index = {_header_key(cell): position for position, cell in enumerate(rows[header_at]) if _header_key(cell)}
+
+    def cell(row: tuple, name: str) -> str:
+        position = index.get(name)
+        return clean_text(row[position]) if position is not None and position < len(row) else ""
+
+    found: Dict[str, List[MonitoringQuestion]] = {}
+    for row in rows[header_at + 1 :]:
+        code = cell(row, "indicator id").upper()
+        number_text = cell(row, "question no.")
+        text = cell(row, "monitoring question")
+        if not code or not text or not number_text.isdigit():
+            continue
+        required_text = cell(row, "required/optional").casefold()
+        required: Optional[bool]
+        if required_text.startswith("required"):
+            required = True
+        elif required_text.startswith("optional"):
+            required = False
+        else:
+            required = None
+        skip = cell(row, "skip logic or condition")
+        found.setdefault(code, []).append(
+            MonitoringQuestion(
+                number=int(number_text),
+                text=text,
+                measurement_type=cell(row, "type of measurement"),
+                unit=cell(row, "unit of measurement"),
+                disaggregation=cell(row, "disaggregation"),
+                skip_logic="" if skip.casefold() in {"none", "n/a", "not applicable"} else skip,
+                required=required,
+            )
+        )
+    for questions in found.values():
+        questions.sort(key=lambda question: question.number)
+    return found
+
+
+def _question_text(value: Any) -> str:
+    """The monitoring question, keeping the line breaks between numbered parts."""
+    raw = str(value or "").replace("\u000d", "\n").replace("_x000D_", "\n").replace("\xa0", " ")
+    lines = [clean_text(part) for part in re.split(r"[\n\r]+", raw)]
+    return "\n".join(line for line in lines if line)
 
 
 def _at(row: list, index: Optional[int]) -> Any:

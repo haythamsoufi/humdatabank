@@ -24,7 +24,8 @@ from app.models.enums import AssignmentScope, EntityType
 from app.services.projects.service import cycle_phase, cycle_selected_by_default, parse_cycle_slot
 from app.utils.common.datetime_helpers import utcnow
 
-from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME
+from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME, is_analysis_level
+from plugins.global_award.entry_forms import reported_total
 from plugins.global_award.importer.schedule import AWARD_END, AWARD_START, WAIVED_PERIOD_NOTE, official_cycles
 
 DONE_STATUSES = frozenset({"submitted", "approved"})
@@ -196,13 +197,17 @@ def build_analysis(
         payload["kpis"] = _kpis(projects=[], items=items, reports=[], answers={})
         payload["filters"] = _filters(projects)
         payload["charts"] = _structure_charts(items, sections, [])
-        payload["tables"]["indicators"] = _indicator_table(items, sections, {}, {}, None)
+        payload["tables"]["indicators"] = _indicator_table(
+            _indicator_summaries(items, sections, set(), {}, {})
+        )
         return payload
 
     reports = _load_reports(version.template_id, [row["id"] for row in projects])
     answers = _load_answers(
         [row["aes_id"] for row in reports],
         [item["id"] for item in items],
+        matrix_entries={item["id"]: item["entry"] for item in items if item.get("entry")},
+        no_value_ids={item["id"] for item in items if not item.get("indicator_value", True)},
     )
     filtered_projects = _apply_filters(projects, region=region, country_id=country_id)
     filtered_ids = {row["id"] for row in filtered_projects}
@@ -214,6 +219,14 @@ def build_analysis(
     selected_iso3 = {row["iso3"] for row in filtered_projects if row["iso3"]}
     country_targets = _targets_by_country(filtered_projects)
     latest_by_item = _latest_numeric(filtered_reports, answers, items)
+    indicator_rows = _merge_indicator_rows(
+        _indicator_summaries(items, sections, selected_iso3, country_targets, latest_by_item),
+        analysis_level_rows(
+            filtered_projects,
+            _projects_with_results(filtered_reports, answers),
+            sections,
+        ),
+    )
 
     charts = _structure_charts(items, sections, filtered_projects)
     charts.extend(_reporting_charts(filtered_reports, official_cycles(), slots=wanted))
@@ -237,15 +250,15 @@ def build_analysis(
             "cycle": cycle or "",
             "cycles": listed_cycle_slots(wanted),
         },
-        "kpis": _kpis(filtered_projects, items, filtered_reports, answers),
+        "kpis": _kpis(filtered_projects, items, filtered_reports, answers, analysis_rows=indicator_rows),
         "filters": _filters(projects),
         "charts": charts,
         "tables": {
             "countries": _country_table(filtered_projects, filtered_reports, items, answers),
-            "indicators": _indicator_table(items, sections, selected_iso3, country_targets, latest_by_item),
+            "indicators": _indicator_table(indicator_rows),
         },
         "countries": _country_summaries(filtered_projects, filtered_reports, items, answers),
-        "indicators": _indicator_summaries(items, sections, selected_iso3, country_targets, latest_by_item),
+        "indicators": indicator_rows,
         "cycles": _cycle_summaries(filtered_reports, slots=wanted),
         "sections": _section_summaries(items, sections, selected_iso3, latest_by_item),
     }
@@ -260,17 +273,28 @@ def _load_items(version_id: int) -> List[dict]:
     items = []
     for item in rows:
         marc = marc_block(item.config)
+        if is_analysis_level(str(marc.get("code") or "")):
+            continue
+        question = marc.get("question") or {}
+        # An indicator asked as several questions is one row; its other questions are
+        # follow-ups that the country form collects but the analysis does not total.
+        if question and not question.get("representative", True):
+            continue
         items.append(
             {
                 "id": item.id,
                 "key": marc.get("key") or f"item-{item.id}",
                 "code": marc.get("code") or "",
-                "label": item.label or "",
+                "label": marc.get("name") or item.label or "",
                 "unit": marc.get("unit") or item.unit or "",
                 "section": marc.get("section") or "",
                 "source": marc.get("source") or "",
                 "bank_id": marc.get("bank_id"),
                 "item_type": item.item_type or "",
+                "entry": marc.get("entry") or None,
+                # False when the result is calculated from several questions, so this
+                # item's own answer is not the indicator value.
+                "indicator_value": question.get("indicator_value", True) if question else True,
                 "iso3": [code for code in (marc.get("country_iso3") or []) if code],
                 "countries": list(marc.get("countries") or []),
             }
@@ -313,12 +337,22 @@ def _load_projects() -> List[dict]:
         iso3 = ((country.iso3 if country is not None else "") or "").upper()
         plan = project.plan_data if isinstance(project.plan_data, dict) else {}
         targets = {}
+        analysis_lines = []
         for line in plan.get("indicators") or []:
             if not isinstance(line, dict):
                 continue
             key = line.get("key")
             if key:
                 targets[key] = line.get("target")
+            if is_analysis_level(str(line.get("code") or "")):
+                analysis_lines.append(
+                    {
+                        "code": str(line.get("code") or ""),
+                        "label": str(line.get("label") or ""),
+                        "unit": str(line.get("unit") or ""),
+                        "target": line.get("target"),
+                    }
+                )
         projects.append(
             {
                 "id": project.id,
@@ -336,6 +370,8 @@ def _load_projects() -> List[dict]:
                 ),
                 "goal": project.planned_overview or "",
                 "targets": targets,
+                "analysis_lines": analysis_lines,
+                "sectoral": plan.get("sectoral") if isinstance(plan.get("sectoral"), dict) else {},
             }
         )
     return projects
@@ -398,9 +434,18 @@ def _load_reports(template_id: int, project_ids: Sequence[int]) -> List[dict]:
     return reports
 
 
-def _load_answers(aes_ids: Sequence[int], item_ids: Sequence[int]) -> Dict[tuple, dict]:
+def _load_answers(
+    aes_ids: Sequence[int],
+    item_ids: Sequence[int],
+    matrix_entries: Optional[Dict[int, dict]] = None,
+    no_value_ids: Optional[set] = None,
+) -> Dict[tuple, dict]:
+    """One answer per (report, item). A matrix item keeps its cells in ``disagg_data``, so a
+    monthly matrix is read back as its Actual total and any other matrix as reported-or-not."""
     if not aes_ids or not item_ids:
         return {}
+    matrix_entries = matrix_entries or {}
+    no_value_ids = no_value_ids or set()
     answers: Dict[tuple, dict] = {}
     aes_list = list(aes_ids)
     item_list = list(item_ids)
@@ -414,6 +459,7 @@ def _load_answers(aes_ids: Sequence[int], item_ids: Sequence[int]) -> Dict[tuple
                 FormData.value,
                 FormData.data_not_available,
                 FormData.not_applicable,
+                FormData.disagg_data,
             )
             .filter(
                 FormData.assignment_entity_status_id.in_(chunk),
@@ -421,12 +467,19 @@ def _load_answers(aes_ids: Sequence[int], item_ids: Sequence[int]) -> Dict[tuple
             )
             .all()
         )
-        for aes_id, item_id, numeric, value, dna, na in rows:
+        for aes_id, item_id, numeric, value, dna, na, disagg in rows:
             number = numeric if numeric is not None else parse_number(value)
+            entry = matrix_entries.get(item_id)
+            matrix_reported = False
+            if entry:
+                matrix_reported = bool(disagg)
+                number = reported_total(disagg, entry)
+            if item_id in no_value_ids:
+                number = None
             answers[(aes_id, item_id)] = {
                 "numeric": number,
                 "value": value,
-                "reported": bool(value) or number is not None or bool(dna) or bool(na),
+                "reported": bool(value) or number is not None or matrix_reported or bool(dna) or bool(na),
                 "dna": bool(dna),
                 "na": bool(na),
             }
@@ -494,7 +547,108 @@ def _latest_numeric(
     return latest
 
 
-def _kpis(projects: List[dict], items: List[dict], reports: List[dict], answers: Dict[tuple, dict]) -> List[dict]:
+def _projects_with_results(reports: List[dict], answers: Dict[tuple, dict]) -> set:
+    """Projects that saved a real answer, ignoring not-applicable and data-not-available."""
+    project_of = {row["aes_id"]: row["project_id"] for row in reports}
+    found = set()
+    for (aes_id, _item_id), answer in answers.items():
+        if answer.get("na") or answer.get("dna"):
+            continue
+        if answer.get("numeric") is None and not answer.get("value"):
+            continue
+        project_id = project_of.get(aes_id)
+        if project_id is not None:
+            found.add(project_id)
+    return found
+
+
+def _country_started(project: dict, reported_ids: set) -> bool:
+    """A country has started when it has a sectoral intervention or has reported a result."""
+    sectoral = project.get("sectoral") or {}
+    sectors = [name for name in (sectoral.get("sectors") or []) if str(name).strip()]
+    if sectors:
+        return True
+    return project.get("id") in reported_ids
+
+
+def analysis_level_rows(
+    projects: Sequence[dict],
+    reported_ids: set,
+    sections: Optional[Sequence[dict]] = None,
+) -> List[dict]:
+    """Portfolio indicators such as G-02, counted once per country rather than entered on the form."""
+    goal = next(
+        (section.get("name") for section in (sections or []) if section.get("key") == "goal" and section.get("name")),
+        "Goal",
+    )
+    grouped: Dict[str, dict] = {}
+    order: List[str] = []
+    for project in projects:
+        started = _country_started(project, reported_ids)
+        for line in project.get("analysis_lines") or []:
+            code = str(line.get("code") or "").strip()
+            if not is_analysis_level(code):
+                continue
+            key = code.upper()
+            if key not in grouped:
+                order.append(key)
+                grouped[key] = {
+                    "id": None,
+                    "code": code,
+                    "label": line.get("label") or code,
+                    "section": goal,
+                    "unit": line.get("unit") or "Countries and territories",
+                    "bank_id": None,
+                    "countries": 0,
+                    "target": 0.0,
+                    "has_target": False,
+                    "actual": 0.0,
+                    "countries_reported": None,
+                    "calculated": True,
+                }
+            row = grouped[key]
+            row["countries"] += 1
+            if line.get("label"):
+                row["label"] = line["label"]
+            if line.get("unit"):
+                row["unit"] = line["unit"]
+            number = parse_number(line.get("target"))
+            if number is not None:
+                row["target"] += number
+                row["has_target"] = True
+            if started:
+                row["actual"] += 1
+    rows = []
+    for key in order:
+        row = grouped[key]
+        if not row.pop("has_target"):
+            row["target"] = None
+        rows.append(row)
+    return rows
+
+
+def _merge_indicator_rows(rows: List[dict], extra: List[dict]) -> List[dict]:
+    """Insert each calculated indicator after the earlier codes, so G-02 follows G-01."""
+    merged = list(rows)
+    for extra_row in extra:
+        code = extra_row.get("code") or ""
+        insert_at = 0
+        for index, row in enumerate(merged):
+            if (row.get("code") or "") < code:
+                insert_at = index + 1
+            else:
+                break
+        merged.insert(insert_at, extra_row)
+    return merged
+
+
+def _kpis(
+    projects: List[dict],
+    items: List[dict],
+    reports: List[dict],
+    answers: Dict[tuple, dict],
+    analysis_rows: Optional[List[dict]] = None,
+) -> List[dict]:
     bank = sum(1 for item in items if item.get("bank_id"))
     questions = sum(1 for item in items if not item.get("bank_id"))
     submitted = sum(1 for row in reports if row["bucket"] in ("submitted", "approved"))
@@ -508,7 +662,7 @@ def _kpis(projects: List[dict], items: List[dict], reports: List[dict], answers:
             if answer and answer["numeric"] is not None:
                 by_project[report["project_id"]] = answer["numeric"]
         people = sum(by_project.values()) if by_project else None
-    return [
+    kpis = [
         {
             "id": "countries",
             "label": _("Countries"),
@@ -540,6 +694,20 @@ def _kpis(projects: List[dict], items: List[dict], reports: List[dict], answers:
             "meta": _("latest reported total of indicator 1"),
         },
     ]
+    for row in analysis_rows or []:
+        if (row.get("code") or "").upper() != "G-02":
+            continue
+        actual = _format_int(row.get("actual")) if row.get("actual") is not None else "—"
+        target = row.get("target")
+        kpis.append(
+            {
+                "id": "countries_supported",
+                "label": _("Countries supported"),
+                "value": f"{actual} / {_format_int(target)}" if target is not None else actual,
+                "meta": _("G-02 · countries with an award-funded intervention"),
+            }
+        )
+    return kpis
 
 
 def _format_int(value: Any) -> str:
@@ -883,15 +1051,7 @@ def _country_table(
     }
 
 
-def _indicator_table(
-    items: List[dict],
-    sections: List[dict],
-    selected_iso3: set,
-    country_targets: Dict[str, Dict[str, Any]],
-    latest_by_item: Optional[Dict[int, Dict[int, float]]],
-) -> dict:
-    latest = latest_by_item or {}
-    rows = _indicator_summaries(items, sections, selected_iso3, country_targets, latest)
+def _indicator_table(rows: List[dict]) -> dict:
     return {
         "title": _("Logframe indicators"),
         "columns": [
@@ -911,7 +1071,7 @@ def _indicator_table(
                 "countries": row["countries"],
                 "target": _format_int(row["target"]) if row["target"] is not None else "—",
                 "actual": _format_int(row["actual"]) if row["actual"] is not None else "—",
-                "countries_reported": row["countries_reported"],
+                "countries_reported": "—" if row.get("calculated") else row["countries_reported"],
             }
             for row in rows
         ],

@@ -58,6 +58,48 @@ def test_cycle_catalog_flags_active_and_passed_for_the_presentation():
     assert not any(row["present"] for row in before.values())
 
 
+def test_g02_is_counted_in_analysis_and_not_entered_by_a_country():
+    from plugins.global_award.analysis.data import analysis_level_rows
+    from plugins.global_award.constants import is_analysis_level
+
+    assert is_analysis_level("G-02")
+    assert is_analysis_level(" g-02 ")
+    assert not is_analysis_level("G-01")
+    assert not is_analysis_level("")
+
+    projects = [
+        {
+            "id": 1,
+            "analysis_lines": [{"code": "G-02", "label": "Countries supported", "unit": "Countries and territories", "target": "1"}],
+            "sectoral": {"sectors": ["WASH"]},
+        },
+        {
+            "id": 2,
+            "analysis_lines": [{"code": "G-02", "label": "Countries supported", "unit": "Countries and territories", "target": 1}],
+            "sectoral": {"sectors": [], "missing_data": True},
+        },
+        {
+            "id": 3,
+            "analysis_lines": [{"code": "G-02", "label": "Countries supported", "unit": "Countries and territories", "target": 1}],
+            "sectoral": {},
+        },
+        {
+            "id": 4,
+            "analysis_lines": [{"code": "G-01", "label": "People reached", "unit": "People", "target": 10}],
+            "sectoral": {"sectors": ["Health"]},
+        },
+    ]
+    rows = analysis_level_rows(projects, reported_ids={3}, sections=[{"key": "goal", "name": "Goal"}])
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["calculated"] is True
+    assert row["code"] == "G-02"
+    assert row["section"] == "Goal"
+    assert row["countries"] == 3
+    assert row["target"] == 3
+    assert row["actual"] == 2
+
+
 def test_marc_block_reads_config():
     assert marc_block({"marc": {"key": "goal:people", "code": "1"}})["code"] == "1"
     assert marc_block(None) == {}

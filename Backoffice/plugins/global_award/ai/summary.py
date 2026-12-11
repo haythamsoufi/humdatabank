@@ -109,6 +109,11 @@ def _logframe_payload(analysis: dict) -> dict:
                 "target_sum": row.get("target"),
                 "reported_sum": row.get("actual"),
                 "countries_reported": row.get("countries_reported"),
+                **(
+                    {"note": "Calculated for the award. Not collected on the country form."}
+                    if row.get("calculated")
+                    else {}
+                ),
             }
             for row in indicators[:MAX_INDICATORS]
         ],

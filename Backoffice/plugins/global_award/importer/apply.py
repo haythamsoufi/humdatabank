@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -27,6 +28,14 @@ from plugins.global_award.constants import (
     PORTFOLIO,
     PROJECT_REFERENCE_PREFIX,
     TEMPLATE_NAME,
+    is_analysis_level,
+)
+from plugins.global_award.entry_forms import (
+    build_entry,
+    indicator_value_question,
+    parse_skip_logic,
+    question_item_type,
+    skip_condition,
 )
 from plugins.global_award.importer.countries import CountryIndex, CountryRef
 from plugins.global_award.importer.societies import pick_national_society
@@ -388,37 +397,77 @@ def _upsert_sections(template, version, parsed: ParsedLogframe, changes: _Change
     return by_key
 
 
+def _strip_code(text: str, code: str) -> str:
+    """``text`` without a leading logframe code (``G-01 People reached`` -> ``People reached``)."""
+    text = text or ""
+    code = (code or "").strip()
+    if code and text.casefold().startswith(code.casefold()):
+        return text[len(code) :].lstrip(" .:-") or text
+    return text
+
+
 def _item_label(indicator: LogframeIndicator) -> str:
-    """Question/indicator title as written, without the logframe code prefix."""
-    label = indicator.label or ""
-    code = (indicator.display_code or "").strip()
-    if not code:
-        return label
-    if label.casefold().startswith(code.casefold()):
-        rest = label[len(code) :].lstrip(" .:-")
-        return rest or label
-    return label
+    """Indicator title as written in the mastersheet, without the logframe code prefix."""
+    return _strip_code(indicator.label or "", indicator.display_code)
 
 
-def _definition(indicator: LogframeIndicator) -> str:
+def _question_label(indicator: LogframeIndicator, question) -> str:
+    """What the country reads on the form: the monitoring question."""
+    return _strip_code(question.text, indicator.display_code)
+
+
+def _plan_questions(indicator: LogframeIndicator) -> List[dict]:
+    """The form items for one indicator, one per monitoring question.
+
+    ``representative`` is the item that stands for the indicator in the Data Explorer and
+    keeps the indicator's key; ``indicator_value`` is true when its answer is the indicator's
+    result (it is false when the result is calculated from several questions).
+    """
+    questions = indicator.effective_questions()
+    value_question = indicator_value_question(indicator, questions)
+    representative = value_question if value_question is not None else questions[0]
+    return [
+        {
+            "question": question,
+            "key": indicator.key if question is representative else f"{indicator.key}:q{question.number}",
+            "representative": question is representative,
+            "indicator_value": question is value_question,
+            "total": len(questions),
+        }
+        for question in questions
+    ]
+
+
+def _item_keys(indicator: LogframeIndicator) -> set:
+    return {step["key"] for step in _plan_questions(indicator)}
+
+
+def _definition(indicator: LogframeIndicator, question=None, total: int = 1) -> str:
     parts: List[str] = []
+    parts.append(f"Indicator: {indicator.display_code + ' · ' if indicator.display_code else ''}{_item_label(indicator)}")
     meta = []
-    if indicator.display_code:
-        meta.append(f"Logframe: {indicator.display_code}")
     if indicator.source:
         meta.append(indicator.source)
-    if indicator.unit:
-        meta.append(f"Unit: {indicator.unit}")
+    unit = (question.unit if question is not None and question.unit else indicator.unit) or ""
+    if unit and unit.casefold() != "not applicable":
+        meta.append(f"Unit: {unit}")
     if meta:
         parts.append(" · ".join(meta))
+    if question is not None and total > 1:
+        parts.append(f"Question {question.number} of {total}")
+    if question is not None and question.skip_logic:
+        parts.append(f"Ask only when: {question.skip_logic}")
     if indicator.topic:
         parts.append(f"Group: {indicator.topic}")
     if indicator.definition:
         parts.append(indicator.definition)
-    if indicator.disaggregation:
-        parts.append(f"Disaggregation: {indicator.disaggregation}")
+    disaggregation = (question.disaggregation if question is not None else "") or indicator.disaggregation
+    if disaggregation:
+        parts.append(f"Disaggregation: {disaggregation}")
     if indicator.frequency:
         parts.append(f"Frequency: {indicator.frequency}")
+    if indicator.aggregation_rule:
+        parts.append(f"Aggregation: {indicator.aggregation_rule}")
     if indicator.scope:
         parts.append(f"Scope: {indicator.scope}")
     if indicator.targets:
@@ -428,10 +477,27 @@ def _definition(indicator: LogframeIndicator) -> str:
     return "\n\n".join(parts)
 
 
-def _marc_block(indicator: LogframeIndicator, match, iso3: List[str]) -> dict:
-    return {
-        "key": indicator.key,
+def _description(indicator: LogframeIndicator, question, total: int) -> str:
+    """The indicator a question belongs to, shown with the question on the form."""
+    head = f"{indicator.display_code} · " if indicator.display_code else ""
+    text = f"{head}{_item_label(indicator)}"
+    if total > 1:
+        text += f"\nQuestion {question.number} of {total}"
+    return text
+
+
+def _marc_block(
+    indicator: LogframeIndicator,
+    match,
+    iso3: List[str],
+    entry: Optional[dict] = None,
+    step: Optional[dict] = None,
+) -> dict:
+    block = {
+        "key": (step or {}).get("key") or indicator.key,
         "code": indicator.display_code,
+        # The item's own label is the monitoring question; the analysis lists the indicator.
+        "name": _item_label(indicator),
         "reference": indicator.reference,
         "source": indicator.source,
         "unit": indicator.unit,
@@ -443,6 +509,20 @@ def _marc_block(indicator: LogframeIndicator, match, iso3: List[str]) -> dict:
         "countries": list(indicator.targets),
         "country_iso3": iso3,
     }
+    if step is not None:
+        question = step["question"]
+        block["question"] = {
+            "number": question.number,
+            "of": step["total"],
+            # One item per indicator stands for it in the Data Explorer.
+            "representative": step["representative"],
+            # False when the indicator's result is calculated from several questions.
+            "indicator_value": step["indicator_value"],
+        }
+    if entry:
+        # What the analysis needs to read the matrix back: its shape and how months combine.
+        block["entry"] = {"kind": entry["kind"], "month_rule": entry.get("month_rule")}
+    return block
 
 
 def _iso3_for(indicator: LogframeIndicator, countries: CountryIndex) -> List[str]:
@@ -457,18 +537,47 @@ def _iso3_for(indicator: LogframeIndicator, countries: CountryIndex) -> List[str
 
 def _item_state(item: FormItem, section_names: Dict[int, str]) -> Dict[str, str]:
     marc = _marc(item.config)
-    if item.indicator_bank_id:
+    if marc.get("entry"):
+        kind = f"matrix · {str(marc['entry'].get('kind') or '').replace('_', '-')}"
+        if item.indicator_bank_id:
+            kind += f" · bank #{item.indicator_bank_id}"
+    elif item.indicator_bank_id:
         kind = f"indicator · bank #{item.indicator_bank_id}"
     else:
-        kind = f"question · {item.type or 'text'}"
+        kind = f"question · {item.item_type or item.type or 'text'}"
     return {
         "Wording": item.label or "",
         "Type": kind,
         "Section": section_names.get(item.section_id, ""),
         "Applies to": ", ".join(marc.get("country_iso3") or []) or "no country",
+        "Required": "yes" if (item.config or {}).get("is_required") else "no",
+        "Condition": _skip_label(item),
         "Definition": item.definition or "",
         "Status": "archived" if item.archived else "active",
     }
+
+
+def _skip_label(item: FormItem) -> str:
+    """The question-to-question part of the item's relevance, for the change log."""
+    try:
+        rule = json.loads(item.relevance_condition or "{}")
+    except (TypeError, ValueError):
+        return ""
+    parts = [
+        f"{cond.get('condition_type')} {cond.get('value')}".strip() + f" (item {cond.get('item_id')})"
+        for cond in rule.get("conditions", [])
+        if isinstance(cond, dict) and cond.get("item_id") != "country_iso"
+    ]
+    return "; ".join(parts)
+
+
+def _with_question_condition(iso3: List[str], condition: Optional[dict]) -> str:
+    """Country relevance, plus a condition on an earlier question when there is one."""
+    base = relevance_for_countries(iso3)
+    if condition is None:
+        return base
+    rule = json.loads(base)
+    return json.dumps({"logic": "AND", "conditions": list(rule["conditions"]) + [condition]})
 
 
 def _upsert_items(
@@ -481,6 +590,8 @@ def _upsert_items(
     changes: _Changes,
     section_names_before: Dict[int, str],
 ):
+    from app.models.item_types import bank_link_compatible, canonical_field_type
+
     existing = {
         _marc(item.config).get("key"): item
         for item in FormItem.query.filter_by(version_id=version.id).all()
@@ -488,14 +599,17 @@ def _upsert_items(
     }
     matched_ids = []
     decisions = []
-    for order, indicator in enumerate(parsed.indicators, start=1):
+    for indicator in parsed.indicators:
+        # G-02 and any other portfolio count stays off the country entry form.
+        if is_analysis_level(indicator.display_code):
+            continue
         match = bank.match(
             label=indicator.label,
             source=indicator.source,
             reference=indicator.reference,
             cited_bank_id=indicator.cited_bank_id,
         )
-        decisions.append((order, indicator, match))
+        decisions.append((indicator, match))
         if match.linked and match.bank_id is not None:
             matched_ids.append(match.bank_id)
 
@@ -513,92 +627,153 @@ def _upsert_items(
     linked: List[dict] = []
     questions: List[dict] = []
     section_names_after = {section.id: section.name for section in sections.values()}
-    for order, indicator, match in decisions:
+    no_link = IndicatorMatch(None, "none", "", "")
+    order = 0
+    for indicator, match in decisions:
         section = sections[indicator.section_key]
         bank_row = bank_rows.get(match.bank_id) if match.linked else None
         if match.linked and bank_row is None:
             match = IndicatorMatch(None, "none", "", match.note or "Indicator bank row could not be loaded.")
-        question_type = question_type_for(indicator.unit, indicator.label)
-        if bank_row is not None and indicator_bank_supports_disaggregation(bank_row):
-            disaggregation = ["total", "sex", "age", "sex_age"]
-        elif bank_row is not None:
-            disaggregation = ["total"]
-        else:
-            disaggregation = disaggregation_for_question(question_type, indicator.unit)
-
-        item = existing.get(indicator.key)
-        before = _item_state(item, section_names_before) if item is not None else None
-        config = dict(_BASE_CONFIG)
-        if item is not None and isinstance(item.config, dict):
-            config = dict(item.config)
         iso3 = _iso3_for(indicator, countries)
-        config["allowed_disaggregation_options"] = disaggregation
-        config["marc"] = _marc_block(indicator, match, iso3)
-        label = _item_label(indicator)
-        if item is None:
-            item = FormItem(
-                template_id=template.id,
-                section_id=section.id,
-                version_id=version.id,
-                label=label,
-                order=float(order),
-                definition=_definition(indicator),
-                config=config,
-            )
-            db.session.add(item)
-        else:
-            item.section_id = section.id
-            item.label = label
-            item.order = float(order)
-            item.definition = _definition(indicator)
-            item.archived = False
-            item.config = config
-        item.relevance_condition = relevance_for_countries(iso3)
+        plan = _plan_questions(indicator)
+        built: Dict[int, FormItem] = {}
+        for step in plan:
+            question = step["question"]
+            order += 1
+            entry = build_entry(indicator, question)
+            fallback_type = question_type_for(question.unit or indicator.unit, question.text)
+            question_type = question_item_type(question, fallback_type)
+            # The bank row describes the indicator, so only the question that answers it links.
+            item_bank = bank_row if step["indicator_value"] else None
+            item_match = match if step["indicator_value"] else no_link
+            link_note = ""
+            if item_bank is not None:
+                stored_kind = "matrix" if entry is not None else question_type
+                if not bank_link_compatible(stored_kind, item_bank.type):
+                    link_note = (
+                        f"Not linked to indicator bank #{item_bank.id}: its measurement type "
+                        f"({item_bank.type}) does not match this {stored_kind} question."
+                    )
+                    item_bank = None
+                    item_match = IndicatorMatch(None, "none", "", link_note)
+            if item_bank is not None and entry is None and indicator_bank_supports_disaggregation(item_bank):
+                disaggregation = ["total", "sex", "age", "sex_age"]
+            elif item_bank is not None or entry is not None:
+                disaggregation = ["total"]
+            else:
+                disaggregation = disaggregation_for_question(question_type, question.unit or indicator.unit)
 
-        if bank_row is not None:
-            from app.models.item_types import canonical_field_type
-            stored = canonical_field_type(bank_row.type, fallback="number")
-            item.item_type = stored
-            item.indicator_bank_id = bank_row.id
-            item.type = stored
-            item.unit = (bank_row.unit or "")[:50] or None
-            item.indicator_type_id = bank_row.indicator_type_id
-            item.indicator_unit_id = bank_row.indicator_unit_id
+            item = existing.get(step["key"])
+            before = _item_state(item, section_names_before) if item is not None else None
+            step["before"] = before
+            config = dict(_BASE_CONFIG)
+            if item is not None and isinstance(item.config, dict):
+                config = dict(item.config)
+            previous_entry = _marc(config).get("entry")
+            if entry is not None:
+                config["matrix_config"] = entry["matrix_config"]
+                if entry.get("hint_text"):
+                    config["show_hint"] = True
+                    config["hint_text"] = entry["hint_text"]
+                    config["hint_style"] = "info"
+                elif previous_entry:
+                    for stale in ("show_hint", "hint_text", "hint_style"):
+                        config.pop(stale, None)
+            elif previous_entry:
+                for stale in ("matrix_config", "show_hint", "hint_text", "hint_style"):
+                    config.pop(stale, None)
+            config["allowed_disaggregation_options"] = disaggregation
+            config["is_required"] = bool(question.required)
+            config["marc"] = _marc_block(indicator, item_match, iso3, entry, step)
+            label = _question_label(indicator, question)
+            definition = _definition(indicator, question, step["total"])
+            description = _description(indicator, question, step["total"])
+            if item is None:
+                item = FormItem(
+                    template_id=template.id,
+                    section_id=section.id,
+                    version_id=version.id,
+                    label=label,
+                    order=float(order),
+                    definition=definition,
+                    description=description,
+                    config=config,
+                    item_type=question_type,
+                )
+                db.session.add(item)
+            else:
+                item.section_id = section.id
+                item.label = label
+                item.order = float(order)
+                item.definition = definition
+                item.description = description
+                item.archived = False
+                item.config = config
+            item.relevance_condition = relevance_for_countries(iso3)
+            built[question.number] = item
+
+            if entry is not None:
+                item.item_type = "matrix"
+                item.type = None
+                # Only data fields carry a unit of their own; it is in the definition.
+                item.unit = None
+            else:
+                item.item_type = canonical_field_type(question_type, fallback="text")
+                item.type = question_type
+                unit = question.unit if question.unit and question.unit.casefold() != "not applicable" else ""
+                item.unit = (unit or indicator.unit or "")[:50] or None
             item.options_json = None
-            linked.append({
-                "code": indicator.display_code,
-                "label": indicator.label,
-                "section": indicator.section_name,
-                "bank_id": bank_row.id,
-                "bank_name": bank_row.name,
-                "method": match.method,
-                "note": match.note,
-            })
-        else:
-            from app.models.item_types import canonical_field_type
-            item.item_type = canonical_field_type(question_type, fallback="text")
-            item.indicator_bank_id = None
-            item.indicator_type_id = None
-            item.indicator_unit_id = None
-            item.type = question_type
-            item.unit = (indicator.unit or "")[:50] or None
-            item.options_json = None
-            questions.append({
-                "code": indicator.display_code,
-                "label": indicator.label,
-                "section": indicator.section_name,
-                "question_type": question_type,
-                "note": match.note,
-            })
-        after = _item_state(item, section_names_after)
-        changes.diff(
-            "items",
-            before,
-            after,
-            label=_item_label(indicator),
-            kpi=indicator.display_code,
-            insert_value=f"{after['Type']} · {after['Section']}",
-        )
+            if item_bank is not None:
+                item.indicator_bank_id = item_bank.id
+                item.indicator_type_id = item_bank.indicator_type_id
+                item.indicator_unit_id = item_bank.indicator_unit_id
+                linked.append({
+                    "code": indicator.display_code,
+                    "label": indicator.label,
+                    "section": indicator.section_name,
+                    "bank_id": item_bank.id,
+                    "bank_name": item_bank.name,
+                    "method": item_match.method,
+                    "note": item_match.note,
+                })
+            else:
+                item.indicator_bank_id = None
+                item.indicator_type_id = None
+                item.indicator_unit_id = None
+                kind = f"matrix · {entry['kind'].replace('_', '-')}" if entry is not None else question_type
+                questions.append({
+                    "code": indicator.display_code,
+                    "label": label,
+                    "section": indicator.section_name,
+                    "question_type": kind,
+                    "note": link_note or (match.note if step["indicator_value"] else ""),
+                })
+        # Question-to-question conditions need the ids of the items just built.
+        db.session.flush()
+        for step in plan:
+            question = step["question"]
+            item = built[question.number]
+            condition = None
+            rule = parse_skip_logic(question.skip_logic)
+            target = built.get(int(rule["question"])) if rule else None
+            if target is not None and target is not item:
+                target_type = "matrix" if target.item_type == "matrix" else target.item_type
+                condition = skip_condition(question.skip_logic, target_type, target.id)
+            item.relevance_condition = _with_question_condition(iso3, condition)
+            if question.skip_logic and condition is None:
+                # A rule the form cannot test must not make the question mandatory.
+                config = dict(item.config)
+                config["is_required"] = False
+                item.config = config
+            after = _item_state(item, section_names_after)
+            changes.diff(
+                "items",
+                step.get("before"),
+                after,
+                label=item.label,
+                kpi=indicator.display_code,
+                insert_value=f"{after['Type']} · {after['Section']}",
+            )
     _apply_section_relevance(sections, parsed, countries)
     return linked, questions
 
@@ -611,6 +786,8 @@ def _apply_section_relevance(sections, parsed: ParsedLogframe, countries: Countr
     """
     codes_by_section: Dict[str, List[str]] = {}
     for indicator in parsed.indicators:
+        if is_analysis_level(indicator.display_code):
+            continue
         bucket = codes_by_section.setdefault(indicator.section_key, [])
         for code in _iso3_for(indicator, countries):
             if code not in bucket:
@@ -627,20 +804,35 @@ def _apply_section_relevance(sections, parsed: ParsedLogframe, countries: Countr
 
 
 def _archive_removed(version, parsed: ParsedLogframe, changes: _Changes) -> None:
-    item_keys = {indicator.key for indicator in parsed.indicators}
+    entry_keys = {
+        key
+        for indicator in parsed.indicators
+        if not is_analysis_level(indicator.display_code)
+        for key in _item_keys(indicator)
+    }
+    analysis_keys = {
+        indicator.key
+        for indicator in parsed.indicators
+        if is_analysis_level(indicator.display_code)
+    }
     section_keys = {section.key for section in parsed.sections}
     for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
         key = _marc(item.config).get("key")
-        if key and key not in item_keys:
-            item.archived = True
-            changes.tally["items"]["changed"] += 1
-            changes.add(
-                "archive",
-                label=item.label,
-                kpi=str(_marc(item.config).get("code") or "") or None,
-                old="active",
-                new="archived (no longer in the workbook)",
-            )
+        if not key or key in entry_keys:
+            continue
+        if key in analysis_keys:
+            reason = "archived (counted in analysis, not on the country form)"
+        else:
+            reason = "archived (no longer in the workbook)"
+        item.archived = True
+        changes.tally["items"]["changed"] += 1
+        changes.add(
+            "archive",
+            label=item.label,
+            kpi=str(_marc(item.config).get("code") or "") or None,
+            old="active",
+            new=reason,
+        )
     for section in FormSection.query.filter_by(version_id=version.id, archived=False).all():
         key = _marc(section.config).get("key")
         if key and key not in section_keys:

@@ -190,7 +190,7 @@
             </div>
             <div class="disaggregation-inputs" data-parent-id="{{ field.id }}" data-item-type="dynamic" data-mode="total" {% if 'total' != current_reporting_mode %}style="display: none;"{% endif %}>
                 <div class="flex items-center gap-6">
-                    <div class="flex items-center gap-3 flex-wrap sm:flex-nowrap">
+                    <div class="flex flex-nowrap items-center gap-3">
                         <label for="dynamic-total-{{ field.id }}" class="text-sm font-medium text-gray-700">{% if field.indirect_reach %}{{ _('Total Direct:') }}{% else %}{{ _('Total:') }}{% endif %}</label>
                         <input type="number" name="dynamic_{{ field.dynamic_assignment_id }}_total_value" id="dynamic-total-{{ field.id }}" value="{{ (current_values.get('total', raw_value_indicator) if (current_values.get('total', raw_value_indicator) is not none) else '') | strip_commas }}" class="w-32 px-3 py-2 border border-gray-200 rounded-md shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 sm:text-sm bg-white text-right" {% if not can_edit %}disabled{% endif %}>
                     </div>
@@ -213,11 +213,11 @@
             {# Indirect reach with calculated total displayed adjacent #}
             <div class="mt-3 indirect-reach-row">
                 <div class="flex flex-wrap items-start gap-3 gap-y-2">
-                    <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex flex-nowrap items-center gap-3">
                         <label for="dynamic-indirect-reach-{{ field.id }}" class="text-sm font-medium text-gray-700">{{ _('Indirect reach:') }}</label>
                         <input type="number" name="dynamic_{{ field.dynamic_assignment_id }}_indirect_reach" id="dynamic-indirect-reach-{{ field.id }}" value="{{ (existing_entry_data.get('values', {}).get('indirect', '') if isinstance(existing_entry_data, dict) else '') | strip_commas }}" class="w-32 px-3 py-2 border border-gray-200 rounded-md shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 sm:text-sm bg-white text-right" {% if not can_edit %}disabled{% endif %}>
                     </div>
-                    <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex flex-nowrap items-center gap-3">
                         <label for="dynamic-total-calculated-{{ field.id }}" class="text-sm font-medium text-gray-700">{{ _('Total (Direct + Indirect):') }}</label>
                         <input type="number" id="dynamic-total-calculated-{{ field.id }}" class="w-32 px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-gray-100 sm:text-sm text-right" readonly>
                     </div>
@@ -228,7 +228,7 @@
             {# Centralized calculated total - only when no indirect reach #}
             {% if (allowed_modes and allowed_modes|length > 1) and not field.indirect_reach %}
                 <div class="mt-3 calculated-total-section" data-parent-id="{{ field.id }}" {% if current_reporting_mode == 'total' %}style="display: none;"{% endif %}>
-                    <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex flex-nowrap items-center gap-3">
                         <label for="dynamic-total-calculated-{{ field.id }}" class="text-sm font-medium text-gray-700">{{ _('Total:') }}</label>
                         <input type="number" id="dynamic-total-calculated-{{ field.id }}" class="w-32 px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-gray-100 sm:text-sm text-right" readonly>
                     </div>
@@ -236,16 +236,16 @@
             {% endif %}
         {% else %}
             <div class="flex flex-wrap items-start gap-3 gap-y-2">
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="flex flex-nowrap items-center gap-3">
                     <label for="dynamic-total-{{ field.id }}" class="text-sm font-medium text-gray-700">{% if field.indirect_reach %}{{ _('Total Direct:') }}{% else %}{{ _('Total:') }}{% endif %}</label>
                     <input type="number" name="dynamic_{{ field.dynamic_assignment_id }}_total_value" id="dynamic-total-{{ field.id }}" value="{{ (current_values.get('total', raw_value_indicator) if (current_values.get('total', raw_value_indicator) is not none) else '') | strip_commas }}" class="w-32 px-3 py-2 border border-gray-200 rounded-md shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 sm:text-sm bg-white text-right" {% if not can_edit %}disabled{% endif %}>
                 </div>
                 {% if field.indirect_reach %}
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="flex flex-nowrap items-center gap-3">
                     <label for="dynamic-indirect-reach-{{ field.id }}" class="text-sm font-medium text-gray-700">{{ _('Indirect reach:') }}</label>
                     <input type="number" name="dynamic_{{ field.dynamic_assignment_id }}_indirect_reach" id="dynamic-indirect-reach-{{ field.id }}" value="{{ (existing_entry_data.get('values', {}).get('indirect', '') if isinstance(existing_entry_data, dict) else '') | strip_commas }}" class="w-32 px-3 py-2 border border-gray-200 rounded-md shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 sm:text-sm bg-white text-right" {% if not can_edit %}disabled{% endif %}>
                 </div>
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="flex flex-nowrap items-center gap-3">
                     <label for="dynamic-total-calculated-{{ field.id }}" class="text-sm font-medium text-gray-700">{{ _('Total (Direct + Indirect):') }}</label>
                     <input type="number" id="dynamic-total-calculated-{{ field.id }}" class="w-32 px-3 py-2 border border-gray-300 rounded-md shadow-sm bg-gray-100 sm:text-sm text-right" readonly>
                 </div>

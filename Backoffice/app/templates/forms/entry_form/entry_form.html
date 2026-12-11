@@ -1260,7 +1260,9 @@
                                                     {% else %}
                                                         {% set unified_item_type = field.item_type %}
                                                     {% endif %}
-                                                    <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item else '' }} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
+                                                    {% set is_disability_followup = (field.entry_style == 'disability_followup') %}
+                                                    <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {% if is_disability_followup %}ml-3 sm:ml-6 entry-disability-followup{% elif is_sub_item %}ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50{% endif %} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
+                                                         {% if is_disability_followup %}data-followup-kind="{{ field.config.get('fdrs_disability_kind', '') }}"{% endif %}
                                                          data-item-id="{{ unified_item_id }}"
                                                          data-item-type="{{ unified_item_type }}"
                                                          {% if field.is_question %}data-question-type="{{ field.field_type_for_js }}"{% endif %}
@@ -1275,6 +1277,7 @@
                                                             <div class="flex-1 pr-2">
                                                                 {# Use resolved display label if available (for variable replacement), otherwise use original #}
                                                                 {% set field_display_label = field._display_label_resolved if hasattr(field, '_display_label_resolved') and field._display_label_resolved else field.display_label %}
+                                                                {% if is_disability_followup %}{% include 'forms/entry_form/partials/_disability_followup_badge.html' %}{% endif %}
                                                                 <label {{ entry_form_field_label_binding(field, is_dynamic_indicator=is_dynamic_indicator, unified_item_type=unified_item_type) }} class="block text-md font-semibold text-gray-800 mb-1">
                                                                     {% if is_sub_item %}
                                                                         <span class="text-gray-600">
@@ -2237,7 +2240,9 @@
                                                                     {% set unified_item_type = 'indicator' if (field.is_indicator or is_dynamic_indicator) else ('question' if field.is_question else ('matrix' if field.item_type == 'matrix' else 'document_field')) %}
                                                                     {% set is_unified_matrix = unified_item_type == 'matrix' %}
 
-                                                                    <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item else '' }} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
+                                                                    {% set is_disability_followup = (field.entry_style == 'disability_followup') %}
+                                                                    <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {% if is_disability_followup %}ml-3 sm:ml-6 entry-disability-followup{% elif is_sub_item %}ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50{% endif %} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
+                                                                         {% if is_disability_followup %}data-followup-kind="{{ field.config.get('fdrs_disability_kind', '') }}"{% endif %}
                                                                          data-item-id="{{ field.id }}"
                                                                          data-item-type="{{ 'indicator' if field.is_indicator else ('question' if field.is_question else ('matrix' if field.item_type == 'matrix' else 'document_field')) }}"
                                                                          {% if field.is_question %}data-question-type="{{ field.field_type_for_js }}"{% endif %}
@@ -2250,6 +2255,7 @@
                                                                          {% if field.is_indicator or is_dynamic_indicator %}data-indicator-bank-id="{{ field.indicator_bank_id or (field.source_indicator_from_bank.id if field.source_indicator_from_bank else '') }}"{% endif %}>
                                                                 <div class="flex items-start justify-between">
                                                                     <div class="flex-1 pr-2">
+                                                                        {% if is_disability_followup %}{% include 'forms/entry_form/partials/_disability_followup_badge.html' %}{% endif %}
                                                                         <label {{ entry_form_field_label_binding(field, is_dynamic_indicator=is_dynamic_indicator, unified_item_type=unified_item_type) }} class="block text-md font-semibold text-gray-800 mb-1">
                                                                             {% if is_sub_item %}
                                                                                 <span class="text-gray-600">

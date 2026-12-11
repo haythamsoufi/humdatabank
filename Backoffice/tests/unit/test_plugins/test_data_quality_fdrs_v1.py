@@ -12,6 +12,13 @@ from plugins.fdrs.data_quality.fdrs_v1 import FdrsV1Methodology
 from app.utils.indicators.data_quality_constants import is_data_quality_dashboard_enabled
 
 
+@pytest.fixture(autouse=True)
+def _no_disability_followup_lookup():
+    """compute() tests mock the data; the disability sub-question lookup would hit the database."""
+    with patch.object(FdrsV1Methodology, "_disability_followup_answers", return_value={}):
+        yield
+
+
 def _mock_form_data(value, *, disagg_data=None, data_not_available=False, not_applicable=False):
     entry = MagicMock()
     entry.value = str(value) if value is not None else None

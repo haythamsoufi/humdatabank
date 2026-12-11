@@ -16,6 +16,13 @@ from plugins.fdrs.data_quality.fdrs_v1 import FdrsV1Methodology
 from app.services.data_quality.types import DataQualityResult
 
 
+@pytest.fixture(autouse=True)
+def _no_disability_followup_lookup():
+    """compute() tests mock the data; the disability sub-question lookup would hit the database."""
+    with patch.object(FdrsV1Methodology, "_disability_followup_answers", return_value={}):
+        yield
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

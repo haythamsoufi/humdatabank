@@ -393,6 +393,65 @@ select.calculated-select--stale-saved {
   content: "HIDDEN: " attr(data-item-id);
 }
 
+/* Disability follow-up questions (FDRS _ddd / _wgq sub-items, config.entry_style = disability_followup).
+   A tinted card with an accent edge, a tag above the question and Yes/No as large pills. */
+/* The ui-style themes (ifrc / go / erp) restyle every .form-item-block with !important,
+   so the card rules repeat under .ui-style-root with higher specificity. */
+.form-item-block.entry-disability-followup,
+.ui-style-root[data-ui-style] .form-group.form-item-block.entry-disability-followup {
+  background: #f5f7ff !important;
+  border: 1px solid #c7d2fe !important;
+  border-inline-start: 4px solid #4f46e5 !important;
+  border-radius: 0.5rem !important;
+  box-shadow: none !important;
+}
+.form-item-block.entry-disability-followup[data-followup-kind="wgq"],
+.ui-style-root[data-ui-style] .form-group.form-item-block.entry-disability-followup[data-followup-kind="wgq"] {
+  background: #f0f9ff !important;
+  border-color: #bae6fd !important;
+  border-inline-start-color: #0284c7 !important;
+}
+.entry-disability-followup__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.375rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: 9999px;
+  background-color: #e0e7ff;
+  color: #3730a3;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.entry-disability-followup[data-followup-kind="wgq"] .entry-disability-followup__badge {
+  background-color: #e0f2fe;
+  color: #075985;
+}
+.entry-disability-followup__icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.entry-disability-followup label.inline-flex {
+  padding: 0.25rem 0.875rem;
+  border: 1px solid #d1d5db;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.entry-disability-followup label.inline-flex:hover {
+  border-color: #818cf8;
+}
+.entry-disability-followup label.inline-flex:has(input:checked) {
+  background-color: #eef2ff;
+  border-color: #4f46e5;
+}
+.entry-disability-followup[data-followup-kind="wgq"] label.inline-flex:has(input:checked) {
+  background-color: #e0f2fe;
+  border-color: #0284c7;
+}
+
 /* Enhanced validation error styles */
 .form-item-block.border-red-500 { border-width: 2px !important; box-shadow: 0 0 0 1px rgba(239,68,68,0.3) !important; }
 .form-item-block.bg-red-50 { background-color: #fef2f2 !important; }

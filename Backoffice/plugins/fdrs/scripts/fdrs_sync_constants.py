@@ -13,6 +13,20 @@ from typing import Any, Optional
 
 from plugins.fdrs.data_quality.fdrs_v1_catalog import INCOME_SOURCE_KPI_CODES
 
+# Disability follow-up sub-questions (``_ddd`` / ``_wgq``). Defined in the plugin package so
+# the entry form and data-quality code can load them without the sync scripts.
+from plugins.fdrs.disability_questions import (  # noqa: F401
+    FDRS_DISABILITY_ENTRY_STYLE,
+    FDRS_DISABILITY_KIND_DDD,
+    FDRS_DISABILITY_KIND_WGQ,
+    FDRS_DISABILITY_KINDS,
+    FDRS_DISABILITY_LABELS,
+    disability_item_ids,
+    fdrs_disability_item_stable_key,
+    fdrs_disability_kpi_code,
+    fdrs_disability_stable_keys,
+)
+
 # IFRC data-availability logical KPI suffixes (API uses mixed casing).
 _FDRS_DATA_AVAILABILITY_SUFFIXES = (
     "_IsDataNotAvailable",

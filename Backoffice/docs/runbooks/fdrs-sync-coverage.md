@@ -23,7 +23,8 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 
 - All published template indicators with `indicator_bank.fdrs_kpi_code` (including **935 volunteer deaths** after bank KPI fix).
 - Sex/age/indirect via `disagg_data` on reach and governance indicators.
-- Disability questions (`_ddd` / `_wgq` logical KPIs) → `disagg_data.values.disability` on matching indicators (when form item has **Allow disability questions** enabled, entry form shows the same fields).
+- Disability questions (`KPI_*_ddd` / `KPI_*_wgq` logical KPIs) are real yes/no **sub-questions** of the indicator. The sync (`scripts/fdrs_disability_items.py`, stage `disability_items`) creates them in every published and draft version of the template when missing (decimal order after the parent, e.g. 5.1 and 5.2; stable keys from `plugins/fdrs/disability_questions.py`, so re-runs and template clones find them). The Washington Group question has `relevance_condition` "disability question is Yes", so it only shows once the first one is answered Yes. Both use `entry_style = disability_followup`, which the entry form renders as a badged, indented card. The parent's legacy **Allow disability questions** flag is cleared so the questions are not shown twice. `--dry-run` reports what would be created without writing. When an indicator has no sub-questions (for example remote-lookup sync mode), the old behaviour applies: answers go to `disagg_data.values.disability`.
+- Data quality (`fdrs_v1` disaggregation score) reads the sub-question answers first and falls back to `disagg_data.values.disability`.
 - `data_not_available` / `not_applicable` from `_IsDataNotAvailable` / `_isDataNotCollected` KPI variants.
 - `KPI_Climate_trees` and `KPI_Climate_plastic` are yes/no sub-items under the climate people-reached indicator. FDRS true/false is stored as `yes` / `no`.
 - `KPI_ReachM_Favour` and `KPI_ReachM_IntegratedPlan` are yes/no sub-items under the migration people-reached indicator. FDRS true/false is stored as `yes` / `no`. A comment whose text is `None` is an empty comment. A network-support amount with no partner list is not stored.
@@ -153,6 +154,7 @@ Dry-run still counts document rows when `dry_run=true`.
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | `_ddd` / `_wgq` are no longer skipped: sync creates them as yes/no sub-questions (Washington Group relevant only when the disability question is Yes) with a custom entry-form style |
 | 2026-12-08 | Sex-only direct totals are kept when they are the only reported figure for an indicator |
 | 2026-12-08 | `KPI_ReachM_Favour` imports as a yes/no sub-item of the migration indicator |
 | 2026-12-08 | `KPI_ReachM_IntegratedPlan` imports as a yes/no sub-item of the migration indicator |

@@ -97,7 +97,7 @@ _PROGRESS_VERIFY_END = 100.0
 
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import urllib.request
 import urllib.parse
@@ -166,6 +166,9 @@ PREVIEW_EXCEL_COLUMNS = DEBUG_EXCEL_COLUMNS + ALL_COLUMNS
 MAPPING_EXCEL_COLUMNS = ("fdrs_code", "indicator_bank_id", "item_id", "indicator_name")
 
 from fdrs_sync_constants import (
+    FDRS_DISABILITY_KIND_DDD,
+    FDRS_DISABILITY_KIND_WGQ,
+    fdrs_disability_kpi_code,
     FDRS_INCOME_KPI_TO_MATRIX_ROW,
     FDRS_INCOME_SOURCES_MATRIX_COLUMN,
     FDRS_INCOME_SOURCES_MATRIX_ITEM_ID,
@@ -179,6 +182,8 @@ from fdrs_sync_constants import (
     FDRS_QUESTION_KPI_TO_ITEM,
     FDRS_SECTION_NOTE_ITEM_STABLE_KEYS,
     FDRS_YESNO_KPI_CODES,
+    disability_item_ids,
+    fdrs_disability_stable_keys,
     fdrs_kpi_availability_value_truthy,
     fdrs_yesno_storage_value,
     section_note_item_ids,
@@ -485,11 +490,17 @@ def fetch_indicator_bank_table(
     return out
 
 
-def _fetch_databank_tables_local(template_id: int) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+def _fetch_databank_tables_local(
+    template_id: int,
+    disability_base_kpis: Optional[Sequence[str]] = None,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
     Same row shapes as fetch_assignment_id_table / fetch_form_item_table / fetch_indicator_bank_table,
     loaded from the current app's database (no HTTP). Used when FDRS import runs in-process without
     a databank Bearer token (e.g. admin FDRS sync modal — urllib cannot send browser session cookies).
+
+    ``disability_base_kpis`` adds the disability follow-up sub-items (matched by stable_key) to the
+    form item rows. Archived follow-ups are left out so the sync does not write into them.
     """
     from app.extensions import db
     from app.models.assignments import AssignedForm, AssignmentEntityStatus
@@ -529,9 +540,17 @@ def _fetch_databank_tables_local(template_id: int) -> Tuple[List[Dict[str, Any]]
         .all()
     )
     form_item_rows: List[Dict[str, Any]] = []
+    disability_keys = fdrs_disability_stable_keys(disability_base_kpis)
     for item in items:
         stable_key = (item.stable_key or "").strip()
-        if item.indicator_bank_id is None and stable_key not in FDRS_SECTION_NOTE_ITEM_STABLE_KEYS:
+        is_disability = stable_key in disability_keys
+        if is_disability and item.archived:
+            continue
+        if (
+            item.indicator_bank_id is None
+            and stable_key not in FDRS_SECTION_NOTE_ITEM_STABLE_KEYS
+            and not is_disability
+        ):
             continue
         form_item_rows.append(
             {
@@ -810,10 +829,17 @@ def _seed_groups_from_disability_keys(
     base_to_indicator_id: Dict[str, int],
     bank_to_item_id: Dict[int, int],
     assignment_by_key: Dict[Tuple[str, str], int],
+    skip_base_kpis: Optional[Any] = None,
 ) -> None:
-    """Ensure disability-only indicators appear in groups even without a main FDRS value row."""
+    """Ensure disability-only indicators appear in groups even without a main FDRS value row.
+
+    Base KPIs in ``skip_base_kpis`` have disability sub-questions of their own, so their
+    answers do not need a parent row.
+    """
     for (iso3, year, base_kpi), disability_meta in (disability_by_key or {}).items():
         if not disability_meta or base_kpi in FDRS_QUESTION_KPI_TO_ITEM:
+            continue
+        if skip_base_kpis and base_kpi in skip_base_kpis:
             continue
         if base_to_indicator_id.get(base_kpi) is None:
             continue
@@ -824,6 +850,55 @@ def _seed_groups_from_disability_keys(
         key = (iso3, year, base_kpi)
         if key not in groups:
             groups[key] = []
+
+
+def build_disability_subquestion_rows(
+    disability_by_key: Dict[Tuple[str, str, str], Dict[str, bool]],
+    disability_items: Dict[str, Dict[str, int]],
+    assignment_by_key: Dict[Tuple[str, str], int],
+    submitted_at_default: Optional[datetime] = None,
+) -> List[Dict[str, str]]:
+    """Ready-to-import rows for the disability follow-up sub-questions.
+
+    One yes/no row per answered question: ``KPI_*_ddd`` goes to the disability question and
+    ``KPI_*_wgq`` to the Washington Group question. Base KPIs without sub-items in the
+    template are left alone (their answers still go into ``disagg_data``).
+    """
+    sub_at = submitted_at_default.strftime("%d/%m/%Y  %H:%M:%S") if submitted_at_default else ""
+    out: List[Dict[str, str]] = []
+    for (iso3, year, base_kpi), meta in sorted((disability_by_key or {}).items()):
+        item_ids = (disability_items or {}).get(base_kpi)
+        if not item_ids or not meta:
+            continue
+        aes_id = assignment_by_key.get((year, iso3))
+        if aes_id is None:
+            continue
+        answers = (
+            (FDRS_DISABILITY_KIND_DDD, meta.get("disaggregated_by_disability")),
+            (FDRS_DISABILITY_KIND_WGQ, meta.get("washington_group_compliant")),
+        )
+        for kind, flag in answers:
+            item_id = item_ids.get(kind)
+            if item_id is None or flag is None:
+                continue
+            out.append(_normalize_headers({
+                "_debug_year": year,
+                "_debug_iso3": iso3,
+                "_debug_kpi_code": fdrs_disability_kpi_code(base_kpi, kind),
+                COL_ASSIGNMENT: str(aes_id),
+                COL_PUBLIC: "",
+                COL_ITEM: str(item_id),
+                COL_VALUE: fdrs_yesno_storage_value(bool(flag)),
+                COL_DISAGG: "",
+                COL_DATA_NA: "",
+                COL_NA: "",
+                COL_PREFILLED: "",
+                COL_IMPUTED: "",
+                COL_SUBMITTED: sub_at,
+                "published_source": "",
+                **_published_columns("", ""),
+            }))
+    return out
 
 
 def _data_availability_from_group_rows(group_rows: List[Dict[str, Any]]) -> tuple:
@@ -868,7 +943,11 @@ def format_exclusion_summary(exclusion_summary: Dict[str, Any]) -> str:
             by_reason[r] = by_reason.get(r, 0) + 1
         lines.append(f"  Codebook excluded: {len(codebook)} rows")
         for reason, count in sorted(by_reason.items(), key=lambda x: -x[1]):
-            lines.append(f"    - {reason}: {count}")
+            note = ""
+            if reason.endswith("_ddd") or reason.endswith("_wgq"):
+                # Not valid indicator KPIs, but the sync writes them into disability sub-questions.
+                note = " (imported as disability sub-questions)"
+            lines.append(f"    - {reason}: {count}{note}")
         sample = [item.get("KPI_Code") for item in codebook[:5]]
         if sample:
             lines.append(f"    Sample KPI_Code: {sample}")
@@ -937,6 +1016,12 @@ def build_ready_to_import_from_new_pipeline(
         bank_to_item_id[int(r["bank_id"])] = int(r["item_id"])
     question_items = dict(FDRS_QUESTION_KPI_TO_ITEM)
     question_items.update(section_note_item_ids(form_item_rows))
+    # Base KPI -> {"ddd": item_id, "wgq": item_id} for indicators that have the follow-up
+    # sub-questions. Their answers are written to those items, not into disagg_data.
+    disability_items = disability_item_ids(
+        form_item_rows,
+        {base for (_iso3, _year, base) in (disability_by_key or {})},
+    )
     assignment_by_key: Dict[Tuple[str, str], int] = {}
     for r in assignment_rows:
         assignment_by_key[(r["period_name"], r["iso3"])] = int(r["assignment_entity_status_id"])
@@ -984,6 +1069,7 @@ def build_ready_to_import_from_new_pipeline(
         base_to_indicator_id,
         bank_to_item_id,
         assignment_by_key,
+        skip_base_kpis=disability_items,
     )
 
     if rti_excl is not None and isinstance(rti_excl, dict):
@@ -1034,7 +1120,11 @@ def build_ready_to_import_from_new_pipeline(
         else:
             indicator_id = base_to_indicator_id[base_kpi]
             item_id = bank_to_item_id[indicator_id]
-            disability_meta = (disability_by_key or {}).get((iso3, year, base_kpi))
+            disability_meta = (
+                None
+                if base_kpi in disability_items
+                else (disability_by_key or {}).get((iso3, year, base_kpi))
+            )
             data_not_available_flag, not_applicable_flag = _data_availability_from_group_rows(group_rows)
             r = _pick_total_row_for_base(group_rows, base_kpi) if group_rows else {}
             value = r.get("Value") if group_rows else None
@@ -1140,6 +1230,15 @@ def build_ready_to_import_from_new_pipeline(
             f"{iso3},{yr},{base}"
             for (iso3, yr, base) in sorted(main_value_empty_set)
         ][: _EXCLUSION_LIST_CAP]
+
+    out.extend(
+        build_disability_subquestion_rows(
+            disability_by_key or {},
+            disability_items,
+            assignment_by_key,
+            submitted_at_default=submitted_at_default,
+        )
+    )
 
     from plugins.fdrs.services.fdrs_currency import CURRENCY_AMOUNT_PAIRS, mirror_chf_currency_rows
 
@@ -2408,7 +2507,7 @@ def run_import(
         synced_snapshot_rows: Optional[List[Dict[str, Any]]] = None
         if fdrs_from_data_api:
             from flask import current_app
-            from fdrs_data_fetcher import build_fdrs_table
+            from fdrs_data_fetcher import build_fdrs_table, disability_base_kpis_from_summary
             from app.utils.common.datetime_helpers import utcnow
 
             base_data = (
@@ -2474,6 +2573,7 @@ def run_import(
             )
             synced_snapshot_rows = fdrs_snapshot_rows
             logger.info("FDRS Data rows: %d, disagg keys: %d, disability keys: %d", len(fdrs_data), len(disagg_by_key), len(disability_by_key))
+            disability_base_kpis = disability_base_kpis_from_summary(exclusion_summary, disability_by_key)
 
             _progress(stage="fetch_databank", message="Fetching databank lookups (assignments, form items, indicator bank)...", percent=8.0)
             if use_local_databank:
@@ -2501,7 +2601,32 @@ def run_import(
                     # A broken check must not block the data sync.
                     db.session.rollback()
                     logger.warning("FDRS template check failed; continuing the sync", exc_info=True)
-                assignment_rows, form_item_rows, indicator_bank_rows = _fetch_databank_tables_local(template_id or 21)
+                try:
+                    from fdrs_disability_items import ensure_disability_subquestions
+
+                    _progress(
+                        stage="disability_items",
+                        message="Checking the disability and Washington Group sub-questions exist...",
+                        percent=8.7,
+                    )
+                    disability_stats = ensure_disability_subquestions(
+                        template_id=template_id or 21,
+                        base_kpis=disability_base_kpis,
+                        dry_run=dry_run,
+                    )
+                    stats["disability_subquestions"] = disability_stats
+                    stats["disability_subquestions_created"] = disability_stats.get("created", 0)
+                    logger.info("FDRS disability sub-questions: %s", disability_stats)
+                except FdrsSyncCancelled:
+                    raise
+                except Exception:
+                    # Without the sub-questions the answers still go into disagg_data.
+                    db.session.rollback()
+                    logger.warning("FDRS disability sub-question check failed; continuing the sync", exc_info=True)
+                assignment_rows, form_item_rows, indicator_bank_rows = _fetch_databank_tables_local(
+                    template_id or 21,
+                    disability_base_kpis=disability_base_kpis,
+                )
                 if create_missing_assignments:
                     from fdrs_assignment_ensure import (
                         ensure_fdrs_assignments_for_sync,

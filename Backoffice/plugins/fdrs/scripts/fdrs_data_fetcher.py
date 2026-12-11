@@ -50,7 +50,7 @@ import zlib
 import urllib.parse
 import urllib.request
 import urllib.error
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from fdrs_sync_constants import (
     FDRS_NETWORK_SUPPORT_GIVEN_CODE_PREFIX,
@@ -390,6 +390,17 @@ def fetch_codebook(
             continue
         unit = (r.get("UNIT_Code") or r.get("UnitCode") or "").strip()
         code_lower = (code or "").lower()
+        # Disability follow-ups are logical KPIs too. Classify them first so a base code
+        # that happens to contain "age" (e.g. "...Management_ddd") is not mistaken for a sex/age cell.
+        # They stay out of the valid-KPI list but the sync imports them as sub-questions.
+        if (code or "").endswith("_ddd"):
+            if codebook_excluded is not None:
+                codebook_excluded.append({"KPI_Code": code, "reason": "KPI_Code ends with _ddd"})
+            continue
+        if (code or "").endswith("_wgq"):
+            if codebook_excluded is not None:
+                codebook_excluded.append({"KPI_Code": code, "reason": "KPI_Code ends with _wgq"})
+            continue
         if unit == "logical" and ("age" in code_lower or "sex" in code_lower):
             if codebook_excluded is not None:
                 codebook_excluded.append({"KPI_Code": code, "reason": "UNIT_Code=logical and (age or sex) in KPI_Code"})
@@ -402,15 +413,7 @@ def fetch_codebook(
             if codebook_excluded is not None:
                 codebook_excluded.append({"KPI_Code": code, "reason": "KPI_Code ends with _Public"})
             continue
-        if (code or "").endswith("_ddd"):
-            if codebook_excluded is not None:
-                codebook_excluded.append({"KPI_Code": code, "reason": "KPI_Code ends with _ddd"})
-            continue
         # _isDataNotCollected and _IsDataNotAvailable are included; import maps them to not_applicable / data_not_available
-        if (code or "").endswith("_wgq"):
-            if codebook_excluded is not None:
-                codebook_excluded.append({"KPI_Code": code, "reason": "KPI_Code ends with _wgq"})
-            continue
 
         section_full = note
         section = section_type = ""
@@ -1006,6 +1009,45 @@ def _parent_kpi_from_disability_suffix(kpi: str) -> str:
     if s.endswith("_wgq"):
         return s[:-4]
     return s
+
+
+def disability_base_kpis(kpi_codes: Iterable[str]) -> List[str]:
+    """Base KPIs (as used by the indicator bank) behind ``*_ddd`` / ``*_wgq`` codes.
+
+    ``KPI_PeopleVol_ddd`` and ``KPI_PeopleVol_wgq`` both give ``KPI_PeopleVol``.
+    Codes without either suffix are ignored.
+    """
+    out = set()
+    for raw in kpi_codes or ():
+        code = (raw or "").strip()
+        if not (code.endswith("_ddd") or code.endswith("_wgq")):
+            continue
+        parent = _parent_kpi_from_disability_suffix(code)
+        _, _, _, _, base_kpi = _classify_fdrs_combined_row({"KPI_code": parent, "Value": "1", "year": None})
+        if base_kpi:
+            out.add(base_kpi)
+    return sorted(out)
+
+
+def disability_base_kpis_from_summary(
+    exclusion_summary: Optional[Dict[str, Any]],
+    disability_by_key: Optional[Dict[Tuple[str, str, str], Dict[str, bool]]] = None,
+) -> List[str]:
+    """Base KPIs that carry disability follow-up questions.
+
+    Union of the codebook entries filtered out for ending in ``_ddd`` / ``_wgq``
+    and the base KPIs that have an answer in ``disability_by_key``.
+    """
+    codes = [
+        (entry or {}).get("KPI_Code")
+        for entry in ((exclusion_summary or {}).get("codebook") or [])
+        if isinstance(entry, dict)
+    ]
+    bases = set(disability_base_kpis(codes))
+    for (_iso3, _year, base_kpi) in (disability_by_key or {}):
+        if base_kpi:
+            bases.add(base_kpi)
+    return sorted(bases)
 
 
 def _fdrs_logical_to_optional_bool(val: Any) -> Optional[bool]:

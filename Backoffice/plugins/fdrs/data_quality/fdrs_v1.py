@@ -14,6 +14,11 @@ from app.models import FormData, FormItem, FormSection, SubmittedDocument
 from app.models.assignments import AssignmentEntityStatus, AssignedForm
 from plugins.fdrs.data_quality import fdrs_v1_catalog as cat
 from plugins.fdrs.data_quality.fdrs_v1_catalog import fdrs_compliance_doc_label_matches
+from plugins.fdrs.disability_questions import (
+    FDRS_DISABILITY_KIND_DDD,
+    FDRS_DISABILITY_KINDS,
+    fdrs_disability_item_stable_key,
+)
 from app.services.data_quality.helpers import (
     compute_income_sources_ratio,
     get_assignment_aes,
@@ -74,7 +79,9 @@ class FdrsV1Methodology:
             version_id=version_id,
         )
         disagg_score, disagg_detail, disagg_components = self._disaggregation_score(
-            kpi_data, warnings
+            kpi_data,
+            warnings,
+            self._disability_followup_answers(aes.id, template_id, version_id),
         )
         timeliness_score, timeliness_detail = self._timeliness_score(
             aes, template_id, version_id, period_name
@@ -226,8 +233,53 @@ class FdrsV1Methodology:
             }
         }
 
+    def _disability_followup_answers(
+        self, aes_id: int, template_id: int, version_id: int | None
+    ) -> dict[str, dict[str, bool]]:
+        """Answers to the disability / Washington Group sub-questions, by base KPI code.
+
+        Returns ``{base_kpi: {"disaggregated_by_disability": bool, "washington_group_compliant": bool}}``.
+        A key is missing when that question has no yes/no answer.
+        """
+        keys = {
+            fdrs_disability_item_stable_key(code, kind): (code, kind)
+            for code in cat.DISAGG_INDICATOR_KPI_CODES
+            for kind in FDRS_DISABILITY_KINDS
+        }
+        conditions = [
+            FormItem.template_id == template_id,
+            FormItem.archived == False,
+            FormItem.stable_key.in_(list(keys)),
+        ]
+        if version_id:
+            conditions.append(FormItem.version_id == version_id)
+        items = FormItem.query.filter(*conditions).all()
+        if not items:
+            return {}
+        rows = FormData.query.filter(
+            FormData.assignment_entity_status_id == aes_id,
+            FormData.form_item_id.in_([item.id for item in items]),
+        ).all()
+        value_by_item = {row.form_item_id: str(row.value or "").strip().lower() for row in rows}
+        answers: dict[str, dict[str, bool]] = {}
+        for item in items:
+            value = value_by_item.get(item.id)
+            if value not in ("yes", "no"):
+                continue
+            code, kind = keys[item.stable_key]
+            field = (
+                "disaggregated_by_disability"
+                if kind == FDRS_DISABILITY_KIND_DDD
+                else "washington_group_compliant"
+            )
+            answers.setdefault(code, {})[field] = value == "yes"
+        return answers
+
     def _disaggregation_score(
-        self, kpi_data: dict, warnings: list[str]
+        self,
+        kpi_data: dict,
+        warnings: list[str],
+        disability_answers: dict[str, dict[str, bool]] | None = None,
     ) -> tuple[float, dict, dict]:
         total_people = 0.0
         sex_disagg = 0.0
@@ -249,7 +301,18 @@ class FdrsV1Methodology:
                 age_disagg += age_part
 
             disability_handled = False
-            if entry and isinstance(getattr(entry, "disagg_data", None), dict):
+            followup = (disability_answers or {}).get(code)
+            if followup and "disaggregated_by_disability" in followup:
+                # Sub-questions on the form are the source of truth once they exist.
+                ddd_answered += 1
+                if followup["disaggregated_by_disability"]:
+                    ddd_disagg += 1
+                    if "washington_group_compliant" in followup:
+                        wgq_answered += 1
+                        if followup["washington_group_compliant"]:
+                            wgq_followed += 1
+                disability_handled = True
+            elif entry and isinstance(getattr(entry, "disagg_data", None), dict):
                 disagg_values = entry.disagg_data.get("values") or {}
                 if isinstance(disagg_values, dict):
                     disability_meta = disagg_values.get("disability")

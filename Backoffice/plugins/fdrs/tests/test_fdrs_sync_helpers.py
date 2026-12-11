@@ -1936,34 +1936,21 @@ def test_encode_fdrs_document_url_percent_encodes_spaces():
 
 
 def test_fetch_fdrs_document_bytes_success(monkeypatch):
-    class FakeResp:
-        status = 200
+    def _get(url, *, timeout, headers=None, read_body=True):
+        assert "a%20b.pdf" in url
+        return 200, b"%PDF-1.4", "application/pdf"
 
-        def read(self):
-            return b"%PDF-1.4"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-    monkeypatch.setattr(
-        "fdrs_documents_sync.urllib.request.urlopen",
-        lambda req, timeout=120: FakeResp(),
-    )
+    monkeypatch.setattr("fdrs_documents_sync._http_get", _get)
     data, status = fetch_fdrs_document_bytes("https://example.test/doc/a b.pdf")
     assert status == 200
     assert data == b"%PDF-1.4"
 
 
 def test_fetch_fdrs_document_bytes_403(monkeypatch):
-    import urllib.error
+    def _get(url, *, timeout, headers=None, read_body=True):
+        return 403, None, "Forbidden"
 
-    def _raise(req, timeout=120):
-        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", hdrs=None, fp=None)
-
-    monkeypatch.setattr("fdrs_documents_sync.urllib.request.urlopen", _raise)
+    monkeypatch.setattr("fdrs_documents_sync._http_get", _get)
     data, status = fetch_fdrs_document_bytes("https://example.test/doc/forbidden.pdf")
     assert status == 403
     assert data is None
@@ -1985,29 +1972,15 @@ def test_fdrs_url_without_duplicate_suffix():
 
 
 def test_fetch_fdrs_document_bytes_retries_without_duplicate_suffix(monkeypatch):
-    import urllib.error
-
-    class FakeResp:
-        status = 200
-
-        def read(self):
-            return b"%PDF-1.4"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
     calls = []
 
-    def _open(req, timeout=120):
-        calls.append(req.full_url)
-        if req.full_url.endswith("_1.pdf"):
-            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", hdrs=None, fp=None)
-        return FakeResp()
+    def _get(url, *, timeout, headers=None, read_body=True):
+        calls.append(url)
+        if url.endswith("_1.pdf"):
+            return 403, None, "Forbidden"
+        return 200, b"%PDF-1.4", "application/pdf"
 
-    monkeypatch.setattr("fdrs_documents_sync.urllib.request.urlopen", _open)
+    monkeypatch.setattr("fdrs_documents_sync._http_get", _get)
     data, status = fetch_fdrs_document_bytes("https://example.test/doc/file_es_1.pdf")
     assert status == 200
     assert data == b"%PDF-1.4"
@@ -2017,12 +1990,10 @@ def test_fetch_fdrs_document_bytes_retries_without_duplicate_suffix(monkeypatch)
 
 
 def test_fetch_fdrs_document_bytes_keeps_403_when_suffix_retry_fails(monkeypatch):
-    import urllib.error
+    def _get(url, *, timeout, headers=None, read_body=True):
+        return 403, None, "Forbidden"
 
-    def _raise(req, timeout=120):
-        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", hdrs=None, fp=None)
-
-    monkeypatch.setattr("fdrs_documents_sync.urllib.request.urlopen", _raise)
+    monkeypatch.setattr("fdrs_documents_sync._http_get", _get)
     data, status = fetch_fdrs_document_bytes("https://example.test/doc/file_es_1.pdf")
     assert status == 403
     assert data is None
@@ -2274,10 +2245,44 @@ def test_should_attempt_download_retries_when_storage_path_missing_on_disk(monke
         file_pending = False
         storage_path = "country/1/99/file.pdf"
         source_url = "https://example.test/same.pdf"
+        source_url_http_status = None
 
     monkeypatch.setattr("fdrs_documents_sync._fdrs_local_file_exists", lambda _path: False)
     row = {"source_url": "https://example.test/same.pdf", "is_public": True}
-    assert _should_attempt_download(row, Doc()) is True
+    assert _should_attempt_download(row, Doc(), verify_files=True) is True
+
+
+def test_should_attempt_download_trusts_stored_file_without_storage_check(monkeypatch):
+    calls = {"n": 0}
+
+    def _exists(_path):
+        calls["n"] += 1
+        return False
+
+    class Doc:
+        file_pending = False
+        storage_path = "country/1/99/file.pdf"
+        source_url = "https://example.test/same.pdf"
+        source_url_http_status = None
+
+    monkeypatch.setattr("fdrs_documents_sync._fdrs_local_file_exists", _exists)
+    row = {"source_url": "https://example.test/same.pdf", "is_public": True}
+    assert _should_attempt_download(row, Doc()) is False
+    assert calls["n"] == 0
+
+
+def test_should_attempt_download_skips_recorded_404_until_retry():
+    class Doc:
+        file_pending = True
+        storage_path = None
+        source_url = "https://example.test/missing.pdf"
+        source_url_http_status = 404
+
+    row = {"source_url": "https://example.test/missing.pdf", "is_public": True}
+    assert _should_attempt_download(row, Doc()) is False
+    assert _should_attempt_download(row, Doc(), retry_failed=True) is True
+    changed = {"source_url": "https://example.test/renamed.pdf", "is_public": True}
+    assert _should_attempt_download(changed, Doc()) is True
 
 
 def test_fdrs_document_is_public_visibility_private_and_public_codes():

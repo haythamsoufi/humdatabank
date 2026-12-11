@@ -118,8 +118,16 @@ def run_document_status():
         if year_err is not None:
             return year_err
         retry_failed = bool(data.get("retry_failed", False))
+        sync_files = bool(data.get("sync_files", False))
         if retry_failed and not artifacts.documents_latest_exists():
             return json_bad_request("No previous document scan to retry.")
+        if sync_files:
+            from plugins.fdrs.services.fdrs_document_status_job import fdrs_data_sync_is_active
+
+            if fdrs_data_sync_is_active():
+                return json_bad_request(
+                    "A data sync is running. Wait for it to finish before syncing document files."
+                )
 
         tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx")
         tmp.close()
@@ -130,6 +138,9 @@ def run_document_status():
             limit=limit,
             year=year,
             retry_failed=retry_failed,
+            sync_files=sync_files,
+            template_id=21,
+            sync_user_id=int(getattr(current_user, "id", 0) or 0) or None,
         )
         worker_app = current_app._get_current_object()
         if current_app.config.get("TESTING"):

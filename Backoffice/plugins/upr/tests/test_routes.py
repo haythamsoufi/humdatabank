@@ -462,7 +462,6 @@ def test_pdf_viewer_csp_allows_same_origin_frame():
         "upr.upr_documents_gallery",
         "upr.support_flow_embed",
         "upr.support_funding_embed",
-        "upr.support_overview_embed",
         "upr.support_coverage_embed",
     }
     assert overrides["upr.assignment_pdf"].policy == _UPR_PDF_VIEWER_CSP
@@ -476,10 +475,10 @@ def test_pdf_viewer_csp_allows_same_origin_frame():
     visuals = {item.visual_id: item.endpoint for item in UprPlugin().get_embed_visuals()}
     assert visuals["upr.support_flow"] == "upr.support_flow_embed"
     assert visuals["upr.support_funding"] == "upr.support_funding_embed"
-    assert visuals["upr.support_overview"] == "upr.support_overview_embed"
     assert visuals["upr.support_coverage"] == "upr.support_coverage_embed"
+    assert "upr.support_overview" not in visuals
     assert overrides["upr.support_funding_embed"].x_frame_options is None
-    assert overrides["upr.support_overview_embed"].x_frame_options is None
+    assert overrides["upr.support_coverage_embed"].x_frame_options is None
     gallery = overrides["upr.upr_documents_gallery"]
     assert gallery.policy == _UPR_DOCUMENTS_GALLERY_CSP
     assert "frame-ancestors" not in gallery.policy

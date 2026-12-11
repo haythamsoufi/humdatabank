@@ -19,9 +19,11 @@ from app.services.imports.async_import_job_store import (
     update_import_job,
     _isolated_job_session,
 )
+from app.services.platform.background_jobs.db import status_str
 from app.services.platform.background_jobs.runner import (
     ensure_ai_job_running,
     job_cancel_requested,
+    reconcile_stale_ai_job,
     run_ai_job,
     signal_job_cancel,
     start_ai_job_thread,
@@ -184,6 +186,38 @@ def get_active_fdrs_data_sync_jobs_for_user(
             }
         )
     return out
+
+
+def find_active_writing_fdrs_data_sync_job(template_id: int) -> Optional[str]:
+    """Return the id of a live, non-dry-run FDRS sync for *template_id* (any user), else None.
+
+    Two syncs writing ``form_data`` for the same template race on the same rows,
+    so callers refuse to start a second one. Stale jobs are reconciled first so a
+    crashed worker does not block new syncs forever. Dry runs never write, so
+    they neither block nor are blocked.
+    """
+    jobs = AIJob.query.filter(
+        AIJob.job_type == FDRS_DATA_SYNC_JOB_TYPE,
+        AIJob.status.in_(("queued", "running", "cancel_requested")),
+    ).order_by(AIJob.created_at.asc()).all()
+    for job in jobs:
+        meta = dict(job.meta or {})
+        if int(meta.get("template_id") or 0) != int(template_id):
+            continue
+        job_id = str(job.id)
+        try:
+            if reconcile_stale_ai_job(job_id):
+                continue
+        except Exception as exc:
+            logger.debug("FDRS sync stale reconcile failed: job=%s err=%s", job_id, exc)
+        db.session.refresh(job)
+        if status_str(job.status) not in ("queued", "running", "cancel_requested"):
+            continue
+        item = AIJobItem.query.filter_by(job_id=job_id).order_by(AIJobItem.item_index.asc()).first()
+        if item is not None and bool((item.payload or {}).get("dry_run")):
+            continue
+        return job_id
+    return None
 
 
 def start_fdrs_data_sync_job(app, job_id: str) -> None:

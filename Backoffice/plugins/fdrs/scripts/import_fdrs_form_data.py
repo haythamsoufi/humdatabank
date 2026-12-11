@@ -1493,15 +1493,20 @@ def _parse_don_code_amount_pairs(codes_raw: Any, amounts_raw: Any) -> List[Tuple
 def _load_don_code_to_matrix_row_label(
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    country_map: Optional[Dict[str, str]] = None,
+    ns_entities: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, str]:
     """
     Map FDRS DonCode -> matrix row label (National Society name).
     Prefers active NationalSociety.name in DB (via iso3); falls back to entities/ns NSO_DON_name.
     """
-    from fdrs_data_fetcher import DEFAULT_DATA_API_BASE, fetch_country_map
+    from fdrs_data_fetcher import DEFAULT_DATA_API_BASE, fetch_country_map, fetch_ns_entities
 
     base = (base_url or DEFAULT_FDRS_DATA_API_BASE).rstrip("/")
-    don_to_iso = fetch_country_map(base_url=base, api_key=api_key)
+    if country_map is None:
+        don_to_iso = fetch_country_map(base_url=base, api_key=api_key)
+    else:
+        don_to_iso = country_map
 
     iso_to_ns_name: Dict[str, str] = {}
     try:
@@ -1522,14 +1527,10 @@ def _load_don_code_to_matrix_row_label(
 
     don_to_nso_name: Dict[str, str] = {}
     try:
-        import urllib.parse
-        import urllib.request
-
-        url = f"{base}/api/entities/ns"
-        if api_key:
-            url += f"?apiKey={urllib.parse.quote(api_key)}"
-        with urllib.request.urlopen(url, timeout=120) as resp:
-            entities = json.loads(resp.read().decode("utf-8"))
+        if ns_entities is None:
+            entities = fetch_ns_entities(base_url=base, api_key=api_key)
+        else:
+            entities = ns_entities
         for ent in entities or []:
             if not isinstance(ent, dict):
                 continue
@@ -1624,6 +1625,8 @@ def build_network_support_matrix_rows(
     don_to_label: Optional[Dict[str, str]] = None,
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
+    country_map: Optional[Dict[str, str]] = None,
+    ns_entities: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, str]]:
     """
     Build matrix FormData rows for Network Support items 919 (given) and 929 (received).
@@ -1631,7 +1634,12 @@ def build_network_support_matrix_rows(
     (slots 1..10).
     """
     if don_to_label is None:
-        don_to_label = _load_don_code_to_matrix_row_label(base_url=base_url, api_key=api_key)
+        don_to_label = _load_don_code_to_matrix_row_label(
+            base_url=base_url,
+            api_key=api_key,
+            country_map=country_map,
+            ns_entities=ns_entities,
+        )
 
     assignment_by_key: Dict[Tuple[str, str], int] = {
         (r["period_name"], r["iso3"]): int(r["assignment_entity_status_id"]) for r in assignment_rows
@@ -2745,7 +2753,17 @@ def run_import(
             _progress(stage="fetch_fdrs", message="Fetching FDRS data (codebook, fdrsdata, disagg)...", percent=1.0)
             logger.info("Fetching FDRS data (codebook, fdrsdata, country map, FDRS Data + disagg)...")
             cache_dir = os.path.join(current_app.instance_path, "fdrs_imputed_cache")
-            fdrs_data, disagg_by_key, exclusion_summary, fdrs_snapshot_rows, disability_by_key = build_fdrs_table(
+            (
+                fdrs_data,
+                disagg_by_key,
+                exclusion_summary,
+                fdrs_snapshot_rows,
+                disability_by_key,
+                raw_fdrsdata,
+                country_map,
+                ns_entities,
+                fdrs_fetch_min_status,
+            ) = build_fdrs_table(
                 base_url=base_data,
                 api_key=fdrs_api_key,
                 years=fdrs_years,
@@ -2910,6 +2928,8 @@ def run_import(
                 submitted_at_default=utcnow(),
                 base_url=base_data,
                 api_key=fdrs_api_key,
+                country_map=country_map,
+                ns_entities=ns_entities,
             )
             if network_matrix_rows:
                 logger.info("Network Support matrix rows: %d", len(network_matrix_rows))
@@ -3063,6 +3083,7 @@ def run_import(
                     uploaded_by_user_id=doc_user_id,
                     dry_run=dry_run,
                     batch_size=batch_size,
+                    download_files=False,
                     progress_cb=_emit_progress,
                     cancel_check=cancel_check,
                     change_recorder=change_recorder,
@@ -3073,6 +3094,7 @@ def run_import(
                 stats["documents_ran"] = True
                 stats["documents_inserted"] = ds.get("inserted", 0)
                 stats["documents_updated"] = ds.get("updated", 0)
+                stats["documents_unchanged"] = ds.get("unchanged", 0)
                 stats["documents_removed"] = ds.get("removed", 0)
                 stats["documents_errors"] = ds.get("errors", 0)
                 stats["documents_downloaded"] = ds.get("downloaded", 0)
@@ -3085,11 +3107,12 @@ def run_import(
                 stats["documents_status_changed"] = ds.get("status_changed", 0)
                 stats["documents_summary"] = doc_result.get("documents_summary")
                 logger.info(
-                    "FDRS documents complete: inserted=%s updated=%s removed=%s files_saved=%s "
+                    "FDRS documents complete: inserted=%s updated=%s unchanged=%s removed=%s files_saved=%s "
                     "awaiting_file_download=%s download_errors=%s row_errors=%s planned=%s "
                     "status_approved=%s status_pending=%s status_rejected=%s status_changed=%s",
                     stats["documents_inserted"],
                     stats["documents_updated"],
+                    stats["documents_unchanged"],
                     stats["documents_removed"],
                     stats["documents_downloaded"],
                     stats["documents_pending"],
@@ -3121,14 +3144,20 @@ def run_import(
         if fdrs_from_data_api and sync_assignment_status and assignment_rows:
             _check_cancel()
             try:
-                from fdrs_assignment_status_sync import run_fdrs_assignment_status_sync
+                from fdrs_assignment_status_sync import (
+                    run_fdrs_assignment_status_sync,
+                    workflow_fetch_reuses_reported_payload,
+                )
 
+                reuse_workflow = workflow_fetch_reuses_reported_payload(fdrs_fetch_min_status)
                 aes_result = run_fdrs_assignment_status_sync(
                     base_url=fdrs_sync_base_url or DEFAULT_FDRS_DATA_API_BASE,
                     api_key=fdrs_sync_api_key or "",
                     assignment_rows=assignment_rows,
                     years=fdrs_sync_years,
                     dry_run=dry_run,
+                    raw_fdrsdata=raw_fdrsdata if reuse_workflow else None,
+                    country_map=country_map,
                     progress_cb=_emit_progress,
                     cancel_check=cancel_check,
                     progress_start_pct=_PROGRESS_ASSIGNMENT_START,

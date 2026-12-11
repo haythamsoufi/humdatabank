@@ -90,7 +90,7 @@ void main() {
           ],
         },
         'embeds': {
-          'primary': '/upr/support-overview?pns=NOR',
+          'primary': '/upr/support-flow?pns=NOR',
           'flow': '/upr/support-flow?pns=NOR',
           'funding': '/upr/support-funding',
           'coverage': '/upr/support-coverage',
@@ -102,7 +102,7 @@ void main() {
       expect(support.summary.staffPresence, 2);
       expect(support.staffPresence.staffTotal, 6);
       expect(support.staffPresence.entries, hasLength(2));
-      expect(support.primaryEmbedPath, '/upr/support-overview?pns=NOR');
+      expect(support.primaryEmbedPath, '/upr/support-flow?pns=NOR');
     });
 
     test('sums staff when staff_total is omitted and prefers an explicit total', () {

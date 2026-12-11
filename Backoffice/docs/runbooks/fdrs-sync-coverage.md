@@ -2,7 +2,7 @@
 
 Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdrs_form_data.py`) fills from [data-api.ifrc.org](https://data-api.ifrc.org), and what remains manual or blocked.
 
-**Last updated:** 2026-10-24
+**Last updated:** 2026-12-11
 
 ## Summary
 
@@ -11,7 +11,7 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 | Indicators (via indicator bank `fdrs_kpi_code`) | 32 | **Synced** |
 | Questions (direct KPI map) | 8 | **Synced** |
 | Income Sources matrix | 1 (943) | **Synced** (matrix `disagg_data`) |
-| Document fields | 4 | **Metadata synced**; file download **blocked** (IFRC URL fix pending) |
+| Document fields | 4 | **Metadata synced** on data sync; files download from the document URL scan when **Sync files** is ticked |
 | Network Support matrices | 2 (919, 929) | **Synced** (CSV DonCode + amount KPIs → matrix `disagg_data`) |
 | Assignment workflow | per `(country, year)` | **Synced** to `assignment_entity_status` and to `assignment_page_status` for Governance, Finance, and Reach. See [FDRS page-level submission](fdrs-page-submission.md). |
 | Missing assignment years | per sync year × ISO3 | **Created** before KPI/document import when local databank lookups are used (`fdrs_assignment_ensure.py`). |
@@ -100,22 +100,23 @@ The same workflow KPIs are imported as `assignment_page_status` for the matching
 
 Per page: validated/published → `approved`, submitted → `submitted`, started only → `in_progress`. A section with no flags leaves that page row unchanged. The whole-assignment status stays the rollup of those three pages. Page names are on `FDRS_SECTION_WORKFLOW_SPECS`.
 
-### Documents (metadata and file bytes)
+### Documents (metadata on data sync, files on the URL scan)
 
 - API: `GET /api/DocumentAdmin?apiKey=…`
 - Module: `Backoffice/plugins/fdrs/scripts/fdrs_documents_sync.py`
 - Catalog only. There is no fallback to `GET /api/documents`. The file URL is the row's `Migrationlink` (a YouTube `Link` when `Migrationlink` is empty). `NewName` is not turned into a URL.
-- Questionnaire slots map FDRS `document_type` → form items 923, 933, 1309, 1310 (one winner per country/year/type).
+- Questionnaire slots map FDRS `document_type` → form items 923, 933, 1309, 1310. Each catalog file is its own row.
 - Other National Society types (`Other`, statutes/laws, Picture of the Year, …) import as library `SubmittedDocument` rows on the same assignment (`form_item_id=NULL`), one row per catalog file.
-- Global publication types (`EveryoneCounts`, `Analysis`, videos, guides) are skipped here — resource sync owns those.
-- Creates/updates `SubmittedDocument` metadata and downloads the `Migrationlink` file. Private `Public` codes stay non-public and are still downloaded.
-- Idempotency: `fdrs_import_key` (unique). The key uses the catalog `Name`, not `Migrationlink`.
+- Global publication types (`EveryoneCounts`, `Analysis`, videos, guides) are skipped here — resource sync owns those. The document URL scan marks those rows `not_importable` and leaves them out of the not-migrated counts.
+- The data sync creates and updates `SubmittedDocument` metadata and approval status. It does not download files. Private `Public` codes stay non-public. A recorded 403 or 404 is not probed again until the URL changes.
+- File bytes are downloaded from **FDRS Tools → document URL scan** when **Sync files** is ticked. Only URLs that respond 200 or 206 are fetched, in parallel. A scan without the tick stays read-only. The scan refuses to start a file sync while a data sync job is queued or running.
+- Idempotency: `fdrs_import_key` (unique). The key uses the catalog `Name`, not `Migrationlink`. Unchanged rows are not written.
 
 Migration: `add_fdrs_submitted_document_metadata.py` (`source_url`, `thumbnail_source_url`, `fdrs_import_key`, `file_pending`, nullable `storage_path`).
 
 ## How to run
 
-Admin UI: **Special template → FDRS Data Sync** (same job as KPI sync; documents run after form_data upsert).
+Admin UI: **Special template → FDRS Data Sync** (same job as KPI sync; document metadata runs after form_data upsert). File downloads are the **Sync files** tick on the document URL scan. The imputed KPI cache is reused for 24 hours unless the sync panel's cache box is unchecked. A reported `fdrsdata` fetch with min status 100 or lower is reused for section workflow status; a narrower import-state list fetches workflow rows separately.
 
 CLI:
 
@@ -154,6 +155,7 @@ Dry-run still counts document rows when `dry_run=true`.
 
 | Date | Change |
 |---|---|
+| 2026-12-11 | Data sync writes document metadata only. File downloads run from the document URL scan when Sync files is ticked. Imputed KPI requests run in parallel and the cache expires after 24 hours. |
 | 2026-12-11 | `_ddd` / `_wgq` are no longer skipped: sync creates them as yes/no sub-questions (Washington Group relevant only when the disability question is Yes) with a custom entry-form style |
 | 2026-12-08 | Sex-only direct totals are kept when they are the only reported figure for an indicator |
 | 2026-12-08 | `KPI_ReachM_Favour` imports as a yes/no sub-item of the migration indicator |

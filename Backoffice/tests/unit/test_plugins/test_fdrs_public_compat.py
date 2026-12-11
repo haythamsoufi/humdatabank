@@ -567,10 +567,10 @@ class TestEmbeddedContent:
     def test_unified_planning_uses_the_admin_iframe(self, client, db_session, key):
         db_session.add_all([
             EmbedContent(
-                title="Network Bilateral Support and funding",
+                title="Network Bilateral Support",
                 description="The support map.",
                 category="analysis",
-                embed_url="https://databank.ifrc.org/upr/support-overview",
+                embed_url="https://databank.ifrc.org/upr/support-flow",
                 embed_type="databank",
                 page_slot="unified_planning",
                 is_active=True,
@@ -616,12 +616,12 @@ class TestEmbeddedContent:
         rows = _get(client, key, "/api/embeddedcontent", type="UNIFIED-PLANNING").get_json()
         assert len(rows) == 1
         row = rows[0]
-        assert row["TitleEn"] == row["TitleAr"] == "Network Bilateral Support and funding"
+        assert row["TitleEn"] == row["TitleAr"] == "Network Bilateral Support"
         assert row["TextFr"] == "The support map."
         assert row["Order"] == 2
         assert row["EmbedCode"] == (
-            '<iframe title="Network Bilateral Support and funding" '
-            'src="https://databank.ifrc.org/upr/support-overview" '
+            '<iframe title="Network Bilateral Support" '
+            'src="https://databank.ifrc.org/upr/support-flow" '
             'style="width:100%;height:640px;border:0;"></iframe>'
         )
         initiatives = _get(client, key, "/api/embeddedcontent", type="GLOBAL-INITIATIVES").get_json()
@@ -651,7 +651,7 @@ class TestEmbeddedContent:
             EmbedContent(
                 title="Unified",
                 category="analysis",
-                embed_url="https://databank.ifrc.org/upr/support-overview",
+                embed_url="https://databank.ifrc.org/upr/support-flow",
                 embed_type="databank",
                 page_slot="unified_planning",
                 is_active=True,
@@ -669,6 +669,136 @@ class TestEmbeddedContent:
             'src="https://app.powerbi.com/view?r=world" '
             'style="width:100%;height:640px;border:0;"></iframe>'
         )
+
+
+    def test_ocac_and_boca_use_their_page_slots(self, client, db_session, key):
+        db_session.add_all([
+            EmbedContent(
+                title="OCAC dashboard",
+                category="other",
+                embed_url="https://app.powerbi.com/view?r=ocac",
+                embed_type="powerbi",
+                page_slot="ocac",
+                is_active=True,
+                sort_order=1,
+            ),
+            EmbedContent(
+                title="BOCA dashboard",
+                category="other",
+                embed_url="https://app.powerbi.com/view?r=boca",
+                embed_type="powerbi",
+                page_slot="boca",
+                is_active=True,
+                sort_order=1,
+            ),
+        ])
+        db_session.commit()
+        from plugins.fdrs.services.fdrs_endpoint_source import save_embed_type_source
+
+        assert save_embed_type_source("OCAC", "databank") is None
+        assert save_embed_type_source("BOCA", "databank") is None
+
+        ocac = _get(client, key, "/api/embeddedcontent", type="OCAC").get_json()
+        boca = _get(client, key, "/api/embeddedcontent", type="boca").get_json()
+        # The original API answers OCAC and BOCA with one object, so Databank does too.
+        assert isinstance(ocac, dict) and isinstance(boca, dict)
+        assert (ocac["TitleEn"], ocac["Type"]) == ("OCAC dashboard", "OCAC")
+        assert (boca["TitleEn"], boca["Type"]) == ("BOCA dashboard", "BOCA")
+        assert "r=ocac" in ocac["EmbedCode"]
+
+    def test_ocac_stays_on_the_original_api_until_switched(self, client, app, db_session, key, monkeypatch):
+        import plugins.fdrs.public_compat_routes as routes
+
+        db_session.add(EmbedContent(
+            title="OCAC dashboard",
+            category="other",
+            embed_url="https://app.powerbi.com/view?r=ocac",
+            embed_type="powerbi",
+            page_slot="ocac",
+            is_active=True,
+        ))
+        db_session.commit()
+        monkeypatch.setitem(app.config, "FDRS_DATA_API_BASE", "https://legacy.example.org")
+        monkeypatch.setitem(app.config, "FDRS_DATA_API_KEY", "server-key")
+        calls = []
+
+        def fake_request(method, url, **kwargs):
+            calls.append(dict(kwargs["params"]))
+            return _FakeUpstream()
+
+        monkeypatch.setattr(routes.requests, "request", fake_request)
+        assert _get(client, key, "/api/embeddedcontent", type="OCAC").data == b"a,b\n1,2\n"
+        assert len(calls) == 1
+
+    def test_an_older_page_can_be_switched_to_the_original_api(self, client, app, db_session, key, monkeypatch):
+        import plugins.fdrs.public_compat_routes as routes
+        from plugins.fdrs.services.fdrs_endpoint_source import save_embed_type_source
+
+        db_session.add(EmbedContent(
+            title="Unified",
+            category="analysis",
+            embed_url="https://app.powerbi.com/view?r=u",
+            embed_type="powerbi",
+            page_slot="unified_planning",
+            is_active=True,
+        ))
+        db_session.commit()
+        assert save_embed_type_source("UNIFIED-PLANNING", "original") is None
+        monkeypatch.setitem(app.config, "FDRS_DATA_API_BASE", "https://legacy.example.org")
+        monkeypatch.setitem(app.config, "FDRS_DATA_API_KEY", "server-key")
+        calls = []
+
+        def fake_request(method, url, **kwargs):
+            calls.append(dict(kwargs["params"]))
+            return _FakeUpstream()
+
+        monkeypatch.setattr(routes.requests, "request", fake_request)
+        assert _get(client, key, "/api/embeddedcontent", type="UNIFIED-PLANNING").data == b"a,b\n1,2\n"
+        assert calls[0]["type"] == "UNIFIED-PLANNING"
+        assert save_embed_type_source("UNIFIED-PLANNING", "databank") is None
+        rows = _get(client, key, "/api/embeddedcontent", type="UNIFIED-PLANNING").get_json()
+        assert [row["TitleEn"] for row in rows] == ["Unified"]
+        assert len(calls) == 1
+
+    def test_ocac_with_no_active_embed_is_forwarded(self, client, app, db_session, key, monkeypatch):
+        import plugins.fdrs.public_compat_routes as routes
+
+        db_session.add(EmbedContent(
+            title="Hidden OCAC",
+            category="other",
+            embed_url="https://app.powerbi.com/view?r=hidden",
+            embed_type="powerbi",
+            page_slot="ocac",
+            is_active=False,
+        ))
+        db_session.commit()
+        monkeypatch.setitem(app.config, "FDRS_DATA_API_BASE", "https://legacy.example.org")
+        monkeypatch.setitem(app.config, "FDRS_DATA_API_KEY", "server-key")
+        calls = []
+
+        def fake_request(method, url, **kwargs):
+            calls.append(dict(kwargs["params"]))
+            return _FakeUpstream()
+
+        monkeypatch.setattr(routes.requests, "request", fake_request)
+        assert _get(client, key, "/api/embeddedcontent", type="OCAC").status_code == 200
+        assert calls and calls[0]["type"] == "OCAC"
+
+    def test_a_databank_page_with_no_embed_falls_back_to_the_original_api(self, client, app, key, monkeypatch):
+        import plugins.fdrs.public_compat_routes as routes
+
+        monkeypatch.setitem(app.config, "FDRS_DATA_API_BASE", "https://legacy.example.org")
+        monkeypatch.setitem(app.config, "FDRS_DATA_API_KEY", "server-key")
+        calls = []
+
+        def fake_request(method, url, **kwargs):
+            calls.append(dict(kwargs["params"]))
+            return _FakeUpstream()
+
+        monkeypatch.setattr(routes.requests, "request", fake_request)
+        response = _get(client, key, "/api/embeddedcontent", type="GLOBAL-INITIATIVES")
+        assert response.status_code == 200
+        assert calls[0]["type"] == "GLOBAL-INITIATIVES"
 
 
 class TestPassthrough:

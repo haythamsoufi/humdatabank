@@ -25,9 +25,7 @@ import argparse
 import hashlib
 import os
 import re
-import urllib.error
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -36,6 +34,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 MIGRATION_NOT_IN_BACKOFFICE = "not_in_backoffice"
 MIGRATION_PENDING_DOWNLOAD = "pending_download"
 MIGRATION_MIGRATED = "migrated"
+MIGRATION_NOT_IMPORTABLE = "not_importable"
 MIGRATION_UNKNOWN = ""  # standalone / no app context
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -121,24 +120,23 @@ def url_without_duplicate_suffix(url: str) -> Optional[str]:
 
 
 def probe_url(url: str, *, timeout: int = 25) -> Tuple[int, str]:
-    """GET with Range bytes=0-0; returns (status_code, detail)."""
+    """GET with Range bytes=0-0; returns (status_code, detail).
+
+    Uses the shared FDRS connection pool so probes reuse TLS to the file host.
+    """
     raw = (url or "").strip()
     if not raw:
         return 0, "empty_url"
+    from fdrs_documents_sync import _http_get
+
     enc = encode_document_url(raw)
-    req = urllib.request.Request(
+    status, _body, detail = _http_get(
         enc,
+        timeout=timeout,
         headers={"User-Agent": "HumanitarianDatabank-FDRS-url-export/1.0", "Range": "bytes=0-0"},
+        read_body=False,
     )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            ct = (resp.headers.get("Content-Type") or "")[:80]
-            return int(resp.status), ct
-    except urllib.error.HTTPError as e:
-        reason = (getattr(e, "reason", "") or "")[:80]
-        return int(e.code), reason
-    except Exception as e:
-        return -1, type(e).__name__
+    return status, detail
 
 
 def fetch_fdrs_documents(base_url: str, api_key: str) -> List[Dict[str, Any]]:
@@ -337,13 +335,22 @@ def empty_migration_fields(*, available: bool) -> Dict[str, Any]:
 def enrich_rows_with_backoffice_migration(
     rows: List[Dict[str, Any]],
     index: Optional[Dict[str, Dict[str, Any]]],
+    *,
+    not_importable_keys: Optional[set] = None,
 ) -> Dict[str, int]:
-    """Attach migration columns in-place. Returns migration counters."""
+    """Attach migration columns in-place. Returns migration counters.
+
+    Keys in *not_importable_keys* are catalog rows the country importer never
+    stores (global types, no assignment, unknown approval). They are counted
+    on their own and left out of the not-migrated total.
+    """
     available = index is not None
     index = index or {}
+    not_importable_keys = not_importable_keys or set()
     migrated = 0
     pending = 0
     missing = 0
+    not_importable = 0
     for row in rows:
         key = document_import_key(
             {
@@ -355,6 +362,13 @@ def enrich_rows_with_backoffice_migration(
         )
         local = index.get(key) if available else None
         if local is None:
+            if available and key in not_importable_keys:
+                fields = empty_migration_fields(available=True)
+                fields["fdrs_import_key"] = key
+                fields["migration_status"] = MIGRATION_NOT_IMPORTABLE
+                row.update(fields)
+                not_importable += 1
+                continue
             fields = empty_migration_fields(available=available)
             fields["fdrs_import_key"] = key if available else ""
             row.update(fields)
@@ -383,6 +397,7 @@ def enrich_rows_with_backoffice_migration(
         "file_migrated_count": migrated,
         "pending_download_count": pending,
         "not_in_backoffice_count": missing,
+        "not_importable_count": not_importable,
         "not_migrated_count": pending + missing,
         "migration_lookup_available": 1 if available else 0,
     }
@@ -582,6 +597,9 @@ def execute_document_url_status_scan(
     year: Optional[int] = None,
     retry_failed: bool = False,
     source_path: Optional[str] = None,
+    sync_files: bool = False,
+    template_id: int = 21,
+    uploaded_by_user_id: Optional[int] = None,
     progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
 ) -> Dict[str, Any]:
@@ -590,7 +608,8 @@ def execute_document_url_status_scan(
     *year* limits the probe to documents for that catalog / YearText year.
     ``None`` scans every document. *retry_failed* re-probes unexpected URL
     failures from *source_path* (the previous scan workbook) and merges them
-    back. Returns a stats dict (total_documents, downloadable_count, …).
+    back. *sync_files* writes document metadata and downloads URLs that
+    returned 200/206. Returns a stats dict (total_documents, downloadable_count, …).
     Raises ``FdrsDocumentScanCancelled`` when *cancel_check* returns True.
     """
     import pandas as pd
@@ -608,6 +627,7 @@ def execute_document_url_status_scan(
     scan_year = parse_scan_year(year)
     retry_attempted = 0
     retry_recovered = 0
+    failed_idxs: List[int] = []
     workers = max(1, min(int(workers), 64))
 
     if retry_failed:
@@ -707,6 +727,77 @@ def execute_document_url_status_scan(
     for row in typed_rows:
         row["is_public"] = _as_bool(row.get("is_public"))
         row["downloadable"] = _as_bool(row.get("downloadable"))
+
+    scope_catalog = [stored_row_to_catalog_doc(row) for row in typed_rows]
+    if retry_failed:
+        sync_catalog = [stored_row_to_catalog_doc(typed_rows[i]) for i in failed_idxs]
+        sync_probes = [typed_rows[i] for i in failed_idxs]
+    else:
+        sync_catalog = scope_catalog
+        sync_probes = typed_rows
+    not_importable_keys: set = set()
+    file_sync_stats: Dict[str, Any] = {}
+    scope_years = [int(scan_year)] if scan_year is not None else None
+    in_app = False
+    try:
+        from flask import has_app_context
+
+        in_app = bool(has_app_context())
+    except Exception:
+        in_app = False
+    if in_app:
+        from fdrs_documents_sync import (
+            catalog_not_importable_keys,
+            sync_scanned_documents,
+        )
+        from fdrs_sync_constants import FdrsSyncCancelled
+
+        try:
+            if sync_files:
+                if not uploaded_by_user_id:
+                    raise RuntimeError("Sync files needs a signed-in user.")
+                _progress({
+                    "stage": "sync_files",
+                    "message": "Updating document records and downloading reachable files...",
+                    "percent": 92.0,
+                    "current": 0,
+                    "total": len(sync_catalog),
+                })
+                try:
+                    subset_keys, file_sync_stats = sync_scanned_documents(
+                        sync_catalog,
+                        sync_probes,
+                        template_id=int(template_id),
+                        uploaded_by_user_id=int(uploaded_by_user_id),
+                        years=scope_years,
+                        retry_failed=retry_failed,
+                        progress_cb=_progress,
+                        cancel_check=_cancelled,
+                    )
+                except FdrsSyncCancelled:
+                    raise FdrsDocumentScanCancelled()
+                if retry_failed:
+                    not_importable_keys = catalog_not_importable_keys(
+                        scope_catalog,
+                        template_id=int(template_id),
+                        years=scope_years,
+                    )
+                else:
+                    not_importable_keys = subset_keys
+            else:
+                not_importable_keys = catalog_not_importable_keys(
+                    scope_catalog,
+                    template_id=int(template_id),
+                    years=scope_years,
+                )
+        except FdrsDocumentScanCancelled:
+            raise
+        except Exception:
+            if sync_files:
+                raise
+            print("Warning: document import classification skipped.", flush=True)
+            not_importable_keys = set()
+
     _progress({
         "stage": "migration_lookup",
         "message": "Checking Backoffice migration status...",
@@ -715,7 +806,11 @@ def execute_document_url_status_scan(
         "total": total,
     })
     migration_index = load_backoffice_migration_index()
-    migration_counts = enrich_rows_with_backoffice_migration(typed_rows, migration_index)
+    migration_counts = enrich_rows_with_backoffice_migration(
+        typed_rows,
+        migration_index,
+        not_importable_keys=not_importable_keys,
+    )
 
     df = pd.DataFrame(typed_rows)
 
@@ -751,7 +846,8 @@ def execute_document_url_status_scan(
             "Backoffice migration: "
             f"migrated={migration_counts['file_migrated_count']}, "
             f"pending_download={migration_counts['pending_download_count']}, "
-            f"not_in_backoffice={migration_counts['not_in_backoffice_count']} "
+            f"not_in_backoffice={migration_counts['not_in_backoffice_count']}, "
+            f"not_importable={migration_counts.get('not_importable_count', 0)} "
             f"(not migrated={migration_counts['not_migrated_count']}/{total}, "
             f"migrated={ratio_pct(int(migration_counts['file_migrated_count']), total):.1f}%)",
             flush=True,
@@ -796,6 +892,7 @@ def execute_document_url_status_scan(
                 (MIGRATION_MIGRATED, "file_migrated_count"),
                 (MIGRATION_PENDING_DOWNLOAD, "pending_download_count"),
                 (MIGRATION_NOT_IN_BACKOFFICE, "not_in_backoffice_count"),
+                (MIGRATION_NOT_IMPORTABLE, "not_importable_count"),
             ):
                 count_i = int(migration_counts.get(count_key) or 0)
                 summary_rows.append(
@@ -851,7 +948,10 @@ def execute_document_url_status_scan(
             {"key": "migrated_pct", "value": migrated_pct},
             {"key": "pending_download_count", "value": migration_counts.get("pending_download_count", "")},
             {"key": "not_in_backoffice_count", "value": migration_counts.get("not_in_backoffice_count", "")},
+            {"key": "not_importable_count", "value": migration_counts.get("not_importable_count", "")},
             {"key": "not_migrated_count", "value": migration_counts.get("not_migrated_count", "")},
+            {"key": "sync_files", "value": bool(sync_files)},
+            {"key": "files_downloaded", "value": int(file_sync_stats.get("downloaded") or 0)},
             {
                 "key": "migration_lookup_available",
                 "value": bool(migration_counts.get("migration_lookup_available")),
@@ -899,7 +999,12 @@ def execute_document_url_status_scan(
         "migrated_pct": migrated_pct,
         "pending_download_count": int(migration_counts.get("pending_download_count") or 0),
         "not_in_backoffice_count": int(migration_counts.get("not_in_backoffice_count") or 0),
+        "not_importable_count": int(migration_counts.get("not_importable_count") or 0),
         "not_migrated_count": int(migration_counts.get("not_migrated_count") or 0),
+        "sync_files": bool(sync_files),
+        "files_downloaded": int(file_sync_stats.get("downloaded") or 0),
+        "files_pending": int(file_sync_stats.get("pending") or 0),
+        "files_unreachable": int(file_sync_stats.get("url_unreachable") or 0),
         "migration_lookup_available": bool(migration_counts.get("migration_lookup_available")),
         "http_403_public_unexpected": pub403,
         "http_403_private_expected": priv403,

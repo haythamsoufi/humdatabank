@@ -469,6 +469,7 @@ def upsert_form_data_rows(
 ) -> Dict[str, int]:
     """Upsert ready-to-import rows into form_data (shared by FDRS and UPR Excel pipelines)."""
     from sqlalchemy import tuple_
+    from sqlalchemy.exc import IntegrityError
 
     from app.extensions import db
     from app.models.assignments import AssignmentEntityStatus
@@ -525,7 +526,6 @@ def upsert_form_data_rows(
             "percent": pct,
             "stats": dict(stats),
         })
-        time.sleep(0.02)
 
     prefetch_size = max(2000, int(batch_size or 1000))
 
@@ -706,19 +706,23 @@ def upsert_form_data_rows(
 
             try:
                 disagg_for_db = disagg_new if disagg_new is not None else db.null()
-                if existing:
-                    existing.value = payload["value"]
-                    existing._sync_numeric_value_from_string()
-                    existing.disagg_data = disagg_for_db
-                    existing.disagg_type = disagg_type
-                    existing.data_not_available = payload["data_not_available"]
-                    existing.not_applicable = payload["not_applicable"]
-                    existing.prefilled_value = prefilled_for_db
-                    FormData.sync_imputed_numeric_value(existing, imputed_for_db)
-                    _apply_published_snapshot(existing, payload)
+
+                def _update_existing(target: Any) -> None:
+                    target.value = payload["value"]
+                    target._sync_numeric_value_from_string()
+                    target.disagg_data = disagg_for_db
+                    target.disagg_type = disagg_type
+                    target.data_not_available = payload["data_not_available"]
+                    target.not_applicable = payload["not_applicable"]
+                    target.prefilled_value = prefilled_for_db
+                    FormData.sync_imputed_numeric_value(target, imputed_for_db)
+                    _apply_published_snapshot(target, payload)
                     if new_submitted_at is not None:
-                        existing.submitted_at = new_submitted_at
-                    db.session.add(existing)
+                        target.submitted_at = new_submitted_at
+                    db.session.add(target)
+
+                if existing:
+                    _update_existing(existing)
                     stats["updated"] += 1
                 else:
                     entry = FormData(
@@ -736,8 +740,38 @@ def upsert_form_data_rows(
                     entry._sync_numeric_value_from_string()
                     FormData.sync_imputed_numeric_value(entry, imputed_for_db)
                     _apply_published_snapshot(entry, payload)
-                    db.session.add(entry)
-                    stats["inserted"] += 1
+                    # Flush inside a savepoint so a row inserted by another writer
+                    # after the chunk prefetch (entry form autosave, a second sync)
+                    # cannot abort the whole run on uq_form_data_aes_item; we adopt
+                    # the winner's row and update it instead.
+                    inserted_ok = True
+                    try:
+                        with db.session.begin_nested():
+                            db.session.add(entry)
+                            db.session.flush()
+                    except IntegrityError:
+                        inserted_ok = False
+                        if assignment_entity_status_id:
+                            winner = FormData.query.filter_by(
+                                assignment_entity_status_id=assignment_entity_status_id,
+                                form_item_id=form_item_id,
+                            ).first()
+                        else:
+                            winner = FormData.query.filter_by(
+                                public_submission_id=public_submission_id,
+                                form_item_id=form_item_id,
+                            ).first()
+                        if winner is None:
+                            raise
+                        logger.warning(
+                            "form_data row appeared during upsert (aes=%s pub=%s item=%s); updating it instead of inserting",
+                            assignment_entity_status_id,
+                            public_submission_id,
+                            form_item_id,
+                        )
+                        _update_existing(winner)
+                        entry = winner
+                    stats["inserted" if inserted_ok else "updated"] += 1
                     if assignment_entity_status_id:
                         existing_by_aes[(int(assignment_entity_status_id), int(form_item_id))] = entry
                     else:

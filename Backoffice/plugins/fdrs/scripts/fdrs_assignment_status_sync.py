@@ -70,29 +70,45 @@ def _fdrs_row_value(row: Dict[str, Any]) -> Any:
     return None
 
 
+def workflow_fetch_reuses_reported_payload(min_status: int) -> bool:
+    """True when the reported fdrsdata fetch already includes workflow flags (state >= 100)."""
+    try:
+        return int(min_status) <= 100
+    except (TypeError, ValueError):
+        return False
+
+
 def fetch_section_workflow_rows(
     base_url: str,
     api_key: str,
     *,
     years: Optional[List[int]] = None,
     min_status: int = 100,
+    raw_rows: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Fetch raw fdrsdata rows for section workflow KPIs only."""
+    """Fetch raw fdrsdata rows for section workflow KPIs only.
+
+    Pass *raw_rows* from the reported fetch when that fetch used minstatus of 100
+    or lower, so the same payload is not downloaded again.
+    """
     from fdrs_data_fetcher import _fdrs_reporting_year_key
 
-    if years is None:
-        years = [2024]
-    years_str = ",".join(str(int(y)) for y in years)
-    params = {
-        "year": years_str,
-        "force": "true",
-        "minstatus": str(max(0, min(int(min_status), 500))),
-        "showunpublished": "true",
-        "apiKey": api_key,
-    }
-    url = f"{base_url.rstrip('/')}/api/fdrsdata?{urllib.parse.urlencode(params)}"
-    with urllib.request.urlopen(url, timeout=180) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
+    if raw_rows is not None:
+        payload = raw_rows
+    else:
+        if years is None:
+            years = [2024]
+        years_str = ",".join(str(int(y)) for y in years)
+        params = {
+            "year": years_str,
+            "force": "true",
+            "minstatus": str(max(0, min(int(min_status), 500))),
+            "showunpublished": "true",
+            "apiKey": api_key,
+        }
+        url = f"{base_url.rstrip('/')}/api/fdrsdata?{urllib.parse.urlencode(params)}"
+        with urllib.request.urlopen(url, timeout=180) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
     if not isinstance(payload, list):
         logger.warning("Unexpected fdrsdata payload type for workflow KPIs: %s", type(payload))
         return []
@@ -571,6 +587,8 @@ def run_fdrs_assignment_status_sync(
     assignment_rows: List[Dict[str, Any]],
     years: Optional[List[int]] = None,
     dry_run: bool = False,
+    raw_fdrsdata: Optional[List[Dict[str, Any]]] = None,
+    country_map: Optional[Dict[str, str]] = None,
     progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
     progress_start_pct: float = 94.0,
@@ -598,10 +616,16 @@ def run_fdrs_assignment_status_sync(
         total=0,
     )
 
-    workflow_rows = fetch_section_workflow_rows(base_url, api_key, years=years)
+    workflow_rows = fetch_section_workflow_rows(
+        base_url,
+        api_key,
+        years=years,
+        raw_rows=raw_fdrsdata,
+    )
     plan, summary = build_assignment_status_plan(
         workflow_rows,
         assignment_rows,
+        don_to_iso=country_map,
         base_url=base_url,
         api_key=api_key,
     )

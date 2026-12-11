@@ -1,0 +1,167 @@
+<script nonce="{{ csp_nonce() }}">
+document.addEventListener('DOMContentLoaded', function () {
+  var root = document.getElementById('fdrs-embeds-root');
+  var modalEl = document.getElementById('fdrs-embed-modal');
+  if (!root || !modalEl) return;
+
+  var T = {
+    addTitle: {{ _('Add embed')|tojson }},
+    replaceTitle: {{ _('Replace embed')|tojson }},
+    addSubmit: {{ _('Add to this page')|tojson }},
+    replaceSubmit: {{ _('Replace')|tojson }},
+    visualAdd: {{ _('Create')|tojson }},
+    visualReplace: {{ _('Use instead')|tojson }},
+    addIntro: {{ _('Pick a dashboard for the %(page)s page.', page='__PAGE__')|tojson }},
+    replaceIntro: {{ _('Pick the dashboard that replaces this one on the %(page)s page. Its position and visibility stay the same.', page='__PAGE__')|tojson }},
+    none: {{ _('The original API serves nothing for this page.')|tojson }},
+    inDatabank: {{ _('In Databank')|tojson }},
+    unusable: {{ _('No Power BI or Tableau address in its embed code')|tojson }},
+    failed: {{ _('Could not read the original API.')|tojson }}
+  };
+
+  var modal = (window.ModalUtils && window.ModalUtils.makeModal)
+    ? window.ModalUtils.makeModal(modalEl)
+    : {
+        openModal: function () { modalEl.classList.remove('hidden'); },
+        closeModal: function () { modalEl.classList.add('hidden'); }
+      };
+
+  // Picking Databank or Original API in the switch column saves straight away.
+  root.addEventListener('change', function (event) {
+    var form = event.target.closest('[data-fdrs-source-form]');
+    if (!form || event.target.name !== 'source') return;
+    if (typeof form.requestSubmit === 'function') form.requestSubmit();
+    else form.submit();
+  });
+
+  // ── Original API column: what the old system serves for each page ──
+  var originalLoaded = false;
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function message(box, text) {
+    clear(box);
+    var p = document.createElement('p');
+    p.className = 'px-4 py-3 text-sm text-gray-600';
+    p.textContent = text;
+    box.appendChild(p);
+  }
+
+  function renderOriginal(box, items) {
+    if (!items.length) {
+      message(box, T.none);
+      return;
+    }
+    clear(box);
+    var ul = document.createElement('ul');
+    ul.className = 'divide-y divide-gray-100';
+    items.forEach(function (item) {
+      var li = document.createElement('li');
+      li.className = 'fdrs-embed-row px-4 py-3';
+      var name = document.createElement('div');
+      name.className = 'fdrs-embed-title text-sm font-medium text-gray-900';
+      name.textContent = item.title;
+      var sub = document.createElement('div');
+      sub.className = 'flex flex-wrap items-center justify-between gap-2 mt-1';
+      var meta = document.createElement('div');
+      meta.className = 'text-xs text-gray-500 break-words';
+      var host = '';
+      if (item.usable) {
+        try { host = new URL(item.url).hostname; } catch (e) { host = ''; }
+        meta.title = item.url;
+      }
+      meta.textContent = item.usable ? (item.kind_label + (host ? ' \u00b7 ' + host : '')) : T.unusable;
+      sub.appendChild(meta);
+      if (item.in_databank) {
+        var badge = document.createElement('span');
+        badge.className = 'shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800';
+        badge.textContent = T.inDatabank;
+        sub.appendChild(badge);
+      }
+      li.appendChild(name);
+      li.appendChild(sub);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  }
+
+  function loadOriginal() {
+    if (originalLoaded || root.getAttribute('data-can-read-original') !== 'true') return;
+    originalLoaded = true;
+    root.querySelectorAll('[data-fdrs-original-list]').forEach(function (box) {
+      var embedType = box.getAttribute('data-embed-type');
+      fetch(root.getAttribute('data-original-url') + '?embed_type=' + encodeURIComponent(embedType), {
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' }
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (payload) {
+          if (payload.error) {
+            message(box, payload.error);
+            return;
+          }
+          renderOriginal(box, payload.items || []);
+        })
+        .catch(function () { message(box, T.failed); });
+    });
+  }
+
+  function embedsTabIsOpen() {
+    return !!root.offsetParent;
+  }
+
+  function maybeLoadOriginal() {
+    if (embedsTabIsOpen()) loadOriginal();
+  }
+
+  document.addEventListener('click', function (event) {
+    if (event.target.closest('[data-tab="embeds"]')) setTimeout(maybeLoadOriginal, 0);
+  });
+  window.addEventListener('hashchange', function () { setTimeout(maybeLoadOriginal, 0); });
+  setTimeout(maybeLoadOriginal, 300);
+
+  // ── Add / replace dialog ──
+  var els = {
+    title: document.getElementById('fdrs-embed-modal-title'),
+    intro: document.getElementById('fdrs-embed-intro'),
+    action: document.getElementById('fdrs-embed-action'),
+    type: document.getElementById('fdrs-embed-type'),
+    itemId: document.getElementById('fdrs-embed-item-id'),
+    name: document.getElementById('fdrs-embed-title-input'),
+    address: document.getElementById('fdrs-embed-address'),
+    submit: document.getElementById('fdrs-embed-submit')
+  };
+
+  function open(button) {
+    var mode = button.getAttribute('data-fdrs-embed-open');
+    var page = button.getAttribute('data-page-label') || '';
+    var embedType = button.getAttribute('data-embed-type') || '';
+    var replacing = mode === 'replace';
+    var itemId = replacing ? (button.getAttribute('data-item-id') || '') : '';
+    els.title.textContent = (replacing ? T.replaceTitle : T.addTitle) + ' \u2013 ' + page;
+    els.intro.textContent = (replacing ? T.replaceIntro : T.addIntro).replace('__PAGE__', page);
+    els.action.value = replacing ? 'replace' : 'create';
+    els.type.value = embedType;
+    els.itemId.value = itemId;
+    els.name.value = replacing ? (button.getAttribute('data-item-title') || '') : '';
+    els.address.value = replacing ? (button.getAttribute('data-item-url') || '') : '';
+    els.submit.textContent = replacing ? T.replaceSubmit : T.addSubmit;
+
+    modalEl.querySelectorAll('[data-fdrs-visual-form]').forEach(function (form) {
+      form.querySelector('input[name="action"]').value = replacing ? 'replace_visual' : 'create_visual';
+      form.querySelector('input[name="embed_type"]').value = embedType;
+      form.querySelector('input[name="item_id"]').value = itemId;
+      form.querySelector('[data-fdrs-visual-submit]').textContent = replacing ? T.visualReplace : T.visualAdd;
+    });
+
+    modal.openModal();
+  }
+
+  root.addEventListener('click', function (event) {
+    var button = event.target.closest('[data-fdrs-embed-open]');
+    if (button) open(button);
+  });
+});
+</script>

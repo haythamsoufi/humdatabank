@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.plugins.base import BasePlugin, DataExplorerTabConfig, ScheduledJob, SeedPermission, SeedRole
 from plugins.metadata import FirstPartyPluginMetadata
 
-VERSION = "1.0.0"  # keep equal to plugin.json
+VERSION = "1.1.0"  # keep equal to plugin.json
 
 # Tabs that used to share admin.data_explore.analysis. Each one is its own
 # permission and its own "Admin: Data Explorer (...)" role on the user form.

@@ -1,5 +1,8 @@
 """
-FDRS documents API → SubmittedDocument import (metadata + file bytes when URL is reachable).
+FDRS documents API → SubmittedDocument import.
+
+The data sync writes metadata and approval status only. File bytes are downloaded
+by the document URL scan when Sync files is ticked, or on demand for a public page.
 
 Catalog:
 GET https://data-api.ifrc.org/api/DocumentAdmin?apiKey=...
@@ -23,7 +26,9 @@ Public document URLs must be percent-encoded (spaces in paths). Use GET (HEAD is
 HTTP 200/206 → save to submission storage and clear ``file_pending``.
 HTTP 403/404 → retry once without a trailing ``_N`` filename suffix (API catalog
 sometimes includes a duplicate suffix the file store does not); if still failing,
-keep ``file_pending=True``, set ``source_url_http_status``, retried on later syncs.
+keep ``file_pending=True`` and set ``source_url_http_status``. A recorded 403 or
+404 is not fetched again until the catalog URL changes, the caller passes
+``retry_failed``, or a fresh probe returns 200/206.
 When IFRC fixes the URL, a successful 200/206 clears ``source_url_http_status`` and saves the file.
 
 After a trustworthy catalog fetch, FDRS rows in the synced assignments whose
@@ -38,13 +43,13 @@ import hashlib
 import json
 import logging
 import re
-import urllib.error
+import threading
 import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime
 from io import BytesIO
-from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 from werkzeug.datastructures import FileStorage
 
@@ -81,6 +86,7 @@ def _format_documents_upsert_progress(index: int, total: int, stats: Dict[str, i
 def _format_documents_done_message(doc_stats: Dict[str, Any]) -> str:
     inserted = doc_stats.get("inserted", 0)
     updated = doc_stats.get("updated", 0)
+    unchanged = doc_stats.get("unchanged", 0)
     downloaded = doc_stats.get("downloaded", 0)
     pending = doc_stats.get("pending", 0)
     download_errors = doc_stats.get("download_errors", 0)
@@ -91,7 +97,8 @@ def _format_documents_done_message(doc_stats: Dict[str, Any]) -> str:
     removed = doc_stats.get("removed", 0)
     issues = doc_stats.get("issue_count", 0)
     return (
-        f"FDRS documents complete: {inserted} inserted, {updated} updated, {removed} removed; "
+        f"FDRS documents complete: {inserted} inserted, {updated} updated, "
+        f"{unchanged} unchanged, {removed} removed; "
         f"status approved={status_approved} pending={status_pending} rejected={status_rejected} "
         f"changed={doc_stats.get('status_changed', 0)}; "
         f"files saved: {downloaded}, awaiting IFRC file download: {pending}, "
@@ -101,6 +108,12 @@ def _format_documents_done_message(doc_stats: Dict[str, Any]) -> str:
 _FDRS_DOC_USER_AGENT = "HumanitarianDatabank-FDRS-sync/1.0"
 _DEFAULT_DOWNLOAD_TIMEOUT = 120
 _PROGRESS_REPORT_EVERY = 10
+_DOWNLOAD_WORKERS = 6
+# Statuses that mean the file host refused the URL. Later syncs leave them
+# alone until the catalog URL changes or the caller asks to retry.
+_TERMINAL_URL_STATUSES = frozenset({403, 404})
+_HTTP_POOL = None
+_HTTP_POOL_LOCK = threading.Lock()
 _YEAR_IN_TEXT_RE = re.compile(r"\b(20\d{2})\b")
 # FDRS writes the chosen start and end years into YearText. ``2024-2024`` is one year.
 _SAME_YEAR_PERIOD_RE = re.compile(r"^(20\d{2})\s*[-–—]\s*(20\d{2})$")
@@ -175,6 +188,63 @@ def fdrs_alternate_urls(url: str) -> List[str]:
     return candidates
 
 
+def _fdrs_http_pool():
+    """Thread-safe connection pool shared by document probes and downloads."""
+    global _HTTP_POOL
+    if _HTTP_POOL is None:
+        with _HTTP_POOL_LOCK:
+            if _HTTP_POOL is None:
+                import urllib3
+
+                _HTTP_POOL = urllib3.PoolManager(num_pools=8, maxsize=32, retries=False)
+    return _HTTP_POOL
+
+
+def _http_get(
+    url: str,
+    *,
+    timeout: int,
+    headers: Optional[Dict[str, str]] = None,
+    read_body: bool = True,
+) -> Tuple[int, Optional[bytes], str]:
+    """GET *url* through the shared pool.
+
+    Returns ``(status, body, detail)``. ``body`` is set for 200/206 when
+    *read_body* is true. Status ``-1`` means the request did not complete.
+    """
+    import urllib3
+
+    req_headers = {"User-Agent": _FDRS_DOC_USER_AGENT}
+    if headers:
+        req_headers.update(headers)
+    try:
+        resp = _fdrs_http_pool().request(
+            "GET",
+            url,
+            headers=req_headers,
+            timeout=urllib3.Timeout(connect=10.0, read=float(timeout)),
+            preload_content=bool(read_body),
+            redirect=True,
+        )
+    except Exception as exc:
+        logger.warning("FDRS document download failed for %s: %s", url[:120], exc)
+        return -1, None, type(exc).__name__
+    try:
+        status = int(resp.status)
+        detail = ""
+        try:
+            detail = str(resp.headers.get("Content-Type") or resp.reason or "")[:80]
+        except Exception:
+            detail = ""
+        data = resp.data if read_body and status in (200, 206) else None
+        return status, data, detail
+    finally:
+        try:
+            resp.release_conn()
+        except Exception:
+            pass
+
+
 def _fetch_fdrs_document_bytes_once(
     url: str,
     *,
@@ -182,23 +252,11 @@ def _fetch_fdrs_document_bytes_once(
     dry_run: bool,
 ) -> Tuple[Optional[bytes], int]:
     enc = encode_fdrs_document_url(url)
-    headers = {"User-Agent": _FDRS_DOC_USER_AGENT}
-    if dry_run:
-        headers["Range"] = "bytes=0-0"
-    req = urllib.request.Request(enc, headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            status = resp.status
-            if status in (200, 206):
-                if dry_run:
-                    return None, status
-                return resp.read(), status
-            return None, status
-    except urllib.error.HTTPError as e:
-        return None, e.code
-    except Exception as e:
-        logger.warning("FDRS document download failed for %s: %s", url[:120], e)
-        return None, -1
+    headers = {"Range": "bytes=0-0"} if dry_run else None
+    status, data, _detail = _http_get(enc, timeout=timeout, headers=headers, read_body=not dry_run)
+    if status in (200, 206):
+        return (None, status) if dry_run else (data, status)
+    return None, status
 
 
 def fetch_fdrs_document_bytes(
@@ -270,10 +328,39 @@ def _fdrs_local_file_exists(storage_path: Optional[str]) -> bool:
     return storage.submitted_source_exists(sp)
 
 
+def cached_local_file_exists(storage_path: Optional[str], cache: Dict[str, bool]) -> bool:
+    """Storage lookup memoized by path. Each path is checked at most once per cache."""
+    key = (storage_path or "").strip()
+    if not key:
+        return False
+    if key not in cache:
+        cache[key] = _fdrs_local_file_exists(key)
+    return cache[key]
+
+
+def _url_failure_is_terminal(existing: Optional[Any], source_url: str, *, retry_failed: bool) -> bool:
+    """True when a previous 403/404 should not be requested again."""
+    if existing is None or retry_failed:
+        return False
+    if (getattr(existing, "source_url", None) or "").strip() != (source_url or "").strip():
+        return False
+    return getattr(existing, "source_url_http_status", None) in _TERMINAL_URL_STATUSES
+
+
 def _should_attempt_download(
     row: Dict[str, Any],
     existing: Optional[Any],
+    *,
+    has_local_file: Optional[bool] = None,
+    verify_files: bool = False,
+    retry_failed: bool = False,
 ) -> bool:
+    """Whether this row needs a file download.
+
+    A stored file with the same URL is trusted unless *verify_files* rechecks
+    storage. A 403/404 already recorded for this URL is not retried unless
+    *retry_failed* is set or the catalog URL changed.
+    """
     # Private rows are downloaded only when DocumentAdmin gave a non-file-host link.
     if not row.get("is_public") and not row.get("download_private"):
         return False
@@ -282,34 +369,42 @@ def _should_attempt_download(
         return False
     if existing is None:
         return True
-    if existing.file_pending or not existing.storage_path:
+    if _url_failure_is_terminal(existing, source_url, retry_failed=retry_failed):
+        return False
+    url_changed = (existing.source_url or "").strip() != source_url
+    if existing.file_pending or not existing.storage_path or url_changed:
         return True
-    if not _fdrs_local_file_exists(existing.storage_path):
-        return True
-    if (existing.source_url or "").strip() != source_url:
-        return True
-    return False
+    if not verify_files:
+        return False
+    if has_local_file is None:
+        has_local_file = _fdrs_local_file_exists(existing.storage_path)
+    return not has_local_file
 
 
 def _resolve_download_outcome(
     existing: Optional[Any],
     http_status: int,
     data: Optional[bytes],
+    *,
+    has_local_file: Optional[bool] = None,
+    exists_cache: Optional[Dict[str, bool]] = None,
 ) -> Tuple[Optional[bytes], bool]:
     """
     Return ``(bytes_to_save, file_pending)``.
 
     Keeps an already-stored file when a re-fetch returns 403/404.
+    ``has_local_file`` skips a second storage lookup when the caller already checked.
     """
     if http_status in (200, 206) and data:
         return data, False
-    if (
-        existing is not None
-        and existing.storage_path
-        and not existing.file_pending
-        and _fdrs_local_file_exists(existing.storage_path)
-    ):
-        return None, False
+    if existing is not None and existing.storage_path and not existing.file_pending:
+        if has_local_file is None:
+            if exists_cache is not None:
+                has_local_file = cached_local_file_exists(existing.storage_path, exists_cache)
+            else:
+                has_local_file = _fdrs_local_file_exists(existing.storage_path)
+        if has_local_file:
+            return None, False
     return None, True
 
 
@@ -706,6 +801,12 @@ def build_document_import_plan(
     # Import keys written or retained by this catalog. Removal uses this set.
     # Popped before the summary is stored on the job.
     present_import_keys: Set[str] = set()
+    # Catalog keys the country importer will never store (global types, unknown
+    # approval, no country, no home assignment). Popped before the summary is stored.
+    not_importable_keys: Set[str] = set()
+
+    def _mark_not_importable(doc: Dict[str, Any]) -> None:
+        not_importable_keys.add(_fdrs_document_import_key(doc))
 
     candidates: List[Tuple[str, str, str, Dict[str, Any]]] = []
 
@@ -713,16 +814,19 @@ def build_document_import_plan(
         doc_type = (doc.get("document_type") or "").strip()
         if not doc_type or fdrs_document_type_is_global(doc_type):
             summary["skipped_global_type"] += 1
+            _mark_not_importable(doc)
             continue
         approval_raw = _doc_approval_raw(doc)
         public_raw = _doc_public_raw(doc)
         if not fdrs_approval_is_importable(approval_raw, public_raw):
             summary["skipped_approval"] += 1
+            _mark_not_importable(doc)
             continue
 
         iso3 = _catalog_iso3(doc.get("iso3"), iso2_to_iso3)
         if not iso3:
             summary["skipped_no_iso3"] += 1
+            _mark_not_importable(doc)
             continue
         if not (doc.get("LangCode") or "").strip():
             _record_import_issue(
@@ -751,6 +855,7 @@ def build_document_import_plan(
         year_str, placement = _resolve_document_assignment_year(doc, iso3, assignment_by_key)
         if not year_str:
             summary["skipped_no_assignment"] += 1
+            _mark_not_importable(doc)
             _record_import_issue(
                 summary,
                 doc,
@@ -824,6 +929,7 @@ def build_document_import_plan(
 
     summary["planned"] = len(plan)
     summary["present_import_keys"] = present_import_keys
+    summary["not_importable_keys"] = not_importable_keys
     return plan, summary
 
 
@@ -931,6 +1037,7 @@ def public_document_sync_summary(stats: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "inserted": int(stats.get("documents_inserted") or 0),
         "updated": int(stats.get("documents_updated") or 0),
+        "unchanged": int(stats.get("documents_unchanged") or 0),
         "removed": int(stats.get("documents_removed") or 0),
         "errors": int(stats.get("documents_errors") or 0),
         "status_approved": int(stats.get("documents_status_approved") or 0),
@@ -1165,6 +1272,43 @@ def remove_fdrs_documents_missing_from_catalog(
     return removed, errors
 
 
+def _same_document_field(current: Any, new: Any, attr: str) -> bool:
+    """True when assigning *new* to *attr* would not change the stored value."""
+    if attr == "status":
+        return stored_document_status(current) == stored_document_status(new)
+    if attr == "uploaded_at":
+        if current is None or new is None:
+            return current is new
+        if getattr(current, "tzinfo", None) is not None:
+            current = current.replace(tzinfo=None)
+        if getattr(new, "tzinfo", None) is not None:
+            new = new.replace(tzinfo=None)
+        return current == new
+    if attr in ("file_pending", "is_public"):
+        return bool(current) == bool(new)
+    if attr in ("form_item_id", "assignment_entity_status_id", "source_url_http_status"):
+        return current == new
+    return ("" if current is None else str(current)) == ("" if new is None else str(new))
+
+
+def _document_row_differs(existing: Any, desired: Dict[str, Any]) -> bool:
+    return any(
+        not _same_document_field(getattr(existing, attr), value, attr)
+        for attr, value in desired.items()
+    )
+
+
+def _apply_document_fields(existing: Any, desired: Dict[str, Any]) -> bool:
+    """Assign only fields that differ. Returns True when at least one changed."""
+    changed = False
+    for attr, value in desired.items():
+        if _same_document_field(getattr(existing, attr), value, attr):
+            continue
+        setattr(existing, attr, value)
+        changed = True
+    return changed
+
+
 def upsert_fdrs_document_metadata(
     plan_rows: List[Dict[str, Any]],
     *,
@@ -1172,17 +1316,24 @@ def upsert_fdrs_document_metadata(
     dry_run: bool = False,
     batch_size: int = 500,
     download_timeout: int = _DEFAULT_DOWNLOAD_TIMEOUT,
+    download_files: bool = False,
+    verify_files: bool = False,
+    retry_failed: bool = False,
     progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
     change_recorder: Optional[Callable[[Dict[str, Any]], None]] = None,
     progress_start_pct: float = 82.0,
     progress_end_pct: float = 94.0,
 ) -> Dict[str, int]:
-    """Insert or update SubmittedDocument rows; download file bytes when the FDRS URL responds 200/206.
+    """Insert or update SubmittedDocument rows.
 
     Each catalog file is its own row, matched by ``fdrs_import_key``. A second
     language or part is inserted beside the first. An existing row is moved
     when the plan now stores that file on a different assignment.
+
+    ``download_files`` fetches file bytes. The data sync leaves it off and only
+    writes metadata and status. Unchanged rows are not written, so the linked
+    AI document hook does not run for them.
     """
     from app.extensions import db
     from app.models.assignments import AssignmentEntityStatus
@@ -1193,6 +1344,7 @@ def upsert_fdrs_document_metadata(
         "loaded": len(plan_rows),
         "inserted": 0,
         "updated": 0,
+        "unchanged": 0,
         "skipped": 0,
         "errors": 0,
         "downloaded": 0,
@@ -1280,6 +1432,15 @@ def upsert_fdrs_document_metadata(
         except Exception as exc:
             logger.debug("FDRS document status change log failed: %s", exc)
 
+    exists_cache: Dict[str, bool] = {}
+
+    def _trusted_local(path: Optional[str], *, check: bool) -> bool:
+        if not (path or "").strip():
+            return False
+        if not check:
+            return True
+        return cached_local_file_exists(path, exists_cache)
+
     for i, row in enumerate(plan_rows, start=1):
         _check_cancel(cancel_check)
         import_key = row.get("fdrs_import_key")
@@ -1304,87 +1465,153 @@ def upsert_fdrs_document_metadata(
             )
 
             storage_path = existing.storage_path if existing else None
-            file_pending = True
+            file_pending = True if existing is None else bool(existing.file_pending)
             source_url = (row.get("source_url") or "").strip()
             is_public_doc = bool(row.get("is_public"))
             download_status: Optional[int] = None
+            saved_now = False
 
-            if not is_public_doc and not row.get("download_private"):
+            if not download_files:
+                # Metadata and status only. Leave any file already stored as it is.
+                if existing is None:
+                    if not is_public_doc and not row.get("download_private"):
+                        file_pending = False
+                        storage_path = None
+                    elif not source_url:
+                        file_pending = False
+                        storage_path = None
+                    else:
+                        file_pending = True
+                        storage_path = None
+            elif not is_public_doc and not row.get("download_private"):
                 file_pending = False
-                if existing and existing.storage_path and _fdrs_local_file_exists(existing.storage_path):
+                if existing and existing.storage_path and _trusted_local(
+                    existing.storage_path, check=verify_files
+                ):
                     storage_path = existing.storage_path
                 else:
                     storage_path = None
             elif not source_url:
                 if existing and existing.storage_path and not existing.file_pending:
                     file_pending = False
-            elif _should_attempt_download(row, existing):
-                _check_cancel(cancel_check)
-                data, download_status = fetch_fdrs_document_bytes(
-                    source_url,
-                    timeout=download_timeout,
-                    dry_run=dry_run,
-                )
-                save_bytes, file_pending = _resolve_download_outcome(existing, download_status, data)
-                if save_bytes and not dry_run:
-                    aes = aes_by_id.get(int(row["assignment_entity_status_id"]))
-                    if aes is None:
-                        stats["download_errors"] += 1
-                        logger.error(
-                            "FDRS document missing assignment_entity_status_id=%s for import_key=%s",
-                            row.get("assignment_entity_status_id"),
-                            import_key,
-                        )
-                        file_pending = True
-                        storage_path = existing.storage_path if existing else None
-                    else:
-                        storage_path = _save_fdrs_document_bytes(
-                            data=save_bytes,
-                            filename=row["filename"],
-                            assignment_entity_status_id=aes.id,
-                            entity_type=aes.entity_type,
-                            entity_id=aes.entity_id,
-                        )
-                        stats["downloaded"] += 1
-                elif dry_run and download_status in (200, 206):
-                    stats["downloaded"] += 1
-                elif download_status in (403, 404):
-                    stats["pending"] += 1
-                    if existing and _fdrs_local_file_exists(existing.storage_path):
-                        storage_path = existing.storage_path
-                    else:
-                        storage_path = None
-                elif download_status not in (200, 206):
-                    stats["download_errors"] += 1
-                    if existing and _fdrs_local_file_exists(existing.storage_path):
-                        storage_path = existing.storage_path
-                    else:
-                        storage_path = None
-                else:
-                    stats["pending"] += 1
-                    if existing and _fdrs_local_file_exists(existing.storage_path):
-                        storage_path = existing.storage_path
-                    else:
-                        storage_path = None
-            elif existing is not None:
-                if existing.storage_path and _fdrs_local_file_exists(existing.storage_path):
-                    file_pending = False
                     storage_path = existing.storage_path
-                else:
-                    file_pending = True
-                    storage_path = None
+            else:
+                pre_local = None
+                if existing is not None and existing.storage_path and not existing.file_pending:
+                    pre_local = _trusted_local(existing.storage_path, check=verify_files)
+                if _should_attempt_download(
+                    row,
+                    existing,
+                    has_local_file=pre_local,
+                    verify_files=verify_files,
+                    retry_failed=retry_failed,
+                ):
+                    _check_cancel(cancel_check)
+                    data, download_status = fetch_fdrs_document_bytes(
+                        source_url,
+                        timeout=download_timeout,
+                        dry_run=dry_run,
+                    )
+                    save_bytes, file_pending = _resolve_download_outcome(
+                        existing,
+                        download_status,
+                        data,
+                        has_local_file=pre_local,
+                        exists_cache=exists_cache,
+                    )
+                    if save_bytes and not dry_run:
+                        aes = aes_by_id.get(int(row["assignment_entity_status_id"]))
+                        if aes is None:
+                            stats["download_errors"] += 1
+                            logger.error(
+                                "FDRS document missing assignment_entity_status_id=%s for import_key=%s",
+                                row.get("assignment_entity_status_id"),
+                                import_key,
+                            )
+                            file_pending = True
+                            storage_path = existing.storage_path if existing else None
+                        else:
+                            storage_path = _save_fdrs_document_bytes(
+                                data=save_bytes,
+                                filename=row["filename"],
+                                assignment_entity_status_id=aes.id,
+                                entity_type=aes.entity_type,
+                                entity_id=aes.entity_id,
+                            )
+                            exists_cache[(storage_path or "").strip()] = True
+                            saved_now = True
+                            stats["downloaded"] += 1
+                    elif dry_run and download_status in (200, 206):
+                        stats["downloaded"] += 1
+                    elif download_status in (403, 404):
+                        stats["pending"] += 1
+                        if pre_local:
+                            storage_path = existing.storage_path if existing else None
+                        else:
+                            storage_path = None
+                    elif download_status not in (200, 206):
+                        stats["download_errors"] += 1
+                        if pre_local:
+                            storage_path = existing.storage_path if existing else None
+                        else:
+                            storage_path = None
+                    else:
+                        stats["pending"] += 1
+                        if pre_local:
+                            storage_path = existing.storage_path if existing else None
+                        else:
+                            storage_path = None
+                elif existing is not None:
+                    if existing.storage_path and not existing.file_pending:
+                        file_pending = False
+                        storage_path = existing.storage_path
+                    else:
+                        file_pending = True
+                        storage_path = existing.storage_path or None
 
-            has_local_file = bool(storage_path and _fdrs_local_file_exists(storage_path))
-            source_url_http_status = resolve_fdrs_source_url_http_status(
-                is_public=is_public_doc,
-                source_url=source_url,
-                file_pending=file_pending,
-                has_local_file=has_local_file,
-                probe_status=download_status,
-                existing_status=getattr(existing, "source_url_http_status", None) if existing else None,
-            )
-            if source_url_http_status is not None and not fdrs_url_is_downloadable(source_url_http_status):
+            if download_files:
+                if saved_now:
+                    has_local_file = True
+                elif storage_path and not file_pending:
+                    has_local_file = _trusted_local(storage_path, check=verify_files)
+                else:
+                    has_local_file = False
+                source_url_http_status = resolve_fdrs_source_url_http_status(
+                    is_public=is_public_doc,
+                    source_url=source_url,
+                    file_pending=file_pending,
+                    has_local_file=has_local_file,
+                    probe_status=download_status,
+                    existing_status=getattr(existing, "source_url_http_status", None) if existing else None,
+                )
+            elif existing is not None:
+                source_url_http_status = existing.source_url_http_status
+            else:
+                source_url_http_status = None
+            if (
+                download_files
+                and source_url_http_status is not None
+                and not fdrs_url_is_downloadable(source_url_http_status)
+            ):
                 stats["url_unreachable"] += 1
+
+            desired: Dict[str, Any] = {
+                "assignment_entity_status_id": int(row["assignment_entity_status_id"]),
+                "form_item_id": form_item_id,
+                "filename": row["filename"],
+                "source_url": row.get("source_url"),
+                "thumbnail_source_url": row.get("thumbnail_url"),
+                "language": row.get("language"),
+                "document_type": row.get("document_type"),
+                "period": row.get("period"),
+                "is_public": is_public_doc,
+                "status": doc_status,
+                "file_pending": file_pending,
+                "storage_path": storage_path,
+                "source_url_http_status": source_url_http_status,
+            }
+            if modified_at:
+                desired["uploaded_at"] = modified_at
 
             def _count_document_status() -> None:
                 if doc_status == DocumentStatus.APPROVED:
@@ -1393,44 +1620,33 @@ def upsert_fdrs_document_metadata(
                     stats["status_rejected"] += 1
                 else:
                     stats["status_pending"] += 1
-                if existing is not None and previous_status != doc_status:
+                if existing is not None and previous_status != stored_document_status(doc_status):
                     stats["status_changed"] += 1
 
+            row_changed = existing is None or _document_row_differs(existing, desired)
             if dry_run:
-                if existing:
+                if existing is None:
+                    stats["inserted"] += 1
+                elif row_changed:
                     stats["updated"] += 1
                 else:
-                    stats["inserted"] += 1
+                    stats["unchanged"] += 1
                 _count_document_status()
                 continue
 
             if existing:
-                # Field updates flush via ORM; linked AIDocument privacy/metadata/searchable
-                # sync automatically (SubmittedDocument before_flush hook in app.models.documents).
-                # Status is the string value ('approved' / 'pending' / 'rejected'), same as the
-                # document review routes, so a later sync replaces a stale pending row.
-                # Each catalog file keeps its own status. A second language is a new row.
+                # Assign only changed fields so an unchanged row stays clean and the
+                # AIDocument before_flush hook does not query for it.
                 new_aes_id = int(row["assignment_entity_status_id"])
-                if existing.assignment_entity_status_id != new_aes_id:
-                    existing.assignment_entity_status_id = new_aes_id
-                    stats["reassigned"] += 1
-                existing.form_item_id = form_item_id
-                existing.filename = row["filename"]
-                existing.source_url = row.get("source_url")
-                existing.thumbnail_source_url = row.get("thumbnail_url")
-                existing.language = row.get("language")
-                existing.document_type = row.get("document_type")
-                existing.period = row.get("period")
-                existing.is_public = bool(row.get("is_public"))
-                existing.status = doc_status
-                existing.file_pending = file_pending
-                existing.storage_path = storage_path
-                existing.source_url_http_status = source_url_http_status
-                if modified_at:
-                    existing.uploaded_at = modified_at
-                db.session.add(existing)
-                stats["updated"] += 1
-                _record_status(previous_status, doc_status, row)
+                moved = existing.assignment_entity_status_id != new_aes_id
+                if _apply_document_fields(existing, desired):
+                    if moved:
+                        stats["reassigned"] += 1
+                    db.session.add(existing)
+                    stats["updated"] += 1
+                    _record_status(previous_status, stored_document_status(doc_status), row)
+                else:
+                    stats["unchanged"] += 1
             else:
                 entry = SubmittedDocument(
                     assignment_entity_status_id=int(row["assignment_entity_status_id"]),
@@ -1444,7 +1660,7 @@ def upsert_fdrs_document_metadata(
                     language=row.get("language"),
                     document_type=row.get("document_type"),
                     period=row.get("period"),
-                    is_public=bool(row.get("is_public")),
+                    is_public=is_public_doc,
                     fdrs_import_key=import_key,
                     file_pending=file_pending,
                     source_url_http_status=source_url_http_status,
@@ -1456,7 +1672,11 @@ def upsert_fdrs_document_metadata(
 
             _count_document_status()
 
-            if batch_size and i % batch_size == 0:
+            if (
+                batch_size
+                and i % batch_size == 0
+                and (stats["inserted"] + stats["updated"]) > 0
+            ):
                 db.session.commit()
 
             if i == 1 or i % _PROGRESS_REPORT_EVERY == 0 or i == total_rows:
@@ -1470,7 +1690,7 @@ def upsert_fdrs_document_metadata(
             stats["errors"] += 1
             logger.error("FDRS document row error: %s", e)
 
-    if not dry_run and (stats["inserted"] + stats["updated"] + stats["status_changed"]) > 0:
+    if not dry_run and (stats["inserted"] + stats["updated"]) > 0:
         db.session.commit()
     return stats
 
@@ -1484,6 +1704,9 @@ def run_fdrs_documents_sync(
     uploaded_by_user_id: int,
     dry_run: bool = False,
     batch_size: int = 500,
+    download_files: bool = False,
+    verify_files: bool = False,
+    retry_failed: bool = False,
     progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
     change_recorder: Optional[Callable[[Dict[str, Any]], None]] = None,
@@ -1517,10 +1740,16 @@ def run_fdrs_documents_sync(
         iso2_to_iso3=load_iso2_to_iso3(),
     )
     present_keys = set(summary.pop("present_import_keys", ()) or ())
+    summary.pop("not_importable_keys", None)
     planned = int(summary.get("planned") or 0)
+    plan_message = (
+        f"FDRS documents: {planned} records to sync (metadata and status)"
+        if not download_files
+        else f"FDRS documents: {planned} records to sync (metadata and file download)"
+    )
     _progress(
         stage="documents_plan",
-        message=f"FDRS documents: {planned} records to sync (metadata + file download when available)",
+        message=plan_message,
         percent=progress_start_pct,
         current=0,
         total=planned,
@@ -1531,6 +1760,9 @@ def run_fdrs_documents_sync(
         uploaded_by_user_id=uploaded_by_user_id,
         dry_run=dry_run,
         batch_size=batch_size,
+        download_files=download_files,
+        verify_files=verify_files,
+        retry_failed=retry_failed,
         progress_cb=progress_cb,
         cancel_check=cancel_check,
         change_recorder=change_recorder,
@@ -1567,3 +1799,406 @@ def run_fdrs_documents_sync(
         extra={"documents_stats": doc_stats},
     )
     return {"documents_summary": summary, "documents_stats": doc_stats}
+
+
+def scan_file_action(probe_status: Optional[int], *, needs_file: bool) -> str:
+    """What the document scan should do with one catalog file.
+
+    ``download`` fetches bytes (probe was 200/206, or there was no probe, and the
+    row still needs a file). ``record_status`` writes a failed probe and does not
+    download. ``skip`` leaves the stored file alone.
+    """
+    if probe_status in (None, 200, 206):
+        return "download" if needs_file else "skip"
+    return "record_status"
+
+
+def iter_bounded_downloads(
+    jobs: List[Dict[str, Any]],
+    *,
+    workers: int = _DOWNLOAD_WORKERS,
+    fetch: Optional[Callable[..., Tuple[Optional[bytes], int]]] = None,
+    timeout: int = _DEFAULT_DOWNLOAD_TIMEOUT,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> Iterator[Tuple[Dict[str, Any], Optional[bytes], int]]:
+    """Download document bytes with at most ``workers * 2`` jobs in flight.
+
+    Worker threads only fetch bytes. Each yielded job carries ``peak_in_flight``.
+    """
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+    if fetch is None:
+        fetch = fetch_fdrs_document_bytes
+    worker_count = max(1, min(int(workers), 32))
+    window = worker_count * 2
+    peak = 0
+
+    def _one(job: Dict[str, Any]) -> Tuple[Optional[bytes], int]:
+        try:
+            data, status = fetch(job["url"], timeout=timeout)
+            return data, int(status)
+        except FdrsSyncCancelled:
+            raise
+        except Exception as exc:
+            logger.warning(
+                "FDRS document download failed for %s: %s",
+                str(job.get("url") or "")[:120],
+                exc,
+            )
+            return None, -1
+
+    pool = ThreadPoolExecutor(max_workers=worker_count)
+    inflight: Dict[Any, Dict[str, Any]] = {}
+    pending = iter(jobs)
+
+    def _submit() -> bool:
+        nonlocal peak
+        try:
+            job = next(pending)
+        except StopIteration:
+            return False
+        inflight[pool.submit(_one, job)] = job
+        peak = max(peak, len(inflight))
+        return True
+
+    try:
+        for _ in range(window):
+            if cancel_check and cancel_check():
+                raise FdrsSyncCancelled()
+            if not _submit():
+                break
+        while inflight:
+            if cancel_check and cancel_check():
+                raise FdrsSyncCancelled()
+            done, _waiting = wait(set(inflight), return_when=FIRST_COMPLETED)
+            for fut in done:
+                job = inflight.pop(fut)
+                data, status = fut.result()
+                job["peak_in_flight"] = peak
+                yield job, data, status
+                if cancel_check and cancel_check():
+                    raise FdrsSyncCancelled()
+                _submit()
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _probe_row_import_key(row: Dict[str, Any]) -> str:
+    type_id = row.get("document_type_id")
+    if type_id in (None, ""):
+        type_id = row.get("document_typeId")
+    return _fdrs_document_import_key(
+        {
+            "don_code": row.get("don_code"),
+            "year": row.get("year"),
+            "document_typeId": type_id,
+            "name": row.get("name"),
+        }
+    )
+
+
+def load_fdrs_assignment_rows(template_id: int) -> List[Dict[str, Any]]:
+    """Assignment rows for document placement: period, ISO3, assignment id."""
+    from app.extensions import db
+    from app.models.assignments import AssignedForm, AssignmentEntityStatus
+    from app.models.core import Country
+
+    rows: List[Dict[str, Any]] = []
+    query = (
+        db.session.query(AssignedForm.period_name, AssignmentEntityStatus.id, Country.iso3)
+        .join(AssignmentEntityStatus, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
+        .join(Country, Country.id == AssignmentEntityStatus.entity_id)
+        .filter(
+            AssignedForm.template_id == int(template_id),
+            AssignmentEntityStatus.entity_type == "country",
+        )
+    )
+    for period_name, aes_id, iso3_raw in query.all():
+        period = (period_name or "").strip()
+        iso3 = (iso3_raw or "").strip() if iso3_raw else ""
+        if aes_id is not None and period and iso3:
+            rows.append(
+                {
+                    "period_name": period,
+                    "iso3": iso3,
+                    "assignment_entity_status_id": int(aes_id),
+                }
+            )
+    return rows
+
+
+def catalog_not_importable_keys(
+    catalog_docs: List[Dict[str, Any]],
+    *,
+    template_id: int,
+    years: Optional[List[int]] = None,
+) -> Set[str]:
+    """Import keys the country document importer will not store."""
+    if not catalog_docs:
+        return set()
+    _plan, summary = build_document_import_plan(
+        catalog_docs,
+        load_fdrs_assignment_rows(template_id),
+        sync_years=years,
+        iso2_to_iso3=load_iso2_to_iso3(),
+    )
+    keys = set(summary.pop("not_importable_keys", ()) or ())
+    summary.pop("present_import_keys", None)
+    return keys
+
+
+def download_pending_documents(
+    documents: List[Any],
+    *,
+    probe_status: Optional[Dict[str, int]] = None,
+    workers: int = _DOWNLOAD_WORKERS,
+    dry_run: bool = False,
+    download_timeout: int = _DEFAULT_DOWNLOAD_TIMEOUT,
+    verify_files: bool = True,
+    retry_failed: bool = False,
+    progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> Dict[str, int]:
+    """Download files for rows that need them, and record failed probe statuses.
+
+    HTTP runs on worker threads. File saves and database writes stay on the
+    caller thread. ``probe_status`` maps ``fdrs_import_key`` to the scan's HTTP
+    status so a 403/404 is not fetched again.
+    """
+    from app.extensions import db
+    from app.models.assignments import AssignmentEntityStatus
+
+    stats = {
+        "downloaded": 0,
+        "pending": 0,
+        "download_errors": 0,
+        "url_unreachable": 0,
+        "skipped": 0,
+        "errors": 0,
+        "peak_in_flight": 0,
+        "status_written": 0,
+    }
+    if not documents:
+        return stats
+
+    exists_cache: Dict[str, bool] = {}
+    probe_status = probe_status or {}
+    jobs: List[Dict[str, Any]] = []
+    doc_by_id = {int(doc.id): doc for doc in documents}
+
+    def _emit(done: int, total: int, message: str) -> None:
+        if not progress_cb:
+            return
+        try:
+            progress_cb(
+                {
+                    "stage": "documents_download",
+                    "message": message,
+                    "current": done,
+                    "total": total,
+                    "percent": 90.0 + (4.0 * done / total) if total else 94.0,
+                    "stats": dict(stats),
+                }
+            )
+        except FdrsSyncCancelled:
+            raise
+        except Exception as exc:
+            logger.debug("document download progress_cb failed: %s", exc)
+
+    for doc in documents:
+        _check_cancel(cancel_check)
+        key = (getattr(doc, "fdrs_import_key", None) or "").strip()
+        source_url = (getattr(doc, "source_url", None) or "").strip()
+        probed = probe_status.get(key) if key else None
+        row = {
+            "source_url": source_url,
+            "is_public": bool(getattr(doc, "is_public", False)),
+            "download_private": (not bool(getattr(doc, "is_public", False))) and bool(source_url),
+        }
+        has_local = None
+        if getattr(doc, "storage_path", None) and not getattr(doc, "file_pending", False):
+            has_local = (
+                cached_local_file_exists(doc.storage_path, exists_cache)
+                if verify_files
+                else True
+            )
+        # A fresh 200/206 probe is new evidence, even when the last sync stored 403.
+        row_retry = retry_failed or probed in (200, 206)
+        needs_file = _should_attempt_download(
+            row,
+            doc,
+            has_local_file=has_local,
+            verify_files=verify_files,
+            retry_failed=row_retry,
+        )
+        action = scan_file_action(probed, needs_file=needs_file)
+        if action == "skip":
+            probed = probe_status.get(key) if key else None
+            if probed in (200, 206) and doc.source_url_http_status != int(probed):
+                doc.source_url_http_status = int(probed)
+                if not dry_run:
+                    db.session.add(doc)
+                stats["status_written"] += 1
+            stats["skipped"] += 1
+            continue
+        if action == "record_status":
+            if has_local:
+                stats["skipped"] += 1
+                continue
+            changed = False
+            if not doc.file_pending:
+                doc.file_pending = True
+                changed = True
+            if doc.is_public and doc.source_url_http_status != probed:
+                doc.source_url_http_status = probed
+                changed = True
+            if changed and not dry_run:
+                db.session.add(doc)
+                stats["url_unreachable"] += 1
+            elif changed:
+                stats["url_unreachable"] += 1
+            else:
+                stats["skipped"] += 1
+            continue
+        if not source_url:
+            stats["skipped"] += 1
+            continue
+        jobs.append(
+            {
+                "doc_id": int(doc.id),
+                "url": source_url,
+                "filename": doc.filename,
+                "aes_id": doc.assignment_entity_status_id,
+            }
+        )
+
+    aes_ids = {int(job["aes_id"]) for job in jobs if job.get("aes_id") is not None}
+    aes_by_id = {}
+    if aes_ids:
+        for aes in AssignmentEntityStatus.query.filter(AssignmentEntityStatus.id.in_(aes_ids)).all():
+            aes_by_id[int(aes.id)] = aes
+
+    total = len(jobs)
+    done = 0
+    _emit(0, total, f"Downloading {total} FDRS document file(s)...")
+    for job, data, status in iter_bounded_downloads(
+        jobs,
+        workers=workers,
+        timeout=download_timeout,
+        cancel_check=cancel_check,
+    ):
+        done += 1
+        stats["peak_in_flight"] = max(stats["peak_in_flight"], int(job.get("peak_in_flight") or 0))
+        doc = doc_by_id.get(int(job["doc_id"]))
+        if doc is None:
+            stats["errors"] += 1
+            continue
+        try:
+            if status in (200, 206) and data and not dry_run:
+                aes = aes_by_id.get(int(job["aes_id"])) if job.get("aes_id") is not None else None
+                if aes is None:
+                    stats["download_errors"] += 1
+                    doc.file_pending = True
+                else:
+                    doc.storage_path = _save_fdrs_document_bytes(
+                        data=data,
+                        filename=job["filename"] or doc.filename,
+                        assignment_entity_status_id=aes.id,
+                        entity_type=aes.entity_type,
+                        entity_id=aes.entity_id,
+                    )
+                    doc.file_pending = False
+                    doc.source_url_http_status = None
+                    stats["downloaded"] += 1
+            elif status in (200, 206) and dry_run:
+                stats["downloaded"] += 1
+            else:
+                doc.file_pending = True
+                if doc.is_public and status not in (200, 206):
+                    doc.source_url_http_status = status
+                if status in (403, 404):
+                    stats["pending"] += 1
+                    stats["url_unreachable"] += 1
+                else:
+                    stats["download_errors"] += 1
+            if not dry_run:
+                db.session.add(doc)
+        except FdrsSyncCancelled:
+            raise
+        except Exception as exc:
+            stats["errors"] += 1
+            logger.error("FDRS document save failed for %s: %s", job.get("doc_id"), exc)
+        if done == 1 or done % 10 == 0 or done == total:
+            _emit(done, total, f"Downloaded {stats['downloaded']} of {total} FDRS document file(s)")
+    if not dry_run and (
+        stats["downloaded"]
+        or stats["url_unreachable"]
+        or stats["pending"]
+        or stats["download_errors"]
+        or stats["status_written"]
+    ):
+        db.session.commit()
+    return stats
+
+
+def sync_scanned_documents(
+    catalog_docs: List[Dict[str, Any]],
+    probe_rows: List[Dict[str, Any]],
+    *,
+    template_id: int = 21,
+    uploaded_by_user_id: int,
+    years: Optional[List[int]] = None,
+    workers: int = _DOWNLOAD_WORKERS,
+    retry_failed: bool = False,
+    progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+) -> Tuple[Set[str], Dict[str, int]]:
+    """Upsert catalog metadata, then download files the scan found reachable.
+
+    Returns ``(not_importable_keys, download_stats)`` for the documents in
+    *catalog_docs*. Callers classifying a wider sheet should build that set
+    separately.
+    """
+    from app.models.documents import SubmittedDocument
+
+    assignment_rows = load_fdrs_assignment_rows(template_id)
+    plan, summary = build_document_import_plan(
+        catalog_docs,
+        assignment_rows,
+        sync_years=years,
+        iso2_to_iso3=load_iso2_to_iso3(),
+    )
+    not_importable = set(summary.pop("not_importable_keys", ()) or ())
+    summary.pop("present_import_keys", None)
+    upsert_fdrs_document_metadata(
+        plan,
+        uploaded_by_user_id=int(uploaded_by_user_id),
+        download_files=False,
+        dry_run=False,
+        progress_cb=progress_cb,
+        cancel_check=cancel_check,
+    )
+    keys = [row["fdrs_import_key"] for row in plan if row.get("fdrs_import_key")]
+    docs = (
+        SubmittedDocument.query.filter(SubmittedDocument.fdrs_import_key.in_(keys)).all()
+        if keys
+        else []
+    )
+    probe: Dict[str, int] = {}
+    for row in probe_rows:
+        key = _probe_row_import_key(row)
+        try:
+            probe[key] = int(row.get("http_status"))
+        except (TypeError, ValueError):
+            continue
+    targeted = [doc for doc in docs if (doc.fdrs_import_key or "") in probe]
+    download_stats = download_pending_documents(
+        targeted,
+        probe_status=probe,
+        workers=workers,
+        verify_files=True,
+        retry_failed=retry_failed,
+        progress_cb=progress_cb,
+        cancel_check=cancel_check,
+    )
+    return not_importable, download_stats

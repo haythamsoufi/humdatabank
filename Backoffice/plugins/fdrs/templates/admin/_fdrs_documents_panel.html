@@ -117,6 +117,13 @@
               <span class="block text-xs text-gray-600 mt-0.5">{{ _('First 50 documents only') }}</span>
             </span>
           </label>
+          <label class="flex items-start gap-2 text-sm text-gray-800 cursor-pointer">
+            <input type="checkbox" id="fdrs-docs-sync-files" class="mt-0.5 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+            <span>
+              <span class="font-medium">{{ _('Sync files') }}</span>
+              <span class="block text-xs text-gray-600 mt-0.5">{{ _('Download catalog files that respond, and update their status in Backoffice. Leave unticked to scan only.') }}</span>
+            </span>
+          </label>
         </div>
         <div id="fdrs-docs-footer-settings" class="ml-auto flex flex-wrap items-center gap-2">
           <button type="button" id="fdrs-docs-retry-btn"
@@ -182,6 +189,10 @@
       <div class="border rounded-md px-3 py-2 border-gray-200 bg-gray-50 text-gray-700">
         <div class="text-xs uppercase tracking-wide font-medium">{{ _('Private 403s') }}</div>
         <div class="text-lg font-semibold">{{ docs_stats.http_403_private_expected or 0 }}</div>
+      </div>
+      <div class="border rounded-md px-3 py-2 border-gray-200 bg-gray-50 text-gray-700">
+        <div class="text-xs uppercase tracking-wide font-medium">{{ _('Not importable') }}</div>
+        <div class="text-lg font-semibold">{{ docs_stats.not_importable_count or 0 }}</div>
       </div>
       {% endif %}
     </div>

@@ -894,6 +894,57 @@ class TestRunDataSync:
             )
         assert resp.status_code in (200, 202, 400, 500)
 
+    @staticmethod
+    def _make_sync_job(db_session, template_id, *, status="running", dry_run=False):
+        from app.models import AIJob, AIJobItem
+        from app.services.imports.async_import_job_store import FDRS_DATA_SYNC_JOB_TYPE
+
+        from tests.factories import create_test_user
+
+        user = create_test_user(db_session)
+        job_id = uuid.uuid4().hex
+        db_session.add(AIJob(
+            id=job_id, job_type=FDRS_DATA_SYNC_JOB_TYPE, user_id=user.id, status=status,
+            total_items=1, meta={"template_id": int(template_id)},
+        ))
+        db_session.add(AIJobItem(
+            job_id=job_id, item_index=0, entity_type="form_template",
+            entity_id=int(template_id), status="processing",
+            payload={"template_id": int(template_id), "dry_run": dry_run},
+        ))
+        db_session.commit()
+        return job_id
+
+    def test_second_writing_sync_is_rejected_with_409(self, logged_in_client, db_session, app):
+        template = create_test_template(db_session, name="FDRS Guard Template")
+        active_id = self._make_sync_job(db_session, template.id)
+        with _auth(), \
+             patch("plugins.fdrs.routes.find_active_writing_fdrs_data_sync_job", return_value=active_id):
+            resp = self._post_data_sync(logged_in_client, template.id, {"async": True})
+        assert resp.status_code == 409
+        assert resp.get_json()["active_job_id"] == active_id
+
+    def test_dry_run_is_not_blocked_by_active_sync(self, logged_in_client, db_session, app):
+        template = create_test_template(db_session, name="FDRS Guard Dry Template")
+        self._make_sync_job(db_session, template.id)
+        mock_run_import = MagicMock(return_value={"success": True})
+        with _auth(), \
+             patch.dict("sys.modules", {"import_fdrs_form_data": MagicMock(run_import=mock_run_import)}):
+            resp = self._post_data_sync(logged_in_client, template.id, {"dry_run": True})
+        assert resp.status_code != 409
+
+    def test_find_active_writing_sync_job(self, db_session, app):
+        from plugins.fdrs.services.fdrs_data_sync_job import find_active_writing_fdrs_data_sync_job
+
+        template = create_test_template(db_session, name="FDRS Finder Template")
+        other = create_test_template(db_session, name="FDRS Finder Other Template")
+        assert find_active_writing_fdrs_data_sync_job(template.id) is None
+        self._make_sync_job(db_session, template.id, dry_run=True)
+        self._make_sync_job(db_session, other.id)
+        assert find_active_writing_fdrs_data_sync_job(template.id) is None
+        active_id = self._make_sync_job(db_session, template.id)
+        assert find_active_writing_fdrs_data_sync_job(template.id) == active_id
+
     def test_test_mode_limits_data(self, logged_in_client, db_session, app):
         template = create_test_template(db_session, name="FDRS Test Mode Template")
         mock_run_import = MagicMock(return_value={"success": True})

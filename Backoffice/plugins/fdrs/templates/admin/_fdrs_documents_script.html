@@ -155,6 +155,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 + ' (' + migPct.toFixed(1) + '%)'
                 + ' · ' + String(stats.not_migrated_count || 0) + ' '
                 + {{ _("not migrated")|tojson|safe }};
+            if (stats.not_importable_count) {
+                msg += ' · ' + String(stats.not_importable_count) + ' '
+                    + {{ _("not importable")|tojson|safe }};
+            }
+        }
+        if (stats.sync_files) {
+            msg += ' · ' + String(stats.files_downloaded || 0) + ' '
+                + {{ _("files saved")|tojson|safe }};
         }
         if (stats.retry_failed && stats.retry_attempted) {
             msg += ' · ' + {{ _("retried")|tojson|safe }} + ' '
@@ -328,7 +336,8 @@ document.addEventListener('DOMContentLoaded', function () {
             },
             { label: {{ _("Not migrated")|tojson|safe }}, value: stats.not_migrated_count || 0, cls: 'border-red-200 bg-red-50 text-red-800' },
             { label: {{ _("Public 403s")|tojson|safe }}, value: stats.http_403_public_unexpected || 0, cls: 'border-amber-200 bg-amber-50 text-amber-800' },
-            { label: {{ _("Private 403s")|tojson|safe }}, value: stats.http_403_private_expected || 0, cls: 'border-gray-200 bg-gray-50 text-gray-700' }
+            { label: {{ _("Private 403s")|tojson|safe }}, value: stats.http_403_private_expected || 0, cls: 'border-gray-200 bg-gray-50 text-gray-700' },
+            { label: {{ _("Not importable")|tojson|safe }}, value: stats.not_importable_count || 0, cls: 'border-gray-200 bg-gray-50 text-gray-700' }
         ];
         renderStatCards(cards, items);
     }
@@ -682,7 +691,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         const csrfToken = document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-        const body = retryFailed ? { retry_failed: true, test: test } : { test: test, year: year };
+        const syncFiles = !!(document.getElementById('fdrs-docs-sync-files') && document.getElementById('fdrs-docs-sync-files').checked);
+        const body = retryFailed
+            ? { retry_failed: true, test: test, sync_files: syncFiles }
+            : { test: test, year: year, sync_files: syncFiles };
         fetch(URLS.run, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken || '' },

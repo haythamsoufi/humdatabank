@@ -70,7 +70,7 @@
                 <td class="px-4 py-3 text-sm text-gray-600">
                     {% if item.page_slot %}
                     <span class="inline-flex items-center px-2 py-0.5 text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200">
-                        <i class="fas fa-map-pin mr-1"></i>{{ item.page_slot | replace('_', ' ') | title }}
+                        <i class="fas fa-map-pin mr-1"></i>{{ (page_slot_labels or {}).get(item.page_slot) or (item.page_slot | replace('_', ' ') | title) }}
                     </span>
                     {% else %}
                     <span class="text-gray-400">—</span>
@@ -177,11 +177,13 @@
             <option value="unified_planning">{{ _('Unified Planning') }}</option>
             <option value="overview_international">{{ _('International Overview') }}</option>
             <option value="global_initiatives">{{ _('Global Initiatives') }}</option>
+            <option value="ocac">{{ _('OCAC') }}</option>
+            <option value="boca">{{ _('BOCA') }}</option>
             <option value="echo_partnership">{{ _('ECHO Programmatic Partnership') }}</option>
             <option value="grbm">{{ _('Global Route-based Migration') }}</option>
             <option value="phsm">{{ _('Professional Health Services Mapping') }}</option>
         </select>
-        <p class="text-xs text-gray-400 mt-1">{{ _('Unified Planning, International Overview, and Global Initiatives send this embed to those FDRS pages, in sort order. ECHO, Global Route-based Migration, and Professional Health Services Mapping mark a section on the Databank Global Initiatives page.') }}</p>
+        <p class="text-xs text-gray-400 mt-1">{{ _('Unified Planning, International Overview, Global Initiatives, OCAC, and BOCA send this embed to those FDRS pages, in sort order (FDRS Tools → Embeds lists them). ECHO, Global Route-based Migration, and Professional Health Services Mapping mark a section on the Databank Global Initiatives page.') }}</p>
     </div>
 
     <div>

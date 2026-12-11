@@ -52,7 +52,7 @@ class CountryInternationalSupport {
     );
   }
 
-  /// Relative path for the primary UPR embed (overview for PNS, flow for hosts).
+  /// Relative path for the primary UPR embed (the bilateral support map).
   String? get primaryEmbedPath {
     final primary = embeds['primary']?.trim();
     if (primary != null && primary.isNotEmpty) return primary;

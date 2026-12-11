@@ -198,19 +198,25 @@ def _figure_rows(flows: dict[str, Any], *, year: int | None, pns: str | None, re
 
 
 def _embed_urls(*, is_pns: bool, iso3: str, year: int | None) -> dict[str, str]:
-    """Public UPR embed paths the mobile WebView can load against the backoffice host."""
+    """Public UPR embed paths the mobile WebView can load against the backoffice host.
+
+    Each path is one visual. Participating National Societies get the outbound
+    map; other countries get the inbound map. Funding and coverage stay on
+    their own pages.
+    """
     year_args = {"year": str(year)} if year else {}
     if is_pns:
+        flow = url_for("upr.support_flow_embed", pns=iso3, **year_args)
         return {
-            "primary": url_for("upr.support_overview_embed", pns=iso3, **year_args),
-            "flow": url_for("upr.support_flow_embed", pns=iso3, **year_args),
+            "primary": flow,
+            "flow": flow,
             "funding": url_for("upr.support_funding_embed", **year_args),
             "coverage": url_for("upr.support_coverage_embed", **year_args),
         }
+    flow = url_for("upr.support_flow_embed", recipient=iso3, **year_args)
     return {
-        "primary": url_for("upr.support_flow_embed", recipient=iso3, **year_args),
-        "flow": url_for("upr.support_flow_embed", recipient=iso3, **year_args),
-        "overview": url_for("upr.support_overview_embed", recipient=iso3, **year_args),
+        "primary": flow,
+        "flow": flow,
     }
 
 

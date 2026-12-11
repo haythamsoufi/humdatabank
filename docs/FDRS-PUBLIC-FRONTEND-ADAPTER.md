@@ -21,7 +21,7 @@ Implemented in the FDRS plugin:
 | `apiKey` query alias | `query_api_key_value()` in `app/services/security/api_authentication.py` |
 | `/csv/export` and `/csv/exportns` (`excel=1` for `.xlsx`) | Published snapshot, one row per society, year and KPI code. The workbook adds an Indicators sheet |
 | `GET /api/documents` | Publications (`resource_type = publication`, subcategory → `EveryoneCounts` / `Analysis` / `FrontendVideo`) and, with `ns`, public approved submitted documents |
-| `GET /api/embeddedcontent` | `UNIFIED-PLANNING`, `OVERVIEW-INTERNATIONAL`, and `GLOBAL-INITIATIVES` are active embeds with page slots Unified Planning, International Overview, and Global Initiatives, in sort order. `EmbedCode` is the admin Copy iframe. OCAC and BOCA still forward |
+| `GET /api/embeddedcontent` | `UNIFIED-PLANNING`, `OVERVIEW-INTERNATIONAL`, and `GLOBAL-INITIATIVES` are active embeds with page slots Unified Planning, International Overview, and Global Initiatives, in sort order. `EmbedCode` is the admin Copy iframe. `OCAC` and `BOCA` are the active embeds with page slots OCAC and BOCA; with none they forward. FDRS Tools → Embeds shows the status of all five and sets them |
 | Tests | `Backoffice/tests/unit/test_plugins/test_fdrs_public_compat.py` |
 | Endpoint source | FDRS Tools → Endpoints. Each Databank path can be forwarded to the legacy data API (`plugins/fdrs/services/fdrs_endpoint_source.py`) |
 
@@ -223,7 +223,7 @@ The age/sex mapper does `response.data.filter(series => expectedIds.includes(ser
 
 `GET /api/documents` is read as `response[0].documents`. The Everyone Counts page groups cards by `year` and builds its language dropdown from `language` (the name, such as `English`) plus `LangCode`. `Description` is the card text. A publication with no date, and no year in the file name or title, is still returned; `year` and `YearText` are null.
 
-`GET /api/embeddedcontent` rows include `Id`, `TitleEn` / `TitleEs` / `TitleFr` / `TitleAr`, the matching `Text*` fields, and `EmbedCode`. `type=UNIFIED-PLANNING` is every active Embed Content row whose page slot is Unified Planning, in sort order. `type=OVERVIEW-INTERNATIONAL` is every active row whose page slot is International Overview, in sort order. `type=GLOBAL-INITIATIVES` is every active row whose page slot is Global Initiatives, in sort order. Category does not matter. `EmbedCode` is the iframe from Admin → Embed Content → Copy iframe. The same title and description are sent in every language. OCAC and BOCA are still forwarded.
+`GET /api/embeddedcontent` rows include `Id`, `TitleEn` / `TitleEs` / `TitleFr` / `TitleAr`, the matching `Text*` fields, and `EmbedCode`. `type=UNIFIED-PLANNING` is every active Embed Content row whose page slot is Unified Planning, in sort order. `type=OVERVIEW-INTERNATIONAL` is every active row whose page slot is International Overview, in sort order. `type=GLOBAL-INITIATIVES` is every active row whose page slot is Global Initiatives, in sort order. Category does not matter. `EmbedCode` is the iframe from Admin → Embed Content → Copy iframe. The same title and description are sent in every language. `type=OCAC` and `type=BOCA` work the same way with page slots OCAC and BOCA, but are forwarded to the original API while their slot has no active row.
 
 `GET /api/smarttran` rows include `LanguageCode`, `Page`, `Name`, `Value`.
 
@@ -295,10 +295,10 @@ Numbers can move first. The rest of the homepage is content the published-data f
 | `/api/kpivalue` | Published snapshot for the requested `kpicode`. Omitted `kpicode` returns `[]` | **Done** |
 | `/csv/export`, `/csv/exportns` | Daily snapshot of the published figures (`KPI_DON_code`, year, `KPI_code`, `Value`, `source`). `excel=1` is that day's `.xlsx` with a Data sheet and an Indicators sheet. Rebuilt at 04:15 UTC, or with `flask fdrs-public-export` | **Done** |
 | `/api/documents` | Manage Resources publications when `type` / `isglobal` is set. `ns` is that society's public approved submitted documents. Shape is `[{code, documents}]` | **Done** |
-| `/api/embeddedcontent` | Admin → Embed Content. `UNIFIED-PLANNING` is page slot `unified_planning`; `OVERVIEW-INTERNATIONAL` is page slot `overview_international`; `GLOBAL-INITIATIVES` is page slot `global_initiatives` | **Done** for those three types. OCAC and BOCA still forward |
+| `/api/embeddedcontent` | Admin → Embed Content. `UNIFIED-PLANNING` is page slot `unified_planning`; `OVERVIEW-INTERNATIONAL` is page slot `overview_international`; `GLOBAL-INITIATIVES` is page slot `global_initiatives` | **Done** for those three types. `OCAC` (slot `ocac`) and `BOCA` (slot `boca`) are served once an embed is set in FDRS Tools → Embeds, and forward until then |
 | `/api/smarttran`, `/api/tran`, `/api/offices`, `/api/documentSubscribe` | Not stored as FDRS CMS content | Forwarded |
 
-Translations, offices, the mailing list, and the embed types that Embed Content does not cover (OCAC, BOCA) are relayed to `https://data-api.ifrc.org`. Backoffice replaces the caller’s key with `FDRS_DATA_API_KEY`. The upstream path is fixed in code and redirects are not followed. The relay adds a hop and the legacy API’s latency to those paths.
+Translations, offices, the mailing list, any embed type Embed Content does not cover, and OCAC and BOCA while no embed is set for them, are relayed to `https://data-api.ifrc.org`. Backoffice replaces the caller’s key with `FDRS_DATA_API_KEY`. The upstream path is fixed in code and redirects are not followed. The relay adds a hop and the legacy API’s latency to those paths.
 
 ## Implementation sketch
 

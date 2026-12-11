@@ -19,6 +19,7 @@ from app.services.platform.background_jobs.runner import (
     start_ai_job_thread,
 )
 from app.services.imports.async_import_job_store import (
+    FDRS_DATA_SYNC_JOB_TYPE,
     FDRS_DOCUMENT_STATUS_JOB_TYPE,
     clear_import_job_logging_state,
     get_import_job,
@@ -54,6 +55,19 @@ def _summarize_error(exc: BaseException) -> str:
     return err_msg
 
 
+def fdrs_data_sync_is_active() -> bool:
+    """True when a data sync job is queued or running. File sync must wait."""
+    active = (
+        AIJob.query.filter(
+            AIJob.job_type == FDRS_DATA_SYNC_JOB_TYPE,
+            AIJob.status.in_(("queued", "running", "cancel_requested")),
+        )
+        .limit(1)
+        .first()
+    )
+    return active is not None
+
+
 def create_fdrs_document_status_job(
     *,
     user_id: int,
@@ -62,6 +76,9 @@ def create_fdrs_document_status_job(
     year: Optional[int] = None,
     retry_failed: bool = False,
     workers: int = 20,
+    sync_files: bool = False,
+    template_id: int = 21,
+    sync_user_id: Optional[int] = None,
 ) -> str:
     job_id = uuid.uuid4().hex
     now_ts = time.time()
@@ -88,6 +105,9 @@ def create_fdrs_document_status_job(
         "year": year,
         "retry_failed": bool(retry_failed),
         "workers": int(workers),
+        "sync_files": bool(sync_files),
+        "template_id": int(template_id),
+        "sync_user_id": sync_user_id,
     }
     job = AIJob(
         id=job_id,
@@ -261,6 +281,8 @@ def _process_fdrs_document_status_item(app, *, job_id: str, item_id: int) -> Non
                     "fetch_catalog",
                     "filter_year",
                     "load_previous",
+                    "sync_files",
+                    "documents_download",
                     "migration_lookup",
                     "write_excel",
                 )
@@ -337,6 +359,9 @@ def _process_fdrs_document_status_item(app, *, job_id: str, item_id: int) -> Non
                 year=payload.get("year"),
                 retry_failed=retry_failed,
                 source_path=source_path,
+                sync_files=bool(payload.get("sync_files")),
+                template_id=int(payload.get("template_id") or 21),
+                uploaded_by_user_id=payload.get("sync_user_id"),
                 progress_cb=_progress_cb,
                 cancel_check=_cancel_check,
             )

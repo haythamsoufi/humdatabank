@@ -16,6 +16,7 @@ for p in (backoffice_dir, fdrs_scripts):
 
 from export_fdrs_document_url_status import (  # noqa: E402
     MIGRATION_MIGRATED,
+    MIGRATION_NOT_IMPORTABLE,
     MIGRATION_NOT_IN_BACKOFFICE,
     MIGRATION_PENDING_DOWNLOAD,
     document_import_key,
@@ -226,6 +227,40 @@ def test_enrich_marks_migrated_pending_and_missing():
     assert rows[2]["in_backoffice"] is False
     assert rows[2]["file_migrated"] is False
     assert rows[2]["fdrs_import_key"] == key_missing
+
+
+def test_enrich_excludes_not_importable_from_not_migrated():
+    key_global = document_import_key(
+        {"don_code": "G", "year": 2024, "document_typeId": 9, "name": "guide.pdf"}
+    )
+    key_missing = document_import_key(
+        {"don_code": "C", "year": 2024, "document_typeId": 1, "name": "missing.pdf"}
+    )
+    rows = [
+        {
+            "don_code": "G",
+            "year": 2024,
+            "document_type_id": 9,
+            "name": "guide.pdf",
+        },
+        {
+            "don_code": "C",
+            "year": 2024,
+            "document_type_id": 1,
+            "name": "missing.pdf",
+        },
+    ]
+    counts = enrich_rows_with_backoffice_migration(
+        rows,
+        {},
+        not_importable_keys={key_global},
+    )
+    assert rows[0]["migration_status"] == MIGRATION_NOT_IMPORTABLE
+    assert rows[1]["migration_status"] == MIGRATION_NOT_IN_BACKOFFICE
+    assert counts["not_importable_count"] == 1
+    assert counts["not_in_backoffice_count"] == 1
+    assert counts["not_migrated_count"] == 1
+    assert key_missing not in {key_global}
 
 
 def test_enrich_leaves_blank_when_lookup_unavailable():

@@ -25,6 +25,8 @@ PAGE_SLOTS = {
     'unified_planning': 'Unified Planning',
     'overview_international': 'International Overview',
     'global_initiatives': 'Global Initiatives',
+    'ocac': 'OCAC',
+    'boca': 'BOCA',
     'echo_partnership': 'ECHO Programmatic Partnership',
     'grbm': 'Global Route-based Migration',
     'phsm': 'Professional Health Services Mapping',

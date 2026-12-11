@@ -35,6 +35,7 @@ from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
 from app.utils.api.api_responses import (
     json_accepted,
     json_bad_request,
+    json_error,
     json_forbidden,
     json_not_found,
     json_ok,
@@ -47,6 +48,7 @@ from plugins.fdrs.services.fdrs_data_sync_job import (
     build_fdrs_data_sync_status_payload,
     create_fdrs_data_sync_job,
     ensure_fdrs_data_sync_job_running,
+    find_active_writing_fdrs_data_sync_job,
     request_fdrs_data_sync_cancel,
     start_fdrs_data_sync_job,
     _run_fdrs_data_sync_job,
@@ -144,6 +146,22 @@ def _endpoint_admin_context() -> Dict[str, Any]:
     }
 
 
+def _embed_admin_context() -> Dict[str, Any]:
+    from plugins.fdrs.public_compat_routes import DEFAULT_LEGACY_DATA_API_BASE
+    from plugins.fdrs.services.fdrs_embed_status import embed_status
+
+    status = embed_status()
+    base = (current_app.config.get("FDRS_DATA_API_BASE") or DEFAULT_LEGACY_DATA_API_BASE).rstrip("/")
+    return {
+        "fdrs_embeds": status["rows"],
+        "fdrs_embeds_missing": status["missing"],
+        "fdrs_embeds_visuals": status["visuals"],
+        "fdrs_embeds_forwarded_all": status["forwarded_all"],
+        "fdrs_embeds_legacy_api_base": base,
+        "fdrs_embeds_legacy_api_key_set": bool((current_app.config.get("FDRS_DATA_API_KEY") or "").strip()),
+    }
+
+
 @bp.route("/admin/plugins/fdrs/settings", methods=["GET"])
 @admin_required
 @permission_required("admin.plugins.manage")
@@ -194,7 +212,7 @@ def parse_reported_import_states(data: Dict[str, Any]) -> Optional[List[int]]:
 @admin_required
 @system_manager_required
 def fdrs_tools():
-    """FDRS tools hub: preview, imputation, Sync, documents, publication, and endpoints."""
+    """FDRS tools hub: preview, imputation, Sync, documents, publication, endpoints, and embeds."""
     from app.routes.admin.data_sync_imputation import render_data_sync_imputation_page
     from app.utils.indicators.data_quality_constants import FDRS_TEMPLATE_ID as fdrs_template_id
     from flask import current_app
@@ -248,6 +266,11 @@ def fdrs_tools():
                 "label": "Endpoints",
                 "icon": "fas fa-exchange-alt",
             },
+            {
+                "id": "embeds",
+                "label": "Embeds",
+                "icon": "fas fa-window-maximize",
+            },
         ],
         extra_panel_templates=[
             {
@@ -266,11 +289,16 @@ def fdrs_tools():
                 "id": "endpoints",
                 "template": "plugins/fdrs/admin/_fdrs_endpoints_panel.html",
             },
+            {
+                "id": "embeds",
+                "template": "plugins/fdrs/admin/_fdrs_embeds_panel.html",
+            },
         ],
         extra_script_templates=[
             "plugins/fdrs/admin/_fdrs_sync_script.html",
             "plugins/fdrs/admin/_fdrs_documents_script.html",
             "plugins/fdrs/admin/_fdrs_publication_script.html",
+            "plugins/fdrs/admin/_fdrs_embeds_script.html",
         ],
         show_template_selector=False,
         extra_context={
@@ -280,6 +308,7 @@ def fdrs_tools():
             "fdrs_verify_latest": artifacts.load_verify_latest_meta(fdrs_template_id),
             "fdrs_documents_latest": artifacts.load_documents_latest_meta(),
             **_endpoint_admin_context(),
+            **_embed_admin_context(),
         },
     )
 
@@ -346,6 +375,133 @@ def fdrs_endpoint_sources():
     return redirect(url_for("fdrs.fdrs_tools", _anchor="endpoints"))
 
 
+@bp.route("/admin/fdrs-tools/embeds", methods=["POST"])
+@admin_required
+@system_manager_required
+def fdrs_embed_sources():
+    """Set the Embed Content rows the FDRS frontend dashboards are served from."""
+    from app.extensions import db
+    from app.utils.audit.audit_context import set_audit_description, set_audit_details, skip_activity_log
+    from plugins.fdrs.services import fdrs_embed_status as embeds
+    from plugins.fdrs.services.fdrs_public_embeds import FRONTEND_EMBEDS, frontend_embed
+
+    redirect_back = redirect(url_for("fdrs.fdrs_tools", _anchor="embeds"))
+    action = (request.form.get("action") or "").strip()
+    embed_type = (request.form.get("embed_type") or "").strip().upper()
+    spec = frontend_embed(embed_type)
+    done_message = ""
+
+    try:
+        if action == "import_missing":
+            missing = embeds.embed_status()["missing"]
+            results = embeds.import_from_original(embeds.specs_for(missing))
+        elif spec is None:
+            flash("Choose one of the embed types in the list.", "error")
+            skip_activity_log()
+            return redirect_back
+        elif action == "set_source":
+            source = (request.form.get("source") or "").strip()
+            results = [embeds.set_source(spec, source)]
+            if results[0].outcome == embeds.OUTCOME_ASSIGNED:
+                where = "Databank" if source == embeds.SOURCE_DATABANK else "the original API"
+                done_message = f"{spec.label} is now served from {where}."
+        elif action == "create":
+            results = [
+                embeds.place_embed(
+                    spec,
+                    title=request.form.get("title") or "",
+                    url=request.form.get("embed_url") or "",
+                    kind="",
+                )
+            ]
+        elif action == "create_visual":
+            results = [embeds.place_visual(spec, (request.form.get("visual_id") or "").strip())]
+        elif action == "import":
+            results = embeds.import_from_original([spec])
+        elif action in ("replace", "replace_visual", "remove", "show", "hide"):
+            try:
+                item_id = int(request.form.get("item_id") or "")
+            except ValueError:
+                flash("Choose an embed.", "error")
+                skip_activity_log()
+                return redirect_back
+            if action == "replace":
+                results = [
+                    embeds.replace_embed(
+                        spec,
+                        item_id,
+                        title=request.form.get("title") or "",
+                        url=request.form.get("embed_url") or "",
+                    )
+                ]
+            elif action == "replace_visual":
+                results = [embeds.replace_with_visual(spec, item_id, (request.form.get("visual_id") or "").strip())]
+            elif action == "remove":
+                results = [embeds.remove_from_slot(spec, item_id)]
+            else:
+                results = [embeds.set_active(spec, item_id, action == "show")]
+        else:
+            flash("Unknown embed action.", "error")
+            skip_activity_log()
+            return redirect_back
+
+        changed = [r for r in results if r.outcome in (embeds.OUTCOME_CREATED, embeds.OUTCOME_ASSIGNED)]
+        if changed:
+            db.session.commit()
+        else:
+            db.session.rollback()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.error("FDRS embed setup failed", exc_info=True)
+        flash("Could not save the embed changes.", "error")
+        skip_activity_log()
+        return redirect_back
+
+    problems = [r for r in results if r.outcome in (embeds.OUTCOME_FAILED, embeds.OUTCOME_SKIPPED)]
+    summary = embeds.summarize(results)
+    if done_message:
+        flash(done_message, "success")
+    elif changed:
+        flash(f"Embeds: {summary}.", "success" if not problems else "warning")
+    elif problems:
+        flash(f"Embeds: {summary}.", "error")
+    else:
+        flash(f"Embeds: {summary}.", "success")
+    for problem in problems[:5]:
+        label = next((s.label for s in FRONTEND_EMBEDS if s.embed_type == problem.embed_type), problem.embed_type)
+        name = f"{label} - {problem.title}" if problem.title else label
+        flash(f"{name}: {problem.message}", "warning")
+
+    if not changed:
+        skip_activity_log()
+        return redirect_back
+    set_audit_description("Changed the dashboards the FDRS frontend embeds")
+    set_audit_details(
+        **{
+            "Embed types": ", ".join(sorted({r.embed_type for r in changed})),
+            "Result": summary,
+        }
+    )
+    return redirect_back
+
+
+@bp.route("/admin/fdrs-tools/embeds/original", methods=["GET"])
+@admin_required
+@system_manager_required
+def fdrs_embed_original_preview():
+    """What the original data API serves for one embed type (JSON, for the Embeds dialog)."""
+    from plugins.fdrs.services import fdrs_embed_status as embeds
+    from plugins.fdrs.services.fdrs_public_embeds import frontend_embed
+
+    spec = frontend_embed(request.args.get("embed_type") or "")
+    if spec is None:
+        return json_bad_request("Unknown embed type.")
+    try:
+        return json_ok(items=embeds.original_preview(spec))
+    except embeds.OriginalApiError as exc:
+        return json_ok(items=[], error=str(exc))
+
+
 @bp.route("/admin/fdrs-sync-imputation", methods=["GET"])
 @admin_required
 @system_manager_required
@@ -396,6 +552,16 @@ def run_data_sync(template_id: int):
                 fdrs_years = [int(y.strip()) for y in fdrs_years_raw.split(",") if y.strip()]
             except ValueError:
                 return json_bad_request("Invalid fdrs_years: use comma-separated integers")
+
+        if not dry_run:
+            active_job_id = find_active_writing_fdrs_data_sync_job(template_id)
+            if active_job_id:
+                return json_error(
+                    "An FDRS sync is already running for this template. "
+                    "Wait for it to finish or cancel it before starting another.",
+                    409,
+                    active_job_id=active_job_id,
+                )
 
         imports_dir = fdrs_imports_dir()
         if imports_dir not in sys.path:

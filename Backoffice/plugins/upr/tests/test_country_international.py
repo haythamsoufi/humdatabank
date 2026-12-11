@@ -83,7 +83,7 @@ def _staff_presence(**overrides):
 
 
 class TestBuildCountryInternational:
-    def test_pns_payload_uses_overview_embed(self, app):
+    def test_pns_payload_uses_flow_embed(self, app):
         with app.app_context():
             with patch(
                 "plugins.upr.analysis.country_international.country_is_pns",
@@ -109,7 +109,9 @@ class TestBuildCountryInternational:
         assert payload["partners"][0]["iso3"] == "SYR"
         assert payload["staff_presence"]["entries"][0]["iso3"] == "SYR"
         assert "pns=NOR" in payload["embeds"]["primary"]
-        assert payload["embeds"]["primary"].startswith("/upr/support-overview")
+        assert payload["embeds"]["primary"].startswith("/upr/support-flow")
+        assert payload["embeds"]["primary"] == payload["embeds"]["flow"]
+        assert "overview" not in payload["embeds"]
 
     def test_host_payload_uses_flow_embed(self, app):
         with app.app_context():
@@ -136,6 +138,7 @@ class TestBuildCountryInternational:
         assert payload["staff_presence"]["entries"][0]["iso3"] == "NOR"
         assert "recipient=SYR" in payload["embeds"]["primary"]
         assert payload["embeds"]["primary"].startswith("/upr/support-flow")
+        assert "overview" not in payload["embeds"]
 
     def test_staff_presence_alone_marks_has_support(self, app):
         with app.app_context():

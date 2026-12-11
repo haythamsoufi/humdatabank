@@ -12,9 +12,11 @@ links, so they do not require a key. The Angular client only puts the key on a
 CSV href when its parameter name is ``api_key``; keep the name ``apiKey``.
 Reads the published snapshot only (``plugins/fdrs/services/fdrs_public_adapter.py``).
 
-``/api/embeddedcontent`` for unified planning, the international overview, and
-global initiatives is read from Admin → Embed Content. Translations, offices,
-the mailing list, and the other embed types (OCAC, BOCA) are forwarded to
+``/api/embeddedcontent`` for unified planning, the international overview, global
+initiatives, OCAC, and BOCA is read from Admin → Embed Content when FDRS Tools →
+Embeds switches that page to Databank and it has an active embed. Otherwise it is
+forwarded to the original data API.
+Translations, offices, the mailing list, and any other embed type are forwarded to
 ``https://data-api.ifrc.org`` (or ``FDRS_DATA_API_BASE``) using ``FDRS_DATA_API_KEY``.
 ``/csv/export`` and ``/csv/exportns`` serve the daily snapshot when it is present,
 and build the file on the request when it is not.
@@ -243,8 +245,10 @@ API_ENDPOINTS = [
             "UNIFIED-PLANNING is active embeds whose page slot is Unified Planning, in sort order. "
             "OVERVIEW-INTERNATIONAL is active embeds whose page slot is International Overview, in sort order. "
             "GLOBAL-INITIATIVES is active embeds whose page slot is Global Initiatives, in sort order. "
-            "EmbedCode is the same iframe as Admin → Embed Content → Copy iframe. "
-            "OCAC and BOCA are forwarded to https://data-api.ifrc.org."
+            "OCAC and BOCA are active embeds whose page slot is OCAC or BOCA. "
+            "Each page is switched between Databank and the original API (https://data-api.ifrc.org) in FDRS Tools → Embeds. "
+            "A page switched to Databank with no active embed is forwarded to the original API. "
+            "EmbedCode is the same iframe as Admin → Embed Content → Copy iframe."
         ),
         "consumers": "data.ifrc.org",
     },
@@ -575,11 +579,18 @@ def fdrs_public_compat_embedded_content():
         forwarded = _original_response("embeddedcontent")
         if forwarded is not None:
             return forwarded
-        from plugins.fdrs.services.fdrs_public_embeds import legacy_embeds, serves_embed_type
+        from plugins.fdrs.services.fdrs_endpoint_source import (
+            SOURCE_DATABANK,
+            embed_type_source,
+        )
+        from plugins.fdrs.services.fdrs_public_embeds import legacy_payload, serves_embed_type
 
         embed_type = request.args.get("type") or ""
-        if serves_embed_type(embed_type):
-            return _json(legacy_embeds(embed_type))
+        # Per page: Databank only when chosen and it has an active embed.
+        if serves_embed_type(embed_type) and embed_type_source(embed_type) == SOURCE_DATABANK:
+            payload = legacy_payload(embed_type)
+            if payload is not None:
+                return _json(payload)
         return _passthrough("/api/embeddedcontent")
     except Exception as e:
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)

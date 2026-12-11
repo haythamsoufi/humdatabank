@@ -179,7 +179,7 @@
           <input type="checkbox" id="data-sync-documents" class="mt-0.5 h-4 w-4 text-purple-600 border-gray-300 rounded focus:ring-purple-500" checked>
           <span>
             <span class="font-medium">{{ _('Sync FDRS documents') }}</span>
-            <span class="block text-xs text-gray-600 mt-0.5">{{ _('Import submission documents when IFRC URLs are available.') }}</span>
+            <span class="block text-xs text-gray-600 mt-0.5">{{ _('Update document records and approval status. File downloads run from the document URL scan when Sync files is ticked.') }}</span>
           </span>
         </label>
       </div>
@@ -226,7 +226,7 @@
       </label>
       <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer sm:col-span-2">
         <input type="checkbox" id="data-sync-imputed-cache" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" checked>
-        <span>{{ _('Use cached imputed values (recommended; uncheck to fetch fresh from the API)') }}</span>
+        <span>{{ _('Use cached imputed values (recommended; reused for 24 hours). Uncheck to fetch fresh from the API.') }}</span>
       </label>
       </div>
     </div>

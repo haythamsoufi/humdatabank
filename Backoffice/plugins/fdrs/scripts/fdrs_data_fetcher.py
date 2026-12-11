@@ -46,10 +46,12 @@ import json
 import logging
 import os
 import re
+import time
 import zlib
 import urllib.parse
 import urllib.request
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Sequence, Set, Tuple
 
 from fdrs_sync_constants import (
@@ -622,6 +624,20 @@ def fetch_fdrsdata(
     return _fdrsdata_rows(raw, valid_kpi_codes=valid_kpi_codes, source_type="Reported")
 
 
+def _imputed_worker_count(explicit: Optional[int] = None) -> int:
+    """Parallel KpiImputedValue requests. ``FDRS_IMPUTED_WORKERS`` overrides the default of 8."""
+    if explicit is not None:
+        try:
+            return max(1, min(int(explicit), 32))
+        except (TypeError, ValueError):
+            return 8
+    raw = (os.environ.get("FDRS_IMPUTED_WORKERS") or "8").strip()
+    try:
+        return max(1, min(int(raw), 32))
+    except ValueError:
+        return 8
+
+
 def fetch_imputed_from_kpi_api(
     base_url: str = DEFAULT_DATA_API_BASE,
     api_key: Optional[str] = None,
@@ -629,6 +645,7 @@ def fetch_imputed_from_kpi_api(
     valid_kpi_codes: Optional[List[str]] = None,
     timeout_per_request: int = 30,
     progress_hook: Optional[Callable[[int, int, str, int], None]] = None,
+    workers: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     """
     FDRS - ImputedValue API: GET /api/KpiImputedValue?kpicode=X&year=Y&apikey=KEY
@@ -642,48 +659,82 @@ def fetch_imputed_from_kpi_api(
         valid_kpi_codes = get_valid_kpi_codes(base_url=base_url, api_key=api_key)
     kpis_with_ip = [k for k in valid_kpi_codes if k and "_IP" in k]
     base = base_url.rstrip("/")
-    out = []
+    pairs = [(kpi, yr) for kpi in kpis_with_ip for yr in years]
+    total = max(1, len(pairs))
+    worker_count = _imputed_worker_count(workers)
+
+    def _fetch_pair(index: int, kpi: str, yr: int) -> Tuple[int, List[Dict[str, Any]]]:
+        params = {"kpicode": kpi, "year": str(yr)}
+        if api_key:
+            params["apikey"] = api_key
+        url = f"{base}/api/KpiImputedValue?{urllib.parse.urlencode(params)}"
+        try:
+            data = _get(url, api_key=None, timeout=timeout_per_request)
+        except Exception as e:
+            logger.debug("_get failed for kpi=%s yr=%s: %s", kpi, yr, e)
+            return index, []
+        rows = data if isinstance(data, list) else []
+        kpi_clean = (kpi or "").replace("_IP", "")
+        kept: List[Dict[str, Any]] = []
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            # source R is the reported figure echoed by this endpoint. Keeping it
+            # would copy a real reported number into imputed_value.
+            if _imputed_api_source(r) != "I":
+                continue
+            don = (r.get("doncode") or r.get("DonCode") or "").strip()
+            if not don:
+                continue
+            val = r.get("value")
+            kept.append({
+                "DonCode": don,
+                "year": yr,
+                "KPI_code": kpi_clean,
+                "value": str(val) if val is not None else None,
+                "State": None,
+                "SourceType": "Imputed",
+                "source": "I",
+            })
+        return index, kept
+
+    ordered: List[Optional[List[Dict[str, Any]]]] = [None] * len(pairs)
     done = 0
-    total = max(1, len(kpis_with_ip) * len(years))
-    for kpi in kpis_with_ip:
-        for yr in years:
+    if not pairs:
+        return []
+    if worker_count == 1:
+        for index, (kpi, yr) in enumerate(pairs):
+            _idx, kept = _fetch_pair(index, kpi, yr)
+            ordered[index] = kept
             done += 1
             if progress_hook and (done == 1 or done % 100 == 0 or done == total):
                 try:
                     progress_hook(done, total, kpi, int(yr))
                 except Exception as e:
                     logger.debug("progress_hook failed: %s", e)
-            params = {"kpicode": kpi, "year": str(yr)}
-            if api_key:
-                params["apikey"] = api_key
-            url = f"{base}/api/KpiImputedValue?{urllib.parse.urlencode(params)}"
-            try:
-                data = _get(url, api_key=None, timeout=timeout_per_request)
-            except Exception as e:
-                logger.debug("_get failed for kpi=%s yr=%s: %s", kpi, yr, e)
-                continue
-            rows = data if isinstance(data, list) else []
-            kpi_clean = (kpi or "").replace("_IP", "")
-            for r in rows:
-                if not isinstance(r, dict):
-                    continue
-                # source R is the reported figure echoed by this endpoint. Keeping it
-                # would copy a real reported number into imputed_value.
-                if _imputed_api_source(r) != "I":
-                    continue
-                don = (r.get("doncode") or r.get("DonCode") or "").strip()
-                if not don:
-                    continue
-                val = r.get("value")
-                out.append({
-                    "DonCode": don,
-                    "year": yr,
-                    "KPI_code": kpi_clean,
-                    "value": str(val) if val is not None else None,
-                    "State": None,
-                    "SourceType": "Imputed",
-                    "source": "I",
-                })
+    else:
+        pool = ThreadPoolExecutor(max_workers=worker_count)
+        try:
+            futures = {
+                pool.submit(_fetch_pair, index, kpi, yr): index
+                for index, (kpi, yr) in enumerate(pairs)
+            }
+            for fut in as_completed(futures):
+                index, kept = fut.result()
+                ordered[index] = kept
+                done += 1
+                kpi, yr = pairs[index]
+                if progress_hook and (done == 1 or done % 100 == 0 or done == total):
+                    try:
+                        progress_hook(done, total, kpi, int(yr))
+                    except Exception as e:
+                        logger.debug("progress_hook failed: %s", e)
+        finally:
+            pool.shutdown(wait=True)
+    out: List[Dict[str, Any]] = []
+    for kept in ordered:
+        if kept:
+            out.extend(kept)
     return out
 
 
@@ -701,18 +752,33 @@ def _imputed_cache_path(cache_dir: str, base_url: str, years: List[int]) -> str:
     return os.path.join(cache_dir, f"imputed_{_imputed_cache_key(base_url, years)}.json")
 
 
+def _imputed_cache_ttl_seconds() -> Optional[float]:
+    """Cache lifetime. ``FDRS_IMPUTED_CACHE_TTL_HOURS`` defaults to 24. Negative disables expiry."""
+    raw = (os.environ.get("FDRS_IMPUTED_CACHE_TTL_HOURS") or "24").strip()
+    try:
+        hours = float(raw)
+    except ValueError:
+        hours = 24.0
+    if hours < 0:
+        return None
+    return hours * 3600.0
+
+
 def load_imputed_cache(
     cache_dir: str,
     base_url: str,
     years: List[int],
 ) -> Optional[List[Dict[str, Any]]]:
     """
-    Load imputed rows from cache if present and valid.
-    Returns None on miss or error (caller should fetch from API).
+    Load imputed rows from cache if present, valid, and newer than the TTL.
+    Returns None on miss, expiry, or error (caller should fetch from API).
     """
     path = _imputed_cache_path(cache_dir, base_url, years)
     try:
         if not os.path.isfile(path):
+            return None
+        ttl = _imputed_cache_ttl_seconds()
+        if ttl is not None and (time.time() - os.path.getmtime(path)) > ttl:
             return None
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -747,26 +813,38 @@ def save_imputed_cache(
 # ---------- Country Map ----------
 
 
-def fetch_country_map(
+def fetch_ns_entities(
     base_url: str = DEFAULT_DATA_API_BASE,
     api_key: Optional[str] = None,
-) -> Dict[str, str]:
-    """Country map: DonCode (KPI_DON_code) -> ISO3. Uses GET /api/entities/ns (or optional Excel URL from env)."""
+) -> List[Dict[str, Any]]:
+    """National Society rows from GET /api/entities/ns."""
     url = f"{base_url.rstrip('/')}/api/entities/ns"
     if api_key:
         url += f"?apiKey={urllib.parse.quote(api_key)}"
     data = _get(url, api_key=None)
     rows = data if isinstance(data, list) else []
-    out = {}
-    for r in rows:
-        if not isinstance(r, dict):
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def country_map_from_entities(rows: Iterable[Dict[str, Any]]) -> Dict[str, str]:
+    """DonCode (KPI_DON_code) -> ISO3 from entities/ns rows."""
+    out: Dict[str, str] = {}
+    for row in rows or []:
+        if not isinstance(row, dict):
             continue
-        don = (r.get("KPI_DON_code") or r.get("DonCode") or "").strip()
+        don = (row.get("KPI_DON_code") or row.get("DonCode") or "").strip()
         if not don:
             continue
-        iso3 = (r.get("iso_3") or r.get("ISO3") or "").strip()
-        out[don] = iso3
+        out[don] = (row.get("iso_3") or row.get("ISO3") or "").strip()
     return out
+
+
+def fetch_country_map(
+    base_url: str = DEFAULT_DATA_API_BASE,
+    api_key: Optional[str] = None,
+) -> Dict[str, str]:
+    """Country map: DonCode (KPI_DON_code) -> ISO3. Uses GET /api/entities/ns."""
+    return country_map_from_entities(fetch_ns_entities(base_url=base_url, api_key=api_key))
 
 
 # ---------- FDRS (combined) ----------
@@ -1430,11 +1508,17 @@ def build_fdrs_table(
     Dict[str, Any],
     List[Dict[str, Any]],
     Dict[Tuple[str, str, str], Dict[str, bool]],
+    List[Dict[str, Any]],
+    Dict[str, str],
+    List[Dict[str, Any]],
+    int,
 ]:
     """
     Run the full pipeline: codebook -> valid KPIs -> Data API + Imputed API -> Country Map
     -> FDRS combined -> FDRS Data -> disagg.
-    Returns (fdrs_data_rows, disagg_by_key, exclusion_summary, fdrs_snapshot_rows, disability_by_key).
+    Returns (fdrs_data_rows, disagg_by_key, exclusion_summary, fdrs_snapshot_rows,
+    disability_by_key, raw_fdrsdata, country_map, ns_entities, api_min_status).
+    ``raw_fdrsdata`` is reusable for section workflow only when ``api_min_status`` is 100 or lower.
     If exclusion_summary is None, a new one is created and returned (describes what was excluded at each stage).
     When imputed_url is not set, imputed values are fetched per (KPI, year) from the API; this can be slow.
     use_imputed_cache=True (default) uses a file cache when available; use_imputed_cache=False forces a fresh fetch.
@@ -1549,7 +1633,8 @@ def build_fdrs_table(
             )
             save_imputed_cache(_cache_dir, base_url, _years_list, imputed)
     _progress("Fetching country map...", percent=7.0)
-    country_map = fetch_country_map(base_url=base_url, api_key=api_key)
+    ns_entities = fetch_ns_entities(base_url=base_url, api_key=api_key)
+    country_map = country_map_from_entities(ns_entities)
     _progress("Building combined table + disaggregation...", percent=7.5)
     combined = build_fdrs_combined(
         reported, imputed, country_map, import_state_allowlist=import_allowlist
@@ -1561,4 +1646,14 @@ def build_fdrs_table(
         _disability_combined_from_raw(raw_fdrsdata, country_map, import_allowlist)
     )
     _progress("FDRS fetch complete.", percent=8.0)
-    return fdrs_data, disagg_by_key, exclusion_summary, fdrs_snapshot_rows, disability_by_key
+    return (
+        fdrs_data,
+        disagg_by_key,
+        exclusion_summary,
+        fdrs_snapshot_rows,
+        disability_by_key,
+        raw_fdrsdata,
+        country_map,
+        ns_entities,
+        api_min_status,
+    )

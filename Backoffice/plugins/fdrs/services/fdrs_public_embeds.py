@@ -4,16 +4,23 @@ The data.ifrc.org client injects ``EmbedCode`` as HTML. That string is the same
 iframe the admin Copy button builds. One title and one description are copied
 into every language field, because Embed Content is not translated.
 
-``type=UNIFIED-PLANNING``, ``type=OVERVIEW-INTERNATIONAL``, and
-``type=GLOBAL-INITIATIVES`` are the active rows whose page slot is Unified
-Planning, International Overview, or Global Initiatives, in sort order.
-Category is ignored, so an Analysis embed stays off those pages until the slot
-is set. OCAC and BOCA are not in this table.
+The FDRS frontend asks for five types (:data:`FRONTEND_EMBEDS`). For each one,
+FDRS Tools → Embeds chooses where the page comes from (``fdrs_endpoint_source``):
+
+* **Databank**: the active Embed Content rows whose page slot matches, in sort
+  order. Category is ignored. A type switched to Databank with no active row
+  falls back to the original API, so a page never goes blank by accident.
+* **Original API**: the request is forwarded to the original data API.
+
+``default_source`` is what a type uses until someone chooses. The three older
+types default to Databank. ``OCAC`` and ``BOCA`` default to the original API,
+so creating an embed does not change the website until it is switched.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from html import escape
 from typing import Any
 from urllib.parse import urljoin
@@ -22,19 +29,95 @@ from flask import has_request_context, request
 
 from app.models import EmbedContent
 
+EMBED_SOURCE_DATABANK = "databank"
+EMBED_SOURCE_ORIGINAL = "original"
+
+
+@dataclass(frozen=True)
+class FrontendEmbed:
+    """One ``type`` value the FDRS frontend sends to ``/api/embeddedcontent``."""
+
+    embed_type: str
+    page_slot: str
+    label: str
+    summary: str
+    category: str
+    default_source: str = EMBED_SOURCE_DATABANK
+    # The original API answers these with one JSON object, not a list.
+    single: bool = False
+
+
+FRONTEND_EMBEDS: tuple[FrontendEmbed, ...] = (
+    FrontendEmbed(
+        "UNIFIED-PLANNING",
+        "unified_planning",
+        "Unified Planning",
+        "Dashboards on the Unified Planning page.",
+        "analysis",
+    ),
+    FrontendEmbed(
+        "OVERVIEW-INTERNATIONAL",
+        "overview_international",
+        "International Overview",
+        "Dashboards on the international overview page.",
+        "other",
+    ),
+    FrontendEmbed(
+        "GLOBAL-INITIATIVES",
+        "global_initiatives",
+        "Global Initiatives",
+        "Dashboards on the Global Initiatives page.",
+        "global_initiative",
+    ),
+    FrontendEmbed(
+        "OCAC",
+        "ocac",
+        "OCAC",
+        "Organisational Capacity Assessment and Certification dashboard.",
+        "other",
+        EMBED_SOURCE_ORIGINAL,
+        single=True,
+    ),
+    FrontendEmbed(
+        "BOCA",
+        "boca",
+        "BOCA",
+        "Branch Organisational Capacity Assessment dashboard.",
+        "other",
+        EMBED_SOURCE_ORIGINAL,
+        single=True,
+    ),
+)
+
 # Legacy ``type`` values the FDRS dashboard pages send.
-EMBED_TYPE_TO_PAGE_SLOT = {
-    "UNIFIED-PLANNING": "unified_planning",
-    "OVERVIEW-INTERNATIONAL": "overview_international",
-    "GLOBAL-INITIATIVES": "global_initiatives",
-}
+EMBED_TYPE_TO_PAGE_SLOT = {item.embed_type: item.page_slot for item in FRONTEND_EMBEDS}
+_BY_TYPE = {item.embed_type: item for item in FRONTEND_EMBEDS}
 
 _TABLEAU_EMBEDDED = re.compile(r"[:?&]embed\s*=\s*y", re.IGNORECASE)
+
+
+def frontend_embed(embed_type: str) -> FrontendEmbed | None:
+    return _BY_TYPE.get((embed_type or "").strip().upper())
 
 
 def serves_embed_type(embed_type: str) -> bool:
     key = (embed_type or "").strip().upper()
     return key in EMBED_TYPE_TO_PAGE_SLOT
+
+
+def legacy_payload(embed_type: str) -> list[dict[str, Any]] | dict[str, Any] | None:
+    """What ``/api/embeddedcontent`` answers for one page, in the original API's shape.
+
+    A list for the dashboard pages, one object (the first active row) for OCAC
+    and BOCA. ``None`` when the page has no active row.
+    """
+    rows = legacy_embeds(embed_type)
+    if not rows:
+        return None
+    spec = frontend_embed(embed_type)
+    if spec is not None and spec.single:
+        return {**rows[0], "Type": spec.embed_type}
+    return rows
 
 
 def legacy_embeds(embed_type: str) -> list[dict[str, Any]]:

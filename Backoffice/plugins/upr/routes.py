@@ -1299,40 +1299,6 @@ def support_coverage_embed():
     )
 
 
-@bp.route("/upr/support-overview", methods=["GET"])
-@rate_limit(requests_per_minute=60, key_func=lambda: f"upr_support_overview:{get_client_ip()}")
-def support_overview_embed():
-    """Frameable page with the support map above the funding rankings."""
-    from plugins.upr.analysis.analysis_labels import analysis_labels, analysis_ui_labels
-
-    _support_flow_public()
-    year = (request.args.get("year") or "").strip()
-    pns = (request.args.get("pns") or "").strip().upper()
-    recipient = (request.args.get("recipient") or "").strip().upper()
-    if (request.args.get("format") or "").strip().lower() == "powerbi":
-        page = url_for(
-            "upr.support_overview_embed",
-            _external=True,
-            **{key: value for key, value in (("year", year), ("pns", pns), ("recipient", recipient)) if value},
-        )
-        body = (
-            "<!-- Power BI HTML visual: support map with bilateral funding rankings below. -->"
-            '<iframe title="Network Bilateral Support and funding" '
-            f'src="{escape(page)}" '
-            'sandbox="allow-scripts allow-same-origin allow-popups" '
-            'style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;"></iframe>'
-        )
-        return Response(body, mimetype="text/html; charset=utf-8")
-    return render_template(
-        "plugins/upr/support_overview_embed.html",
-        L=analysis_labels(),
-        ui=analysis_ui_labels(),
-        year=year,
-        pns=pns,
-        recipient=recipient,
-    )
-
-
 @bp.route("/upr/support-flow/data", methods=["GET"])
 @rate_limit(requests_per_minute=60, key_func=lambda: f"upr_support_flow_data:{get_client_ip()}")
 def support_flow_data():

@@ -38,7 +38,6 @@ INTENTIONALLY_UNGUARDED = {
     ("upr/routes.py", "support_flow_embed"),
     ("upr/routes.py", "support_funding_embed"),
     ("upr/routes.py", "support_coverage_embed"),
-    ("upr/routes.py", "support_overview_embed"),
     ("upr/routes.py", "support_flow_data"),
     ("upr/routes.py", "support_flow_tile"),
     ("upr/documents/documents_gallery.py", "upr_documents_gallery"),

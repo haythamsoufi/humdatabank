@@ -808,26 +808,8 @@
     max-height: 28rem;
 }
 
-.upri-combined-body {
-    height: auto;
-    min-height: 100%;
-}
-
-.upri-combined-body .upri-flow-embed {
-    min-height: 0;
-    padding-bottom: 0;
-}
-
 .upri-flow-funding {
     margin-top: 1.25rem;
-}
-
-.upri-combined-funding {
-    margin: 1.25rem 0.75rem 0.75rem;
-    padding: 0.9rem 1rem 1.1rem;
-    background: #fff;
-    border: 1px solid #e5e7eb;
-    border-radius: 0.5rem;
 }
 
 .upri-combined__heading {
@@ -1035,7 +1017,6 @@
 
 .upri-coverage [hidden] { display: none !important; }
 
-.upri-combined-coverage,
 .upri-flow-coverage {
     margin-top: 1.25rem;
     padding: 0.9rem 1rem 1.1rem;
@@ -1044,7 +1025,6 @@
     border-radius: 0.5rem;
 }
 
-.upri-combined-coverage .upri-coverage,
 .upri-flow-coverage .upri-coverage {
     margin-top: 0;
 }

@@ -39,6 +39,7 @@ def manage_embed_content():
             items=items,
             categories=category_list,
             embed_visuals=embed_visuals,
+            page_slot_labels=PAGE_SLOTS,
             title="Embed Content",
         )
     except Exception as e:

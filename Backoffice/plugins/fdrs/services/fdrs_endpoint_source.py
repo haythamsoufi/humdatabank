@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 PLUGIN_ID = "fdrs"
 SECTION = "public_endpoint_source"
+EMBED_SECTION = "public_embed_source"
 SOURCE_DATABANK = "databank"
 SOURCE_ORIGINAL = "original"
 _SOURCES = frozenset({SOURCE_DATABANK, SOURCE_ORIGINAL})
@@ -112,8 +113,9 @@ PUBLIC_ENDPOINTS: tuple[PublicEndpoint, ...] = (
         "/api/embeddedcontent",
         ("GET",),
         "Embedded content",
-        "Databank serves unified planning, the international overview, and global initiatives. "
-        "Other types always use the original API. Choosing Original API sends every type upstream.",
+        "Databank can serve unified planning, the international overview, global initiatives, OCAC, and BOCA. "
+        "The Embeds tab picks Databank or the original API for each of those pages. "
+        "Other types always use the original API. Choosing Original API here sends every type upstream.",
     ),
     PublicEndpoint(
         "smarttran",
@@ -235,15 +237,15 @@ def original_endpoint_paths() -> list[str]:
     ]
 
 
-def _write_section(section: dict[str, str]) -> bool:
+def _write_section(section: dict[str, str], key: str = SECTION) -> bool:
     try:
         row = PluginData.query.filter_by(plugin_id=PLUGIN_ID).with_for_update().first()
         if row is None:
-            row = PluginData(plugin_id=PLUGIN_ID, data={SECTION: dict(section)})
+            row = PluginData(plugin_id=PLUGIN_ID, data={key: dict(section)})
             db.session.add(row)
         else:
             data = copy.deepcopy(row.data) if isinstance(row.data, dict) else {}
-            data[SECTION] = dict(section)
+            data[key] = dict(section)
             row.data = data
             flag_modified(row, "data")
         db.session.commit()
@@ -277,6 +279,52 @@ def save_endpoint_sources(choices: Mapping[str, str]) -> str | None:
             section[endpoint.id] = value
     if not _write_section(section):
         return "Could not save endpoint sources."
+    return None
+
+
+def _stored_embed_sources() -> dict[str, str]:
+    """Per-page choices for ``/api/embeddedcontent``, keyed by upper-case ``type``."""
+    if not has_app_context():
+        return {}
+    row = PluginData.query.filter_by(plugin_id=PLUGIN_ID).first()
+    if row is None or not isinstance(row.data, dict):
+        return {}
+    raw = row.data.get(EMBED_SECTION)
+    if not isinstance(raw, dict):
+        return {}
+    return {key: value for key, value in raw.items() if value in _SOURCES}
+
+
+def embed_type_source(embed_type: str) -> str:
+    """Chosen source for one ``/api/embeddedcontent`` type (stored, else its default).
+
+    The whole-endpoint switch above still wins: when ``embeddedcontent`` is on the
+    original API, callers never reach this.
+    """
+    from plugins.fdrs.services.fdrs_public_embeds import frontend_embed
+
+    spec = frontend_embed(embed_type)
+    if spec is None:
+        return SOURCE_ORIGINAL
+    return _stored_embed_sources().get(spec.embed_type, spec.default_source)
+
+
+def save_embed_type_source(embed_type: str, source: str) -> str | None:
+    """Store the source for one type. Defaults are not stored. Returns an error or None."""
+    from plugins.fdrs.services.fdrs_public_embeds import frontend_embed
+
+    spec = frontend_embed(embed_type)
+    if spec is None:
+        return "Unknown page."
+    if source not in _SOURCES:
+        return "Choose Databank or the original API."
+    section = _stored_embed_sources()
+    if source == spec.default_source:
+        section.pop(spec.embed_type, None)
+    else:
+        section[spec.embed_type] = source
+    if not _write_section(section, EMBED_SECTION):
+        return "Could not save the source."
     return None
 
 

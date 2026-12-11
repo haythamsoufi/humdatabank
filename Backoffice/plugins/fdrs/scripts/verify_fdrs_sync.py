@@ -382,7 +382,7 @@ def execute_verification(
             2.0,
             stage="fetch_fdrs",
         )
-        _fdrs_data, _disagg, _excl, snapshot_rows, _disability = build_fdrs_table(
+        snapshot_rows = build_fdrs_table(
             base_url=base_url,
             api_key=resolved_key,
             years=year_list,
@@ -393,7 +393,7 @@ def execute_verification(
             reported_import_states=reported_states,
             include_imputed=not skip_imputed,
             progress_cb=_on_fetch,
-        )
+        )[3]
     else:
         snapshot_rows = list(snapshot_rows)
         logger.info("Verifying the FDRS snapshot from this sync (%d rows)...", len(snapshot_rows))

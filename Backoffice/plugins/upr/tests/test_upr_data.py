@@ -241,7 +241,7 @@ def test_master_scalar_attaches_breakdown_json():
     }
 
 
-def test_other_indicator_yes_becomes_one_and_no_is_dropped():
+def test_other_indicator_yes_no_keeps_text_and_number():
     yes = dynamic_facts(
         _PLACE,
         indicator="A custom indicator.",
@@ -267,11 +267,62 @@ def test_other_indicator_yes_becomes_one_and_no_is_dropped():
         slot=None,
     )
     assert yes[0]["Section"] == "Other indicators"
-    assert yes[0]["Value"] == 1
+    assert yes[0]["Value"] == "Yes"
+    assert yes[0]["ValueNum"] == 1
     assert yes[0]["SP/EF"] == "Cross-cutting"
     assert yes[0]["Indicator"] == "A custom indicator"
-    assert no == []
+    assert no[0]["Value"] == "No"
+    assert no[0]["ValueNum"] == 0
     assert spef_label("CC1") == "Cross-cutting"
+
+
+def test_core_yes_no_indicator_value_is_yes_or_no():
+    """Fixed-form yes/no answers are stored as 'yes'/'no', not numbers."""
+    item = _item(
+        id=1395,
+        item_type="yesno",
+        data_type="yesno",
+        label="National Society has conducted migration and displacement needs assessment",
+        section_name="Resilience - Migration and displacement",
+        bank_id=1126,
+        bank_name="National Society has conducted migration and displacement needs assessment",
+        bank_area="SP4",
+    )
+    legacy = _item(
+        id=1395,
+        item_type="indicator",
+        data_type="yesno",
+        bank_id=1126,
+        bank_name="National Society has conducted migration and displacement needs assessment",
+        bank_area="SP4",
+    )
+    yes = facts_for_item(item, "core", _PLACE, value="yes", disagg=None)
+    no = facts_for_item(item, "core", _PLACE, value="no", disagg=None)
+    legacy_yes = facts_for_item(legacy, "core", _PLACE, value="Yes", disagg=None)
+    numeric = facts_for_item(_item(item_type="number", data_type="number"), "core", _PLACE, value="yes", disagg=None)
+
+    assert len(yes) == 1
+    assert yes[0]["Value"] == "Yes"
+    assert yes[0]["ValueNum"] == 1
+    assert yes[0]["Indicator ID"] == 1126
+    assert yes[0]["Indicator"] == "National Society has conducted migration and displacement needs assessment"
+    assert yes[0]["SP/EF"] == "SP4"
+    assert yes[0]["Section"] == "Core indicators"
+    assert no[0]["Value"] == "No"
+    assert no[0]["ValueNum"] == 0
+    assert legacy_yes[0]["Value"] == "Yes"
+    assert legacy_yes[0]["ValueNum"] == 1
+    assert numeric == []
+
+    master = master_rows_for_item(item, "core", _PLACE, value="yes", disagg=None)
+    assert len(master) == 1
+    assert master[0]["Value"] == "Yes"
+    assert master[0]["ValueNum"] == 1
+    assert master[0]["indicatorId"] == 1126
+    assert master[0]["Area"] == "SP4"
+    master_no = master_rows_for_item(item, "core", _PLACE, value="no", disagg=None)
+    assert master_no[0]["Value"] == "No"
+    assert master_no[0]["ValueNum"] == 0
 
 
 def test_emergency_dynamic_uses_appeal_code_not_section_order_guess():

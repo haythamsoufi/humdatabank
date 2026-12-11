@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-_CACHE_GENERATION = "v11"  # Year New Total renamed to Total FR (SPRM)
+_CACHE_GENERATION = "v13"  # Yes/no Value is Yes/No; ValueNum is 1/0
 _CACHE_KEY_PREFIX = "humdb:upr-api"
 _CACHE_TTL_SECONDS = 60 * 60
 _MEMORY_MAX_ENTRIES = 8

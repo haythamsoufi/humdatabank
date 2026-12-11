@@ -32,7 +32,12 @@ from app.models.forms import (
     RepeatGroupInstance,
 )
 from app.models.indicator_bank import IndicatorBank
-from app.models.item_types import family as item_family, widget_family_of
+from app.models.item_types import (
+    bank_type_to_item_type,
+    data_type_of,
+    family as item_family,
+    widget_family_of,
+)
 from app.models.organization import NationalSociety
 from plugins.upr.dashboards.catalog import (
     AREA_LABELS,
@@ -234,6 +239,18 @@ class ItemView:
     bank_id: int | None
     bank_name: str | None
     bank_area: str | None
+    data_type: str | None = None
+
+
+_YES_NO_DATA_TYPES = frozenset({"yesno", "yes/no", "yes_no", "yes-no", "boolean", "bool"})
+
+
+def is_yes_no_item(item: ItemView) -> bool:
+    """True when the answer is yes/no. ``Value`` is Yes/No and ``ValueNum`` is 1/0."""
+    for raw in (item.data_type, item.item_type):
+        if (raw or "").strip().lower() in _YES_NO_DATA_TYPES:
+            return True
+    return False
 
 
 def is_indicator_item(item: ItemView) -> bool:
@@ -540,8 +557,30 @@ def _is_yes_no(value: Any) -> bool:
 
 def _yes_no_number(value: Any) -> float | None:
     if _is_yes_no(value):
-        return 1.0 if value.strip().lower() == "yes" else None
+        return 1.0 if value.strip().lower() == "yes" else 0.0
     return to_number(value)
+
+
+def _contains_yes_no(value: Any, disagg: Any) -> bool:
+    if _is_yes_no(value):
+        return True
+    for raw in _disagg_values(disagg).values():
+        if isinstance(raw, dict):
+            if any(_is_yes_no(child) for child in raw.values()):
+                return True
+        elif _is_yes_no(raw):
+            return True
+    return False
+
+
+def _stamp_yes_no_value(row: dict[str, Any], number: float) -> None:
+    """Yes/No text in ``Value``, 1 or 0 in ``ValueNum``. Other amounts stay numeric."""
+    if number == 1:
+        row["Value"] = "Yes"
+        row["ValueNum"] = 1
+    elif number == 0:
+        row["Value"] = "No"
+        row["ValueNum"] = 0
 
 
 def _disagg_values(disagg: Any) -> dict[str, Any]:
@@ -754,9 +793,11 @@ def measure_facts(
     data_not_available: bool,
     not_applicable: bool,
     yes_no: bool = False,
+    yes_no_field: bool = False,
     ea_code: str | None = None,
 ) -> list[dict[str, Any]]:
     points = list(iter_measure_points(value, disagg, yes_no=yes_no))
+    as_yes_no = yes_no_field or (yes_no and _contains_yes_no(value, disagg))
     status = availability_label(data_not_available=data_not_available, not_applicable=not_applicable)
     if not points:
         if status == "Applicable":
@@ -791,6 +832,8 @@ def measure_facts(
             }
         )
         rows.append(_with_value(row, number))
+        if as_yes_no:
+            _stamp_yes_no_value(rows[-1], number)
     return rows
 
 
@@ -838,6 +881,8 @@ def facts_for_item(
             disagg=None if _disagg_mode(disagg) == "matrix" else disagg,
             data_not_available=data_not_available,
             not_applicable=not_applicable,
+            yes_no=is_yes_no_item(item),
+            yes_no_field=is_yes_no_item(item),
         )
     if item.bank_id is not None:
         bank_id = int(item.bank_id)
@@ -1504,7 +1549,8 @@ def master_rows_for_item(
             country_by_id=country_by_id or {},
         )
     measure_disagg = None if _disagg_mode(disagg) == "matrix" else disagg
-    total = _master_total(value, measure_disagg)
+    yes_no = is_yes_no_item(item)
+    total = _master_total(value, measure_disagg, yes_no=yes_no)
     status = availability_label(data_not_available=data_not_available, not_applicable=not_applicable)
     if total is None and status == "Applicable":
         return []
@@ -1515,7 +1561,7 @@ def master_rows_for_item(
             "Section": section,
             "Area": area,
             "Attribute": "Total",
-            "Breakdown": breakdown_from_disagg(value, measure_disagg),
+            "Breakdown": breakdown_from_disagg(value, measure_disagg, yes_no=yes_no),
             "Indicator": "Expenditure" if role == "expenditure" else indicator_name(item),
             "indicatorId": _sheet_indicator_id(item, "Expenditure" if role == "expenditure" else indicator_name(item)),
             "Applicable/Data not available": status,
@@ -1528,7 +1574,10 @@ def master_rows_for_item(
     )
     if total is None:
         return [row]
-    return [_put_master_amount(row, total, funding=role == "expenditure")]
+    written = _put_master_amount(row, total, funding=role == "expenditure")
+    if yes_no:
+        _stamp_yes_no_value(written, total)
+    return [written]
 
 
 def _master_scalar_section(item: ItemView, role: str) -> tuple[str, str]:
@@ -1951,7 +2000,10 @@ def master_dynamic_rows(
     )
     if total is None:
         return [row]
-    return [_put_master_amount(row, total, funding=False)]
+    written = _put_master_amount(row, total, funding=False)
+    if _contains_yes_no(value, disagg):
+        _stamp_yes_no_value(written, total)
+    return [written]
 
 
 def master_comment_row(place: dict[str, Any], item: ItemView, text: str) -> dict[str, Any]:
@@ -2650,6 +2702,22 @@ def _load_form_data(aes_ids: list[int]) -> list[_Entry]:
     return found
 
 
+def _stored_data_type(item: FormItem, bank: Any) -> str | None:
+    """Field data type, including legacy ``item_type='indicator'`` rows and the bank type."""
+    data_type = data_type_of(item.item_type, item.type)
+    if data_type:
+        return data_type
+    for raw in (
+        getattr(bank, "type", None) if bank is not None else None,
+        item.type,
+        item.item_type,
+    ):
+        mapped = bank_type_to_item_type(raw)
+        if mapped:
+            return mapped
+    return None
+
+
 def _load_items(item_ids: set[int]) -> dict[int, ItemView]:
     if not item_ids:
         return {}
@@ -2672,6 +2740,7 @@ def _load_items(item_ids: set[int]) -> dict[int, ItemView]:
                 bank_id=item.indicator_bank_id,
                 bank_name=(bank.name if bank else None),
                 bank_area=(bank.area if bank else None),
+                data_type=_stored_data_type(item, bank),
             )
     return views
 

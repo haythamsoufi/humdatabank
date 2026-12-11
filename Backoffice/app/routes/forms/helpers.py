@@ -601,8 +601,11 @@ def calculate_section_completion_status(
 
 def build_submitted_documents_dict(assignment_entity_status_id):
     """Build the field_value-keyed submitted-documents map used by section status logic."""
+    # The entry form is rendered with ``stream_template``: the ORM session is gone by the
+    # time Jinja iterates, so the uploader shown on each document card must be loaded here.
     submitted_docs = (
-        SubmittedDocument.query.filter_by(assignment_entity_status_id=assignment_entity_status_id)
+        SubmittedDocument.query.options(joinedload(SubmittedDocument.uploaded_by_user))
+        .filter_by(assignment_entity_status_id=assignment_entity_status_id)
         .order_by(SubmittedDocument.uploaded_at.desc())
         .all()
     )

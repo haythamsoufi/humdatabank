@@ -928,7 +928,16 @@ def azure_callback():
         _state_param = request.values.get("state")
         if _state_param:
             _peek = consume_b2c_state(_state_param, request.cookies.get(B2C_BIND_COOKIE))
-            if _peek.ok and _peek.mobile:
+            # SECURITY: the hand-off issues a code for the *current web user*, so the state
+            # must be bound to this browser. An unbound mobile state (one an attacker can
+            # create for themselves via /login/azure) must never mint a code for someone
+            # else's session.
+            if _peek.ok and _peek.mobile and not _peek.bound:
+                current_app.logger.warning(
+                    "SECURITY: mobile OAuth hand-off refused for authenticated user %s: state not bound to this browser",
+                    current_user.id,
+                )
+            if _peek.ok and _peek.mobile and _peek.bound:
                 try:
                     return _mobile_oauth_redirect(
                         current_user, session.get('session_id'), _peek.app_code_challenge,
@@ -1036,8 +1045,21 @@ def azure_callback():
     # Claim names only: values (email, name, ...) are personal data and stay out of the logs.
     current_app.logger.debug("Azure B2C ID token claim names: %s", sorted(claims.keys()))
 
-    if claims.get("email_verified") in (False, "false", "False", 0):
-        current_app.logger.warning("SECURITY: Azure B2C login rejected: email_verified is false")
+    _email_verified = claims.get("email_verified")
+    _verified_true = _email_verified is True or (
+        isinstance(_email_verified, str) and _email_verified.strip().lower() == "true"
+    )
+    _verified_false = _email_verified in (False, 0) or (
+        isinstance(_email_verified, str) and _email_verified.strip().lower() == "false"
+    )
+    _require_verified = current_app.config.get("AZURE_B2C_REQUIRE_EMAIL_VERIFIED", False)
+    if isinstance(_require_verified, str):
+        _require_verified = _require_verified.strip().lower() in {"1", "true", "yes", "on"}
+    if _verified_false or (_require_verified and not _verified_true):
+        current_app.logger.warning(
+            "SECURITY: Azure B2C login rejected: email_verified is %s",
+            "false" if _verified_false else "missing (AZURE_B2C_REQUIRE_EMAIL_VERIFIED is on)",
+        )
         flash(_("Your email address has not been verified."), "danger")
         return redirect(url_for("auth.login"))
 
@@ -1181,8 +1203,21 @@ def azure_callback():
         session.pop('b2c_nonce', None)
         return redirect(url_for("auth.login"))
 
+    # SECURITY (login CSRF): a mobile state may legitimately arrive without the browser-binding
+    # cookie (Android WebViews drop it), so the browser finishing the flow is not proven to be
+    # the one that started it. The app's PKCE code is what binds that hand-off to the device,
+    # so for such a callback we never attach the signed-in identity to this browser's cookie
+    # session: an attacker feeding a victim their own callback URL must not leave the victim
+    # browsing as the attacker.
+    _attach_web_session = not (_mobile_oauth and not state_result.bound)
+    if not _attach_web_session:
+        current_app.logger.info(
+            "Azure B2C mobile callback without browser binding: issuing app hand-off only, no web session"
+        )
+
     # Prevent session fixation: clear pre-auth session data before binding user
-    session.clear()
+    if _attach_web_session:
+        session.clear()
 
     from app.services.platform.oauth_callback_guard import resolve_azure_b2c_login_session
 
@@ -1193,10 +1228,11 @@ def azure_callback():
         browser=client_info.get('browser'),
         device_type=client_info.get('device_type'),
     )
-    session['session_id'] = session_id
-    session['session_start'] = utcnow().isoformat()
-    session['last_activity'] = utcnow().isoformat()
-    session.permanent = True
+    if _attach_web_session:
+        session['session_id'] = session_id
+        session['session_start'] = utcnow().isoformat()
+        session['last_activity'] = utcnow().isoformat()
+        session.permanent = True
     # Do not put the Azure ID token in the Flask cookie session. Browsers
     # silently drop cookies over ~4KB (common on mobile), which looks like
     # "Access denied. Please log in." on the next admin click.
@@ -1204,14 +1240,15 @@ def azure_callback():
         from app.utils.auth.session_persistence import store_oauth_logout_hint
         store_oauth_logout_hint(session_id, id_token)
 
-    login_user(user)
-    from app.i18n import seed_session_language_from_user
+    if _attach_web_session:
+        login_user(user)
+        from app.i18n import seed_session_language_from_user
 
-    seed_session_language_from_user(user)
+        seed_session_language_from_user(user)
 
-    # Flag incomplete profile so the dashboard shows a completion modal
-    if not (user.title and user.title.strip()):
-        session['prompt_profile_completion'] = True
+        # Flag incomplete profile so the dashboard shows a completion modal
+        if not (user.title and user.title.strip()):
+            session['prompt_profile_completion'] = True
 
     # Log successful login (skip analytics when callback was deduplicated)
     if created_new_session:
@@ -1249,6 +1286,10 @@ def azure_callback():
             return _mobile_oauth_redirect(user, session_id, _app_code_challenge)
         except Exception as e:
             current_app.logger.error("Mobile OAuth: hand-off failed: %s", e, exc_info=True)
+            if not _attach_web_session:
+                # No web session exists to fall back to; do not pretend the sign-in worked.
+                flash(_("Could not complete Azure sign-in."), "danger")
+                return redirect(url_for("auth.login"))
             # Fall through to normal web redirect as a best-effort fallback
 
     # Keep the established server-side redirect flow. A 200 "Signing you in"
@@ -1259,6 +1300,15 @@ def azure_callback():
 @bp.route("/logout")
 @login_required # Ensure user is logged in before logging out
 def logout():
+    # SECURITY (logout CSRF): this is a GET, and SameSite=Lax still sends the session cookie
+    # on cross-site top-level navigations, so any page could log a user out with a link or
+    # redirect. Browsers label such requests ``Sec-Fetch-Site: cross-site``; refuse those.
+    # Same-origin clicks, typed URLs and bookmarks (``same-origin`` / ``none``) and clients
+    # that send no header are unaffected.
+    if (request.headers.get('Sec-Fetch-Site') or '').strip().lower() == 'cross-site':
+        current_app.logger.warning("SECURITY: cross-site logout request ignored for user %s", current_user.id)
+        return redirect(url_for("main.dashboard"))
+
     # Calculate session duration
     session_duration = None
     _sid = session.get('session_id')
@@ -1704,7 +1754,25 @@ def reset_password(token):
                 flash(error, 'warning')
             return render_template('auth/reset_password.html', form=form, title='Reset Password')
 
-        user.set_password(form.password.data)
+        # Claim the token and change the password in ONE transaction: both persist together or
+        # neither does. The claim is an atomic "unused -> used" update, so a concurrent second
+        # submission of the same link loses the race instead of also resetting the password.
+        # (Previously a failure to mark the token rolled the password change back while the
+        # user was still told the reset succeeded.)
+        try:
+            claimed = PasswordResetToken.claim_for_use(reset_token.id)
+            if claimed:
+                user.set_password(form.password.data)
+                db.session.flush()
+        except Exception as e:
+            current_app.logger.error("Password reset failed to persist: %s", e, exc_info=True)
+            request_transaction_rollback()
+            flash(_('We could not reset your password at this time. Please request a new link and try again.'), 'danger')
+            return render_template('auth/reset_password.html', form=form, title='Reset Password')
+        if not claimed:
+            request_transaction_rollback()
+            flash(_('This reset link is invalid or has expired.'), 'warning')
+            return redirect(url_for('auth.forgot_password'))
 
         # A reset usually follows a suspected compromise: end every other web session and
         # revoke every mobile refresh-token family, so the old credentials stop working
@@ -1717,22 +1785,6 @@ def reset_password(token):
                 "SECURITY: could not revoke existing sessions after password reset for user %s",
                 user.id, exc_info=True,
             )
-
-        # Mark token as used
-        try:
-            reset_token.mark_as_used()
-            db.session.flush()
-        except Exception as e:
-            current_app.logger.error(f"Failed to mark password reset token as used: {e}", exc_info=True)
-            request_transaction_rollback()
-            # Try again with explicit commit
-            try:
-                reset_token.is_used = True
-                reset_token.used_at = utcnow()
-                db.session.flush()
-            except Exception as e:
-                current_app.logger.debug("Fallback reset token mark failed: %s", e)
-                request_transaction_rollback()
 
         with suppress(Exception):
             log_user_activity_for_user(

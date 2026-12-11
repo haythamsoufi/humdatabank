@@ -76,6 +76,21 @@ class PasswordResetToken(db.Model):
         self.used_at = utcnow()
         db.session.commit()
 
+    @staticmethod
+    def claim_for_use(token_id: int) -> bool:
+        """Atomically mark an unused, unrevoked token as used, without committing.
+
+        Returns True for exactly one caller: a concurrent second submission of the same link
+        matches no row and gets False. The change is only flushed with the caller's
+        transaction, so it commits or rolls back together with the password change.
+        """
+        updated = (
+            PasswordResetToken.query
+            .filter_by(id=token_id, is_used=False, is_revoked=False)
+            .update({'is_used': True, 'used_at': utcnow()}, synchronize_session=False)
+        )
+        return updated == 1
+
     def revoke(self):
         """Revoke token (e.g., when new reset requested)."""
         self.is_revoked = True

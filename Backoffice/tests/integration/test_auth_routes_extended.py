@@ -250,6 +250,28 @@ class TestAccountSettingsAndDevices:
 
 @pytest.mark.integration
 class TestLogoutExtended:
+    def test_cross_site_logout_is_ignored(self, logged_in_client):
+        """SECURITY: a link/redirect from another site must not be able to log the user out."""
+        with patch('app.routes.auth.log_logout') as log_logout, \
+             patch('app.routes.auth.logout_user') as logout_user_mock:
+            resp = logged_in_client.get(
+                '/logout', headers={'Sec-Fetch-Site': 'cross-site'}, follow_redirects=False,
+            )
+        assert resp.status_code in (301, 302, 303, 307, 308)
+        log_logout.assert_not_called()
+        logout_user_mock.assert_not_called()
+
+    @pytest.mark.parametrize('site', ['same-origin', 'same-site', 'none'])
+    def test_same_origin_and_user_initiated_logout_still_works(self, logged_in_client, site):
+        with patch('app.routes.auth.log_user_activity'), \
+             patch('app.routes.auth.log_logout') as log_logout, \
+             patch('app.routes.auth._b2c_get_required_config', return_value=None):
+            resp = logged_in_client.get(
+                '/logout', headers={'Sec-Fetch-Site': site}, follow_redirects=False,
+            )
+        assert resp.status_code in (301, 302, 303, 307, 308)
+        log_logout.assert_called_once()
+
     def test_logout_with_session_duration(self, logged_in_client, app):
         with logged_in_client.session_transaction() as sess:
             sess['session_start'] = '2020-01-01T00:00:00+00:00'

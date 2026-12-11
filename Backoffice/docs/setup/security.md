@@ -75,6 +75,10 @@ Refresh tokens carry `jti` and a family id and are **single use**. Presenting an
 
 The deep link no longer contains tokens. The app sends a PKCE `code_challenge` (`app_code_challenge`, S256) to `/login/azure`; the callback redirects to `humdatabank://oauth-success?code=...`; the app redeems `POST /api/mobile/v1/auth/oauth/exchange {code, code_verifier}` and receives the token pair in the response body. Codes are single use, expire after `MOBILE_OAUTH_CODE_TTL_SECONDS` (60), are stored hashed, and are bound to the challenge. Errors are returned as `humdatabank://oauth-error?error=invalid_request|app_update_required|temporarily_unavailable`.
 
+The mobile `state` may arrive without the `b2c_bind` browser cookie (Android WebViews drop it), so an unbound mobile callback is treated as app-only: the one-time code is issued, but **no web session is created in that browser**, and an already-signed-in browser is only given a code when the cookie matches. Otherwise an attacker could feed a victim a callback URL for the attacker's own sign-in (login CSRF) or obtain a code for the victim's session.
+
+`AZURE_B2C_REQUIRE_EMAIL_VERIFIED=true` additionally rejects ID tokens that lack `email_verified: true` (an explicit `false` is always rejected). It is off by default because B2C user flows usually do not emit the claim; enable it only for policies known to (for example, ones federating external identity providers).
+
 App builds that predate the code flow send no challenge; while `MOBILE_OAUTH_ALLOW_LEGACY_TOKEN_DEEP_LINK=true` (default, **deprecated**) they still receive tokens in the URL. Set it to `false` once the minimum supported app version sends the challenge.
 
 ### Abuse and enumeration controls
@@ -83,6 +87,8 @@ App builds that predate the code flow send no challenge; while `MOBILE_OAUTH_ALL
 - Mobile login returns the same generic error for unknown, wrong password and deactivated accounts (`MOBILE_REVEAL_DEACTIVATED_ACCOUNT=true` restores the specific message). Web login still shows the deactivated notice.
 - `POST /register` is limited to 5 per minute per IP (shared counter). An existing address gets the same neutral message as a new one (`REGISTRATION_REVEAL_EXISTING_EMAIL=true` restores the explicit message).
 - `GET /register/check-email` returns 404 unless `REGISTRATION_EMAIL_CHECK_ENABLED=true`.
+- Password reset claims the link with an atomic "unused → used" update in the same transaction as the password change, so a link works once even under concurrent submissions and a persistence failure is reported rather than shown as success.
+- `GET /logout` ignores requests the browser labels `Sec-Fetch-Site: cross-site`, so another site cannot log a user out with a link or redirect.
 - Auth, password-reset, register and mobile-auth limits use the shared counters above, so scaling out does not multiply the allowance.
 
 ### Development-only shortcuts

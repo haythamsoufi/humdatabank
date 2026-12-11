@@ -110,6 +110,32 @@ class TestPasswordResetToken:
             assert token.is_used is True
             assert token.used_at is not None
 
+    def test_claim_for_use_succeeds_exactly_once(self, db_session, app):
+        """The atomic claim lets only one submission of a reset link through."""
+        with app.app_context():
+            user = create_test_user(db_session)
+            token, _ = self._create_token(db_session, user)
+            assert PasswordResetToken.claim_for_use(token.id) is True
+            assert PasswordResetToken.claim_for_use(token.id) is False
+            db_session.refresh(token)
+            assert token.is_used is True and token.used_at is not None
+
+    def test_claim_for_use_rejects_revoked_token(self, db_session, app):
+        with app.app_context():
+            user = create_test_user(db_session)
+            token, _ = self._create_token(db_session, user, is_revoked=True)
+            assert PasswordResetToken.claim_for_use(token.id) is False
+
+    def test_claim_for_use_does_not_commit(self, db_session, app):
+        """It must roll back with the caller's transaction (the password change)."""
+        with app.app_context():
+            user = create_test_user(db_session)
+            token, _ = self._create_token(db_session, user)
+            token_id = token.id
+            assert PasswordResetToken.claim_for_use(token_id) is True
+            db_session.rollback()
+            assert PasswordResetToken.claim_for_use(token_id) is True
+
     def test_revoke(self, db_session, app):
         """Test revoke sets is_revoked=True and revoked_at timestamp."""
         with app.app_context():

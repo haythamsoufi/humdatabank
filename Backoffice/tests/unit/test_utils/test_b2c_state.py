@@ -79,6 +79,18 @@ def test_mobile_with_pkce_challenge_works_without_cookie(store):
     assert result.app_code_challenge == "c" * 43
 
 
+def test_bound_flag_reflects_whether_browser_cookie_matched(store):
+    state, bind = _create(mobile=True, app_cc="c" * 43)
+    assert consume_b2c_state(state, bind).bound is True
+
+    state, _bind = _create(mobile=True, app_cc="c" * 43)
+    unbound = consume_b2c_state(state, None)
+    assert unbound.ok and unbound.bound is False
+
+    web_state, web_bind = _create()
+    assert consume_b2c_state(web_state, web_bind).bound is True
+
+
 def test_mobile_with_cookie_must_still_match(store):
     state, _bind = _create(mobile=True, app_cc="c" * 43)
     assert consume_b2c_state(state, "wrong").reason == "browser_binding_mismatch"

@@ -53,6 +53,21 @@ def _signed_oauth_state(app, **overrides):
     return state
 
 
+def _bound_mobile_state(app):
+    """A real mobile state created like ``/login/azure`` does, bound to a browser cookie.
+
+    Returns ``(state, bind_secret)``; the test sets ``b2c_bind`` to ``bind_secret`` to play the
+    browser that started the flow.
+    """
+    from app.utils.auth.b2c_state import create_b2c_state
+
+    with app.app_context():
+        return create_b2c_state(
+            verifier='pkce-verifier-value', nonce='nonce-value', next_url=None,
+            mobile=True, app_code_challenge='c' * 43,
+        )
+
+
 @pytest.mark.unit
 class TestB2cConfigHelpers:
     def test_b2c_get_required_config_complete(self, app):
@@ -305,18 +320,143 @@ class TestAzureCallbackRoute:
         assert resp.status_code in (301, 302, 303, 307, 308)
 
     def test_callback_already_authenticated_mobile_deep_link(self, logged_in_client, app):
+        """A mobile state bound to *this* browser (cookie matches) still hands off a code."""
         from urllib.parse import quote
         from flask import redirect
+
         cfg = _b2c_config(app)
-        state = quote(_signed_oauth_state(app, mobile=True), safe='')
+        state, bind_secret = _bound_mobile_state(app)
+        logged_in_client.set_cookie('b2c_bind', bind_secret, path='/auth/azure/callback')
         with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
              patch('app.routes.auth._mobile_oauth_redirect', return_value=redirect('humdatabank://oauth-success')):
             resp = logged_in_client.get(
-                f'/auth/azure/callback?code=x&state={state}',
+                f'/auth/azure/callback?code=x&state={quote(state, safe="")}',
                 follow_redirects=False,
             )
         assert resp.status_code in (301, 302, 303, 307, 308)
         assert 'humdatabank' in (resp.headers.get('Location') or '')
+
+    def test_callback_already_authenticated_unbound_mobile_state_gets_no_code(self, logged_in_client, app):
+        """SECURITY: a mobile state an attacker created (no cookie in this browser) must not
+        mint a hand-off code for the signed-in user."""
+        from urllib.parse import quote
+
+        cfg = _b2c_config(app)
+        state = _signed_oauth_state(app, mobile=True, app_code_challenge='c' * 43)
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth._mobile_oauth_redirect') as handoff:
+            resp = logged_in_client.get(
+                f'/auth/azure/callback?code=x&state={quote(state, safe="")}',
+                follow_redirects=False,
+            )
+        handoff.assert_not_called()
+        assert 'humdatabank' not in (resp.headers.get('Location') or '')
+
+    def test_callback_already_authenticated_wrong_cookie_gets_no_code(self, logged_in_client, app):
+        from urllib.parse import quote
+
+        cfg = _b2c_config(app)
+        state, _bind = _bound_mobile_state(app)
+        logged_in_client.set_cookie('b2c_bind', 'attacker-cookie', path='/auth/azure/callback')
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth._mobile_oauth_redirect') as handoff:
+            logged_in_client.get(
+                f'/auth/azure/callback?code=x&state={quote(state, safe="")}',
+                follow_redirects=False,
+            )
+        handoff.assert_not_called()
+
+    def test_callback_unbound_mobile_does_not_log_the_browser_in(self, client, app, db_session):
+        """SECURITY (login CSRF): the app hand-off is issued, but the browser that opened the
+        callback URL is not signed in as the identity from that URL."""
+        cfg = _b2c_config(app)
+        state = _signed_oauth_state(app, mobile=True, app_code_challenge='c' * 43)
+        meta = {'token_endpoint': 'https://login.example.com/token'}
+        mock_post = MagicMock()
+        mock_post.json.return_value = {'id_token': 'id.jwt'}
+        mock_post.raise_for_status = MagicMock()
+
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth._b2c_metadata', return_value=meta), \
+             patch('app.routes.auth.requests.post', return_value=mock_post), \
+             patch('app.routes.auth._verify_and_decode_id_token', return_value={
+                 'email': 'csrf-victim-target@example.com', 'sub': 'attacker-sub',
+             }), \
+             patch('app.routes.auth.log_user_activity'), \
+             patch('app.routes.auth.start_user_session'), \
+             patch('app.routes.auth.log_login_attempt'), \
+             patch('app.routes.auth.login_user') as login_user_mock, \
+             patch('app.routes.auth._mobile_oauth_redirect') as handoff:
+            from flask import redirect
+            handoff.return_value = redirect('humdatabank://oauth-success?code=abc')
+            resp = client.get(
+                f'/auth/azure/callback?code=auth-code&state={state}',
+                follow_redirects=False,
+            )
+        assert 'humdatabank://oauth-success' in (resp.headers.get('Location') or '')
+        login_user_mock.assert_not_called()
+        with client.session_transaction() as sess:
+            assert 'session_id' not in sess
+            assert '_user_id' not in sess
+
+    def test_callback_bound_mobile_still_logs_the_browser_in(self, client, app, db_session):
+        cfg = _b2c_config(app)
+        state, bind_secret = _bound_mobile_state(app)
+        client.set_cookie('b2c_bind', bind_secret, path='/auth/azure/callback')
+        meta = {'token_endpoint': 'https://login.example.com/token'}
+        mock_post = MagicMock()
+        mock_post.json.return_value = {'id_token': 'id.jwt'}
+        mock_post.raise_for_status = MagicMock()
+
+        with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+             patch('app.routes.auth._b2c_metadata', return_value=meta), \
+             patch('app.routes.auth.requests.post', return_value=mock_post), \
+             patch('app.routes.auth._verify_and_decode_id_token', return_value={
+                 'email': 'bound-mobile@example.com', 'sub': 'bound-sub',
+             }), \
+             patch('app.routes.auth.log_user_activity'), \
+             patch('app.routes.auth.start_user_session'), \
+             patch('app.routes.auth.log_login_attempt'), \
+             patch('app.routes.auth.login_user') as login_user_mock, \
+             patch('app.routes.auth._mobile_oauth_redirect') as handoff:
+            from flask import redirect
+            handoff.return_value = redirect('humdatabank://oauth-success?code=abc')
+            client.get(f'/auth/azure/callback?code=auth-code&state={state}', follow_redirects=False)
+        login_user_mock.assert_called_once()
+
+    @pytest.mark.parametrize('claims, config, accepted', [
+        ({'email_verified': False}, {}, False),
+        ({'email_verified': 'false'}, {}, False),
+        ({}, {}, True),                                              # B2C usually omits the claim
+        ({'email_verified': True}, {}, True),
+        ({}, {'AZURE_B2C_REQUIRE_EMAIL_VERIFIED': True}, False),    # strict mode: missing = reject
+        ({'email_verified': 'true'}, {'AZURE_B2C_REQUIRE_EMAIL_VERIFIED': True}, True),
+        ({'email_verified': False}, {'AZURE_B2C_REQUIRE_EMAIL_VERIFIED': True}, False),
+    ])
+    def test_callback_email_verified_policy(self, client, app, db_session, claims, config, accepted):
+        cfg = _b2c_config(app)
+        state = _signed_oauth_state(app)
+        meta = {'token_endpoint': 'https://login.example.com/token'}
+        mock_post = MagicMock()
+        mock_post.json.return_value = {'id_token': 'id.jwt'}
+        mock_post.raise_for_status = MagicMock()
+        id_claims = {'email': 'verify-policy@example.com', 'sub': 'verify-sub', **claims}
+        old = {k: app.config.get(k) for k in config}
+        app.config.update(config)
+        try:
+            with patch('app.routes.auth._b2c_get_required_config', return_value=cfg), \
+                 patch('app.routes.auth._b2c_metadata', return_value=meta), \
+                 patch('app.routes.auth.requests.post', return_value=mock_post), \
+                 patch('app.routes.auth._verify_and_decode_id_token', return_value=id_claims), \
+                 patch('app.routes.auth.log_user_activity'), \
+                 patch('app.routes.auth.start_user_session'), \
+                 patch('app.routes.auth.log_login_attempt'), \
+                 patch('app.services.email.service.send_welcome_email'), \
+                 patch('app.routes.auth.login_user') as login_user_mock:
+                client.get(f'/auth/azure/callback?code=auth-code&state={state}', follow_redirects=False)
+        finally:
+            app.config.update(old)
+        assert login_user_mock.called is accepted
 
     def test_callback_metadata_fetch_failure(self, client, app):
         cfg = _b2c_config(app)

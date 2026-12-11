@@ -53,6 +53,11 @@ class B2CStateResult:
     next_url: Optional[str] = None
     mobile: bool = False
     app_code_challenge: Optional[str] = None
+    # True only when the callback presented the ``b2c_bind`` cookie and it matched this state,
+    # i.e. the browser finishing the sign-in is the browser that started it. Mobile records
+    # may validly be unbound (see module docstring); callers must not attach such a result
+    # to a browser session.
+    bound: bool = False
 
     @property
     def ok(self) -> bool:
@@ -142,4 +147,5 @@ def consume_b2c_state(state: Optional[str], bind_secret: Optional[str]) -> B2CSt
         next_url=record.get("next"),
         mobile=bool(record.get("mobile", False)),
         app_code_challenge=record.get("app_cc"),
+        bound=bool(bind_secret),
     )

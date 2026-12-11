@@ -536,6 +536,12 @@ class Config:
     # Azure AD B2C sign-in hardening (routes/auth.py, utils/auth/b2c_state.py).
     # false blocks just-in-time user creation at B2C login. Default true (the long-standing behaviour).
     AZURE_B2C_AUTO_PROVISION = _parse_flexible_bool(os.environ.get("AZURE_B2C_AUTO_PROVISION"), default=True)
+    # true: the ID token must carry ``email_verified`` = true. Default false because B2C user flows
+    # usually do not emit that claim at all (an explicit ``false`` is always rejected). Turn it on
+    # only when the policy is known to emit it, e.g. when federating with external identity providers.
+    AZURE_B2C_REQUIRE_EMAIL_VERIFIED = _parse_flexible_bool(
+        os.environ.get("AZURE_B2C_REQUIRE_EMAIL_VERIFIED"), default=False
+    )
     # Lifetime of the server-side B2C ``state`` record (consumer enforces a 30 s minimum).
     AZURE_B2C_STATE_TTL_SECONDS = _parse_int_env("AZURE_B2C_STATE_TTL_SECONDS", 600)
     # On/off switch (> 0 on, 0 off) for the short "session not revoked" cache (services/platform/user_analytics_service.py).

@@ -392,30 +392,68 @@ class TestResetPasswordEdgeCases:
                 reset_password("tok")
         mock_redirect.assert_called()
 
-    def test_reset_password_mark_token_as_used_fails_fallback(self, app, db_session):
+    def _run_reset(self, app, *, claim_side_effect=None, claim_return=True):
+        """Drive ``reset_password`` for a valid token; returns (flashes, rendered, redirected, user)."""
         from app.routes.auth import reset_password
-
-        with app.app_context():
-            create_test_user(db_session, email="reset-fallback@example.com")
 
         token_rec = MagicMock()
         token_rec.id = 1
-        token_rec.mark_as_used.side_effect = Exception("db error")
 
         mock_form = MagicMock()
         mock_form.validate_on_submit.return_value = True
         mock_form.password.data = "NewPass123!"
 
+        user = MagicMock()
+        user.email = "reset-claim@example.com"
+        user.name = "Reset User"
+        user.id = 42
+        user.password_hash = "x"
+
+        flashes = []
         with app.test_request_context("/reset-password/tok", method="POST"):
-            with patch("app.routes.auth._verify_reset_token", return_value=("reset-fallback@example.com", token_rec)), \
+            with patch("app.routes.auth._verify_reset_token", return_value=(user.email, token_rec)), \
+                 patch("app.services.UserService.get_by_email", return_value=user), \
                  patch("app.routes.auth.is_azure_b2c_configured", return_value=False), \
                  patch("app.routes.auth.ResetPasswordForm", return_value=mock_form), \
                  patch("app.routes.auth.validate_password_strength", return_value=(True, [])), \
+                 patch("app.routes.auth.PasswordResetToken.claim_for_use",
+                       side_effect=claim_side_effect, return_value=claim_return), \
                  patch("app.routes.auth.log_user_activity_for_user"), \
+                 patch("app.routes.auth.request_transaction_rollback") as rollback, \
+                 patch("app.routes.auth.db.session.flush"), \
+                 patch("app.services.platform.user_analytics_service.revoke_all_user_sessions"), \
+                 patch("app.routes.auth.flash", side_effect=lambda msg, cat="message": flashes.append((str(msg), cat))), \
+                 patch("app.routes.auth.render_template", return_value="rendered") as render, \
                  patch("app.routes.auth.redirect", side_effect=lambda loc: loc) as mock_redirect, \
-                 patch("app.routes.auth.url_for", return_value="/login"):
+                 patch("app.routes.auth.url_for", side_effect=lambda ep, **kw: "/" + ep):
                 reset_password("tok")
-        mock_redirect.assert_called()
+        return flashes, render, mock_redirect, user, rollback
+
+    def test_reset_password_success_claims_token_and_sets_password(self, app):
+        flashes, _render, mock_redirect, user, _rollback = self._run_reset(app)
+        user.set_password.assert_called_once_with("NewPass123!")
+        assert any(cat == "success" for _msg, cat in flashes)
+        mock_redirect.assert_called_with("/auth.login")
+
+    def test_reset_password_claim_failure_does_not_report_success(self, app):
+        """The token claim and the password change share one transaction: if persisting fails
+        the user must be told so (previously a rolled-back reset still flashed success)."""
+        flashes, render, mock_redirect, user, rollback = self._run_reset(
+            app, claim_side_effect=Exception("db error"),
+        )
+        assert not any(cat == "success" for _msg, cat in flashes)
+        assert any(cat == "danger" for _msg, cat in flashes)
+        rollback.assert_called()
+        render.assert_called()
+        mock_redirect.assert_not_called()
+
+    def test_reset_password_already_claimed_token_is_rejected(self, app):
+        """A concurrent second submission of the same link loses the atomic claim."""
+        flashes, _render, mock_redirect, user, rollback = self._run_reset(app, claim_return=False)
+        user.set_password.assert_not_called()
+        assert not any(cat == "success" for _msg, cat in flashes)
+        rollback.assert_called()
+        mock_redirect.assert_called_with("/auth.forgot_password")
 
 
 # =====================================================================

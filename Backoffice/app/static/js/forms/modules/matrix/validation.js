@@ -1,8 +1,14 @@
 /** Matrix validation helpers. */
 
 import { _t } from './shared.js';
-import { __readMatrixMaxDecimals, __rawValueHasNonZeroFraction, __syncWholeNumberViolationHighlight } from './formatting.js';
-import { __rowTotalManualEnabled, __rowTotalValidation, __updateRowTotalConflict, __storedRowTotalManualScalar } from './totals.js';
+import {
+    __readMatrixMaxDecimals, __rawValueHasNonZeroFraction, __syncWholeNumberViolationHighlight,
+    __cellValueToNumber, __parseMatrixCellKey,
+} from './formatting.js';
+import {
+    __rowTotalManualEnabled, __rowTotalValidation, __updateRowTotalConflict, __storedRowTotalManualScalar,
+    __columnTotalTarget, __columnTotalMismatch, __columnHasEntry, __isRowTotalCellKey,
+} from './totals.js';
 
 export const matrixValidationMixin = {
 /**
@@ -128,6 +134,20 @@ collectMatrixValidationErrors() {
             this.clearMatrixError(fieldId);
         }
 
+        this.columnTotalTargetProblems(fieldId).forEach((problem) => {
+            const msg = `${problem.label} ${_t('must add up to')} ${problem.target} (${_t('currently')} ${problem.total}).`;
+            this.showMatrixError(fieldId, msg);
+            let matrixLabel = '';
+            const labelEl = fieldId ? document.getElementById(`field-${fieldId}`) : null;
+            if (labelEl) matrixLabel = labelEl.textContent.replace(/\*/g, '').trim();
+            errors.push({
+                field: container.querySelector('input[data-cell-key]') || container,
+                container: formItemBlock || container,
+                message: matrixLabel ? `${matrixLabel}: ${msg}` : msg,
+                type: 'matrix_column_total',
+            });
+        });
+
         if (__rowTotalManualEnabled(matrix.config) && !this.validateRowTotalConflictsForMatrix(fieldId)) {
             const validation = __rowTotalValidation(matrix.config);
             const msg = validation === 'partial'
@@ -149,6 +169,41 @@ collectMatrixValidationErrors() {
     });
 
     return errors;
+},
+
+/**
+ * Columns with a ``total_must_equal`` rule whose entered values miss the target.
+ * Returns ``[{label, total, target}]``; empty when the matrix has no such rule or all pass.
+ */
+columnTotalTargetProblems(fieldId) {
+    const matrix = this.matrices.get(fieldId);
+    if (!matrix || !matrix.container.isConnected) return [];
+    const config = matrix.config || {};
+    const data = matrix.data || {};
+    const skipRows = new Set();
+    matrix.container.querySelectorAll('tr.matrix-data-row.matrix-row-filtered-out').forEach((row) => {
+        const id = row.getAttribute('data-row-id');
+        if (id) skipRows.add(String(id));
+    });
+    const trim = (n) => String(Math.round(n * 100) / 100);
+    const problems = [];
+    (config.columns || []).forEach((column) => {
+        const target = __columnTotalTarget(column);
+        if (target == null) return;
+        const name = column.name;
+        let total = 0;
+        Object.keys(data).forEach((key) => {
+            if (key.startsWith('_') || __isRowTotalCellKey(key)) return;
+            const parsed = __parseMatrixCellKey(key, config);
+            if (!parsed || parsed.columnName !== name || skipRows.has(String(parsed.rowId))) return;
+            total += __cellValueToNumber(data[key]);
+        });
+        if (!__columnTotalMismatch(total, target, __columnHasEntry(data, config, name, skipRows))) return;
+        const translations = column.name_translations;
+        const label = (translations && translations.en) || column.label || name;
+        problems.push({ label, total: trim(total), target: trim(target) });
+    });
+    return problems;
 },
 
 /**

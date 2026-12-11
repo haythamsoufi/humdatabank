@@ -86,7 +86,15 @@ class VariableResolutionService:
         'template_name': 'template_name',
         'assignment_period': 'assignment_period',
         'assignment_year': 'assignment_year',
+        # The three calendar months a quarterly assignment reports, oldest first
+        # (e.g. Oct 2026, Nov 2026, Dec 2026 for a period ending 20 Dec 2026).
+        'assignment_month_1': 'assignment_month_1',
+        'assignment_month_2': 'assignment_month_2',
+        'assignment_month_3': 'assignment_month_3',
     }
+
+    # Longest assignment period still treated as one quarter for the month tokens.
+    _QUARTER_MAX_DAYS = 125
 
     _SAFE_BINARY_OPERATORS = {
         ast.Add: operator.add,
@@ -163,6 +171,35 @@ class VariableResolutionService:
 
         years = _extract_years(cls._read_assignment_attr(assigned_form, 'period_name'))
         return max(years) if years else None
+
+    @classmethod
+    def get_assignment_month_label(
+        cls,
+        assigned_form: Optional[AssignedForm],
+        position: int,
+        count: int = 3,
+    ) -> Optional[str]:
+        """Label of month ``position`` (1-based) of the last ``count`` calendar months of the period.
+
+        The months end with the month of ``period_end``, so a quarter that ends on
+        20 Dec 2026 reads Oct 2026, Nov 2026, Dec 2026. A period longer than a quarter
+        (a final report over the whole award) is not three months, so it reads
+        ``Month 1`` … ``Month 3``. ``None`` when the assignment has no end date.
+        """
+        period_end = cls._read_assignment_attr(assigned_form, 'period_end')
+        if period_end is None or not 1 <= position <= count:
+            return None
+        period_start = cls._read_assignment_attr(assigned_form, 'period_start')
+        if period_start is not None and (period_end - period_start).days > cls._QUARTER_MAX_DAYS:
+            return f"Month {position}"
+        year, month_index = divmod(period_end.year * 12 + period_end.month - 1 - (count - position), 12)
+        first_of_month = date(year, month_index + 1, 1)
+        try:
+            from flask_babel import format_date
+
+            return format_date(first_of_month, 'MMM yyyy')
+        except Exception:
+            return first_of_month.strftime('%b %Y')
 
     @classmethod
     def get_assignment_year(cls, assigned_form: Optional[AssignedForm]) -> Optional[str]:
@@ -1467,6 +1504,15 @@ class VariableResolutionService:
                 if assignment_entity_status.assigned_form:
                     return cls.get_assignment_year(assignment_entity_status.assigned_form)
                 logger.warning("_resolve_metadata_variable: assigned_form is None, cannot get assignment_year")
+                return None
+
+            elif metadata_type.startswith('assignment_month_'):
+                if assignment_entity_status.assigned_form:
+                    try:
+                        position = int(metadata_type.rsplit('_', 1)[1])
+                    except ValueError:
+                        return None
+                    return cls.get_assignment_month_label(assignment_entity_status.assigned_form, position)
                 return None
 
             else:

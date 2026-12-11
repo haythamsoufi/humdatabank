@@ -1885,6 +1885,14 @@ class FormDataService(
                     )
                 matrix_data = pruned_matrix_data
 
+                # Columns that must add up to a fixed number (e.g. percentages to 100).
+                # Like required-field checks, a draft save is not blocked by this.
+                if not skip_required_validation and not (data_not_available or not_applicable):
+                    from app.utils.forms.matrix_column_total import column_total_violations, violation_message
+
+                    for violation in column_total_violations(matrix_data, matrix_config):
+                        validation_errors.append(violation_message(violation, matrix.label or ''))
+
             # Determine final value and disagg_data
             if data_not_available:
                 final_value = None

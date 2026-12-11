@@ -1761,6 +1761,57 @@ class TestProcessMatrixDataB64Safety:
         assert "could not be decoded" in validation_errors[0]
 
 
+class TestProcessMatrixDataColumnTotal:
+    """A column with ``total_must_equal`` must add up on submit; a draft save is not blocked."""
+
+    CONFIG = {
+        'matrix_config': {
+            'columns': [{'name': 'pct', 'type': 'number_decimal', 'total_must_equal': 100}],
+            'rows': [{'text': 'All'}, {'text': 'Most'}],
+        }
+    }
+
+    def _run(self, app, cells, *, skip_required_validation=False, extra_form=None):
+        import json as _json
+        from app.services.forms.data_service import FormDataService
+
+        matrix = MagicMock()
+        matrix.id = 42
+        matrix.label = 'Basic needs'
+        matrix.config = self.CONFIG
+        matrix.is_required = False
+        existing_entry = _make_form_data_entry(disagg_data=None)
+        form = {'field_value[42]': _json.dumps(cells)}
+        form.update(extra_form or {})
+        with app.test_request_context('/test', method='POST', data=form):
+            with patch("app.services.forms.data_service.FormDataService._get_data_model") as mock_model, \
+                 patch("app.services.forms.data_service.FormDataService._get_data_query_filter") as mock_filter, \
+                 patch("app.models.db.session.add"):
+                mock_query = MagicMock()
+                mock_query.filter_by.return_value.first.return_value = existing_entry
+                mock_model.return_value.query = mock_query
+                mock_filter.return_value = {}
+                errors = []
+                FormDataService._process_matrix_data(
+                    matrix, _make_mock_oes(), errors, skip_required_validation=skip_required_validation
+                )
+        return errors
+
+    def test_total_that_misses_the_target_is_an_error_on_submit(self, app):
+        errors = self._run(app, {'All_pct': '60', 'Most_pct': '30'})
+        assert errors == ['Basic needs: pct must add up to 100 (currently 90).']
+
+    def test_total_that_adds_up_passes(self, app):
+        assert self._run(app, {'All_pct': '60', 'Most_pct': '40'}) == []
+
+    def test_draft_save_is_not_blocked(self, app):
+        assert self._run(app, {'All_pct': '60'}, skip_required_validation=True) == []
+
+    def test_not_applicable_skips_the_check(self, app):
+        errors = self._run(app, {'All_pct': '60'}, extra_form={'matrix_42_not_applicable': '1'})
+        assert errors == []
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # FormDataService._process_question_data — same base64 convention extended to
 # plain text/textarea question answers (narrative text), to close a WAF

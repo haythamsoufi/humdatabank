@@ -6,7 +6,6 @@
 {% from "components/_form_helpers.html" import format_number_value %}
 {% from "components/_assignment_status_pipeline.html" import assignment_status_pipeline_badge %}
 {% from "components/_status_label.html" import status_label, status_label_for_assignment, status_label_for_data_flag %}
-{% from "components/_section_kind_badge.html" import section_kind_badge %}
 {% set page_import_map = true %}
 {% set scoped_locked_statuses = ['submitted', 'sent_for_review', 'approved', 'cancelled'] %}
 {% set scoped_reopenable_statuses = ['submitted', 'sent_for_review', 'approved', 'cancelled', 'requires_revision'] %}
@@ -34,6 +33,16 @@
 {% if assignment_status and assignment_status.entity_type and assignment_status.entity_type != 'country' and assignment_status.entity %}{% set _ep_place = assignment_status.entity.name %}{% elif assignment_status and assignment_status.country %}{% set _ep_place = get_localized_country_name(assignment_status.country) %}{% else %}{% set _ep_place = '' %}{% endif %}
 {% set _ep_af = assignment_status.assigned_form if assignment_status else none %}
 {% set _ep_label = _ep_af.display_name if (_ep_af and _ep_af.custom_name) else (_ep_tpl_name ~ (' – ' ~ _ep_period if _ep_period else '')) %}
+{# Project cycle reports are named "<reference> · <slot>" and the project name already starts with the reference; drop the repeat. #}
+{% set _ep_ref = (assignment_status.entity.reference if (assignment_status and assignment_status.entity_type == 'project' and assignment_status.entity and assignment_status.entity.reference) else '') %}
+{% if _ep_ref and _ep_label.startswith(_ep_ref) and _ep_place.startswith(_ep_ref) %}
+    {% set _ep_label = _ep_label[_ep_ref|length:].lstrip(' ·-–—:') or _ep_label %}
+{% endif %}
+{# Project cycle reports are named "<reference> · <slot>" and the project name already starts with the reference; drop the repeat. #}
+{% set _ep_ref = (assignment_status.entity.reference if (assignment_status and assignment_status.entity_type == 'project' and assignment_status.entity and assignment_status.entity.reference) else '') %}
+{% if _ep_ref and _ep_label.startswith(_ep_ref) and _ep_place.startswith(_ep_ref) %}
+    {% set _ep_label = _ep_label[_ep_ref|length:].lstrip(' ·-–—:') or _ep_label %}
+{% endif %}
 {% set entry_page_heading = (_ep_place ~ ' - ' if _ep_place else '') ~ _ep_label %}
 {% block title %}{{ entry_page_heading }}{% endblock %}
 
@@ -144,7 +153,8 @@
                         </div>
                         <div class="title-text-group">
                             <h1 class="main-title">{{ entry_page_heading }}</h1>
-                            {% if assignment_status.entity_type and assignment_status.entity_type != 'country' %}
+                            {# Projects: the heading above already carries the project name, so no subtitle. #}
+                            {% if assignment_status.entity_type and assignment_status.entity_type not in ['country', 'project'] %}
                             <p class="page-subtitle">
                                 {% if True %}
                                     {# Show entity hierarchy for non-country entities #}
@@ -1022,7 +1032,7 @@
                                         {% if template_structure.display_order_visible %}<span class="text-xl font-semibold text-gray-700 mr-1">{{ section.display_order }}.</span>{% endif %}
                                         {% set section_display_name = section._display_name_resolved if hasattr(section, '_display_name_resolved') and section._display_name_resolved else section.display_name %}
                                         {{ section_display_name }}
-                                        {{ section_kind_badge(section) }}
+                                        {% if plugin_section_heading is defined %}{{ plugin_section_heading(section, 'entry') }}{% endif %}
                                         <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-{{ section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
                                             <i class="fas fa-chevron-up"></i>
                                         </button>
@@ -2079,7 +2089,7 @@
                                                         {% if template_structure.display_order_visible %}<span class="text-gray-700 mr-1">{{ sub_section.display_order }}.</span>{% endif %}
                                                         {% set sub_section_display_name = sub_section._display_name_resolved if hasattr(sub_section, '_display_name_resolved') and sub_section._display_name_resolved else sub_section.display_name %}
                                                         <span class="text-gray-600 font-medium">↳ {{ sub_section_display_name }}</span>
-                                                        {{ section_kind_badge(sub_section) }}
+                                                        {% if plugin_section_heading is defined %}{{ plugin_section_heading(sub_section, 'entry') }}{% endif %}
                                                         <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-sub-{{ sub_section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
                                                             <i class="fas fa-chevron-up"></i>
                                                         </button>

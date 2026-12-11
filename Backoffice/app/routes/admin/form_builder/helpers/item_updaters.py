@@ -673,6 +673,22 @@ def _update_document_field_fields(document_field, form, request_form):
     ]
 
 
+def _carry_column_total_targets(old_config, new_config):
+    """Copy ``total_must_equal`` from the stored columns onto same-named columns in ``new_config``."""
+    if not isinstance(old_config, dict):
+        return
+    previous = {
+        str(col.get('name')): col['total_must_equal']
+        for col in old_config.get('columns') or []
+        if isinstance(col, dict) and col.get('name') and col.get('total_must_equal') not in (None, '')
+    }
+    if not previous:
+        return
+    for col in new_config.get('columns') or []:
+        if isinstance(col, dict) and 'total_must_equal' not in col and str(col.get('name') or '') in previous:
+            col['total_must_equal'] = previous[str(col['name'])]
+
+
 def _update_matrix_fields(matrix_item, form, request_form):
     """Update matrix-specific fields"""
     matrix_item.label = form.label.data
@@ -739,6 +755,11 @@ def _update_matrix_fields(matrix_item, form, request_form):
             if isinstance(matrix_config, dict):
                 for legacy_key in ('show_format_hint', 'format_hint_text', 'format_hint_text_translations'):
                     matrix_config.pop(legacy_key, None)
+
+            # The builder has no control for a column's "must add up to" rule, so keep the
+            # rule an import or API set on columns that still exist under the same code.
+            if isinstance(matrix_config, dict):
+                _carry_column_total_targets(matrix_item.config.get('matrix_config'), matrix_config)
 
             # Update only the matrix_config part while preserving other config fields
             matrix_item.config['matrix_config'] = matrix_config

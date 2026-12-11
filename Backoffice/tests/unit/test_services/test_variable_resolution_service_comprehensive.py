@@ -1025,6 +1025,36 @@ class TestResolveMetadataVariable:
         result = VariableResolutionService._resolve_metadata_variable({'metadata_type': 'assignment_year'}, aes, None)
         assert result is None
 
+    def _months(self, start, end):
+        aes = self._aes()
+        aes.assigned_form = SimpleNamespace(period_name='Y1Q1', period_start=start, period_end=end)
+        return [
+            VariableResolutionService._resolve_metadata_variable(
+                {'metadata_type': f'assignment_month_{n}'}, aes, None
+            )
+            for n in (1, 2, 3)
+        ]
+
+    def test_assignment_months_are_the_three_months_ending_with_the_period_end(self):
+        assert self._months(date(2026, 9, 17), date(2026, 12, 20)) == ['Oct 2026', 'Nov 2026', 'Dec 2026']
+        assert self._months(date(2026, 12, 21), date(2027, 3, 20)) == ['Jan 2027', 'Feb 2027', 'Mar 2027']
+        assert self._months(date(2027, 3, 21), date(2027, 6, 20)) == ['Apr 2027', 'May 2027', 'Jun 2027']
+
+    def test_assignment_months_cross_a_year_boundary(self):
+        assert self._months(date(2026, 11, 1), date(2027, 1, 31)) == ['Nov 2026', 'Dec 2026', 'Jan 2027']
+
+    def test_assignment_months_for_a_period_longer_than_a_quarter_are_numbered(self):
+        # The final report covers the whole award, so it is not three calendar months.
+        assert self._months(date(2026, 9, 17), date(2027, 9, 16)) == ['Month 1', 'Month 2', 'Month 3']
+
+    def test_assignment_months_without_an_end_date_or_assignment_are_none(self):
+        assert self._months(None, None) == [None, None, None]
+        aes = self._aes()
+        aes.assigned_form = None
+        assert VariableResolutionService._resolve_metadata_variable(
+            {'metadata_type': 'assignment_month_1'}, aes, None
+        ) is None
+
     def test_get_assignment_year_from_period_name_helper(self):
         assert VariableResolutionService.get_assignment_year_from_period_name('Jan-Jun 2026') == '2026'
         assert VariableResolutionService.get_assignment_year_from_period_name('2024') == '2024'
@@ -1074,7 +1104,8 @@ class TestResolveBuiltinMetadataVariables:
         with patch.object(VariableResolutionService, '_resolve_metadata_variable', return_value='val'):
             result = VariableResolutionService._resolve_builtin_metadata_variables(aes, None)
         expected = {'entity_name', 'entity_name_hierarchy', 'entity_id', 'entity_type',
-                    'national_society_name', 'template_name', 'assignment_period', 'assignment_year'}
+                    'national_society_name', 'template_name', 'assignment_period', 'assignment_year',
+                    'assignment_month_1', 'assignment_month_2', 'assignment_month_3'}
         assert expected == set(result.keys())
         assert all(v == 'val' for v in result.values())
 
@@ -1083,7 +1114,7 @@ class TestResolveBuiltinMetadataVariables:
         with patch.object(VariableResolutionService, '_resolve_metadata_variable', side_effect=Exception("error")):
             result = VariableResolutionService._resolve_builtin_metadata_variables(aes, None)
         assert all(v is None for v in result.values())
-        assert len(result) == 8
+        assert len(result) == 11
 
 
 # ---------------------------------------------------------------------------

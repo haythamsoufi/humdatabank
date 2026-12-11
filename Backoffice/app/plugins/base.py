@@ -470,6 +470,14 @@ class BasePlugin(ABC):
         """
         return ""
 
+    def get_section_heading_html(self, section: Any, *, surface: str) -> str:
+        """HTML shown beside a section title on ``surface`` (``entry`` or ``builder``).
+
+        Core does not interpret section config. Return an empty string when the
+        section is not this plugin's. The plugin owns escaping.
+        """
+        return ""
+
     def get_csp_overrides(self) -> List[CspOverride]:
         """CSP overrides for plugin-served HTML assets."""
         return []

@@ -35,6 +35,50 @@ export const __ROW_TOTAL_INPUT_CLASS =
     'row-total-input flex-1 min-w-0 px-2 py-1 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center text-sm font-medium';
 
 
+/** Matches app/utils/forms/matrix_column_total.py: rounding noise allowed on decimal columns. */
+export const COLUMN_TOTAL_TOLERANCE = 0.01;
+
+/** The number a column must add up to (``total_must_equal``), or null when it has no such rule. */
+export function __columnTotalTarget(column) {
+    if (!column || typeof column !== 'object') return null;
+    const raw = column.total_must_equal;
+    if (raw == null || raw === '' || typeof raw === 'boolean') return null;
+    const target = Number(raw);
+    return Number.isFinite(target) ? target : null;
+}
+
+/** Whether a column's entered values miss its target. Untouched columns are never flagged. */
+export function __columnTotalMismatch(total, target, hasEntry) {
+    return target != null && hasEntry && Math.abs(Number(total) - target) > COLUMN_TOTAL_TOLERANCE;
+}
+
+/** True when at least one cell of ``columnName`` holds a value (0 counts, blank does not). */
+export function __columnHasEntry(data, config, columnName, skipRows) {
+    return Object.keys(data || {}).some((key) => {
+        if (key.startsWith('_') || __isRowTotalCellKey(key)) return false;
+        const parsed = __parseMatrixCellKey(key, config);
+        if (!parsed || parsed.columnName !== columnName) return false;
+        if (skipRows && skipRows.has(String(parsed.rowId))) return false;
+        const raw = data[key];
+        return raw != null && raw !== '';
+    });
+}
+
+/** Show the running total of a "must add up to" column and mark it red when it is off. */
+function __paintColumnTotalTarget(totalElement, column, total, hasEntry) {
+    const target = __columnTotalTarget(column);
+    if (!totalElement || target == null) return;
+    const mismatch = __columnTotalMismatch(total, target, hasEntry);
+    const decimals = Number.isFinite(Number(column.decimals)) ? Number(column.decimals) : 2;
+    totalElement.textContent = formatFormulaNumberForDisplay(total, decimals);
+    totalElement.classList.toggle('text-red-600', mismatch);
+    totalElement.classList.toggle('text-green-700', hasEntry && !mismatch);
+    totalElement.setAttribute('aria-invalid', mismatch ? 'true' : 'false');
+    totalElement.title = mismatch
+        ? `${_t('Must add up to')} ${formatFormulaNumberForDisplay(target, decimals)}`
+        : '';
+}
+
 export function __isRowTotalCellKey(key) {
     return typeof key === 'string' && key.endsWith(`_${ROW_TOTAL_COLUMN_NAME}`);
 }
@@ -874,8 +918,16 @@ calculateMatrixTotals(fieldId) {
                 totalElement.style.display = 'block';
                 totalElement.style.visibility = 'visible';
 
+                // A column that must add up to a fixed number shows its decimals and turns red when off.
+                if (__columnTotalTarget(column) != null) {
+                    __paintColumnTotalTarget(
+                        totalElement, column, columnTotal,
+                        __columnHasEntry(data, config, columnName, legendFilteredRows)
+                    );
+                }
+
                 // Announce to screen readers
-                this.announceTotalUpdate(fieldId, 'column', newValue, this.getColumnDisplayName(column));
+                this.announceTotalUpdate(fieldId, 'column', totalElement.textContent, this.getColumnDisplayName(column));
 
                 debugLog('matrix-handler', `Set column total for ${column} = ${columnTotal} (formatted: ${newValue})`);
             } else {

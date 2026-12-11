@@ -1601,6 +1601,24 @@ class PluginManager:
                 parts.append(html)
         return Markup("".join(parts))
 
+    def section_heading_html(self, section, surface: str) -> Markup:
+        """Chips active plugins place beside a section title. A failing plugin is skipped."""
+        parts: list = []
+        for plugin_id, plugin in self._integrating_plugins().items():
+            contribute = getattr(plugin, "get_section_heading_html", None)
+            if not callable(contribute):
+                continue
+            try:
+                html = contribute(section, surface=surface)
+            except Exception as exc:
+                self.logger.warning(
+                    "get_section_heading_html failed for plugin %s: %s", plugin_id, exc
+                )
+                continue
+            if isinstance(html, str) and html.strip():
+                parts.append(html)
+        return Markup("".join(parts))
+
     def entry_form_assets(self, template_id=None) -> list:
         """Stylesheets and scripts active plugins contribute to an assignment form."""
         try:
@@ -1670,6 +1688,12 @@ class PluginManager:
             if assignment_entity_status is None:
                 return Markup("")
             return self.entry_form_header_html(assignment_entity_status)
+
+        @self.app.template_global('plugin_section_heading')
+        def plugin_section_heading(section=None, surface="entry"):
+            if section is None:
+                return Markup("")
+            return self.section_heading_html(section, surface)
 
         @self.app.template_global('plugin_nav_items')
         def plugin_nav_items(section: str):

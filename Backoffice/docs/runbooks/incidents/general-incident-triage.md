@@ -19,6 +19,7 @@ User / Browser  →  CDN / WAF (Azure)  →  App (Flask workers)  →  Database 
 | Sessions drop; CSRF errors after deploy | `SECRET_KEY` changed or cookie domain mismatch | [Session management](../sessions/session-management.md), [Security setup](../../setup/security.md) |
 | AI chat empty, "no provider configured" | Missing API keys or wrong model name | [AI configuration](../../setup/ai-configuration.md), [AI health endpoint](../observability/logging-and-health.md#2-health-endpoints) |
 | Form auto-save fails silently | WAF blocking save endpoint or JS error | [WAF 403 guide](waf-403-form-payload-refactor-guide.md), browser console |
+| Assignment URL returns 200 then blank / connection reset; `DetachedInstanceError` on `SubmittedDocument` | `stream_template` rendered after the ORM session closed | [FDRS entry form stream (2026-12-11)](2026-12-11-staging-fdrs-entry-form-stream-detached.md) |
 | Excel export returns error | Server timeout or memory exhaustion | Logs — check for OOM; try smaller export (per-country) |
 | Translation not appearing | LibreTranslate unreachable or language disabled | [Integrations overview](../integrations/overview.md) |
 | Public-facing indicators/map data stale | Public assignment not published or downstream cache lag | Admin → Public Assignments → confirm published status; allow time for caches to refresh |

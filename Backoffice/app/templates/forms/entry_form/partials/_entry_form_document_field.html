@@ -51,7 +51,7 @@
                 <div class="entry-form-doc-card__meta">
                     <span class="entry-form-doc-card__upload-info">
                         <i class="fas fa-user" aria-hidden="true"></i>
-                        {{ doc.uploaded_by_user.name if doc.uploaded_by_user else _('Unknown') }}
+                        {{ doc._entry_uploader_name or _('Unknown') }}
                     </span>
                     <span class="entry-form-doc-card__upload-info">
                         <i class="fas fa-calendar-alt" aria-hidden="true"></i>
@@ -86,7 +86,7 @@
                         data-field-label="{{ field_label_with_period | e }}"
                         data-filename="{{ doc.filename }}"
                         data-language="{{ doc.language }}"
-                        data-document-type="{{ doc.document_label or '' }}"
+                        data-document-type="{{ doc._entry_document_type or doc.document_type or '' }}"
                         data-year="{{ doc.year or '' }}"
                         data-is-public="{{ doc.is_public|lower }}"
                         {% if field.config %}data-field-config='{{ field.config | tojson }}'{% endif %}

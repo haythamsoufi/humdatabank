@@ -159,6 +159,22 @@ class TestSubmittedDocument:
             db_session.refresh(doc)
             assert doc.standalone_linked_display is None
 
+    def test_hydrate_for_entry_stream_survives_expunge(self, db_session, app):
+        """Entry-form cards read copied fields after stream_template tears the session down."""
+        with app.app_context():
+            user = create_test_user(db_session, name='FDRS Importer')
+            doc = self._create_doc(db_session, user, document_type='Annual Report')
+            loaded = (
+                SubmittedDocument.query.options(*SubmittedDocument.entry_stream_load_options())
+                .filter_by(id=doc.id)
+                .all()
+            )
+            SubmittedDocument.hydrate_for_entry_stream(loaded)
+            db_session.expunge_all()
+            card = loaded[0]
+            assert card._entry_uploader_name == 'FDRS Importer'
+            assert card._entry_document_type == 'Annual Report'
+
     def test_document_label_from_form_item(self, db_session, app):
         """Test document_label when form_item is present uses form_item.label."""
         with app.app_context():

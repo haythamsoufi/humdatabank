@@ -477,9 +477,9 @@ def _prepare_submitted_documents_for_template(submission):
     """Prepare submitted documents dict for entry_form.html.
     Returns dict mapping field keys to single doc or list of docs (most recent first).
     """
-    return _group_documents_by_field(
-        submission.submitted_documents.order_by(SubmittedDocument.uploaded_at.desc()).all()
-    )
+    docs = submission.submitted_documents.order_by(SubmittedDocument.uploaded_at.desc()).all()
+    SubmittedDocument.hydrate_for_entry_stream(docs)
+    return _group_documents_by_field(docs)
 
 
 def map_unified_item_to_original(item_id, item_type):
@@ -704,11 +704,12 @@ def build_submitted_documents_dict(assignment_entity_status_id):
     # The entry form is rendered with ``stream_template``: the ORM session is gone by the
     # time Jinja iterates, so the uploader shown on each document card must be loaded here.
     submitted_docs = (
-        SubmittedDocument.query.options(joinedload(SubmittedDocument.uploaded_by_user))
+        SubmittedDocument.query.options(*SubmittedDocument.entry_stream_load_options())
         .filter_by(assignment_entity_status_id=assignment_entity_status_id)
         .order_by(SubmittedDocument.uploaded_at.desc())
         .all()
     )
+    SubmittedDocument.hydrate_for_entry_stream(submitted_docs)
     return _group_documents_by_field(submitted_docs)
 
 

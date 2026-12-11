@@ -14,7 +14,7 @@ import re
 from typing import Any, Iterable
 
 from sqlalchemy import tuple_
-from sqlalchemy.orm import contains_eager, joinedload
+from sqlalchemy.orm import contains_eager
 
 from app.models import AssignedForm, AssignmentEntityStatus, FormItem, SubmittedDocument
 
@@ -152,7 +152,7 @@ def find_carryover_documents_for_field(
 
     template_id = current_af.template_id
     q = (
-        SubmittedDocument.query.options(joinedload(SubmittedDocument.uploaded_by_user))
+        SubmittedDocument.query.options(*SubmittedDocument.entry_stream_load_options())
         .join(AssignmentEntityStatus, SubmittedDocument.assignment_entity_status_id == AssignmentEntityStatus.id)
         .join(AssignedForm, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
         .filter(
@@ -166,6 +166,7 @@ def find_carryover_documents_for_field(
     )
 
     candidates = q.all()
+    SubmittedDocument.hydrate_for_entry_stream(candidates)
     fi_ids = {d.form_item_id for d in candidates if d.form_item_id}
     source_items: dict[int, FormItem] = {}
     if fi_ids:
@@ -259,7 +260,7 @@ def merge_carryover_into_submitted_documents_dict(
 
     # Single query for all candidate documents across all document fields.
     candidates = (
-        SubmittedDocument.query.options(joinedload(SubmittedDocument.uploaded_by_user))
+        SubmittedDocument.query.options(*SubmittedDocument.entry_stream_load_options())
         .join(AssignmentEntityStatus, SubmittedDocument.assignment_entity_status_id == AssignmentEntityStatus.id)
         .join(AssignedForm, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
         .filter(
@@ -272,6 +273,7 @@ def merge_carryover_into_submitted_documents_dict(
         .order_by(SubmittedDocument.uploaded_at.desc())
         .all()
     )
+    SubmittedDocument.hydrate_for_entry_stream(candidates)
 
     if not candidates:
         return carryover_ids

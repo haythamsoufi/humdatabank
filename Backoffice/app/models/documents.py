@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from sqlalchemy import Column, Integer, ForeignKey, String, Text, DateTime, Boolean, Date, Table, func, event
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
-from sqlalchemy.orm import relationship, backref, Session, attributes
+from sqlalchemy.orm import joinedload, relationship, backref, Session, attributes
 from ..extensions import db
 from app.utils.common.datetime_helpers import utcnow
 from app.models.enums import DocumentStatus, DocumentStatusValue
@@ -141,6 +141,30 @@ class SubmittedDocument(db.Model):
         if self.form_item:
             return self.form_item.label
         return self.document_type or 'Document'
+
+    @classmethod
+    def entry_stream_load_options(cls):
+        """Eager-load relationships the entry-form document card reads after session teardown."""
+        return (
+            joinedload(cls.uploaded_by_user),
+            joinedload(cls.form_item),
+        )
+
+    @classmethod
+    def hydrate_for_entry_stream(cls, docs) -> None:
+        """Copy card display fields onto each document while the ORM session is still bound.
+
+        ``stream_template`` renders after Flask pops the app context, so Jinja must not
+        lazy-load ``uploaded_by_user`` or ``form_item``.
+        """
+        for doc in docs or ():
+            try:
+                user = doc.uploaded_by_user
+                name = user.name if user is not None else None
+            except Exception:
+                name = None
+            doc._entry_uploader_name = name
+            doc._entry_document_type = getattr(doc, 'document_type', None) or ''
 
     @property
     def source_url_unreachable(self) -> bool:

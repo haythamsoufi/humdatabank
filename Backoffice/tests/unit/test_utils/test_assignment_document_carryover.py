@@ -444,10 +444,9 @@ class TestMergeCarryoverIntoSubmittedDocumentsDict:
         result = merge_carryover_into_submitted_documents_dict({}, aes, [section])
         assert result == set()
 
-    @patch('app.utils.documents.assignment_document_carryover.joinedload')
     @patch('app.utils.documents.assignment_document_carryover.FormItem')
     @patch('app.utils.documents.assignment_document_carryover.SubmittedDocument')
-    def test_document_field_with_carryover(self, MockSD, MockFI, mock_joinedload):
+    def test_document_field_with_carryover(self, MockSD, MockFI):
         # Field with carryover enabled; DB query returns a matching document.
         doc = MagicMock()
         doc.id = 99
@@ -476,6 +475,7 @@ class TestMergeCarryoverIntoSubmittedDocumentsDict:
         query_mock.order_by.return_value = query_mock
         query_mock.all.return_value = [doc]
         MockSD.query = query_mock
+        MockSD.entry_stream_load_options.return_value = ()
 
         fi_mock = MagicMock()
         fi_mock.all.return_value = []
@@ -527,10 +527,9 @@ class TestFindCarryoverDocumentsForField:
         result = find_carryover_documents_for_field(field, aes)
         assert result == []
 
-    @patch('app.utils.documents.assignment_document_carryover.joinedload')
     @patch('app.utils.documents.assignment_document_carryover.FormItem')
     @patch('app.utils.documents.assignment_document_carryover.SubmittedDocument')
-    def test_returns_matching_documents(self, MockSD, MockFI, mock_joinedload):
+    def test_returns_matching_documents(self, MockSD, MockFI):
         field = MagicMock()
         field.id = 10
         field.config = {'cross_assignment_period_reuse': True}
@@ -559,6 +558,7 @@ class TestFindCarryoverDocumentsForField:
         query_mock.order_by.return_value = query_mock
         query_mock.all.return_value = [doc]
         MockSD.query = query_mock
+        MockSD.entry_stream_load_options.return_value = ()
 
         # FormItem.query.filter() used for looking up source items by id set
         fi_query = MagicMock()

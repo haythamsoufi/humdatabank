@@ -718,7 +718,6 @@ function collectDataSyncParams() {
     const dryRun = !!(document.getElementById('data-sync-dry-run') && document.getElementById('data-sync-dry-run').checked);
     const test = !!(document.getElementById('data-sync-test') && document.getElementById('data-sync-test').checked);
     const imputedUseCache = !!(document.getElementById('data-sync-imputed-cache') && document.getElementById('data-sync-imputed-cache').checked);
-    const syncDocuments = !!(document.getElementById('data-sync-documents') && document.getElementById('data-sync-documents').checked);
     const statusBoxes = document.querySelectorAll('input[name="data-sync-status"]:checked');
     const reportedStates = Array.from(statusBoxes).map(function (el) {
         return parseInt(el.value, 10);
@@ -732,7 +731,6 @@ function collectDataSyncParams() {
         dryRun: dryRun,
         test: test,
         imputedUseCache: imputedUseCache,
-        syncDocuments: syncDocuments,
         reportedStates: reportedStates
     };
 }
@@ -765,7 +763,6 @@ function renderDataSyncConfigSummary(params) {
         { label: {{ _("Years")|tojson|safe }}, value: yearsDisplay },
         { label: {{ _("Batch size")|tojson|safe }}, value: batchDisplay },
         { label: {{ _("Data status")|tojson|safe }}, value: statusLabels || '-' },
-        { label: {{ _("Sync documents")|tojson|safe }}, node: dataSyncBoolIcon(params.syncDocuments), inline: true },
         { label: {{ _("Dry run")|tojson|safe }}, node: dataSyncBoolIcon(params.dryRun), inline: true },
         { label: {{ _("Test mode")|tojson|safe }}, node: dataSyncBoolIcon(params.test), inline: true },
         { label: {{ _("Cached imputed values")|tojson|safe }}, node: dataSyncBoolIcon(params.imputedUseCache), inline: true }
@@ -1085,7 +1082,7 @@ if (dataSyncRunBtn) {
             test: params.test,
             async: true,
             imputed_use_cache: params.imputedUseCache,
-            sync_documents: params.syncDocuments,
+            sync_documents: true,
             fdrs_reported_import_states: params.reportedStates
         };
         if (params.batchSize !== null) {

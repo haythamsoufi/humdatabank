@@ -1124,19 +1124,57 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 
 /* Per-item change history. Positioning is finished by forms/modules/tooltips.js.
-   The clock stays hidden until the pointer (or keyboard focus) is on the field. */
+   The clock stays hidden until the pointer (or keyboard focus) is on the field.
+   It overlays the end of the label instead of taking layout space: the negative
+   inline-start margin cancels its width so the label never reflows, and a fade
+   (::before) in the card colour hides the text underneath. */
+.form-item-block,
+.form-group {
+  --entry-history-fade-bg: #fff;
+}
+
+.form-item-block.bg-blue-50,
+.form-group.bg-blue-50 {
+  --entry-history-fade-bg: #eff6ff;
+}
+
+.form-item-block.bg-green-50,
+.form-group.bg-green-50 {
+  --entry-history-fade-bg: #f0fdf4;
+}
+
+.form-item-block.bg-yellow-50,
+.form-group.bg-yellow-50 {
+  --entry-history-fade-bg: #fefce8;
+}
+
 .entry-item-history {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-inline-start: -1.25rem;
   opacity: 0;
-  width: 0;
-  height: 0;
-  overflow: hidden;
   pointer-events: none;
   transition: opacity 0.15s ease;
+}
+
+/* Fade behind the icon so label text underneath is hidden gradually. */
+.entry-item-history::before {
+  content: "";
+  position: absolute;
+  inset-block: -0.2rem;
+  inset-inline-start: -1.75rem;
+  inset-inline-end: -0.25rem;
+  background: linear-gradient(to right, transparent 0%, var(--entry-history-fade-bg, #fff) 70%);
+  pointer-events: none;
+}
+
+[dir="rtl"] .entry-item-history::before {
+  background: linear-gradient(to left, transparent 0%, var(--entry-history-fade-bg, #fff) 70%);
 }
 
 .form-item-block:hover > .flex .entry-item-history,
@@ -1146,13 +1184,11 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 /* Stay interactive while the fixed tooltip is open (cursor may leave the card). */
 .entry-item-history.entry-tooltip-open {
   opacity: 1;
-  width: 1.25rem;
-  height: 1.25rem;
-  overflow: visible;
   pointer-events: auto;
 }
 
 .entry-item-history i {
+  position: relative;
   color: #4b5563;
   font-size: 0.9rem;
 }

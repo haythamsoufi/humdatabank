@@ -418,3 +418,50 @@ class TestUpsertFormDataRowsPrefetchFastpath:
                 .one()
             )
             assert row_b.value == "30"
+
+
+class TestUpsertClearsEmptyApiValues:
+    def test_empty_payload_does_not_insert_a_new_row(self, db_session, app):
+        with app.app_context():
+            aes, item = _make_aes_and_item(db_session)
+
+            stats = upsert_form_data_rows(
+                [_row(aes.id, item.id, "", published_value="", published_disagg_data="")],
+                batch_size=100,
+            )
+
+            assert stats["inserted"] == 0
+            assert stats["skipped"] == 1
+            assert (
+                db_session.query(FormData)
+                .filter_by(assignment_entity_status_id=aes.id, form_item_id=item.id)
+                .first()
+            ) is None
+
+    def test_empty_payload_clears_existing_value(self, db_session, app):
+        with app.app_context():
+            aes, item = _make_aes_and_item(db_session)
+            existing = FormData(
+                assignment_entity_status_id=aes.id,
+                form_item_id=item.id,
+                value="1",
+                disagg_type="simple",
+            )
+            existing._sync_numeric_value_from_string()
+            db_session.add(existing)
+            db_session.commit()
+
+            stats = upsert_form_data_rows(
+                [_row(aes.id, item.id, "", published_value="", published_disagg_data="")],
+                batch_size=100,
+            )
+
+            assert stats["updated"] == 1
+            db_session.expire_all()
+            row = (
+                db_session.query(FormData)
+                .filter_by(assignment_entity_status_id=aes.id, form_item_id=item.id)
+                .one()
+            )
+            assert row.value is None
+            assert row.numeric_value is None

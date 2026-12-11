@@ -89,6 +89,15 @@ DATA_POINT_COLUMNS = (
     "detail",
 )
 
+# FDRS has no importable scalar; sync writes a blank row that clears leftover form_data.
+_EMPTY_WRITE_SKIP_REASONS = frozenset(
+    {
+        "variant_or_disagg_only",
+        "main_value_empty",
+        "null_or_empty_value",
+    }
+)
+
 SUMMARY_COLUMNS = ("status", "detail", "count")
 KPI_COVERAGE_COLUMNS = (
     "KPI",
@@ -759,19 +768,35 @@ def _availability_phrase(data_not_available: bool, not_applicable: bool) -> str:
     return " and ".join(parts)
 
 
+def _databank_has_content(db: Optional[DatabankValue]) -> bool:
+    """True when form_data stores a figure the sync should clear if FDRS has none."""
+    if db is None:
+        return False
+    if not _blank(db.value) or db.numeric_value is not None:
+        return True
+    if not _blank(db.imputed_value) or db.imputed_numeric_value is not None:
+        return True
+    if db.data_not_available or db.not_applicable:
+        return True
+    if db.disagg_data:
+        return True
+    return False
+
+
 def classify_point(point: FdrsDataPoint) -> Tuple[str, str]:
     """
     Return (status, detail) for one data point.
 
     skipped_intentionally: pipeline would not write this scalar (known filter).
     matched: databank agrees with FDRS. Detail names what agreed (reported value,
-    imputed value, data not available, not applicable) rather than restating the match.
+    imputed value, data not available, not applicable, empty) rather than restating the match.
     missing: we would import it, but databank has no comparable value.
-    mismatch: both sides have a value and they differ.
+    mismatch: both sides have a value and they differ, or databank still has a
+    leftover figure after FDRS sent nothing importable.
     """
     if point.network_status:
         return point.network_status, point.network_detail or "matrix"
-    if point.skip_reason:
+    if point.skip_reason and point.skip_reason not in _EMPTY_WRITE_SKIP_REASONS:
         return STATUS_SKIPPED, point.skip_reason
     if point.kind == KIND_WORKFLOW:
         return _classify_workflow(point)
@@ -810,7 +835,9 @@ def classify_point(point: FdrsDataPoint) -> Tuple[str, str]:
         return STATUS_MISMATCH, "imputed_value_differs"
 
     if not fdrs_has_main:
-        return STATUS_SKIPPED, "null_or_empty_value"
+        if _databank_has_content(db):
+            return STATUS_MISMATCH, "stale_databank_value"
+        return STATUS_MATCHED, "empty"
 
     if db is None or not db_has_main:
         # A saved fdrsdata row that copies a published imputed figure is stored in

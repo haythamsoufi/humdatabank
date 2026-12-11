@@ -75,6 +75,7 @@ from import_fdrs_form_data import (  # noqa: E402
     _merge_disability_into_disagg_data,
     _parse_scalar_field,
     _parse_don_code_amount_pairs,
+    mapped_fdrs_form_item_ids,
     row_to_payload,
 )
 
@@ -1836,6 +1837,76 @@ def test_build_ready_to_import_sets_not_applicable_from_is_data_not_collected():
     assert rows[0]["data_not_available"] == ""
 
 
+def test_build_ready_to_import_emits_blank_row_for_variant_only_indicator():
+    fdrs_data = [
+        {
+            "ISO3": "CAF",
+            "year": "2025",
+            "BaseKPI": "KPI_noVolDeathsDuty",
+            "KPI_code": "KPI_noVolDeathsDuty_M_age_18_29",
+            "Value": None,
+            "ImputedValue": "",
+            "State": 500,
+        },
+    ]
+    rows = build_ready_to_import_from_new_pipeline(
+        fdrs_data,
+        {},
+        [{"period_name": "2025", "iso3": "CAF", "assignment_entity_status_id": 2866}],
+        [{"bank_id": 70, "item_id": 935}],
+        [{"id": 70, "fdrs_kpi_code": "KPI_noVolDeathsDuty"}],
+    )
+    assert len(rows) == 1
+    assert rows[0]["assignment_entity_status_id"] == "2866"
+    assert rows[0]["item_id"] == "935"
+    assert rows[0]["value"] == ""
+    assert rows[0]["imputed_value"] == ""
+    assert rows[0]["disagg_data"] == ""
+    assert rows[0]["published_value"] == ""
+
+
+def test_build_ready_to_import_emits_blank_row_for_empty_question():
+    note_key = fdrs_section_note_item_stable_key("KPI_Notes_NSGS")
+    fdrs_data = [
+        {
+            "ISO3": "GMB",
+            "year": "2024",
+            "BaseKPI": "KPI_Notes_NSGS",
+            "KPI_code": "KPI_Notes_NSGS",
+            "Value": "None",
+            "State": 500,
+        },
+    ]
+    rows = build_ready_to_import_from_new_pipeline(
+        fdrs_data,
+        {},
+        [{"period_name": "2024", "iso3": "GMB", "assignment_entity_status_id": 227}],
+        [{"item_id": 1642, "bank_id": None, "stable_key": note_key}],
+        [],
+    )
+    assert len(rows) == 1
+    assert rows[0]["item_id"] == "1642"
+    assert rows[0]["value"] == ""
+
+
+def test_mapped_fdrs_form_item_ids_includes_bank_and_question_items():
+    items = mapped_fdrs_form_item_ids(
+        [
+            {"item_id": 935, "bank_id": 70},
+            {"item_id": 999, "bank_id": 71},
+            {"item_id": 1642, "bank_id": None, "stable_key": "note"},
+        ],
+        [
+            {"id": 70, "fdrs_kpi_code": "KPI_noVolDeathsDuty"},
+            {"id": 71, "fdrs_kpi_code": ""},
+        ],
+    )
+    assert 935 in items
+    assert 999 not in items
+    assert 1642 in items
+    assert 918 in items
+
+
 def test_build_ready_to_import_emits_disability_only_row():
     disability_by_key = {
         ("SYR", "2024", "KPI_PeopleVol"): {"disaggregated_by_disability": False},
@@ -2423,3 +2494,84 @@ def test_fdrs_alternate_urls_fill_empty_country_folder():
         "https://data-api.ifrc.org/documents/noiso/EveryoneCounts2024_AR_LR.pdf"
     ]
     assert fdrs_alternate_urls("https://data-api.ifrc.org/documents/AO/a.pdf") == []
+
+
+def test_append_clear_rows_for_stale_form_data_targets_leftover_values(app, db_session):
+    from app.models.forms import FormData
+    from app.models.indicator_bank import IndicatorBank
+    from import_fdrs_form_data import append_clear_rows_for_stale_form_data
+    from tests.factories import (
+        create_test_assignment_entity_status,
+        create_test_country,
+        create_test_item,
+        create_test_section,
+        create_test_template,
+    )
+
+    with app.app_context():
+        country = create_test_country(db_session, iso3="CAF")
+        template = create_test_template(db_session)
+        section = create_test_section(db_session, template)
+        bank = IndicatorBank(
+            name="Volunteer deaths",
+            type="number",
+            unit="people",
+            archived=False,
+            fdrs_kpi_code="KPI_noVolDeathsDuty",
+        )
+        db_session.add(bank)
+        db_session.flush()
+        item = create_test_item(db_session, section, template, indicator_bank_id=bank.id)
+        aes = create_test_assignment_entity_status(
+            db_session, country=country, template=template, period_name="2025"
+        )
+        leftover = FormData(
+            assignment_entity_status_id=aes.id,
+            form_item_id=item.id,
+            value="1",
+            disagg_type="simple",
+        )
+        leftover._sync_numeric_value_from_string()
+        db_session.add(leftover)
+        db_session.commit()
+
+        rows = []
+        n = append_clear_rows_for_stale_form_data(
+            rows,
+            assignment_rows=[
+                {
+                    "period_name": "2025",
+                    "iso3": "CAF",
+                    "assignment_entity_status_id": aes.id,
+                }
+            ],
+            form_item_rows=[{"item_id": item.id, "bank_id": bank.id}],
+            indicator_bank_rows=[{"id": bank.id, "fdrs_kpi_code": "KPI_noVolDeathsDuty"}],
+            years=[2025],
+        )
+        assert n == 1
+        assert rows[0]["value"] == ""
+        assert rows[0]["item_id"] == str(item.id)
+        assert rows[0]["assignment_entity_status_id"] == str(aes.id)
+
+        already = [
+            {
+                "assignment_entity_status_id": str(aes.id),
+                "item_id": str(item.id),
+                "value": "",
+            }
+        ]
+        n_again = append_clear_rows_for_stale_form_data(
+            already,
+            assignment_rows=[
+                {
+                    "period_name": "2025",
+                    "iso3": "CAF",
+                    "assignment_entity_status_id": aes.id,
+                }
+            ],
+            form_item_rows=[{"item_id": item.id, "bank_id": bank.id}],
+            indicator_bank_rows=[{"id": bank.id, "fdrs_kpi_code": "KPI_noVolDeathsDuty"}],
+            years=[2025],
+        )
+        assert n_again == 0

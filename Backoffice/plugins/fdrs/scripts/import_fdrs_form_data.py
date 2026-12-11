@@ -71,6 +71,8 @@ What's excluded / left out (fdrs-from-data-api; see fdrs_data_fetcher.py for pip
   - BaseKPI with no indicator_bank match: fdrs_kpi_code not in indicator bank → row not built.
   - Indicator with no form_item for template: indicator not on template (e.g. 21) → row not built.
   - Rows with same (assignment_entity_status_id, form_item_id): one row per (iso3, year, BaseKPI); later processing could use Tot_M/Tot_F etc. elsewhere if needed.
+  - Empty FDRS scalars still emit a ready-to-import row so leftover form_data is cleared. Upsert
+    does not insert a new empty row when none exists.
 """
 
 import argparse
@@ -694,6 +696,183 @@ def _published_columns(value: str = "", disagg: str = "") -> Dict[str, str]:
     }
 
 
+def _ready_to_import_row(
+    *,
+    aes_id: int,
+    item_id: int,
+    year: str = "",
+    iso3: str = "",
+    kpi_code: str = "",
+    value: str = "",
+    disagg_data: str = "",
+    data_not_available: bool = False,
+    not_applicable: bool = False,
+    imputed_value: str = "",
+    submitted_at: str = "",
+    published_value: str = "",
+    published_disagg: str = "",
+    published_source: str = "",
+) -> Dict[str, str]:
+    """One ready-to-import row. Blank value/imputed/disagg/published fields clear form_data."""
+    return _normalize_headers({
+        "_debug_year": year,
+        "_debug_iso3": iso3,
+        "_debug_kpi_code": kpi_code,
+        COL_ASSIGNMENT: str(aes_id),
+        COL_PUBLIC: "",
+        COL_ITEM: str(item_id),
+        COL_VALUE: value or "",
+        COL_DISAGG: disagg_data or "",
+        COL_DATA_NA: "true" if data_not_available else "",
+        COL_NA: "true" if not_applicable else "",
+        COL_PREFILLED: "",
+        COL_IMPUTED: imputed_value or "",
+        COL_SUBMITTED: submitted_at or "",
+        "published_source": published_source or "",
+        **_published_columns(published_value, published_disagg),
+    })
+
+
+def _form_data_has_content(entry: Any) -> bool:
+    """True when a form_data row stores anything the FDRS sync owns."""
+    if entry is None:
+        return False
+    for attr in ("value", "imputed_value", "prefilled_value", "published_value"):
+        val = getattr(entry, attr, None)
+        if val is not None and str(val).strip():
+            return True
+    for attr in ("numeric_value", "imputed_numeric_value", "published_numeric_value"):
+        if getattr(entry, attr, None) is not None:
+            return True
+    if getattr(entry, "data_not_available", False) or getattr(entry, "not_applicable", False):
+        return True
+    for attr in ("disagg_data", "imputed_disagg_data", "published_disagg_data"):
+        if getattr(entry, attr, None):
+            return True
+    return False
+
+
+def mapped_fdrs_form_item_ids(
+    form_item_rows: Sequence[Dict[str, Any]],
+    indicator_bank_rows: Sequence[Dict[str, Any]],
+) -> set:
+    """Form items this sync is allowed to overwrite or clear."""
+    bank_with_kpi = {
+        int(row["id"])
+        for row in indicator_bank_rows or []
+        if row.get("id") is not None and (row.get("fdrs_kpi_code") or "").strip()
+    }
+    items = set()
+    for row in form_item_rows or []:
+        item_id = row.get("item_id")
+        if item_id is None:
+            continue
+        bank_id = row.get("bank_id")
+        if bank_id is None:
+            items.add(int(item_id))
+        elif int(bank_id) in bank_with_kpi:
+            items.add(int(item_id))
+    items.update(int(item_id) for item_id in FDRS_QUESTION_KPI_TO_ITEM.values())
+    items.add(int(FDRS_INCOME_SOURCES_MATRIX_ITEM_ID))
+    items.add(int(FDRS_NETWORK_SUPPORT_GIVEN_ITEM_ID))
+    items.add(int(FDRS_NETWORK_SUPPORT_RECEIVED_ITEM_ID))
+    return items
+
+
+def _item_id_to_kpi_code(
+    form_item_rows: Sequence[Dict[str, Any]],
+    indicator_bank_rows: Sequence[Dict[str, Any]],
+) -> Dict[int, str]:
+    bank_to_kpi = {
+        int(row["id"]): str(row.get("fdrs_kpi_code") or "").strip()
+        for row in indicator_bank_rows or []
+        if row.get("id") is not None and (row.get("fdrs_kpi_code") or "").strip()
+    }
+    out: Dict[int, str] = {}
+    for row in form_item_rows or []:
+        item_id = row.get("item_id")
+        bank_id = row.get("bank_id")
+        if item_id is None or bank_id is None:
+            continue
+        kpi = bank_to_kpi.get(int(bank_id))
+        if kpi:
+            out[int(item_id)] = kpi
+    for kpi, item_id in FDRS_QUESTION_KPI_TO_ITEM.items():
+        out[int(item_id)] = kpi
+    notes = section_note_item_ids(form_item_rows)
+    out.update({int(item_id): kpi for kpi, item_id in notes.items()})
+    return out
+
+
+_STALE_AES_CHUNK = 400
+
+
+def append_clear_rows_for_stale_form_data(
+    rows: List[Dict[str, str]],
+    *,
+    assignment_rows: Sequence[Dict[str, Any]],
+    form_item_rows: Sequence[Dict[str, Any]],
+    indicator_bank_rows: Sequence[Dict[str, Any]],
+    years: Optional[Sequence[Any]] = None,
+) -> int:
+    """Append blank rows that overwrite leftover FDRS form_data the API did not send.
+
+    Only existing form_data is targeted. Upsert skips inserting empty rows that
+    were never stored. Returns how many clear rows were appended.
+    """
+    from app.models.forms import FormData
+
+    year_set = {str(year).strip() for year in (years or []) if str(year).strip()}
+    aes_by_id: Dict[int, Dict[str, str]] = {}
+    for row in assignment_rows or []:
+        period = str(row.get("period_name") or "").strip()
+        if year_set and period not in year_set:
+            continue
+        aes_id = row.get("assignment_entity_status_id")
+        if aes_id is None:
+            continue
+        aes_by_id[int(aes_id)] = {
+            "year": period,
+            "iso3": (row.get("iso3") or "").strip(),
+        }
+    item_ids = mapped_fdrs_form_item_ids(form_item_rows, indicator_bank_rows)
+    if not aes_by_id or not item_ids:
+        return 0
+    emitted = {
+        (str(row.get(COL_ASSIGNMENT) or "").strip(), str(row.get(COL_ITEM) or "").strip())
+        for row in rows
+    }
+    kpi_by_item = _item_id_to_kpi_code(form_item_rows, indicator_bank_rows)
+    item_id_list = [int(item_id) for item_id in item_ids]
+    appended = 0
+    aes_ids = list(aes_by_id)
+    for offset in range(0, len(aes_ids), _STALE_AES_CHUNK):
+        chunk = aes_ids[offset : offset + _STALE_AES_CHUNK]
+        query = FormData.query.filter(
+            FormData.assignment_entity_status_id.in_(chunk),
+            FormData.form_item_id.in_(item_id_list),
+        )
+        for entry in query.all():
+            if not _form_data_has_content(entry):
+                continue
+            key = (str(entry.assignment_entity_status_id), str(entry.form_item_id))
+            if key in emitted:
+                continue
+            meta = aes_by_id.get(int(entry.assignment_entity_status_id)) or {}
+            rows.append(
+                _ready_to_import_row(
+                    aes_id=int(entry.assignment_entity_status_id),
+                    item_id=int(entry.form_item_id),
+                    year=meta.get("year") or "",
+                    iso3=meta.get("iso3") or "",
+                    kpi_code=kpi_by_item.get(int(entry.form_item_id), ""),
+                )
+            )
+            emitted.add(key)
+            appended += 1
+    return appended
+
+
 def _format_imputed_for_import(val: Any) -> str:
     """Format scalar imputed value for ready-to-import imputed_value column (JSON-parseable)."""
     if val is None or (isinstance(val, str) and not val.strip()):
@@ -975,7 +1154,7 @@ def format_exclusion_summary(exclusion_summary: Dict[str, Any]) -> str:
         lines.append(
             f"  Ready-to-import skipped: no_assignment={rti.get('no_assignment_count', 0)}, "
             f"no_indicator={rti.get('no_indicator_count', 0)}, no_form_item={rti.get('no_form_item_count', 0)}, "
-            f"main_value_empty={rti.get('main_value_empty_count', 0)}"
+            f"empty_scalar_clears={rti.get('main_value_empty_count', 0)}"
         )
         if rti.get("no_assignment"):
             lines.append(f"    Sample no_assignment (iso3,year): {rti['no_assignment'][:5]}")
@@ -1002,6 +1181,7 @@ def build_ready_to_import_from_new_pipeline(
     Ready to import: merge FDRS Data + disagg + Indicator_Bank (BaseKPI = fdrs_kpi_code)
     + form_item (indicatorId = bank_id) + assignment_id (year = period_name, ISO3 = iso3).
     One row per (iso3, year, BaseKPI) using the Total variant value to avoid duplicate (aes_id, form_item_id).
+    Groups with no importable scalar still emit a blank row so leftover form_data is overwritten.
     """
     # Lookups: BaseKPI -> indicator id; indicator id -> item_id; (period_name, iso3) -> assignment_entity_status_id
     base_to_indicator_id: Dict[str, int] = {}
@@ -1108,15 +1288,14 @@ def build_ready_to_import_from_new_pipeline(
             # Pick row with KPI_code == base_kpi (single-choice question: one value per iso3/year)
             r = next((x for x in group_rows if (x.get("KPI_code") or "").strip() == base_kpi), group_rows[0])
             value = _normalize_question_value(base_kpi, r.get("Value"))
-            if not value:
-                if rti_excl is not None and isinstance(rti_excl, dict):
-                    rti_excl["main_value_empty_count"] = rti_excl.get("main_value_empty_count", 0) + 1
-                    main_value_empty_set.add((iso3, year, base_kpi))
-                continue
             disagg_data = ""
             data_not_available_flag = False
             not_applicable_flag = False
             imputed_value = ""
+            if not value:
+                if rti_excl is not None and isinstance(rti_excl, dict):
+                    rti_excl["main_value_empty_count"] = rti_excl.get("main_value_empty_count", 0) + 1
+                    main_value_empty_set.add((iso3, year, base_kpi))
         else:
             indicator_id = base_to_indicator_id[base_kpi]
             item_id = bank_to_item_id[indicator_id]
@@ -1129,14 +1308,21 @@ def build_ready_to_import_from_new_pipeline(
             r = _pick_total_row_for_base(group_rows, base_kpi) if group_rows else {}
             value = r.get("Value") if group_rows else None
             imputed_value = _pick_imputed_value_for_base(group_rows, base_kpi)
-            # Emit row when reported, imputed, flags, or disability answers exist
+            disagg_data = disagg_by_key.get((iso3, year, base_kpi)) or ""
             has_scalar = not _main_value_empty(value) or not _main_value_empty(imputed_value)
-            if not (data_not_available_flag or not_applicable_flag or disability_meta or has_scalar):
+            if not (
+                data_not_available_flag
+                or not_applicable_flag
+                or disability_meta
+                or has_scalar
+                or disagg_data
+            ):
                 if rti_excl is not None and isinstance(rti_excl, dict):
                     rti_excl["main_value_empty_count"] = rti_excl.get("main_value_empty_count", 0) + 1
                     main_value_empty_set.add((iso3, year, base_kpi))
-                continue
-            if data_not_available_flag or not_applicable_flag:
+                value = ""
+                imputed_value = None
+            elif data_not_available_flag or not_applicable_flag:
                 value = ""  # UI shows checkbox only; no value
                 imputed_value = None
             elif base_kpi in FDRS_YESNO_KPI_CODES:
@@ -1146,7 +1332,6 @@ def build_ready_to_import_from_new_pipeline(
             else:
                 value = str(value) if value is not None and str(value).strip() else ""
                 imputed_value = _format_imputed_for_import(imputed_value)
-            disagg_data = disagg_by_key.get((iso3, year, base_kpi)) or ""
             if disability_meta:
                 disagg_data = _merge_disability_into_disagg_data(
                     disagg_data, disability_meta, scalar_value=value
@@ -2729,6 +2914,17 @@ def run_import(
             if network_matrix_rows:
                 logger.info("Network Support matrix rows: %d", len(network_matrix_rows))
                 rows.extend(network_matrix_rows)
+            if use_local_databank:
+                stale_n = append_clear_rows_for_stale_form_data(
+                    rows,
+                    assignment_rows=assignment_rows,
+                    form_item_rows=form_item_rows,
+                    indicator_bank_rows=indicator_bank_rows,
+                    years=fdrs_years,
+                )
+                stats["stale_form_data_clears"] = stale_n
+                if stale_n:
+                    logger.info("FDRS stale form_data clear rows: %d", stale_n)
             dropped_rows = []
             stats["exclusion_summary"] = exclusion_summary
             summary_text = format_exclusion_summary(exclusion_summary)

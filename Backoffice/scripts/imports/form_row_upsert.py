@@ -366,6 +366,25 @@ def flask_app_for_import():
     return create_app()
 
 
+def _payload_is_empty_clear(payload: Dict[str, Any]) -> bool:
+    """True when the row would wipe form_data and insert nothing new."""
+    if payload.get("value") not in (None, ""):
+        return False
+    if payload.get("prefilled_value") not in (None, ""):
+        return False
+    if payload.get("imputed_value") not in (None, ""):
+        return False
+    if payload.get("data_not_available") or payload.get("not_applicable"):
+        return False
+    if payload.get("disagg_data"):
+        return False
+    if payload.get("published_value") not in (None, ""):
+        return False
+    if payload.get("published_disagg_data"):
+        return False
+    return True
+
+
 def _published_snapshot_fields(payload: Dict[str, Any]) -> Tuple[Optional[str], Optional[Any], Optional[str]]:
     """(published_value, published_disagg, published_source) for a row that sets the snapshot."""
     published_value = payload.get("published_value")
@@ -597,6 +616,11 @@ def upsert_form_data_rows(
                 existing = existing_by_aes.get((int(assignment_entity_status_id), int(form_item_id)))
             else:
                 existing = existing_by_pub.get((int(public_submission_id), int(form_item_id)))
+
+            if not existing and _payload_is_empty_clear(payload):
+                stats["skipped"] += 1
+                _maybe_report(j, row)
+                continue
 
             try:
                 disagg_new = _disagg_data_for_db(payload["disagg_data"])

@@ -237,8 +237,34 @@ def test_placeholder_none_comment_is_skipped_not_missing():
         base_to_item_id={"KPI_Notes_NSGS": 1642},
     )
     attach_classification(points)
-    assert points[0].status == STATUS_SKIPPED
-    assert points[0].detail == "main_value_empty"
+    assert points[0].status == STATUS_MATCHED
+    assert points[0].detail == "empty"
+
+
+def test_variant_only_kpi_with_leftover_databank_value_is_mismatch():
+    points = group_snapshot_to_points([
+        _snapshot_row(
+            ISO3="CAF",
+            DonCode="DCF001",
+            year="2025",
+            KPI_code="KPI_noVolDeathsDuty_M_age_18_29",
+            BaseKPI="KPI_noVolDeathsDuty",
+            Value="",
+            ImputedValue="",
+        )
+    ])
+    assert points[0].skip_reason == "variant_or_disagg_only"
+    points[0].item_id = 935
+    points[0].aes_id = 2866
+    points[0].databank = DatabankValue(value="1", numeric_value=1)
+    attach_classification(points)
+    assert points[0].status == STATUS_MISMATCH
+    assert points[0].detail == "stale_databank_value"
+
+    points[0].databank = DatabankValue()
+    attach_classification(points)
+    assert points[0].status == STATUS_MATCHED
+    assert points[0].detail == "empty"
 
 
 def test_support_amount_without_partner_codes_is_skipped():

@@ -2481,6 +2481,26 @@ def run_import(
                     "Databank lookups: in-process SQL (same app; databank_base_url not overridden). "
                     "HTTP /api/v1/* is not used for lookups."
                 )
+                try:
+                    from fdrs_template_check import ensure_network_support_matrix_config
+
+                    _progress(
+                        stage="template_check",
+                        message="Checking the network support matrices read the national society list...",
+                        percent=8.5,
+                    )
+                    template_check = ensure_network_support_matrix_config(
+                        template_id=template_id or 21,
+                        dry_run=dry_run,
+                    )
+                    stats["template_check"] = template_check
+                    stats["template_items_fixed"] = template_check.get("fixed", 0)
+                except FdrsSyncCancelled:
+                    raise
+                except Exception:
+                    # A broken check must not block the data sync.
+                    db.session.rollback()
+                    logger.warning("FDRS template check failed; continuing the sync", exc_info=True)
                 assignment_rows, form_item_rows, indicator_bank_rows = _fetch_databank_tables_local(template_id or 21)
                 if create_missing_assignments:
                     from fdrs_assignment_ensure import (

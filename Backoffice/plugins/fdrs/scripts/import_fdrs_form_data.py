@@ -2839,7 +2839,7 @@ def run_import(
                     years_for_ensure = list(fdrs_years or []) or years_from_fdrs_data(fdrs_data)
                     _progress(
                         stage="ensure_assignments",
-                        message="Ensuring FDRS assignments exist for sync years...",
+                        message="Ensuring FDRS assignments are present, closed, and active...",
                         percent=9.0,
                     )
                     ensure_stats = ensure_fdrs_assignments_for_sync(
@@ -2854,21 +2854,24 @@ def run_import(
                         ensure_stats.get("periods_created")
                         or ensure_stats.get("aes_created")
                         or ensure_stats.get("periods_closed")
+                        or ensure_stats.get("periods_activated")
                         or ensure_stats.get("reopen_flags_cleared")
                         or ensure_stats.get("dry_run")
                     ):
                         logger.info(
                             "FDRS assignment ensure: periods_created=%s aes_created=%s "
-                            "periods_closed=%s reopen_flags_cleared=%s "
-                            "to_create_periods=%s to_create_aes=%s to_close=%s "
+                            "periods_closed=%s periods_activated=%s reopen_flags_cleared=%s "
+                            "to_create_periods=%s to_create_aes=%s to_close=%s to_activate=%s "
                             "dry_run=%s years=%s",
                             ensure_stats.get("periods_created"),
                             ensure_stats.get("aes_created"),
                             ensure_stats.get("periods_closed"),
+                            ensure_stats.get("periods_activated"),
                             ensure_stats.get("reopen_flags_cleared"),
                             ensure_stats.get("periods_to_create"),
                             ensure_stats.get("aes_to_create"),
                             ensure_stats.get("periods_to_close"),
+                            ensure_stats.get("periods_to_activate"),
                             ensure_stats.get("dry_run"),
                             ensure_stats.get("years_requested"),
                         )

@@ -15,7 +15,7 @@ for p in (backoffice_dir, fdrs_scripts, imports_dir):
         sys.path.insert(0, p)
 
 from fdrs_assignment_ensure import (  # noqa: E402
-    periods_to_mark_closed,
+    fdrs_assignment_flag_gaps,
     plan_missing_fdrs_assignments,
     years_from_fdrs_data,
 )
@@ -2455,15 +2455,27 @@ def test_plan_missing_fdrs_assignments_creates_period_and_aes():
     }
 
 
-def test_periods_to_mark_closed_includes_every_open_synced_year():
-    assert periods_to_mark_closed(
-        [2018, 2024, 2025],
-        {"2018": True, "2024": False},
-    ) == ["2024"]
+def test_fdrs_assignment_flag_gaps_lists_open_and_inactive_periods():
+    gaps = fdrs_assignment_flag_gaps(
+        {
+            "2018": {"is_closed": True, "is_active": True},
+            "2019": {"is_closed": False, "is_active": False},
+            "2024": {"is_closed": False, "is_active": True},
+            "2025": {"is_closed": True, "is_active": False},
+        }
+    )
+    assert gaps["to_close"] == ["2019", "2024"]
+    assert gaps["to_activate"] == ["2019", "2025"]
 
 
-def test_periods_to_mark_closed_is_empty_when_every_synced_year_is_closed():
-    assert periods_to_mark_closed([2018, 2024], {"2018": True, "2024": True}) == []
+def test_fdrs_assignment_flag_gaps_empty_when_every_assignment_is_closed_and_active():
+    gaps = fdrs_assignment_flag_gaps(
+        {
+            "2018": {"is_closed": True, "is_active": True},
+            "2024": {"is_closed": True, "is_active": True},
+        }
+    )
+    assert gaps == {"to_close": [], "to_activate": []}
 
 
 def test_plan_missing_fdrs_assignments_noop_when_complete():
@@ -2580,3 +2592,137 @@ def test_append_clear_rows_for_stale_form_data_targets_leftover_values(app, db_s
             years=[2025],
         )
         assert n_again == 0
+
+
+def test_ensure_closes_and_activates_every_fdrs_assignment_including_years_outside_the_fetch(
+    app, db_session
+):
+    from fdrs_assignment_ensure import ensure_fdrs_assignments_for_sync
+    from tests.factories import (
+        create_test_assignment_entity_status,
+        create_test_country,
+        create_test_template,
+    )
+
+    with app.app_context():
+        country = create_test_country(db_session, iso3="KEN")
+        template = create_test_template(db_session)
+        older = create_test_assignment_entity_status(
+            db_session,
+            country=country,
+            template=template,
+            period_name="2018",
+            is_active=False,
+            commit=False,
+        )
+        older.assigned_form.is_closed = False
+        older.reopened_after_close = True
+        current = create_test_assignment_entity_status(
+            db_session,
+            country=country,
+            template=template,
+            period_name="2024",
+            is_active=False,
+            commit=False,
+        )
+        current.assigned_form.is_closed = True
+        db_session.commit()
+
+        stats = ensure_fdrs_assignments_for_sync(
+            template_id=template.id,
+            years=[2024],
+        )
+
+        db_session.refresh(older)
+        db_session.refresh(older.assigned_form)
+        db_session.refresh(current.assigned_form)
+        assert (older.assigned_form.is_closed, older.assigned_form.is_active) == (True, True)
+        assert older.reopened_after_close is False
+        assert (current.assigned_form.is_closed, current.assigned_form.is_active) == (True, True)
+        assert stats["periods_created"] == 0
+        assert stats["aes_created"] == 0
+        assert stats["periods_closed"] == 1
+        assert stats["periods_activated"] == 2
+        assert stats["reopen_flags_cleared"] == 1
+
+
+def test_ensure_creates_a_missing_year_closed_and_active(app, db_session):
+    from app.models.assignments import AssignedForm
+    from fdrs_assignment_ensure import ensure_fdrs_assignments_for_sync
+    from tests.factories import (
+        create_test_assignment_entity_status,
+        create_test_country,
+        create_test_template,
+    )
+
+    with app.app_context():
+        country = create_test_country(db_session, iso3="FRA")
+        template = create_test_template(db_session)
+        older = create_test_assignment_entity_status(
+            db_session,
+            country=country,
+            template=template,
+            period_name="2018",
+            is_active=False,
+            commit=False,
+        )
+        older.assigned_form.is_closed = False
+        db_session.commit()
+
+        stats = ensure_fdrs_assignments_for_sync(
+            template_id=template.id,
+            years=[2024],
+        )
+
+        created = (
+            db_session.query(AssignedForm)
+            .filter_by(template_id=template.id, period_name="2024")
+            .one()
+        )
+        db_session.refresh(older.assigned_form)
+        assert (created.is_closed, created.is_active) == (True, True)
+        assert (older.assigned_form.is_closed, older.assigned_form.is_active) == (True, True)
+        assert stats["periods_created"] == 1
+        assert stats["aes_created"] == 1
+        assert stats["periods_closed"] == 1
+        assert stats["periods_activated"] == 1
+
+
+def test_ensure_dry_run_leaves_open_inactive_assignments_unchanged(app, db_session):
+    from fdrs_assignment_ensure import ensure_fdrs_assignments_for_sync
+    from tests.factories import (
+        create_test_assignment_entity_status,
+        create_test_country,
+        create_test_template,
+    )
+
+    with app.app_context():
+        country = create_test_country(db_session, iso3="USA")
+        template = create_test_template(db_session)
+        aes = create_test_assignment_entity_status(
+            db_session,
+            country=country,
+            template=template,
+            period_name="2018",
+            is_active=False,
+            commit=False,
+        )
+        aes.assigned_form.is_closed = False
+        aes.reopened_after_close = True
+        db_session.commit()
+
+        stats = ensure_fdrs_assignments_for_sync(
+            template_id=template.id,
+            years=[2018],
+            dry_run=True,
+        )
+
+        db_session.refresh(aes)
+        db_session.refresh(aes.assigned_form)
+        assert stats["dry_run"] is True
+        assert stats["periods_to_close"] == ["2018"]
+        assert stats["periods_to_activate"] == ["2018"]
+        assert stats["periods_closed"] == 0
+        assert stats["periods_activated"] == 0
+        assert (aes.assigned_form.is_closed, aes.assigned_form.is_active) == (False, False)
+        assert aes.reopened_after_close is True

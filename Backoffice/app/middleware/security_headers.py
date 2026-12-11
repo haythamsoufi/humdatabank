@@ -42,7 +42,9 @@ _PERMISSIONS_POLICY = (
     "sync-xhr=()"
 )
 # Desktop-only features: Android WebView's Chromium rejects them as unrecognised and logs a console error.
-_DESKTOP_ONLY_PERMISSIONS = "usb=(), serial=(), hid=(), browsing-topics=()"
+# `browsing-topics` is intentionally omitted: the Topics API is Chromium-only and has been removed/retired,
+# so current browsers log "Unrecognized feature: 'browsing-topics'".
+_DESKTOP_ONLY_PERMISSIONS = "usb=(), serial=(), hid=()"
 
 
 def _is_mobile_webview():

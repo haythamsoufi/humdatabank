@@ -273,6 +273,7 @@ class TestBaselineHeaders:
         pp = _headers(app).headers["Permissions-Policy"]
         for feature in ("camera=()", "microphone=()", "payment=()", "usb=()", "display-capture=()", "geolocation=(self)"):
             assert feature in pp
+        assert "browsing-topics" not in pp
 
     @pytest.mark.parametrize(
         "headers",
@@ -307,7 +308,9 @@ class TestBaselineHeaders:
         assert "X-Frame-Options" not in headers
         assert headers["Cross-Origin-Resource-Policy"] == "cross-origin"
         assert "frame-ancestors" not in headers["Content-Security-Policy"]
-        assert "script-src 'unsafe-inline'" in headers["Content-Security-Policy"]
+        # The gallery loads scripts from its own origin only (no inline scripts).
+        assert "script-src 'self';" in headers["Content-Security-Policy"]
+        assert "'unsafe-inline'" not in headers["Content-Security-Policy"].split("style-src")[0]
 
     def test_plugin_override_path_still_gets_baseline_headers(self, app):
         from types import SimpleNamespace

@@ -127,6 +127,23 @@ class TestApplyCarryForwardSuggestions:
         assert result["field_value[12]_is_carry_forward"] is True
         assert result["field_value[12]_carry_forward_ref"] == "9"
 
+    def test_pending_field_with_own_data_gets_no_notice_flag(self):
+        aes = SimpleNamespace(status="pending")
+        item = SimpleNamespace(id=12)
+
+        with patch("app.services.forms.carry_forward_service.CarryForwardService") as service:
+            service.resolve_for_aes.return_value = {
+                12: {"value": "9", "disagg_data": None, "is_matrix": False},
+            }
+            service.resolve_references_for_aes.return_value = {
+                12: {"value": "9", "disagg_data": None, "is_matrix": False},
+            }
+            result = apply_carry_forward_suggestions({"field_value[12]": "5"}, aes, [item])
+
+        assert result["field_value[12]"] == "5"
+        assert result["field_value[12]_carry_forward_ref"] == "9"
+        assert "field_value[12]_is_carry_forward" not in result
+
 
 # ---------------------------------------------------------------------------
 # process_numeric_value
@@ -185,6 +202,15 @@ class TestProcessNumericValue:
     def test_empty_after_cleaning_returns_none(self):
         # Only whitespace/separators after strip
         assert process_numeric_value(",  ,") is None
+
+    def test_bool_rejected(self):
+        assert process_numeric_value(True) is None
+        assert process_numeric_value(False) is None
+
+    def test_non_finite_rejected(self):
+        assert process_numeric_value(float("nan")) is None
+        assert process_numeric_value(float("inf")) is None
+        assert process_numeric_value("1e999") is None
 
 
 # ---------------------------------------------------------------------------
@@ -318,6 +344,23 @@ class TestProcessExistingDataForTemplate:
     def test_reported_value_still_returned_when_prefilled_skipped(self):
         entry = self._entry(value="saved", prefilled_value="prefilled")
         assert process_existing_data_for_template(entry, include_prefilled=False) == "saved"
+
+    def test_reported_value_beats_prefilled_and_imputed_disagg(self):
+        entry = self._entry(
+            value="saved",
+            prefilled_disagg_data={"values": {"b": 2}},
+            imputed_disagg_data={"values": {"c": 3}},
+        )
+        assert process_existing_data_for_template(entry) == "saved"
+        assert process_existing_data_for_template(entry, include_prefilled=False) == "saved"
+
+    def test_reported_numeric_zero_is_not_replaced_by_suggestions(self):
+        entry = self._entry(value=0, prefilled_value="prefilled")
+        assert process_existing_data_for_template(entry) == 0
+
+    def test_blank_reported_value_falls_through_to_prefilled(self):
+        entry = self._entry(value="  ", prefilled_value="prefilled")
+        assert process_existing_data_for_template(entry) == "prefilled"
 
 
 # ---------------------------------------------------------------------------
@@ -581,6 +624,21 @@ class TestMapUnifiedItemToOriginal:
                 result = map_unified_item_to_original(1, "indicator")
         assert result == (None, None)
 
+    def test_db_exception_rolls_back_session(self, app):
+        with app.app_context():
+            with patch(
+                "app.routes.forms.helpers.FormItem.query"
+            ) as mock_query, patch(
+                "app.routes.forms.helpers.db.session.rollback"
+            ) as mock_rollback:
+                mock_query.filter_by.side_effect = Exception("db error")
+                map_unified_item_to_original(1, "indicator")
+        mock_rollback.assert_called_once()
+
+    def test_bool_id_rejected(self, app):
+        with app.app_context():
+            assert map_unified_item_to_original(True, "indicator") == (None, None)
+
 
 # ---------------------------------------------------------------------------
 # calculate_assignment_completion_rate
@@ -641,8 +699,8 @@ class TestComputeEntryFormProgressMetrics:
                 "app.utils.documents.assignment_document_carryover.merge_carryover_into_submitted_documents_dict",
                 return_value=set(),
             ), patch(
-                "app.routes.forms.helpers.calculate_section_completion_status",
-                return_value={"Governance": "in_progress"},
+                "app.routes.forms.helpers.calculate_section_completion_status_by_id",
+                return_value={"7": "in_progress"},
             ), patch(
                 "app.routes.forms.helpers.AssignmentCompletionService._empty_option_list_ids_for_assignment",
                 return_value=frozenset(),
@@ -679,7 +737,7 @@ class TestComputeEntryFormProgressMetrics:
                 "app.utils.documents.assignment_document_carryover.merge_carryover_into_submitted_documents_dict",
                 return_value=set(),
             ), patch(
-                "app.routes.forms.helpers.calculate_section_completion_status",
+                "app.routes.forms.helpers.calculate_section_completion_status_by_id",
                 return_value={},
             ), patch(
                 "app.routes.forms.helpers.AssignmentCompletionService._empty_option_list_ids_for_assignment",
@@ -708,6 +766,11 @@ class TestParseCsvIdSet:
         assert parse_csv_id_set("") == set()
         assert parse_csv_id_set(None) == set()
         assert parse_csv_id_set("abc,4") == {4}
+
+    def test_ignores_non_ascii_digits(self):
+        from app.routes.forms.helpers import parse_csv_id_set
+
+        assert parse_csv_id_set("\u00b2,5,\u0663") == {5}
 
 
 # ---------------------------------------------------------------------------
@@ -1027,7 +1090,7 @@ class TestLoadExistingDataForPublicSubmission:
 
         with app.app_context():
             with patch("app.routes.forms.helpers.FormItem.query") as mock_q:
-                mock_q.get.return_value = None
+                mock_q.filter.return_value.all.return_value = []
                 result = _load_existing_data_for_public_submission(submission)
 
         assert result == {}
@@ -1036,6 +1099,7 @@ class TestLoadExistingDataForPublicSubmission:
         from app.routes.forms.helpers import _load_existing_data_for_public_submission
 
         mock_form_item = MagicMock()
+        mock_form_item.id = 7
         mock_form_item.item_type = "indicator"
         mock_form_item.is_indicator = True
         mock_form_item.is_question = False
@@ -1057,10 +1121,45 @@ class TestLoadExistingDataForPublicSubmission:
 
         with app.app_context():
             with patch("app.routes.forms.helpers.FormItem.query") as mock_q:
-                mock_q.get.return_value = mock_form_item
+                mock_q.filter.return_value.all.return_value = [mock_form_item]
                 result = _load_existing_data_for_public_submission(submission)
 
         assert "field_value[7]" in result
+
+    def test_form_items_loaded_with_a_single_query(self, app):
+        from app.routes.forms.helpers import _load_existing_data_for_public_submission
+
+        def _item(item_id):
+            fi = MagicMock()
+            fi.id = item_id
+            fi.item_type = "indicator"
+            fi.is_indicator = True
+            return fi
+
+        def _entry(item_id):
+            e = MagicMock()
+            e.form_item_id = item_id
+            e.value = str(item_id)
+            e.data_not_available = False
+            e.not_applicable = False
+            e.disagg_data = None
+            e.prefilled_disagg_data = None
+            e.imputed_disagg_data = None
+            e.prefilled_value = None
+            e.imputed_value = None
+            return e
+
+        submission = MagicMock()
+        submission.id = 1
+        submission.data_entries.all.return_value = [_entry(1), _entry(2), _entry(3)]
+
+        with app.app_context():
+            with patch("app.routes.forms.helpers.FormItem.query") as mock_q:
+                mock_q.filter.return_value.all.return_value = [_item(1), _item(2), _item(3)]
+                result = _load_existing_data_for_public_submission(submission)
+
+        assert mock_q.filter.call_count == 1
+        assert set(result) == {"field_value[1]", "field_value[2]", "field_value[3]"}
 
 
 # ---------------------------------------------------------------------------
@@ -1260,6 +1359,65 @@ class TestCalculateSectionCompletionStatus:
         result = calculate_section_completion_status([s1, s2], data, {})
         assert result["S1"] == "Completed"
         assert result["S2"] == "Not Started"
+
+    def test_data_not_available_counts_as_filled(self):
+        field = self._make_field(1, is_indicator=True)
+        section = self._make_section("Sec", [field])
+        data = {"indicator_1_data_not_available": True}
+        result = calculate_section_completion_status([section], data, {})
+        assert result["Sec"] == "Completed"
+
+    def test_matrix_availability_flags_use_matrix_prefix(self):
+        for suffix in ("not_applicable", "data_not_available"):
+            field = self._make_field(1, is_matrix=True, is_indicator=False)
+            field.field_type_for_js = "matrix"
+            section = self._make_section("Sec", [field])
+            result = calculate_section_completion_status(
+                [section], {f"matrix_1_{suffix}": True}, {}
+            )
+            assert result["Sec"] == "Completed", suffix
+
+    def test_document_field_not_applicable_uses_question_prefix(self):
+        field = self._make_field(1, is_indicator=False, is_document_field=True)
+        section = self._make_section("Sec", [field])
+        result = calculate_section_completion_status(
+            [section], {"question_1_not_applicable": True}, {}
+        )
+        assert result["Sec"] == "Completed"
+
+    def test_loader_flags_round_trip_through_completion(self):
+        """Flags written by ``_process_form_data_entry`` must be read back as filled."""
+        for item_type, is_indicator in (("indicator", True), ("matrix", False), ("question", False)):
+            for attr in ("not_applicable", "data_not_available"):
+                entry = MagicMock()
+                entry.form_item_id = 1
+                entry.value = None
+                entry.data_not_available = attr == "data_not_available"
+                entry.not_applicable = attr == "not_applicable"
+                form_item = MagicMock()
+                form_item.item_type = item_type
+                form_item.is_indicator = is_indicator
+                data = _process_form_data_entry(entry, form_item)
+
+                field = self._make_field(
+                    1, is_indicator=is_indicator, is_matrix=item_type == "matrix",
+                )
+                field.field_type_for_js = "text"
+                section = self._make_section("Sec", [field])
+                result = calculate_section_completion_status([section], data, {})
+                assert result["Sec"] == "Completed", (item_type, attr)
+
+    def test_duplicate_section_names_keep_separate_statuses_by_id(self):
+        from app.routes.forms.helpers import calculate_section_completion_status_by_id
+
+        filled = self._make_section("Reach", [self._make_field(1)])
+        filled.id = 10
+        empty = self._make_section("Reach", [self._make_field(2)])
+        empty.id = 11
+        result = calculate_section_completion_status_by_id(
+            [filled, empty], {"field_value[1]": "5"}, {}
+        )
+        assert result == {"10": "Completed", "11": "Not Started"}
 
     def test_skip_field_ids_are_not_counted(self):
         missing_matrix = self._make_field(960, is_indicator=False, is_matrix=True)

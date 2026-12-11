@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 import json
-import logging
+import math
 
 from flask import current_app, render_template
 from sqlalchemy.orm import joinedload
@@ -14,7 +14,7 @@ from sqlalchemy.orm import joinedload
 from app.models import (
     AssignmentEntityStatus,
     db,
-    FormData, FormItem, DynamicIndicatorData, FormSection,
+    FormData, FormItem, DynamicIndicatorData,
     SubmittedDocument,
 )
 from app.models.enums import AssignmentEntityStatusValue
@@ -24,7 +24,6 @@ from app.services.assignments.completion_service import (
     disagg_payload_has_reported_value,
 )
 from app.services.forms.processing_service import (
-    get_form_items_for_section,
     _create_dynamic_indicator_object,
     slugify_age_group,
 )
@@ -91,6 +90,8 @@ def apply_carry_forward_suggestions(existing_data, assignment_entity_status, car
                 result['disagg_data'] if result.get('is_matrix') else result.get('value')
             )
             existing_data[f'{field_key}_is_prefilled'] = True
+            # Only fields filled from the prior round get the review notice; a
+            # field that already had its own data keeps none.
             existing_data[f'{field_key}_is_carry_forward'] = True
 
     cf_refs = CarryForwardService.resolve_references_for_aes(
@@ -101,24 +102,26 @@ def apply_carry_forward_suggestions(existing_data, assignment_entity_status, car
         if ref_data is None:
             continue
         existing_data[f'field_value[{item_id}]_carry_forward_ref'] = ref_data
-        if show_suggestions:
-            existing_data[f'field_value[{item_id}]_is_carry_forward'] = True
 
     return existing_data
 
 
 def debug_numeric_value(logger, context, field_id, field_type, value, processed_value):
     """Helper function to log numeric value processing"""
-    logger.debug(f"[NUMERIC DEBUG] {context}")
-    logger.debug(f"  Field ID: {field_id}")
-    logger.debug(f"  Field Type: {field_type}")
-    logger.debug(f"  Original Value: {value} (type: {type(value)})")
-    logger.debug(f"  Processed Value: {processed_value} (type: {type(processed_value)})")
+    logger.debug("[NUMERIC DEBUG] %s", context)
+    logger.debug("  Field ID: %s", field_id)
+    logger.debug("  Field Type: %s", field_type)
+    logger.debug("  Original Value: %s (type: %s)", value, type(value))
+    logger.debug("  Processed Value: %s (type: %s)", processed_value, type(processed_value))
 
 
 def process_numeric_value(value):
-    """Process a numeric value, ensuring proper handling of None and invalid values"""
-    if value is None or (isinstance(value, str) and not value.strip()):
+    """Process a numeric value, ensuring proper handling of None and invalid values.
+
+    Commas are treated as thousands separators (``"1,000"`` -> ``1000``), not as
+    decimal marks. Booleans and non-finite numbers (``nan``/``inf``) are rejected.
+    """
+    if value is None or isinstance(value, bool):
         return None
 
     if isinstance(value, str):
@@ -132,17 +135,24 @@ def process_numeric_value(value):
 
         try:
             if '.' in clean_value or 'e' in clean_value.lower():
-                return float(clean_value)
-            else:
-                return int(clean_value)
+                parsed = float(clean_value)
+                return parsed if math.isfinite(parsed) else None
+            return int(clean_value)
         except (ValueError, TypeError):
             return None
 
-    with suppress((ValueError, TypeError)):
-        if isinstance(value, (int, float)):
-            return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, int):
+        return value
 
     return None
+
+
+def _entry_has_reported_scalar(entry) -> bool:
+    """True when ``entry.value`` holds a reported scalar (``0`` counts, blank does not)."""
+    value = getattr(entry, 'value', None)
+    return value is not None and str(value).strip() != ""
 
 
 def process_existing_data_for_template(data_entry, *, include_prefilled=True):
@@ -202,6 +212,12 @@ def process_existing_data_for_template(data_entry, *, include_prefilled=True):
     disagg_data = getattr(data_entry, 'disagg_data', None)
     if disagg_data is not None:
         return _with_scalar_if_disability_only(disagg_data, getattr(data_entry, 'value', None))
+
+    # A reported scalar always beats suggested (prefilled / imputed) payloads,
+    # matching ``_process_form_data_entry`` which treats it as "reported".
+    if _entry_has_reported_scalar(data_entry):
+        return getattr(data_entry, 'value', None)
+
     if include_prefilled:
         prefilled_disagg_data = getattr(data_entry, 'prefilled_disagg_data', None)
         if prefilled_disagg_data is not None:
@@ -213,10 +229,6 @@ def process_existing_data_for_template(data_entry, *, include_prefilled=True):
         return _with_scalar_if_disability_only(
             imputed_disagg_data, getattr(data_entry, 'imputed_value', None)
         )
-
-    value = getattr(data_entry, 'value', None)
-    if value:
-        return value
 
     if include_prefilled:
         prefilled_value = getattr(data_entry, 'prefilled_value', None)
@@ -239,6 +251,21 @@ def process_existing_data_for_template(data_entry, *, include_prefilled=True):
     return ""
 
 
+def availability_flag_key(
+    item_id, suffix: str, *, is_indicator: bool, is_matrix: bool
+) -> str:
+    """Key for a field's ``not_applicable`` / ``data_not_available`` flag in existing data.
+
+    Single source of truth shared by the loader (``_process_form_data_entry``) and
+    ``calculate_section_completion_status`` so the two can never drift apart.
+    """
+    if is_indicator:
+        return f'indicator_{item_id}_{suffix}'
+    if is_matrix:
+        return f'matrix_{item_id}_{suffix}'
+    return f'question_{item_id}_{suffix}'
+
+
 def _process_form_data_entry(entry, form_item, *, include_prefilled=True):
     """Process a single FormData/PublicFormData entry into existing_data_processed updates.
     Shared logic for _load_existing_data_for_assignment and _load_existing_data_for_public_submission.
@@ -253,12 +280,15 @@ def _process_form_data_entry(entry, form_item, *, include_prefilled=True):
 
     result = {}
 
+    item_type = form_item.item_type or ''
+
     def _checkbox_key(suffix):
-        if form_item.is_indicator:
-            return f'indicator_{entry.form_item_id}_{suffix}'
-        if form_item.item_type == 'matrix':
-            return f'matrix_{entry.form_item_id}_{suffix}'
-        return f'question_{entry.form_item_id}_{suffix}'
+        return availability_flag_key(
+            entry.form_item_id,
+            suffix,
+            is_indicator=bool(form_item.is_indicator),
+            is_matrix=item_type == 'matrix',
+        )
 
     if data_not_available:
         result[_checkbox_key('data_not_available')] = True
@@ -267,7 +297,7 @@ def _process_form_data_entry(entry, form_item, *, include_prefilled=True):
 
     if not data_not_available and not not_applicable:
         has_reported = (
-            (entry.value is not None and str(entry.value).strip() != "")
+            _entry_has_reported_scalar(entry)
             or (getattr(entry, "disagg_data", None) is not None)
         )
         has_prefilled = include_prefilled and (
@@ -278,7 +308,7 @@ def _process_form_data_entry(entry, form_item, *, include_prefilled=True):
             (getattr(entry, "imputed_value", None) is not None)
             or (getattr(entry, "imputed_disagg_data", None) is not None)
         )
-        if form_item.item_type == 'matrix' or form_item.item_type.startswith('plugin_'):
+        if item_type == 'matrix' or item_type.startswith('plugin_'):
             dd = getattr(entry, "disagg_data", None)
             dd_source = "reported"
             if dd is None and include_prefilled:
@@ -286,7 +316,8 @@ def _process_form_data_entry(entry, form_item, *, include_prefilled=True):
                 dd_source = "prefilled"
             if dd is None:
                 dd = getattr(entry, "imputed_disagg_data", None)
-                dd_source = "imputed"
+                if dd is not None:
+                    dd_source = "imputed"
             if dd is not None:
                 result[key] = dd
                 if dd_source == "prefilled":
@@ -308,9 +339,10 @@ def _process_form_data_entry(entry, form_item, *, include_prefilled=True):
     return result
 
 
-def _load_existing_data_for_assignment(assignment_entity_status, form_template):
+def _load_existing_data_for_assignment(assignment_entity_status, form_template=None):
     """Load and process existing FormData and DynamicIndicatorData for an assignment.
     Returns existing_data_processed dict keyed by field_value[<id>].
+    ``form_template`` is unused; it stays optional for call-site compatibility.
     Matrix fields are handled inline during the FormData loop (item_type == 'matrix').
     """
     existing_data_entries = (
@@ -404,10 +436,17 @@ def _load_existing_data_for_public_submission(submission):
     Returns existing_data_processed dict.
     """
     existing_data_processed = {}
-    for entry in submission.data_entries.all():
-        if not entry.form_item_id:
-            continue
-        form_item = FormItem.query.get(entry.form_item_id)
+    entries = [e for e in submission.data_entries.all() if e.form_item_id]
+    if not entries:
+        return existing_data_processed
+
+    # One query for all referenced items instead of one lookup per entry.
+    item_ids = {e.form_item_id for e in entries}
+    form_items_by_id = {
+        fi.id: fi for fi in FormItem.query.filter(FormItem.id.in_(item_ids)).all()
+    }
+    for entry in entries:
+        form_item = form_items_by_id.get(entry.form_item_id)
         if not form_item:
             current_app.logger.warning(
                 f"FormItem {entry.form_item_id} not found for public submission {submission.id}"
@@ -417,24 +456,30 @@ def _load_existing_data_for_public_submission(submission):
     return existing_data_processed
 
 
+def _group_documents_by_field(docs) -> dict:
+    """Map ``field_value[<form_item_id>]`` to one document or a list (input order kept)."""
+    grouped = {}
+    for doc in docs:
+        if not doc.form_item_id:
+            continue
+        key = f'field_value[{doc.form_item_id}]'
+        current = grouped.get(key)
+        if current is None:
+            grouped[key] = doc
+        elif isinstance(current, list):
+            current.append(doc)
+        else:
+            grouped[key] = [current, doc]
+    return grouped
+
+
 def _prepare_submitted_documents_for_template(submission):
     """Prepare submitted documents dict for entry_form.html.
     Returns dict mapping field keys to single doc or list of docs (most recent first).
     """
-    result = {}
-    for doc in submission.submitted_documents.order_by(SubmittedDocument.uploaded_at.desc()).all():
-        if not doc.form_item_id:
-            continue
-        doc_key = f"field_value[{doc.form_item_id}]"
-        if doc_key not in result:
-            result[doc_key] = doc
-        else:
-            current = result[doc_key]
-            if isinstance(current, list):
-                current.append(doc)
-            else:
-                result[doc_key] = [current, doc]
-    return result
+    return _group_documents_by_field(
+        submission.submitted_documents.order_by(SubmittedDocument.uploaded_at.desc()).all()
+    )
 
 
 def map_unified_item_to_original(item_id, item_type):
@@ -453,7 +498,7 @@ def map_unified_item_to_original(item_id, item_type):
     try:
         if isinstance(item_id, str):
             item_id = int(item_id)
-        elif not isinstance(item_id, int):
+        elif isinstance(item_id, bool) or not isinstance(item_id, int):
             return (None, None)
     except (ValueError, TypeError):
         return (None, None)
@@ -465,7 +510,10 @@ def map_unified_item_to_original(item_id, item_type):
         form_item = FormItem.query.filter_by(id=item_id, item_type=item_type).first()
         return (form_item, item_id) if form_item else (None, None)
     except Exception as e:  # SQLAlchemy/DB errors - keep broad for DB layer
-        current_app.logger.warning("_resolve_form_item_from_request DB error: %s", e, exc_info=True)
+        current_app.logger.warning("map_unified_item_to_original DB error: %s", e, exc_info=True)
+        # A failed statement leaves the session unusable until rolled back.
+        with suppress(Exception):
+            db.session.rollback()
         return (None, None)
 
 
@@ -526,77 +574,129 @@ def build_entry_form_features(all_sections, form_template=None, assigned_form=No
     }
 
 
+def _field_availability_keys(field) -> tuple[str, str]:
+    """``(not_applicable_key, data_not_available_key)`` for a field in existing data."""
+    dynamic_id = getattr(field, 'dynamic_assignment_id', None)
+    if dynamic_id is not None:
+        return (
+            f"dynamic_{dynamic_id}_not_applicable",
+            f"dynamic_{dynamic_id}_data_not_available",
+        )
+    kwargs = {
+        'is_indicator': bool(field.is_indicator),
+        'is_matrix': getattr(field, 'is_matrix', False) is True
+        or getattr(field, 'item_type', None) == 'matrix',
+    }
+    return (
+        availability_flag_key(field.id, 'not_applicable', **kwargs),
+        availability_flag_key(field.id, 'data_not_available', **kwargs),
+    )
+
+
+def _iter_section_completion_statuses(
+    all_sections,
+    existing_data_processed,
+    existing_submitted_documents_dict,
+    skip_field_ids,
+):
+    """Yield ``(section, status)`` for every section, in input order."""
+    skip_ids = set(skip_field_ids or ())
+    for section in all_sections:
+        if getattr(section, 'section_type', None) == 'discussion':
+            yield section, 'N/A'
+            continue
+        total_items_in_section = 0
+        filled_items_count = 0
+        for field in (getattr(section, 'fields_ordered', None) or []):
+            if hasattr(field, 'field_type_for_js') and field.field_type_for_js.lower() in ('blank', 'image'):
+                continue
+            if getattr(field, 'is_image', False):
+                continue
+            field_config = getattr(field, 'config', None) or {}
+            if field_config.get('exclude_from_completion_rate'):
+                continue
+            if getattr(field, 'id', None) in skip_ids:
+                continue
+
+            total_items_in_section += 1
+
+            dynamic_id = getattr(field, 'dynamic_assignment_id', None)
+            if dynamic_id is not None:
+                item_key = f"field_value[dynamic_{dynamic_id}]"
+            else:
+                item_key = f"field_value[{field.id}]"
+            not_applicable_key, data_not_available_key = _field_availability_keys(field)
+
+            # "Not applicable" and "data not available" both count as answered,
+            # mirroring ``form_data_entry_is_filled`` used for the stored rate.
+            if (
+                existing_data_processed.get(not_applicable_key)
+                or existing_data_processed.get(data_not_available_key)
+            ):
+                filled_items_count += 1
+            elif field.is_document_field:
+                if item_key in existing_submitted_documents_dict:
+                    filled_items_count += 1
+            else:
+                entry_data = existing_data_processed.get(item_key)
+                if entry_data is not None:
+                    if field.field_type_for_js == 'CHECKBOX':
+                        if entry_data == 'true' or entry_data is True:
+                            filled_items_count += 1
+                    elif isinstance(entry_data, dict):
+                        if disagg_payload_has_reported_value(entry_data):
+                            filled_items_count += 1
+                    elif _scalar_value_is_filled(entry_data):
+                        filled_items_count += 1
+
+        if total_items_in_section == 0:
+            yield section, 'N/A'
+        elif filled_items_count == 0:
+            yield section, 'Not Started'
+        elif filled_items_count < total_items_in_section:
+            yield section, 'in_progress'
+        else:
+            yield section, 'Completed'
+
+
 def calculate_section_completion_status(
     all_sections,
     existing_data_processed,
     existing_submitted_documents_dict,
     skip_field_ids: set[int] | None = None,
 ):
-    """Calculate completion status for sections - returns dict format expected by template."""
-    skip_ids = set(skip_field_ids or ())
-    section_statuses = {}
-    for section in all_sections:
-        if getattr(section, 'section_type', None) == 'discussion':
-            section_statuses[section.name] = 'N/A'
-            continue
-        total_items_in_section = 0
-        filled_items_count = 0
-        if hasattr(section, 'fields_ordered'):
-            for field in section.fields_ordered:
-                if hasattr(field, 'field_type_for_js') and field.field_type_for_js.lower() in ('blank', 'image'):
-                    continue
-                if getattr(field, 'is_image', False):
-                    continue
-                field_config = getattr(field, 'config', None) or {}
-                if field_config.get('exclude_from_completion_rate'):
-                    continue
-                if getattr(field, 'id', None) in skip_ids:
-                    continue
+    """Calculate completion status for sections, keyed by section name (template format).
 
-                total_items_in_section +=1
+    Names are not guaranteed unique; use ``calculate_section_completion_status_by_id``
+    when each section must keep its own status.
+    """
+    return {
+        section.name: status
+        for section, status in _iter_section_completion_statuses(
+            all_sections,
+            existing_data_processed,
+            existing_submitted_documents_dict,
+            skip_field_ids,
+        )
+    }
 
-                dynamic_id = getattr(field, 'dynamic_assignment_id', None)
-                if dynamic_id is not None:
-                    item_key = f"field_value[dynamic_{dynamic_id}]"
-                    not_applicable_key = f"dynamic_{dynamic_id}_not_applicable"
-                else:
-                    item_key = f"field_value[{field.id}]"
-                    if field.is_indicator:
-                        not_applicable_key = f"indicator_{field.id}_not_applicable"
-                    elif field.is_question:
-                        not_applicable_key = f"question_{field.id}_not_applicable"
-                    else:
-                        not_applicable_key = f"field_{field.id}_not_applicable"
 
-                if existing_data_processed.get(not_applicable_key):
-                    filled_items_count += 1
-                elif field.is_document_field:
-                    if field.is_required_for_js and item_key in existing_submitted_documents_dict:
-                        filled_items_count +=1
-                    elif not field.is_required_for_js and item_key in existing_submitted_documents_dict:
-                        filled_items_count +=1
-                else:
-                    entry_data = existing_data_processed.get(item_key)
-                    if entry_data is not None:
-                        if field.field_type_for_js == 'CHECKBOX':
-                            if entry_data == 'true' or entry_data is True:
-                                filled_items_count += 1
-                        elif isinstance(entry_data, dict):
-                            if disagg_payload_has_reported_value(entry_data):
-                                filled_items_count += 1
-                        elif _scalar_value_is_filled(entry_data):
-                            filled_items_count += 1
-
-        if total_items_in_section == 0:
-            section_statuses[section.name] = 'N/A'
-        elif filled_items_count == 0:
-            section_statuses[section.name] = 'Not Started'
-        elif filled_items_count < total_items_in_section:
-            section_statuses[section.name] = 'in_progress'
-        else:
-            section_statuses[section.name] = 'Completed'
-
-    return section_statuses
+def calculate_section_completion_status_by_id(
+    all_sections,
+    existing_data_processed,
+    existing_submitted_documents_dict,
+    skip_field_ids: set[int] | None = None,
+):
+    """Like ``calculate_section_completion_status`` but keyed by ``str(section.id)``."""
+    return {
+        str(section.id): status
+        for section, status in _iter_section_completion_statuses(
+            all_sections,
+            existing_data_processed,
+            existing_submitted_documents_dict,
+            skip_field_ids,
+        )
+    }
 
 
 def build_submitted_documents_dict(assignment_entity_status_id):
@@ -609,20 +709,7 @@ def build_submitted_documents_dict(assignment_entity_status_id):
         .order_by(SubmittedDocument.uploaded_at.desc())
         .all()
     )
-    existing_submitted_documents_dict = {}
-    for doc in submitted_docs:
-        if not doc.form_item_id:
-            continue
-        key = f'field_value[{doc.form_item_id}]'
-        if key not in existing_submitted_documents_dict:
-            existing_submitted_documents_dict[key] = doc
-        elif isinstance(existing_submitted_documents_dict[key], list):
-            existing_submitted_documents_dict[key].append(doc)
-        else:
-            existing_submitted_documents_dict[key] = [
-                existing_submitted_documents_dict[key], doc
-            ]
-    return existing_submitted_documents_dict
+    return _group_documents_by_field(submitted_docs)
 
 
 def parse_csv_id_set(raw: str | None) -> set[int]:
@@ -632,9 +719,8 @@ def parse_csv_id_set(raw: str | None) -> set[int]:
     out: set[int] = set()
     for part in str(raw).split(','):
         part = part.strip()
-        if part.isdigit():
-            with suppress(Exception):
-                out.add(int(part))
+        if part.isascii() and part.isdigit():
+            out.add(int(part))
     return out
 
 
@@ -668,16 +754,12 @@ def compute_entry_form_progress_metrics(
             form_template.id,
             published_version_id,
         )
-    section_statuses_by_name = calculate_section_completion_status(
-        all_sections,
+    section_statuses = calculate_section_completion_status_by_id(
+        all_sections or [],
         existing_data_processed,
         existing_submitted_documents_dict,
         skip_field_ids=skip_field_ids,
     )
-    section_statuses = {
-        str(section.id): section_statuses_by_name.get(section.name, 'Not Started')
-        for section in (all_sections or [])
-    }
 
     completion_rate = 0.0
     if getattr(assignment_entity_status, 'id', None):
@@ -720,6 +802,12 @@ def entry_form_is_stale(form_template, posted_version_id) -> bool:
     If a deploy finished first, the form the user filled in belongs to a version that is no
     longer live and its field ids would not match anything: the save must be refused rather
     than silently dropped. A missing value (older cached page) is accepted for compatibility.
+
+    The lock is held until the surrounding transaction ends, so callers must commit or roll
+    back promptly after this check. ``populate_existing`` refreshes the template row, which
+    discards unflushed changes to ``form_template`` in the current session; do not modify it
+    before calling. A template row that no longer exists reports "not stale" so the caller's
+    own not-found handling applies.
     """
     from app.models import FormTemplate
 

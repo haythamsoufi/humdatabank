@@ -1203,6 +1203,9 @@ flowchart LR
 | `file_pending` | `BOOLEAN` | no |  | — |
 | `uploaded_at` | `TIMESTAMP WITHOUT TIME ZONE` | no |  | — |
 | `uploaded_by_user_id` | `INTEGER` | no |  | `user.id` |
+| `fdrs_created_by` | `VARCHAR(255)` | yes |  | — |
+| `fdrs_modified_by` | `VARCHAR(255)` | yes |  | — |
+| `fdrs_created_at` | `TIMESTAMP WITHOUT TIME ZONE` | yes |  | — |
 | `document_type` | `VARCHAR(255)` | yes |  | — |
 | `language` | `VARCHAR(10)` | yes |  | — |
 | `is_public` | `BOOLEAN` | no |  | — |

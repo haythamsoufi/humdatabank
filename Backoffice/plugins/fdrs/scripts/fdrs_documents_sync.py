@@ -601,6 +601,13 @@ def document_admin_file_url(row: Dict[str, Any]) -> str:
     return ""
 
 
+def _clean_fdrs_person(value: Any) -> str:
+    """Uploader / editor as FDRS sends it (a display name or an email), trimmed to the column."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:255]
+
+
 def normalize_document_admin_record(row: Dict[str, Any]) -> Dict[str, Any]:
     """Map one DocumentAdmin row onto the catalog shape the importer already uses.
 
@@ -630,6 +637,10 @@ def normalize_document_admin_record(row: Dict[str, Any]) -> Dict[str, Any]:
         "ApprovalStatus": label,
         "Public": public,
         "ModifiedAt": row.get("ModifiedAt"),
+        "CreatedAt": row.get("CreatedAt"),
+        # The API spells the creator field ``CreatedBY``.
+        "CreatedBy": _clean_fdrs_person(row.get("CreatedBY") if row.get("CreatedBY") is not None else row.get("CreatedBy")),
+        "ModifiedBy": _clean_fdrs_person(row.get("ModifiedBy")),
         "download_private": private_file,
         "catalog_source": CATALOG_SOURCE,
     }
@@ -720,6 +731,9 @@ def _plan_row_from_doc(
             public_code=public_raw,
         ),
         "modified_at": doc.get("ModifiedAt"),
+        "created_at": doc.get("CreatedAt"),
+        "created_by": _clean_fdrs_person(doc.get("CreatedBy")),
+        "modified_by": _clean_fdrs_person(doc.get("ModifiedBy")),
     }
 
 
@@ -1276,7 +1290,7 @@ def _same_document_field(current: Any, new: Any, attr: str) -> bool:
     """True when assigning *new* to *attr* would not change the stored value."""
     if attr == "status":
         return stored_document_status(current) == stored_document_status(new)
-    if attr == "uploaded_at":
+    if attr in ("uploaded_at", "fdrs_created_at"):
         if current is None or new is None:
             return current is new
         if getattr(current, "tzinfo", None) is not None:
@@ -1612,6 +1626,17 @@ def upsert_fdrs_document_metadata(
             }
             if modified_at:
                 desired["uploaded_at"] = modified_at
+            # Only overwrite when the catalog supplied a value, so a plan rebuilt from a
+            # stored scan sheet (which has no uploader columns) cannot blank real names.
+            created_at = _parse_fdrs_modified_at(row.get("created_at"))
+            if created_at:
+                desired["fdrs_created_at"] = created_at
+            created_by = _clean_fdrs_person(row.get("created_by"))
+            if created_by:
+                desired["fdrs_created_by"] = created_by
+            modified_by = _clean_fdrs_person(row.get("modified_by"))
+            if modified_by:
+                desired["fdrs_modified_by"] = modified_by
 
             def _count_document_status() -> None:
                 if doc_status == DocumentStatus.APPROVED:
@@ -1657,6 +1682,9 @@ def upsert_fdrs_document_metadata(
                     thumbnail_source_url=row.get("thumbnail_url"),
                     uploaded_at=uploaded_at,
                     uploaded_by_user_id=uploaded_by_user_id,
+                    fdrs_created_by=created_by or None,
+                    fdrs_modified_by=modified_by or None,
+                    fdrs_created_at=created_at,
                     language=row.get("language"),
                     document_type=row.get("document_type"),
                     period=row.get("period"),

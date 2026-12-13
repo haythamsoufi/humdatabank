@@ -1,6 +1,7 @@
 {# Large page template; extract new sections under entry_form/partials/ when possible. #}
 {% extends "core/layout.html" %}
 {% set entity_repo_document_ids = entity_repo_document_ids if entity_repo_document_ids is defined else [] %}
+{% set documents_library_url = documents_library_url if documents_library_url is defined else none %}
 {% from "macros/breadcrumbs.html" import breadcrumb %}
 {% from "components/_floating_progress_banner.html" import floating_progress_banner %}
 {% from "components/_form_helpers.html" import format_number_value %}
@@ -11,6 +12,7 @@
 {% set scoped_reopenable_statuses = ['submitted', 'sent_for_review', 'approved', 'cancelled', 'requires_revision'] %}
 {% set scoped_revision_statuses = ['submitted', 'sent_for_review', 'approved'] %}
 {% from "forms/entry_form/partials/_entry_form_field_label_attrs.html" import entry_form_field_label_binding %}
+{% from "forms/entry_form/partials/_entry_form_section_docs_library.html" import entry_form_section_docs_library %}
 {% from "forms/entry_form/partials/_data_change_history.html" import entry_item_change_history with context %}
 {% from "components/_svg_icons.html" import svg_icon %}
 {% set upr_plugin_active = (is_plugin_active is defined) and is_plugin_active('upr') %}
@@ -1033,7 +1035,9 @@
                                         {% set section_display_name = section._display_name_resolved if hasattr(section, '_display_name_resolved') and section._display_name_resolved else section.display_name %}
                                         {{ section_display_name }}
                                         {% if plugin_section_heading is defined %}{{ plugin_section_heading(section, 'entry') }}{% endif %}
-                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-{{ section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
+                                        {% set ns_section_actions = namespace(docs_library=false) %}
+                                        {{ entry_form_section_docs_library(section, documents_library_url, ns_section_actions) }}
+                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm{% if not ns_section_actions.docs_library %} ml-auto{% endif %}" aria-expanded="true" aria-controls="collapsible-content-{{ section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
                                             <i class="fas fa-chevron-up"></i>
                                         </button>
                                     </h3>
@@ -2090,7 +2094,9 @@
                                                         {% set sub_section_display_name = sub_section._display_name_resolved if hasattr(sub_section, '_display_name_resolved') and sub_section._display_name_resolved else sub_section.display_name %}
                                                         <span class="text-gray-600 font-medium">↳ {{ sub_section_display_name }}</span>
                                                         {% if plugin_section_heading is defined %}{{ plugin_section_heading(sub_section, 'entry') }}{% endif %}
-                                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm ml-auto" aria-expanded="true" aria-controls="collapsible-content-sub-{{ sub_section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
+                                                        {% set ns_section_actions = namespace(docs_library=false) %}
+                                                        {{ entry_form_section_docs_library(sub_section, documents_library_url, ns_section_actions) }}
+                                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm{% if not ns_section_actions.docs_library %} ml-auto{% endif %}" aria-expanded="true" aria-controls="collapsible-content-sub-{{ sub_section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
                                                             <i class="fas fa-chevron-up"></i>
                                                         </button>
                                                     </h4>

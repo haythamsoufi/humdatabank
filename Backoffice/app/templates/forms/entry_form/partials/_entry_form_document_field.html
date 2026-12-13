@@ -5,7 +5,7 @@
 #}
 {% from "forms/entry_form/partials/_entry_form_field_label_attrs.html" import entry_form_field_label_binding %}
 {% from "forms/entry_form/partials/_data_change_history.html" import entry_item_change_history with context %}
-{% macro entry_form_document_card(doc, field, field_label_with_period, can_edit, entity_repo_document_ids, documents_library_url) %}
+{% macro entry_form_document_card(doc, field, field_label_with_period, can_edit, entity_repo_document_ids) %}
     {% set is_repo = doc.id in entity_repo_document_ids %}
     {% set doc_lang_base = (doc.language or '').split('_')[0].split('-')[0] %}
     {% set doc_lang_label = language_endonym(doc_lang_base) or LANGUAGE_DISPLAY_NAMES.get(doc_lang_base) or ALL_LANGUAGES_DISPLAY_NAMES.get(doc_lang_base) or (doc.language or _('N/A')) %}
@@ -49,26 +49,16 @@
                     {{ doc.filename }}
                 </a>
                 <div class="entry-form-doc-card__meta">
-                    <span class="entry-form-doc-card__upload-info">
+                    <span class="entry-form-doc-card__upload-info"
+                          {% if doc._entry_modified_by %}title="{{ _('Last edited by %(name)s', name=doc._entry_modified_by) }}"{% endif %}>
                         <i class="fas fa-user" aria-hidden="true"></i>
                         {{ doc._entry_uploader_name or _('Unknown') }}
                     </span>
                     <span class="entry-form-doc-card__upload-info">
                         <i class="fas fa-calendar-alt" aria-hidden="true"></i>
-                        {{ doc.uploaded_at|format_date_localized('medium') }}
+                        {{ (doc._entry_uploaded_at or doc.uploaded_at)|format_datetime_localized('medium') }}
                     </span>
                 </div>
-                {% if is_repo %}
-                <div class="entry-form-doc-card__footer">
-                    <span class="entry-form-doc-card__source-note">{{ _("From this entity's document repository") }}</span>
-                    {% if documents_library_url %}
-                    <a href="{{ documents_library_url }}" class="btn btn-primary btn-sm mt-1 inline-flex items-start gap-1.5 self-start entry-form-doc-library-btn">
-                        <i class="fas fa-folder-open shrink-0 mt-0.5" aria-hidden="true"></i>
-                        <span>{{ _('Open documents library') }}</span>
-                    </a>
-                    {% endif %}
-                </div>
-                {% endif %}
             </div>
         </div>
         <div class="entry-form-doc-card__actions">
@@ -185,13 +175,13 @@
         {% if existing_docs is sequence and existing_docs is not string %}
             <div class="space-y-2 mb-3">
                 {% for doc in existing_docs %}
-                    {{ entry_form_document_card(doc, field, field_label_with_period, can_edit, entity_repo_document_ids, documents_library_url if documents_library_url is defined else none) }}
+                    {{ entry_form_document_card(doc, field, field_label_with_period, can_edit, entity_repo_document_ids) }}
                 {% endfor %}
             </div>
         {% else %}
             {% set doc = existing_docs %}
             <div class="mb-3">
-                {{ entry_form_document_card(doc, field, field_label_with_period, can_edit, entity_repo_document_ids, documents_library_url if documents_library_url is defined else none) }}
+                {{ entry_form_document_card(doc, field, field_label_with_period, can_edit, entity_repo_document_ids) }}
             </div>
         {% endif %}
     {% endif %}

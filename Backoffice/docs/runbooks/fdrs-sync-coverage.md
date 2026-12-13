@@ -110,6 +110,7 @@ Per page: validated/published → `approved`, submitted → `submitted`, started
 - Global publication types (`EveryoneCounts`, `Analysis`, videos, guides) are skipped here — resource sync owns those. The document URL scan marks those rows `not_importable` and leaves them out of the not-migrated counts.
 - The data sync creates and updates `SubmittedDocument` metadata and approval status. It does not download files. Private `Public` codes stay non-public. A recorded 403 or 404 is not probed again until the URL changes.
 - File bytes are downloaded from **FDRS Tools → document URL scan** when **Sync files** is ticked. Only URLs that respond 200 or 206 are fetched, in parallel. A scan without the tick stays read-only. The scan refuses to start a file sync while a data sync job is queued or running.
+- Uploader: the catalog's `CreatedBY`, `ModifiedBy` and `CreatedAt` are stored as `fdrs_created_by`, `fdrs_modified_by` and `fdrs_created_at`. The entry-form card shows the creator and creation time, with the last editor in a tooltip. Rows with no catalog creator (and user uploads) fall back to `uploaded_by_user_id`, which for imported rows is only the account that ran the sync. Existing rows fill in on the next data sync. A plan with no uploader fields never blanks stored ones.
 - Idempotency: `fdrs_import_key` (unique). The key uses the catalog `Name`, not `Migrationlink`. Unchanged rows are not written.
 
 Migration: `add_fdrs_submitted_document_metadata.py` (`source_url`, `thumbnail_source_url`, `fdrs_import_key`, `file_pending`, nullable `storage_path`).
@@ -155,6 +156,7 @@ Dry-run still counts document rows when `dry_run=true`.
 
 | Date | Change |
 |---|---|
+| 2026-12-12 | Document sync keeps the catalog uploader (`CreatedBY`, `ModifiedBy`) and creation time. Entry-form cards show them instead of the sync account. Migration `add_submitted_doc_fdrs_uploader`. |
 | 2026-12-11 | Data sync writes document metadata only. File downloads run from the document URL scan when Sync files is ticked. Imputed KPI requests run in parallel and the cache expires after 24 hours. |
 | 2026-12-11 | `_ddd` / `_wgq` are no longer skipped: sync creates them as yes/no sub-questions (Washington Group relevant only when the disability question is Yes) with a custom entry-form style |
 | 2026-12-08 | Sex-only direct totals are kept when they are the only reported figure for an indicator |

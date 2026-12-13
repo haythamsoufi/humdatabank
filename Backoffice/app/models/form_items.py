@@ -514,7 +514,7 @@ class FormItem(db.Model):
                 if mu is not None:
                     return bool(mu.allows_disaggregation)
             except Exception:
-                # Detached ORM instance during stream_template render — fall back below.
+                # Detached ORM instance — fall back below.
                 pass
         from config import Config
         u = (self.unit or '').strip()

@@ -424,9 +424,6 @@ class FormItemProcessor:
     def _add_disaggregation_support(cls, form_item: FormItem):
         """Add disaggregation support for both indicators and questions"""
         if form_item.is_indicator:
-            # Resolve while the ORM session is still bound. stream_template with
-            # gunicorn gthread can continue rendering after request teardown, so
-            # lazy-loading measurement_unit in Jinja would raise DetachedInstanceError.
             # Store on __dict__ — the @property has no setter.
             try:
                 resolved = bool(FormItem.supports_disaggregation.fget(form_item))

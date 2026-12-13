@@ -135,11 +135,9 @@ class VariableResolutionService:
         Preview mode passes a duck-typed stand-in that only sets ``period_name``.
         ``getattr(..., None)`` covers that missing-attribute case.
 
-        The entry form is rendered with ``stream_template``. Flask pops the app
-        context before the body is iterated, and Flask-SQLAlchemy then removes
-        the scoped session. Loaded columns stay readable; an unloaded
-        relationship such as ``reporting_period`` raises
-        ``DetachedInstanceError``, which ``getattr``'s default does not swallow.
+        On a detached instance, loaded columns stay readable but an unloaded
+        relationship such as ``reporting_period`` raises ``DetachedInstanceError``,
+        which ``getattr``'s default does not swallow.
         """
         if obj is None:
             return None

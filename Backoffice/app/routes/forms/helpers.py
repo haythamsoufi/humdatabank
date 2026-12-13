@@ -478,7 +478,7 @@ def _prepare_submitted_documents_for_template(submission):
     Returns dict mapping field keys to single doc or list of docs (most recent first).
     """
     docs = submission.submitted_documents.order_by(SubmittedDocument.uploaded_at.desc()).all()
-    SubmittedDocument.hydrate_for_entry_stream(docs)
+    SubmittedDocument.hydrate_for_entry_card(docs)
     return _group_documents_by_field(docs)
 
 
@@ -701,15 +701,13 @@ def calculate_section_completion_status_by_id(
 
 def build_submitted_documents_dict(assignment_entity_status_id):
     """Build the field_value-keyed submitted-documents map used by section status logic."""
-    # The entry form is rendered with ``stream_template``: the ORM session is gone by the
-    # time Jinja iterates, so the uploader shown on each document card must be loaded here.
     submitted_docs = (
-        SubmittedDocument.query.options(*SubmittedDocument.entry_stream_load_options())
+        SubmittedDocument.query.options(*SubmittedDocument.entry_card_load_options())
         .filter_by(assignment_entity_status_id=assignment_entity_status_id)
         .order_by(SubmittedDocument.uploaded_at.desc())
         .all()
     )
-    SubmittedDocument.hydrate_for_entry_stream(submitted_docs)
+    SubmittedDocument.hydrate_for_entry_card(submitted_docs)
     return _group_documents_by_field(submitted_docs)
 
 

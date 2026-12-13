@@ -2071,6 +2071,40 @@ def test_normalize_document_admin_private_file_matches_legacy_import_key():
     assert plan[0]["year"] == "2006"
 
 
+def test_normalize_document_admin_keeps_uploader_and_created_at():
+    row = normalize_document_admin_record(
+        {
+            "Iso": "AO",
+            "Ns": "DAO001",
+            "Name": "SP_Angola.pdf",
+            "Year": 2006,
+            "DocumentType": "Our Strategic Plan",
+            "DocumentTypeId": 3,
+            "Public": 1,
+            "Migrationlink": "https://data-api.ifrc.org/documents/AO/SP_Angola.pdf",
+            "CreatedAt": "2011-10-05T08:34:56",
+            "ModifiedAt": "2011-10-05T08:35:36",
+            "CreatedBY": "  Jane   Doe ",
+            "ModifiedBy": "jane.doe@example.org",
+        }
+    )
+    assert row["CreatedBy"] == "Jane Doe"
+    assert row["ModifiedBy"] == "jane.doe@example.org"
+    assert row["CreatedAt"] == "2011-10-05T08:34:56"
+    plan, _summary = build_document_import_plan(
+        [row],
+        [{"period_name": "2006", "iso3": "AGO", "assignment_entity_status_id": 7}],
+        iso2_to_iso3={"AO": "AGO"},
+    )
+    assert plan[0]["created_by"] == "Jane Doe"
+    assert plan[0]["modified_by"] == "jane.doe@example.org"
+    assert plan[0]["created_at"] == "2011-10-05T08:34:56"
+
+    blank = normalize_document_admin_record({"Name": "x.pdf", "Public": 1, "CreatedBY": None})
+    assert blank["CreatedBy"] == ""
+    assert blank["ModifiedBy"] == ""
+
+
 def test_normalize_document_admin_public_and_code_five():
     public = normalize_document_admin_record(
         {

@@ -72,8 +72,7 @@ def create_app(config_name=None):
         'text/html', 'text/css', 'text/javascript', 'application/javascript',
         'application/json', 'image/svg+xml',
     ])
-    # COMPRESS_STREAMS: compress streaming (chunked) responses incrementally
-    # so stream_template gets compressed transfer with low TTFB simultaneously.
+    # COMPRESS_STREAMS: also compress streamed (generator) responses, chunk by chunk.
     app.config.setdefault('COMPRESS_STREAMS', True)
     try:
         from flask_compress import Compress  # type: ignore[reportMissingImports]

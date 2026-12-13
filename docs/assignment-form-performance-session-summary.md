@@ -19,7 +19,7 @@ High-level record of performance and static-asset work on the IFRC Humanitarian 
 |--------|----------|---------|
 | **Flask-Compress** (Brotli + gzip, `COMPRESS_STREAMS=True`) | `Backoffice/app/__init__.py` | Smaller HTML/API payloads on the wire |
 | **Jinja trim/lstrip blocks** | `Backoffice/app/__init__.py` | Smaller rendered HTML |
-| **`stream_template` for assignment forms** | `Backoffice/app/routes/forms/entry.py` | Start sending HTML sooner; works with transaction middleware streaming |
+| **`stream_template` for assignment forms** (reverted 2026-12-11) | `Backoffice/app/routes/forms/entry.py` | Never streamed for browsers while Flask-Compress 1.14 buffered compressed responses; reverted to `render_template` after 1.26 streamed it and exposed detached ORM reads ([incident](../Backoffice/docs/runbooks/incidents/2026-12-11-staging-fdrs-entry-form-stream-detached.md)) |
 | **Prior session work** (referenced) | CSRF API refresh, N+1 query fixes, template cache, SW bypass for assignment HTML, lazy JS modules, chatbot deferral on entry forms | Reduced server work and client payload |
 
 **Observed impact (prod HAR):** onLoad dropped from ~34s to ~2.8s; HTML TTFB ~2.1s (down from ~3.5s); compressed HTML ~84 KB wire; no static 504s.

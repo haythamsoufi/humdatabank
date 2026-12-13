@@ -1,0 +1,21 @@
+{# Open-documents-library control for a section header.
+   Call with a namespace(docs_library=false). When the section has a document
+   field satisfied from the entity repository, the macro renders the link and
+   sets action_state.docs_library so the collapse toggle can drop ml-auto.
+#}
+{% macro entry_form_section_docs_library(section, documents_library_url, action_state) %}
+    {% if documents_library_url %}
+        {% for field in (section.fields_ordered or []) %}
+            {% if field.item_type == 'document_field' and field.config is mapping and field.config.get('cross_assignment_period_reuse') %}
+                {% set action_state.docs_library = true %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+    {% if action_state.docs_library %}
+        <a href="{{ documents_library_url }}"
+           class="btn btn-primary btn-sm ml-auto inline-flex items-center gap-1.5 flex-shrink-0 entry-form-doc-library-btn">
+            <i class="fas fa-folder-open" aria-hidden="true"></i>
+            <span>{{ _('Open documents library') }}</span>
+        </a>
+    {% endif %}
+{% endmacro %}

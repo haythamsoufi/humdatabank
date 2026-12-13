@@ -475,7 +475,7 @@ class TestMergeCarryoverIntoSubmittedDocumentsDict:
         query_mock.order_by.return_value = query_mock
         query_mock.all.return_value = [doc]
         MockSD.query = query_mock
-        MockSD.entry_stream_load_options.return_value = ()
+        MockSD.entry_card_load_options.return_value = ()
 
         fi_mock = MagicMock()
         fi_mock.all.return_value = []
@@ -558,7 +558,7 @@ class TestFindCarryoverDocumentsForField:
         query_mock.order_by.return_value = query_mock
         query_mock.all.return_value = [doc]
         MockSD.query = query_mock
-        MockSD.entry_stream_load_options.return_value = ()
+        MockSD.entry_card_load_options.return_value = ()
 
         # FormItem.query.filter() used for looking up source items by id set
         fi_query = MagicMock()

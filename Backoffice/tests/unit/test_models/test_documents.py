@@ -159,21 +159,48 @@ class TestSubmittedDocument:
             db_session.refresh(doc)
             assert doc.standalone_linked_display is None
 
-    def test_hydrate_for_entry_stream_survives_expunge(self, db_session, app):
-        """Entry-form cards read copied fields after stream_template tears the session down."""
+    def test_hydrate_for_entry_card_survives_expunge(self, db_session, app):
+        """Copied card fields stay readable after the document is detached."""
         with app.app_context():
             user = create_test_user(db_session, name='FDRS Importer')
             doc = self._create_doc(db_session, user, document_type='Annual Report')
             loaded = (
-                SubmittedDocument.query.options(*SubmittedDocument.entry_stream_load_options())
+                SubmittedDocument.query.options(*SubmittedDocument.entry_card_load_options())
                 .filter_by(id=doc.id)
                 .all()
             )
-            SubmittedDocument.hydrate_for_entry_stream(loaded)
+            SubmittedDocument.hydrate_for_entry_card(loaded)
             db_session.expunge_all()
             card = loaded[0]
             assert card._entry_uploader_name == 'FDRS Importer'
             assert card._entry_document_type == 'Annual Report'
+
+    def test_hydrate_prefers_fdrs_uploader_over_sync_account(self, db_session, app):
+        """FDRS rows show the catalog creator and creation time, not the sync user."""
+        from datetime import datetime
+
+        with app.app_context():
+            user = create_test_user(db_session, name='System Manager')
+            created = datetime(2025, 1, 15, 8, 30)
+            doc = self._create_doc(
+                db_session, user,
+                fdrs_created_by='Jane Doe',
+                fdrs_modified_by='Sam Lee',
+                fdrs_created_at=created,
+            )
+            plain = self._create_doc(db_session, user)
+            loaded = SubmittedDocument.query.options(
+                *SubmittedDocument.entry_card_load_options()
+            ).filter(SubmittedDocument.id.in_([doc.id, plain.id])).all()
+            SubmittedDocument.hydrate_for_entry_card(loaded)
+            db_session.expunge_all()
+            by_id = {d.id: d for d in loaded}
+            assert by_id[doc.id]._entry_uploader_name == 'Jane Doe'
+            assert by_id[doc.id]._entry_modified_by == 'Sam Lee'
+            assert by_id[doc.id]._entry_uploaded_at == created
+            assert by_id[plain.id]._entry_uploader_name == 'System Manager'
+            assert by_id[plain.id]._entry_modified_by is None
+            assert by_id[plain.id]._entry_uploaded_at == by_id[plain.id].uploaded_at
 
     def test_document_label_from_form_item(self, db_session, app):
         """Test document_label when form_item is present uses form_item.label."""

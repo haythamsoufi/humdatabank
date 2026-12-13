@@ -2296,12 +2296,6 @@ button.force-visible,
   position: relative;
 }
 
-/* Entry form document cards: .btn is nowrap by default; allow full “Open documents library” label to wrap */
-a.btn.entry-form-doc-library-btn {
-  white-space: normal;
-  text-align: left;
-}
-
 /* Entry form document cards — uploaded / repository file rows */
 .entry-form-doc-card {
   display: flex;
@@ -2540,15 +2534,6 @@ a.btn.entry-form-doc-library-btn {
   color: #dc2626;
 }
 
-.entry-form-doc-card__source-note {
-  display: block;
-  width: 100%;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #1d4ed8;
-  margin-top: 0.25rem;
-}
-
 .entry-form-doc-card__delete-notice {
   display: flex;
   align-items: center;
@@ -2557,11 +2542,6 @@ a.btn.entry-form-doc-library-btn {
   margin-top: 0.35rem;
   font-size: 0.75rem;
   color: #dc2626;
-}
-
-.entry-form-doc-card__footer {
-  clear: both;
-  margin-top: 0.5rem;
 }
 
 /* Entry form document cards — language pill tag */

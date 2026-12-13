@@ -152,7 +152,7 @@ def find_carryover_documents_for_field(
 
     template_id = current_af.template_id
     q = (
-        SubmittedDocument.query.options(*SubmittedDocument.entry_stream_load_options())
+        SubmittedDocument.query.options(*SubmittedDocument.entry_card_load_options())
         .join(AssignmentEntityStatus, SubmittedDocument.assignment_entity_status_id == AssignmentEntityStatus.id)
         .join(AssignedForm, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
         .filter(
@@ -166,7 +166,7 @@ def find_carryover_documents_for_field(
     )
 
     candidates = q.all()
-    SubmittedDocument.hydrate_for_entry_stream(candidates)
+    SubmittedDocument.hydrate_for_entry_card(candidates)
     fi_ids = {d.form_item_id for d in candidates if d.form_item_id}
     source_items: dict[int, FormItem] = {}
     if fi_ids:
@@ -260,7 +260,7 @@ def merge_carryover_into_submitted_documents_dict(
 
     # Single query for all candidate documents across all document fields.
     candidates = (
-        SubmittedDocument.query.options(*SubmittedDocument.entry_stream_load_options())
+        SubmittedDocument.query.options(*SubmittedDocument.entry_card_load_options())
         .join(AssignmentEntityStatus, SubmittedDocument.assignment_entity_status_id == AssignmentEntityStatus.id)
         .join(AssignedForm, AssignmentEntityStatus.assigned_form_id == AssignedForm.id)
         .filter(
@@ -273,7 +273,7 @@ def merge_carryover_into_submitted_documents_dict(
         .order_by(SubmittedDocument.uploaded_at.desc())
         .all()
     )
-    SubmittedDocument.hydrate_for_entry_stream(candidates)
+    SubmittedDocument.hydrate_for_entry_card(candidates)
 
     if not candidates:
         return carryover_ids

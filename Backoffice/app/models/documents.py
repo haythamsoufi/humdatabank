@@ -52,6 +52,11 @@ class SubmittedDocument(db.Model):
     uploaded_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     # FK has no ON DELETE on purpose (DB-4): NOT NULL ownership; user_lifecycle re-points rows to the placeholder user first.
     uploaded_by_user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    # FDRS-imported rows: who uploaded / last edited the file in FDRS and when it was created.
+    # uploaded_by_user_id is only the account that ran the sync, so cards prefer these.
+    fdrs_created_by = db.Column(db.String(255), nullable=True)
+    fdrs_modified_by = db.Column(db.String(255), nullable=True)
+    fdrs_created_at = db.Column(db.DateTime, nullable=True)
     document_type = db.Column(db.String(255), nullable=True)
     language = db.Column(db.String(10), nullable=True)
     is_public = db.Column(db.Boolean, default=False, nullable=False)
@@ -143,27 +148,26 @@ class SubmittedDocument(db.Model):
         return self.document_type or 'Document'
 
     @classmethod
-    def entry_stream_load_options(cls):
-        """Eager-load relationships the entry-form document card reads after session teardown."""
-        return (
-            joinedload(cls.uploaded_by_user),
-            joinedload(cls.form_item),
-        )
+    def entry_card_load_options(cls):
+        """Eager-load the uploader shown on each entry-form document card."""
+        return (joinedload(cls.uploaded_by_user),)
 
     @classmethod
-    def hydrate_for_entry_stream(cls, docs) -> None:
-        """Copy card display fields onto each document while the ORM session is still bound.
-
-        ``stream_template`` renders after Flask pops the app context, so Jinja must not
-        lazy-load ``uploaded_by_user`` or ``form_item``.
-        """
+    def hydrate_for_entry_card(cls, docs) -> None:
+        """Copy the entry-form document card's display fields onto each document."""
         for doc in docs or ():
-            try:
-                user = doc.uploaded_by_user
-                name = user.name if user is not None else None
-            except Exception:
-                name = None
+            # FDRS rows carry the real uploader; uploaded_by_user is just the sync account.
+            name = (getattr(doc, 'fdrs_created_by', None) or '').strip() or None
+            if name is None:
+                try:
+                    user = doc.uploaded_by_user
+                    name = user.name if user is not None else None
+                except Exception:
+                    name = None
             doc._entry_uploader_name = name
+            modified_by = (getattr(doc, 'fdrs_modified_by', None) or '').strip()
+            doc._entry_modified_by = modified_by if modified_by and modified_by != name else None
+            doc._entry_uploaded_at = getattr(doc, 'fdrs_created_at', None) or doc.uploaded_at
             doc._entry_document_type = getattr(doc, 'document_type', None) or ''
 
     @property

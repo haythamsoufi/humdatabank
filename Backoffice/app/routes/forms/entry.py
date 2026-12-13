@@ -10,7 +10,7 @@ import json
 import re
 import time
 
-from flask import current_app, flash, g, redirect, render_template, request, stream_template, url_for
+from flask import current_app, flash, g, redirect, render_template, request, url_for
 from flask_babel import _
 from flask_login import current_user, login_required
 from flask_wtf import FlaskForm
@@ -71,6 +71,23 @@ from .helpers import (
 def _get_bp():
     from . import bp
     return bp
+
+
+def documents_library_url_for_current_user():
+    """Page where this user manages entity documents, or None when they cannot."""
+    if not getattr(current_user, "is_authenticated", False):
+        return None
+    from app.services.organization.authorization_service import AuthorizationService
+
+    if AuthorizationService.is_system_manager(current_user) or AuthorizationService.has_rbac_permission(
+        current_user, "admin.documents.manage"
+    ):
+        return url_for("content_management.manage_documents")
+    if AuthorizationService.has_role(
+        current_user, "assignment_documents_uploader"
+    ) and AuthorizationService.has_rbac_permission(current_user, "assignment.documents.upload"):
+        return url_for("main.documents_submit")
+    return None
 
 
 def register_entry_routes(bp):
@@ -1212,18 +1229,6 @@ def handle_assignment_form(aes_id):
                     break
         section.display_name = translated_name if translated_name else getattr(section, 'name', '')
 
-    from app.services.organization.authorization_service import AuthorizationService
-    documents_library_url = None
-    if getattr(current_user, "is_authenticated", False):
-        if AuthorizationService.is_system_manager(current_user) or AuthorizationService.has_rbac_permission(
-            current_user, "admin.documents.manage"
-        ):
-            documents_library_url = url_for("content_management.manage_documents")
-        elif AuthorizationService.has_role(current_user, "assignment_documents_uploader") and AuthorizationService.has_rbac_permission(
-            current_user, "assignment.documents.upload"
-        ):
-            documents_library_url = url_for("main.documents_submit")
-
     open_validation_questions = []
     if form_template and getattr(form_template, "enable_data_quality", False):
         try:
@@ -1292,18 +1297,14 @@ def handle_assignment_form(aes_id):
         )
 
     _entry_lap("pre_render")
-    # stream_template returns a Response with a Jinja2 generator body.
-    # Flask sends the <head> and first blocks to the browser immediately, so CSS/JS
-    # loading begins in parallel while the rest of the template renders.
-    # The generator is consumed only after Flask pops the app context, which
-    # removes the scoped session. Resolve the year while AssignedForm is bound;
-    # an unloaded reporting_period later raises DetachedInstanceError.
     try:
         entry_assignment_year = VariableResolutionService.get_assignment_year(assignment)
     except Exception:
         current_app.logger.debug("entry assignment year resolve failed", exc_info=True)
         entry_assignment_year = None
-    response = stream_template(
+    # Do not switch to stream_template: Flask-SQLAlchemy removes the session before a
+    # streamed body renders, and this template lazy-loads ORM relationships.
+    response = render_template(
         "forms/entry_form/entry_form.html",
         open_validation_questions=open_validation_questions,
         completion_rate=(
@@ -1321,7 +1322,7 @@ def handle_assignment_form(aes_id):
         existing_data=existing_data_processed,
         existing_submitted_documents=existing_submitted_documents_dict,
         entity_repo_document_ids=entity_repo_document_ids,
-        documents_library_url=documents_library_url,
+        documents_library_url=documents_library_url_for_current_user(),
         can_edit=can_edit,
         review_enabled=review_enabled_flag,
         is_delegation_user=is_delegation_user_flag,
@@ -1374,7 +1375,7 @@ def handle_assignment_form(aes_id):
         # The chatbot is initialised lazily by entry_form.html after formInitialized instead.
         skip_layout_chatbot=True,
     )
-    _entry_lap("stream_setup")  # ~0 ms — rendering happens lazily as client reads chunks
+    _entry_lap("render")
     return response
 
 
@@ -1789,6 +1790,7 @@ def _preview_template_impl(template_id):
                          existing_data={},
                          existing_submitted_documents={},
                          entity_repo_document_ids=frozenset(),
+                         documents_library_url=documents_library_url_for_current_user(),
                          section_statuses=section_statuses,
                          slugify_age_group=slugify_age_group,
                          config=Config,

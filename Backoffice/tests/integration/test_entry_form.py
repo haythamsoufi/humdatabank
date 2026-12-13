@@ -35,7 +35,8 @@ from app.services.forms.variable_resolution_service import VariableResolutionSer
 from app.services.organization.authorization_service import AuthorizationService
 from app.services.documents.service import DocumentService
 from tests.factories import (
-    create_test_user, create_test_admin, create_test_country, create_test_template
+    create_test_user, create_test_admin, create_test_country, create_test_template,
+    create_test_section, create_test_item,
 )
 
 
@@ -444,9 +445,58 @@ class TestEntryFormRoutes:
 
             resp = client.get(f'/assignment/{aes_id}')
             assert resp.status_code == 200
-            # Entry form responses may use stream_with_context; reading the body
-            # pops the request context so pytest_flask teardown stays consistent.
             assert resp.data
+
+    def test_handle_assignment_form_renders_document_card_buffered(self, client, db_session, app, admin_user):
+        """A document card with edit controls renders in full, in a buffered response."""
+        country = create_test_country(db_session)
+        template = create_test_template(db_session)
+        section = create_test_section(db_session, template)
+        doc_field = create_test_item(db_session, section, template, item_type='document_field')
+        uploader = create_test_user(db_session, name='FDRS Importer')
+
+        assigned_form = AssignedForm(template_id=template.id, period_name="2024")
+        db_session.add(assigned_form)
+        db_session.commit()
+        assignment_status = AssignmentEntityStatus(
+            assigned_form_id=assigned_form.id,
+            entity_type=EntityType.country.value,
+            entity_id=country.id,
+            status="in_progress",
+        )
+        db_session.add(assignment_status)
+        db_session.flush()
+        aes_id = assignment_status.id
+        db_session.add(SubmittedDocument(
+            assignment_entity_status_id=aes_id,
+            form_item_id=doc_field.id,
+            filename="annual-report.pdf",
+            storage_path="annual-report.pdf",
+            language="en",
+            document_type="Annual Report",
+            uploaded_by_user_id=uploader.id,
+        ))
+        db_session.commit()
+
+        with client.session_transaction() as sess:
+            sess['_user_id'] = str(admin_user.id)
+            sess['_fresh'] = True
+
+        with patch('app.services.organization.authorization_service.AuthorizationService.can_access_assignment',
+                   return_value=True), \
+             patch('app.services.organization.authorization_service.AuthorizationService.can_edit_assignment',
+                   return_value=True):
+            resp = client.get(f'/assignment/{aes_id}')
+
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert 'annual-report.pdf' in html
+        assert 'FDRS Importer' in html
+        assert 'data-document-type="Annual Report"' in html
+        assert html.rstrip().endswith('</html>')
+        # Must not stream: production renders a streamed body after Flask-SQLAlchemy
+        # removes the session, which test requests never do.
+        assert resp.headers.get('Content-Length') is not None
 
     def test_view_edit_form_assignment_redirect(self, client, db_session, app, admin_user):
         """Test legacy /forms/assignment_status/<id> redirects to new canonical route."""

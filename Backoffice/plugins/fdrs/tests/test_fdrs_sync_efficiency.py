@@ -241,6 +241,55 @@ def test_unchanged_document_makes_no_write_and_no_ai_query(db_session):
     assert "update submitted_document" not in joined
 
 
+def test_document_sync_stores_fdrs_uploader_and_fills_existing_rows(db_session):
+    from app.models.documents import SubmittedDocument
+    from tests.factories import create_test_assignment_entity_status, create_test_user
+
+    user = create_test_user(db_session)
+    aes = create_test_assignment_entity_status(db_session, period_name="2024")
+    row = {
+        "fdrs_import_key": "d" * 64,
+        "assignment_entity_status_id": aes.id,
+        "form_item_id": None,
+        "filename": "plan.pdf",
+        "source_url": "https://example.test/plan.pdf",
+        "thumbnail_url": None,
+        "language": "en",
+        "document_type": "Strategic Plan",
+        "period": "2024",
+        "is_public": True,
+        "status": "approved",
+        "iso3": "USA",
+        "year": "2024",
+        "modified_at": "2025-02-01T10:00:00",
+    }
+
+    # Older row imported before the uploader was kept: only the sync account is known.
+    upsert_fdrs_document_metadata([row], uploaded_by_user_id=user.id, download_files=False)
+    stored = SubmittedDocument.query.filter_by(fdrs_import_key="d" * 64).one()
+    assert stored.fdrs_created_by is None
+
+    with_uploader = dict(
+        row,
+        created_at="2025-01-15T08:30:00",
+        created_by="Jane Doe",
+        modified_by="jane.doe@example.org",
+    )
+    stats = upsert_fdrs_document_metadata([with_uploader], uploaded_by_user_id=user.id, download_files=False)
+    assert stats["updated"] == 1
+    db_session.refresh(stored)
+    assert stored.fdrs_created_by == "Jane Doe"
+    assert stored.fdrs_modified_by == "jane.doe@example.org"
+    assert stored.fdrs_created_at.isoformat() == "2025-01-15T08:30:00"
+    assert stored.uploaded_by_user_id == user.id
+
+    # A plan without uploader fields (rebuilt from a scan sheet) must not blank the names.
+    again = upsert_fdrs_document_metadata([row], uploaded_by_user_id=user.id, download_files=False)
+    assert again["updated"] == 0
+    db_session.refresh(stored)
+    assert stored.fdrs_created_by == "Jane Doe"
+
+
 def test_download_pending_fetches_only_reachable_rows(db_session, monkeypatch):
     from app.models.documents import SubmittedDocument
     from tests.factories import create_test_assignment_entity_status, create_test_user

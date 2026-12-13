@@ -432,6 +432,9 @@ def _probe_row(doc: Dict[str, Any]) -> Dict[str, Any]:
         "public": doc.get("Public"),
         "is_public": is_public,
         "modified_at": doc.get("ModifiedAt") or "",
+        "created_at": doc.get("CreatedAt") or "",
+        "created_by": doc.get("CreatedBy") or "",
+        "modified_by": doc.get("ModifiedBy") or "",
         "url": url,
         "url_encoded": encode_document_url(url) if url else "",
         "fallback_url": fallback_url,
@@ -492,6 +495,9 @@ def stored_row_to_catalog_doc(row: Dict[str, Any]) -> Dict[str, Any]:
         "ApprovalStatus": row.get("approval_status") if row.get("approval_status") not in (None, "") else row.get("ApprovalStatus") or "",
         "Public": row.get("public") if row.get("public") not in (None, "") else row.get("Public"),
         "ModifiedAt": row.get("modified_at") if row.get("modified_at") not in (None, "") else row.get("ModifiedAt") or "",
+        "CreatedAt": row.get("created_at") if row.get("created_at") not in (None, "") else row.get("CreatedAt") or "",
+        "CreatedBy": row.get("created_by") if row.get("created_by") not in (None, "") else row.get("CreatedBy") or "",
+        "ModifiedBy": row.get("modified_by") if row.get("modified_by") not in (None, "") else row.get("ModifiedBy") or "",
         "url": (row.get("url") or "").strip(),
     }
 

@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from plugins.global_award.constants import SHEET_NAME
+from plugins.global_award.constants import ITT_SHEET_NAME, SHEET_NAME
 from plugins.global_award.importer.schedule import AwardWindow, parse_award_window
 
 _HEADING_LIMIT = 120
@@ -88,6 +88,9 @@ class LogframeIndicator:
     aggregation_rule: str = ""
     # One row per question from the Monitoring Questions sheet; empty when the sheet is absent.
     questions: List[MonitoringQuestion] = field(default_factory=list)
+    # Survey response categories (Poor, Borderline, Acceptable) from the ITT sheet's
+    # "Response category" column, in sheet order; empty when the sheet or column is absent.
+    response_categories: List[str] = field(default_factory=list)
 
     def effective_questions(self) -> List[MonitoringQuestion]:
         """The questions to put on the form, never empty.
@@ -502,8 +505,11 @@ def parse_workbook(workbook) -> ParsedLogframe:
     if not indicators:
         raise ValueError(f"{SHEET_NAME} has a header but no indicator rows.")
     questions = _parse_questions(workbook)
+    categories = _parse_response_categories(workbook)
     for indicator in indicators:
-        indicator.questions = questions.get((indicator.code or indicator.display_code).strip().upper(), [])
+        lookup = (indicator.code or indicator.display_code).strip().upper()
+        indicator.questions = questions.get(lookup, [])
+        indicator.response_categories = list(categories.get(lookup, []))
     return ParsedLogframe(
         goal=outline.goal,
         countries=[name for name, _index in columns["countries"]],
@@ -660,6 +666,40 @@ def _parse_questions(workbook) -> Dict[str, List[MonitoringQuestion]]:
         )
     for questions in found.values():
         questions.sort(key=lambda question: question.number)
+    return found
+
+
+def _parse_response_categories(workbook) -> Dict[str, List[str]]:
+    """Response categories per indicator code from the ITT sheet, in the order they first appear.
+
+    The ITT repeats an indicator once per scope and category (Poor, Borderline, Acceptable for
+    each country), so the same name appears many times.
+    """
+    if ITT_SHEET_NAME not in getattr(workbook, "sheetnames", []):
+        return {}
+    header_at = None
+    code_at = category_at = 0
+    rows = []
+    for index, row in enumerate(workbook[ITT_SHEET_NAME].iter_rows(values_only=True)):
+        if header_at is None:
+            if index >= 30:
+                return {}
+            labels = [_header_key(cell) for cell in row]
+            if "indicator id" in labels and "response category" in labels:
+                header_at = index
+                code_at = labels.index("indicator id")
+                category_at = labels.index("response category")
+            continue
+        rows.append(row)
+    found: Dict[str, List[str]] = {}
+    for row in rows:
+        code = clean_text(_at(list(row), code_at)).upper()
+        category = clean_text(_at(list(row), category_at))
+        if not code or not category:
+            continue
+        names = found.setdefault(code, [])
+        if category not in names:
+            names.append(category)
     return found
 
 

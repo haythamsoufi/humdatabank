@@ -114,6 +114,16 @@ def _logframe_payload(analysis: dict) -> dict:
                     if row.get("calculated")
                     else {}
                 ),
+                **(
+                    {
+                        "note": (
+                            "A share of surveyed households (1 = 100%). Target and reported are "
+                            "averages across countries, not sums."
+                        )
+                    }
+                    if row.get("ratio")
+                    else {}
+                ),
             }
             for row in indicators[:MAX_INDICATORS]
         ],

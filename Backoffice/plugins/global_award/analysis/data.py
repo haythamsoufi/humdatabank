@@ -25,7 +25,7 @@ from app.services.projects.service import cycle_phase, cycle_selected_by_default
 from app.utils.common.datetime_helpers import utcnow
 
 from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME, is_analysis_level
-from plugins.global_award.entry_forms import reported_total
+from plugins.global_award.entry_forms import is_ratio_entry, reported_total
 from plugins.global_award.importer.schedule import AWARD_END, AWARD_START, WAIVED_PERIOD_NOTE, official_cycles
 
 DONE_STATUSES = frozenset({"submitted", "approved"})
@@ -722,6 +722,15 @@ def _format_int(value: Any) -> str:
     return f"{int(round(number)):,}"
 
 
+def _format_figure(value: Any, row: dict) -> str:
+    """A target or reported figure for the table: a percentage for a share, else a whole number."""
+    if value is None:
+        return "—"
+    if row.get("ratio"):
+        return f"{value * 100:.1f}".rstrip("0").rstrip(".") + "%"
+    return _format_int(value)
+
+
 def _structure_charts(items: List[dict], sections: List[dict], projects: List[dict]) -> List[dict]:
     by_section = defaultdict(int)
     for item in items:
@@ -818,6 +827,9 @@ def _progress_charts(
 ) -> List[dict]:
     rows = []
     for item in items:
+        # Shares sit on a different scale from the counts this chart adds up.
+        if is_ratio_entry(item.get("entry")):
+            continue
         in_scope = [code for code in item["iso3"] if not selected_iso3 or code in selected_iso3]
         if selected_iso3 and not in_scope:
             continue
@@ -936,12 +948,17 @@ def _indicator_summaries(
             for iso3 in (in_scope or item["iso3"])
         ]
         numbers = [number for number in numbers if number is not None]
+        # A share (households with acceptable FCS) is averaged across countries; adding
+        # percentages up would mean nothing.
+        ratio = is_ratio_entry(item.get("entry"))
+        combine = (lambda values: sum(values) / len(values)) if ratio else sum
         if numbers:
-            target_sum = sum(numbers)
+            target_sum = combine(numbers)
         actuals = latest_by_item.get(item["id"], {})
-        actual_sum = sum(actuals.values()) if actuals else None
+        actual_sum = combine(list(actuals.values())) if actuals else None
         summaries.append(
             {
+                "ratio": ratio,
                 "id": item["id"],
                 "code": item["code"],
                 "label": item["label"],
@@ -1069,8 +1086,8 @@ def _indicator_table(rows: List[dict]) -> dict:
                 "label": row["label"],
                 "section": row["section"],
                 "countries": row["countries"],
-                "target": _format_int(row["target"]) if row["target"] is not None else "—",
-                "actual": _format_int(row["actual"]) if row["actual"] is not None else "—",
+                "target": _format_figure(row["target"], row),
+                "actual": _format_figure(row["actual"], row),
                 "countries_reported": "—" if row.get("calculated") else row["countries_reported"],
             }
             for row in rows

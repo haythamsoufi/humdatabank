@@ -10,8 +10,10 @@ from plugins.global_award.entry_forms import (
     FIVE_POINT_ROWS,
     KIND_FIVE_POINT,
     KIND_MONTHLY,
+    KIND_SURVEY_CATEGORY,
     build_entry,
     entry_kind,
+    is_ratio_entry,
     indicator_value_question,
     month_rule,
     parse_skip_logic,
@@ -139,13 +141,91 @@ def test_o2_basic_needs_percentages_are_five_responses_that_must_total_100():
     assert violation["total"] == 95.0 and violation["target"] == 100.0
 
 
-def test_five_point_applies_only_to_the_percentage_question_of_the_agreed_code():
+def test_five_point_applies_only_to_the_percentage_question_of_the_listed_codes():
     percentage = _q(3, measurement_type="Percentage")
     assert entry_kind(_Indicator(code="O2-OC2.1-01"), _q(1, measurement_type="Yes/No")) is None
     assert entry_kind(_Indicator(code="O2-OC2.1-01"), _q(2, measurement_type="Number")) is None
-    # O3-OC3.2-01 and CC-CVA-03 ask the same question but are not listed yet.
-    assert entry_kind(_Indicator(code="O3-OC3.2-01"), percentage) is None
-    assert entry_kind(_Indicator(code="CC-CVA-03"), percentage) is None
+    assert entry_kind(_Indicator(code="O3-OC3.2-01"), percentage) == KIND_FIVE_POINT
+    assert entry_kind(_Indicator(code="CC-CVA-03"), percentage) == KIND_FIVE_POINT
+    assert entry_kind(_Indicator(code="CC-CVA-03"), _q(1, measurement_type="Yes/No")) is None
+    # This annex has no "Type of measurement"; the percent unit is the only clue.
+    untyped = _q(1, measurement_type="", unit="Percent (of beneficiary households)")
+    assert entry_kind(_Indicator(code="CC-CVA-03", unit=untyped.unit), untyped) == KIND_FIVE_POINT
+
+
+class _Fcs(_Indicator):
+    def __init__(self, categories=None):
+        super().__init__(code="CC-FOOD-02", unit="Percent (of households with acceptable FCS)")
+        self.response_categories = categories or []
+
+
+def test_food_consumption_score_collects_every_category_and_the_surveyed_total():
+    entry = build_entry(_Fcs(["Poor", "Borderline", "Acceptable"]), _q(1, measurement_type=""))
+
+    assert entry["kind"] == KIND_SURVEY_CATEGORY
+    config = entry["matrix_config"]
+    assert [row["text"] for row in config["rows"]] == ["Poor", "Borderline", "Acceptable", "Total surveyed"]
+    [column] = config["columns"]
+    assert column["name"] == "households" and column["type"] == "number_whole"
+    assert "Borderline" in entry["hint_text"] or "every category" in entry["hint_text"]
+
+
+def test_survey_categories_default_when_the_itt_lists_none():
+    config = build_entry(_Fcs(), _q(1, measurement_type="Percentage"))["matrix_config"]
+    assert [row["text"] for row in config["rows"]][:3] == ["Poor", "Borderline", "Acceptable"]
+
+
+def test_survey_categories_follow_the_itt_order_without_duplicates():
+    config = build_entry(_Fcs(["Acceptable", "Borderline", "Poor", "Poor"]), _q(1, measurement_type=""))["matrix_config"]
+    assert [row["text"] for row in config["rows"]] == ["Acceptable", "Borderline", "Poor", "Total surveyed"]
+
+
+def test_survey_categories_apply_only_to_the_listed_code_and_a_percentage_or_untyped_question():
+    assert entry_kind(_Indicator(code="CC-FOOD-02"), _q(1, measurement_type="Yes/No")) is None
+    assert entry_kind(_Indicator(code="CC-FOOD-03"), _q(1, measurement_type="Percentage")) is None
+
+
+def test_survey_share_is_the_target_category_over_the_households_surveyed():
+    entry = build_entry(_Fcs(), _q(1, measurement_type=""))
+    data = {"Poor_households": "10", "Borderline_households": 20, "Acceptable_households": "70",
+            "Total surveyed_households": "100"}
+    assert reported_total(data, entry) == 0.7
+    assert is_ratio_entry(entry)
+    # Both numbers are needed, and the total cannot be zero.
+    assert reported_total({"Acceptable_households": "70"}, entry) is None
+    assert reported_total({"Total surveyed_households": "100"}, entry) is None
+    assert reported_total({"Acceptable_households": "0", "Total surveyed_households": "0"}, entry) is None
+    assert reported_total({"Acceptable_households": "0", "Total surveyed_households": "50"}, entry) == 0.0
+    assert reported_total({"Acceptable_households": {"original": "", "modified": "30"},
+                           "Total surveyed_households": "60"}, entry) == 0.5
+    assert not is_ratio_entry({"kind": KIND_MONTHLY})
+
+
+def _itt_workbook():
+    workbook = _workbook(with_questions=False)
+    sheet = workbook.create_sheet("ITT")
+    sheet.append(["Indicator Tracking Table (ITT)"])
+    sheet.append([])
+    sheet.append(["Indicator ID", "Indicator", "Country / scope", "Response category"])
+    for scope in ("Award-level", "Syria"):
+        for category in ("Poor", "Borderline", "Acceptable"):
+            sheet.append(["G-01", "People reached", scope, category])
+    sheet.append(["G-01", "People reached", "Syria", None])
+    return workbook
+
+
+def test_workbook_reads_response_categories_from_the_itt_sheet():
+    parsed = parse_workbook(_itt_workbook())
+
+    line = next(item for item in parsed.indicators if item.display_code == "G-01")
+    assert line.response_categories == ["Poor", "Borderline", "Acceptable"]
+    other = next(item for item in parsed.indicators if item.display_code == "G-02")
+    assert other.response_categories == []
+
+
+def test_workbook_without_an_itt_sheet_has_no_response_categories():
+    parsed = parse_workbook(_workbook(with_questions=False))
+    assert all(item.response_categories == [] for item in parsed.indicators)
 
 
 def test_item_type_follows_the_type_of_measurement():

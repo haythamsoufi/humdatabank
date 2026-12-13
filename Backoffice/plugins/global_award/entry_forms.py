@@ -10,7 +10,10 @@ A question is one of:
   months, each with a Planned and an Actual column. Rows are Male, Female and Unknown when
   the question is also split by sex, otherwise a single Total row;
 * a **five_point** matrix for a household-survey scale (All, Most, Half, Some, None): one
-  percentage per response, which must add up to 100.
+  percentage per response, which must add up to 100;
+* a **survey_category** matrix for a household survey whose result is one category of
+  several (Food Consumption Score: Poor, Borderline, Acceptable): the number of households
+  in each category and the total surveyed, so the others are reported with the target one.
 """
 
 from __future__ import annotations
@@ -18,10 +21,15 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
-from plugins.global_award.constants import FIVE_POINT_SCALE_CODES
+from plugins.global_award.constants import (
+    DEFAULT_SURVEY_CATEGORIES,
+    FIVE_POINT_SCALE_CODES,
+    SURVEY_CATEGORY_CODES,
+)
 
 KIND_MONTHLY = "monthly"
 KIND_FIVE_POINT = "five_point"
+KIND_SURVEY_CATEGORY = "survey_category"
 
 MONTHS_PER_ROUND = 3
 # Built-in form token for month N of the assignment's quarter (see VariableResolutionService).
@@ -38,6 +46,18 @@ FIVE_POINT_HINT = (
     "Enter the percentage of surveyed households for each response. The five percentages "
     "must add up to 100. Half means about half; Some means less than half. The planned "
     "percentage in the logframe is a country-planning benchmark, not the survey result."
+)
+
+HOUSEHOLDS_COLUMN = "households"
+SURVEY_TOTAL_ROW = "Total surveyed"
+# The category the logframe target is set for (FS01: "households with acceptable FCS").
+SURVEY_TARGET_CATEGORY = "Acceptable"
+SURVEY_CATEGORY_HINT = (
+    "Enter the number of surveyed households in each category and the total number of "
+    "households surveyed in this round. Report every category, not only the one the "
+    "logframe sets a target for. The categories should add up to the total surveyed. "
+    "The planned percentage in the logframe is a country-planning benchmark, not the "
+    "survey result."
 )
 
 
@@ -67,6 +87,20 @@ def question_item_type(question: Any, fallback: str = "number") -> str:
     return fallback
 
 
+def _is_percent_question(question: Any) -> bool:
+    """A percentage question, including one whose only clue is a percent unit.
+
+    The mastersheet in some annexes has no "Type of measurement" column, so the question
+    arrives untyped and the unit ("Percent (of beneficiary households)") is all there is.
+    """
+    measure = _measure(question)
+    if measure.startswith("percent"):
+        return True
+    if measure:
+        return False
+    return "percent" in (getattr(question, "unit", "") or "").casefold()
+
+
 def _is_decimal_measure(question: Any) -> bool:
     unit = (getattr(question, "unit", "") or "").casefold()
     return _measure(question).startswith("currency") or "usd" in unit or "percent" in unit
@@ -75,8 +109,12 @@ def _is_decimal_measure(question: Any) -> bool:
 def entry_kind(indicator: Any, question: Any) -> Optional[str]:
     """Which matrix a question needs, or ``None`` for an ordinary single-value item."""
     code = (getattr(indicator, "display_code", "") or "").strip().upper()
-    if code in FIVE_POINT_SCALE_CODES and _measure(question).startswith("percent"):
+    if code in FIVE_POINT_SCALE_CODES and _is_percent_question(question):
         return KIND_FIVE_POINT
+    # A workbook without "Type of measurement" leaves it blank; that still counts.
+    measure = _measure(question)
+    if code in SURVEY_CATEGORY_CODES and (not measure or measure.startswith("percent")):
+        return KIND_SURVEY_CATEGORY
     if "month" in (getattr(question, "disaggregation", "") or "").casefold():
         return KIND_MONTHLY
     return None
@@ -135,11 +173,48 @@ def five_point_matrix_config() -> Dict[str, Any]:
     }
 
 
+def survey_categories(indicator: Any) -> List[str]:
+    """The response categories to collect: those the ITT lists for the indicator, else the default."""
+    found = [
+        " ".join(str(name).split())
+        for name in (getattr(indicator, "response_categories", None) or [])
+        if str(name or "").strip()
+    ]
+    unique = list(dict.fromkeys(found))
+    return unique or list(DEFAULT_SURVEY_CATEGORIES)
+
+
+def survey_category_matrix_config(categories: Sequence[str]) -> Dict[str, Any]:
+    """One row per category plus the total surveyed, one column of household counts."""
+    rows = [{"text": name} for name in categories if name.casefold() != SURVEY_TOTAL_ROW.casefold()]
+    rows.append({"text": SURVEY_TOTAL_ROW})
+    return {
+        "type": "matrix",
+        "row_mode": "manual",
+        "columns": [
+            {
+                "name": HOUSEHOLDS_COLUMN,
+                "type": "number_whole",
+                "name_translations": {"en": "Households"},
+            }
+        ],
+        "rows": rows,
+        "show_row_totals": False,
+        "show_column_totals": False,
+    }
+
+
 def build_entry(indicator: Any, question: Any) -> Optional[Dict[str, Any]]:
     """The matrix for a question: ``{kind, matrix_config, hint_text?, month_rule?}``, or ``None``."""
     kind = entry_kind(indicator, question)
     if kind == KIND_FIVE_POINT:
         return {"kind": kind, "matrix_config": five_point_matrix_config(), "hint_text": FIVE_POINT_HINT}
+    if kind == KIND_SURVEY_CATEGORY:
+        return {
+            "kind": kind,
+            "matrix_config": survey_category_matrix_config(survey_categories(indicator)),
+            "hint_text": SURVEY_CATEGORY_HINT,
+        }
     if kind == KIND_MONTHLY:
         return {
             "kind": kind,
@@ -233,12 +308,36 @@ def _cell_number(raw: Any) -> Optional[float]:
         return None
 
 
-def reported_total(disagg_data: Any, entry: Optional[dict]) -> Optional[float]:
-    """The round's reported figure from a monthly matrix, or ``None`` when nothing was entered.
+def survey_share(disagg_data: Any) -> Optional[float]:
+    """Households in the target category over households surveyed, as a fraction (0.7 = 70%).
 
-    Adds up the Actual cells of each month (every row), then combines the months by the
-    indicator's rule (sum, or the highest month). Other matrices have no single figure.
+    ``None`` until both are entered and the total surveyed is above zero. It is a fraction
+    because the logframe states its targets that way (0.7).
     """
+    if not isinstance(disagg_data, dict):
+        return None
+    target = _cell_number(disagg_data.get(f"{SURVEY_TARGET_CATEGORY}_{HOUSEHOLDS_COLUMN}"))
+    total = _cell_number(disagg_data.get(f"{SURVEY_TOTAL_ROW}_{HOUSEHOLDS_COLUMN}"))
+    if target is None or total is None or total <= 0:
+        return None
+    return target / total
+
+
+def is_ratio_entry(entry: Optional[dict]) -> bool:
+    """True when the indicator's figure is a share (so countries are averaged, not added up)."""
+    return isinstance(entry, dict) and entry.get("kind") == KIND_SURVEY_CATEGORY
+
+
+def reported_total(disagg_data: Any, entry: Optional[dict]) -> Optional[float]:
+    """The round's reported figure from a matrix, or ``None`` when nothing was entered.
+
+    A monthly matrix adds up the Actual cells of each month (every row), then combines the
+    months by the indicator's rule (sum, or the highest month). A survey-category matrix gives
+    the target category's share of the households surveyed (see :func:`survey_share`). Other
+    matrices have no single figure.
+    """
+    if is_ratio_entry(entry):
+        return survey_share(disagg_data)
     if not isinstance(disagg_data, dict) or not isinstance(entry, dict) or entry.get("kind") != KIND_MONTHLY:
         return None
     per_month: Dict[int, float] = {}

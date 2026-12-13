@@ -38,8 +38,16 @@ def is_analysis_level(code: str) -> bool:
     return (code or "").strip().upper() in ANALYSIS_LEVEL_CODES
 
 # Household-survey lines reported as five percentages (All, Most, Half, Some, None) that add
-# up to 100. O3-OC3.2-01 and CC-CVA-03 ask the same question; add them here when agreed.
-FIVE_POINT_SCALE_CODES = frozenset({"O2-OC2.1-01"})
+# up to 100. The ITT lists the same categories for each of these.
+FIVE_POINT_SCALE_CODES = frozenset({"O2-OC2.1-01", "O3-OC3.2-01", "CC-CVA-03"})
+
+# Household-survey lines reported as households per response category (CC-FOOD-02 is FS01,
+# the Food Consumption Score: Poor, Borderline, Acceptable). The logframe target covers one
+# category only, so the form also collects the others and the surveyed total. The categories
+# come from the ITT sheet's "Response category" column; this is the fallback.
+SURVEY_CATEGORY_CODES = frozenset({"CC-FOOD-02"})
+DEFAULT_SURVEY_CATEGORIES = ("Poor", "Borderline", "Acceptable")
+ITT_SHEET_NAME = "ITT"
 
 PLUGIN_DIR = Path(__file__).resolve().parent
 # Backoffice/plugins/global_award -> repository root

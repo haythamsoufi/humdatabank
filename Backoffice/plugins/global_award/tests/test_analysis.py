@@ -22,6 +22,15 @@ def test_parse_number_accepts_logframe_targets():
     assert parse_number(None) is None
 
 
+def test_a_share_is_shown_as_a_percentage_and_a_count_as_a_whole_number():
+    from plugins.global_award.analysis.data import _format_figure
+
+    assert _format_figure(0.7, {"ratio": True}) == "70%"
+    assert _format_figure(0.655, {"ratio": True}) == "65.5%"
+    assert _format_figure(None, {"ratio": True}) == "—"
+    assert _format_figure(12345.4, {}) == "12,345"
+
+
 def test_status_bucket_groups_workflow():
     assert status_bucket("approved") == "approved"
     assert status_bucket("submitted") == "submitted"

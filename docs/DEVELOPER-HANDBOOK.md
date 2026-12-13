@@ -485,6 +485,8 @@ python scripts/ai/seed_low_quality_review.py
 python scripts/ai/seed_low_quality_review.py --trace-id 99999999 --create-trace-if-missing
 ```
 
+**Request teardown in route tests.** The `app` fixture keeps one application context pushed for the whole run, so a `client` request never runs Flask-SQLAlchemy's session teardown and code that runs after the view returns still sees a live session. Use the `production_client` fixture (`tests/shared_fixtures.py`) for routes with streamed bodies or `call_on_close` work: each request pushes and pops its own context, the session is removed at teardown, and only then is the body read, as under the production server. Log in through `client.session_transaction()` as usual; both fixtures share the same client.
+
 ### Entry-form browser test (opt-in)
 `Backoffice/tests/e2e_browser/` drives the real entry form in Chrome against the app served from the pytest process (editable variable matrix cells: repeated reloads, overlapping resolves, failing endpoints, save). It is skipped unless `E2E_BROWSER=1`, and needs Node, `playwright-core` (`npm i --no-save playwright-core` in `Backoffice/`) and a Chrome/Chromium binary (`CHROME_PATH` to override):
 ```bash
@@ -580,6 +582,7 @@ npm run dev:safe
 - **Action-specific payloads:** For buttons like dismiss/archive/close, send only fields needed for that action; do not implicitly submit full form state.
 - **Backend guardrails:** Validate `status` and only update fields intended for that status transition (e.g., dismiss should not overwrite annotation content).
 - **Null-safe rendering:** Guard optional relationships (`if trace`, `if review.user`, etc.) before dereferencing attributes in links/labels.
+- **No streamed templates over ORM objects:** Render pages with `render_template`, not `stream_template`. On Flask 3.1.x a streamed body renders after Flask-SQLAlchemy has removed the request's session, so every ORM object the view passed in is detached. The first unloaded relationship raises `DetachedInstanceError` after the `200` has gone out, and the page stops loading partway. A streaming generator (SSE, exports) must query what it needs itself instead of lazy-loading the view's objects; test it with `production_client` (see [Backoffice Testing](#backoffice-testing)). Background: [entry form stream incident (2026-12-11)](../Backoffice/docs/runbooks/incidents/2026-12-11-staging-fdrs-entry-form-stream-detached.md).
 - **Quick verification before merge:** Open page + browser console (CSP errors), exercise primary actions (save/dismiss), verify no unintended field mutation in DB.
 - **`|safe` policy:** `|safe` is only for (a) `|tojson|safe` / `escapejs` / `safe_json_attr` output, (b) values that are already `Markup` produced by an escaping helper, or (c) trusted, developer-authored macro arguments (e.g. `excel_io_modal`, `_page_header` action content). For admin- or user-authored HTML use **`|rich_text`** (re-applies the allow-list at render time). Never `|safe` request, DB or API values directly. Hand-built HTML in Python (f-strings) must `markupsafe.escape` every interpolation and return `Markup`. Plugin `panel_template` output is trusted only through `_render_panel_template` (see [plugin panel contract](#plugin-data-explorer-panel-contract)).
 

@@ -2253,11 +2253,11 @@ def register_validation_summary_routes(bp) -> None:
                 )
                 yield _send("error", {"error": "Failed to load validation summary"})
 
-        # stream_with_context keeps the request/app context alive for the whole
-        # generator, not just until the view function returns — needed here because
-        # (unlike the sibling validation_summary_events stream) this generator does
-        # real DB queries / _() translations / url_for directly, not just JSON-izing
-        # values that were already computed before the first yield.
+        # stream_with_context re-pushes the request/app context while the generator
+        # runs, so _(), url_for and DB queries work inside it. Flask-SQLAlchemy has
+        # already removed the view's session by then: queries get a new session, and
+        # assignment_entity_status is detached, so an unloaded relationship on it
+        # raises DetachedInstanceError. Query what the generator needs.
         resp = Response(stream_with_context(generate()), mimetype="text/event-stream")
         resp.headers["Cache-Control"] = "no-cache"
         resp.headers["X-Accel-Buffering"] = "no"

@@ -406,7 +406,7 @@ class TestCalculateSectionCompletionStatus:
 class TestEntryFormRoutes:
     """Test routes that render entry_form.html."""
 
-    def test_handle_assignment_form_get(self, client, db_session, app, admin_user):
+    def test_handle_assignment_form_get(self, client, production_client, db_session, app, admin_user):
         """Test GET request to assignment form route returns HTML."""
         # Create test data (app fixture already pushes an app context)
         country = create_test_country(db_session)
@@ -443,11 +443,13 @@ class TestEntryFormRoutes:
             mock_edit.return_value = True
             mock_prep.return_value = (template, [], {})
 
-            resp = client.get(f'/assignment/{aes_id}')
+            resp = production_client.get(f'/assignment/{aes_id}')
             assert resp.status_code == 200
             assert resp.data
 
-    def test_handle_assignment_form_renders_document_card_buffered(self, client, db_session, app, admin_user):
+    def test_handle_assignment_form_renders_document_card_buffered(
+        self, client, production_client, db_session, app, admin_user
+    ):
         """A document card with edit controls renders in full, in a buffered response."""
         country = create_test_country(db_session)
         template = create_test_template(db_session)
@@ -486,7 +488,7 @@ class TestEntryFormRoutes:
                    return_value=True), \
              patch('app.services.organization.authorization_service.AuthorizationService.can_edit_assignment',
                    return_value=True):
-            resp = client.get(f'/assignment/{aes_id}')
+            resp = production_client.get(f'/assignment/{aes_id}')
 
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
@@ -494,8 +496,8 @@ class TestEntryFormRoutes:
         assert 'FDRS Importer' in html
         assert 'data-document-type="Annual Report"' in html
         assert html.rstrip().endswith('</html>')
-        # Must not stream: production renders a streamed body after Flask-SQLAlchemy
-        # removes the session, which test requests never do.
+        # Buffered, not streamed: a streamed body renders after Flask-SQLAlchemy has
+        # removed the session (see tests/integration/test_production_teardown.py).
         assert resp.headers.get('Content-Length') is not None
 
     def test_view_edit_form_assignment_redirect(self, client, db_session, app, admin_user):

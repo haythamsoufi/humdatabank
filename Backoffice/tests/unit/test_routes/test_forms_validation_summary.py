@@ -637,28 +637,31 @@ class TestValidationSummaryOverview:
 class TestValidationSummaryOverviewStream:
     """The SSE twin of TestValidationSummaryOverview — same underlying work, but
     emits real "stage" events as each phase begins instead of one JSON response, so
-    the on-form loading animation can reflect genuine backend progress."""
+    the on-form loading animation can reflect genuine backend progress.
 
-    def test_overview_stream_access_denied(self, logged_in_client, db_session, app):
+    Requests go through ``production_client``: the generator runs after Flask-SQLAlchemy
+    has removed the view's session, as it does in production."""
+
+    def test_overview_stream_access_denied(self, logged_in_client, production_client, db_session, app):
         with app.app_context():
             aes = _make_aes(db_session)
             aes_id = aes.id
 
         with patch("app.services.organization.authorization_service.AuthorizationService.can_access_assignment", return_value=False):
-            resp = logged_in_client.get(
+            resp = production_client.get(
                 f"/forms/assignment_status/{aes_id}/validation_summary/overview_stream"
             )
         assert resp.content_type.startswith("text/event-stream")
         events = _parse_sse(resp.data)
         assert events and events[0][0] == "error"
 
-    def test_overview_stream_emits_real_stages_then_result(self, logged_in_client, db_session, app):
+    def test_overview_stream_emits_real_stages_then_result(self, logged_in_client, production_client, db_session, app):
         with app.app_context():
             aes = _make_aes(db_session)
             aes_id = aes.id
 
         with patch("app.services.organization.authorization_service.AuthorizationService.can_access_assignment", return_value=True):
-            resp = logged_in_client.get(
+            resp = production_client.get(
                 f"/forms/assignment_status/{aes_id}/validation_summary/overview_stream"
             )
         _assert_status(resp, 200)
@@ -682,7 +685,7 @@ class TestValidationSummaryOverviewStream:
         assert "details_url" in result
         assert "No AI validation results yet" in (result.get("headline") or "")
 
-    def test_overview_stream_matches_non_streamed_payload(self, logged_in_client, db_session, app):
+    def test_overview_stream_matches_non_streamed_payload(self, logged_in_client, production_client, db_session, app):
         """Same fixture as test_overview_lists_discrepancy — the streamed "result"
         event must carry the exact same content as the plain JSON endpoint."""
         from app.models import FormData
@@ -714,7 +717,7 @@ class TestValidationSummaryOverviewStream:
             aes_id = aes.id
 
         with patch("app.services.organization.authorization_service.AuthorizationService.can_access_assignment", return_value=True):
-            resp = logged_in_client.get(
+            resp = production_client.get(
                 f"/forms/assignment_status/{aes_id}/validation_summary/overview_stream"
             )
         _assert_status(resp, 200)

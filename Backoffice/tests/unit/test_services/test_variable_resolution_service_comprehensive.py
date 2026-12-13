@@ -977,10 +977,10 @@ class TestResolveMetadataVariable:
         assert result == '2026'
 
     def test_assignment_year_detached_instance_falls_back_to_period_name(self):
-        """stream_template renders after the scoped session is removed.
+        """A detached AssignedForm falls back to its loaded columns.
 
-        Loaded columns stay on the instance; an unloaded reporting_period
-        raises DetachedInstanceError, which must not abort the entry form.
+        An unloaded reporting_period raises DetachedInstanceError, which must
+        not abort the entry form.
         """
         from datetime import date
         from sqlalchemy.orm.exc import DetachedInstanceError

@@ -85,7 +85,7 @@ This is inferred from the code: the only captured traceback is the 2942 uploader
 
 Do **not** treat a 200 as “the page rendered”.
 
-**Local reproduction.** An environment with Flask-Compress 1.14 installed takes the buffered path and hides the bug, so install `requirements.txt` first (or request the page without `Accept-Encoding`, e.g. `curl` without `--compressed`). The test suite cannot reproduce it: the session-scoped `app` fixture keeps an app context pushed, so Flask-SQLAlchemy's teardown never runs for test requests.
+**Local reproduction.** An environment with Flask-Compress 1.14 installed takes the buffered path and hides the bug, so install `requirements.txt` first (or request the page without `Accept-Encoding`, e.g. `curl` without `--compressed`). The plain `client` fixture cannot reproduce it: the session-scoped `app` fixture keeps an app context pushed, so Flask-SQLAlchemy's teardown never runs for its requests. The `production_client` fixture ends requests the way production does, and `tests/integration/test_production_teardown.py` reproduces the failure in miniature.
 
 ---
 
@@ -93,7 +93,8 @@ Do **not** treat a 200 as “the page rendered”.
 
 1. **`handle_assignment_form` renders with `render_template`** (`app/routes/forms/entry.py`). The template renders inside the request with the session open, and Flask-Compress compresses the finished page, which is what browsers got from June to Dec 9. A template error is now a normal 500 (rollback, error page, traceback in the app log) instead of a truncated 200.
 2. **The attribute fixes stay** as hardening (`94315e8e`, `be9e5211`): `SubmittedDocument.entry_card_load_options()` eager-loads the uploader and `hydrate_for_entry_card()` copies the card's display fields. The edit button now sends the stored `document_type`, which is what `document-upload.js` puts into the `#modal-document-type` select; the old `document_label` (a form-item label) could never match an option.
-3. **Regression test:** `tests/integration/test_entry_form.py::TestEntryFormRoutes::test_handle_assignment_form_renders_document_card_buffered` renders a document card with edit controls and asserts a `Content-Length`. Content checks alone cannot catch a switch back to streaming, because test requests keep the session alive.
+3. **Regression test:** `tests/integration/test_entry_form.py::TestEntryFormRoutes::test_handle_assignment_form_renders_document_card_buffered` renders a document card with edit controls through `production_client` and asserts a `Content-Length`. Content checks alone cannot catch a switch back to streaming: the hardened card no longer lazy-loads, so a streamed page still renders in the test.
+4. **Production teardown in tests:** the `production_client` fixture (`tests/shared_fixtures.py`) runs each request in its own application context, so Flask-SQLAlchemy removes the session before the body is read, as in production. The entry-form GET tests and the validation-summary overview stream tests use it.
 
 Do not reintroduce `stream_template` for a template that reads ORM objects. Streaming is only safe when the template context is plain data.
 

@@ -18,6 +18,7 @@ import logging
 # RotatingFileHandler when a dev server already holds instance/logs/application.log open.
 logging.getLogger('sqlalchemy.dialects.postgresql').setLevel(logging.WARNING)
 
+import contextvars
 import pytest
 import tempfile
 import shutil
@@ -512,6 +513,55 @@ def app():
 def client(app):
     """Create test client."""
     return app.test_client()
+
+
+class ProductionTeardownClient:
+    """Test client whose requests end the way they do under the production WSGI server.
+
+    The ``app`` fixture and pytest-flask keep an application context pushed for the
+    whole test. A ``client`` request reuses it, so Flask-SQLAlchemy never removes the
+    session when the request ends. Each request here runs in an empty ``contextvars``
+    context instead: it pushes and pops its own application context, Flask-SQLAlchemy
+    removes its session at teardown, and only then is the body read and the response
+    closed. ORM objects loaded by the view are detached by the time a streamed body
+    runs. The request's session gets the production ``expire_on_commit=True``, which
+    ``db_session`` turns off for test code.
+    """
+
+    def __init__(self, client):
+        self._client = client
+
+    def open(self, *args, **kwargs):
+        def _request():
+            response = self._client.open(*args, **kwargs)
+            try:
+                response.get_data()
+            finally:
+                response.close()
+            return response
+
+        factory = db.session.session_factory
+        previous = factory.kw.get("expire_on_commit", True)
+        factory.configure(expire_on_commit=True)
+        try:
+            return contextvars.Context().run(_request)
+        finally:
+            factory.configure(expire_on_commit=previous)
+
+    def get(self, *args, **kwargs):
+        return self.open(*args, method="GET", **kwargs)
+
+    def post(self, *args, **kwargs):
+        return self.open(*args, method="POST", **kwargs)
+
+    def session_transaction(self, *args, **kwargs):
+        return self._client.session_transaction(*args, **kwargs)
+
+
+@pytest.fixture(scope='function')
+def production_client(client):
+    """``client`` with production request teardown; see ``ProductionTeardownClient``."""
+    return ProductionTeardownClient(client)
 
 
 @pytest.fixture(autouse=True)

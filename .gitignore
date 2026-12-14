@@ -228,3 +228,6 @@ Backoffice/instance/uploads/pb_progress/**/output/*.html
 
 # P&B visuals debug output (OPS-18): regenerated locally, never commit
 Backoffice/plugins/ifrc/pb_progress/visuals/_debug_figures/
+
+# Local brag video output, never commit
+Backoffice/brag-output/

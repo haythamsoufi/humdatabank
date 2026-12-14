@@ -377,7 +377,6 @@ def refresh_inform_risk() -> dict[str, Any]:
     raw = _http_get(url, referer=RISK_PAGE)
     scores, classes, edition = parse_inform_risk_xlsx(raw)
     edition = edition or name
-    paths.ensure_dirs()
     payload = {
         "edition": edition,
         "source_url": url,
@@ -402,7 +401,6 @@ def refresh_inform_severity() -> dict[str, Any]:
     raw = _http_get(url, referer=referer)
     values, edition = parse_inform_severity_xlsx(raw)
     edition = edition or name
-    paths.ensure_dirs()
     payload = {"updated_at": _now(), "source_url": url, "edition": edition, "by_iso3": values}
     write_json(paths.GLOBAL_FILES["inform_severity"], payload)
     touch_source(
@@ -420,7 +418,6 @@ def refresh_inform_climate() -> dict[str, Any]:
     raw = _http_get(url, referer=CLIMATE_PAGE)
     values, edition = parse_inform_climate_xlsx(raw)
     edition = edition or name
-    paths.ensure_dirs()
     payload = {"updated_at": _now(), "source_url": url, "edition": edition, "by_iso3": values}
     write_json(paths.GLOBAL_FILES["inform_climate"], payload)
     touch_source(

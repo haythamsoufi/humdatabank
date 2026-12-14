@@ -1,23 +1,27 @@
-"""Workbooks the importer can read: uploads kept on disk and logframes in the repository root."""
+"""Workbooks the importer can read: uploads kept in plugin storage and logframes in the repository root.
+
+Uploads go through ``plugin_storage`` (``UPLOAD_FOLDER`` locally, Azure Blob in deployed
+environments) so they survive a container redeploy. Nothing is written under ``instance/``.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from flask import current_app
+from app.services.platform.plugin_storage import plugin_storage
+from plugins.global_award.constants import PLUGIN_ID, REPO_ROOT
 
-from plugins.global_award.constants import REPO_ROOT
+log = logging.getLogger(__name__)
 
 FILE_ID = re.compile(r"^[0-9a-f]{32}$")
-UPLOAD_FOLDER = "global_award_uploads"
-# Workbooks saved before the plugin id was singular.
-_PREVIOUS_UPLOAD_FOLDER = "global_awards_uploads"
+_INDEX_REL = "uploads/index.json"
 STORED_LIMIT = 12
 # The two workbooks the importer takes, each with its own upload slot.
 SLOT_LOGFRAME = "logframe"
@@ -33,35 +37,32 @@ REF_REPO = "repo"
 REF_STORED = "stored"
 
 
-def upload_dir() -> Path:
-    folder = Path(current_app.instance_path) / UPLOAD_FOLDER
-    folder.mkdir(parents=True, exist_ok=True)
-    previous = Path(current_app.instance_path) / _PREVIOUS_UPLOAD_FOLDER
-    if previous.is_dir():
-        for item in list(previous.iterdir()):
-            dest = folder / item.name
-            if not dest.exists():
-                item.replace(dest)
-        try:
-            previous.rmdir()
-        except OSError:
-            pass
-    return folder
+def _store():
+    return plugin_storage(PLUGIN_ID)
 
 
-def _meta_path(path: Path) -> Path:
-    return path.with_name(path.stem + ".meta.json")
+def _file_rel(file_id: str) -> str:
+    return f"uploads/{file_id}.xlsx"
 
 
-def _read_meta(path: Path) -> Dict[str, Any]:
-    meta = _meta_path(path)
-    if not meta.is_file():
-        return {}
+def _read_index() -> Dict[str, Dict[str, Any]]:
+    """File id -> meta for every kept upload. Empty when nothing has been uploaded yet."""
     try:
-        payload = json.loads(meta.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        payload = _store().read_json(_INDEX_REL, default={})
+    except Exception:  # storage may be Azure Blob, which raises its own error types
+        log.exception("Global Award upload index could not be read")
         return {}
-    return payload if isinstance(payload, dict) else {}
+    if not isinstance(payload, dict):
+        return {}
+    return {
+        key: value
+        for key, value in payload.items()
+        if FILE_ID.match(str(key)) and isinstance(value, dict)
+    }
+
+
+def _write_index(index: Dict[str, Dict[str, Any]]) -> None:
+    _store().write_json(_INDEX_REL, index)
 
 
 def _slot_of(meta: Dict[str, Any]) -> str:
@@ -77,39 +78,34 @@ def store_upload(data: bytes, filename: str, slot: str = SLOT_LOGFRAME) -> str:
     and time, so the list does not fill with copies of one file.
     """
     digest = hashlib.sha256(data).hexdigest()
-    folder = upload_dir()
-    file_id = None
-    for path in folder.glob("*.xlsx"):
-        if not FILE_ID.match(path.stem):
-            continue
-        meta = _read_meta(path)
-        if meta.get("sha256") == digest and _slot_of(meta) == slot:
-            file_id = path.stem
-            break
-    if file_id is None:
-        file_id = uuid.uuid4().hex
-        (folder / f"{file_id}.xlsx").write_bytes(data)
-    meta = {
+    index = _read_index()
+    file_id = next(
+        (key for key, meta in index.items() if meta.get("sha256") == digest and _slot_of(meta) == slot),
+        None,
+    )
+    if file_id is None or not _store().exists(_file_rel(file_id)):
+        file_id = file_id or uuid.uuid4().hex
+        _store().write_bytes(_file_rel(file_id), data)
+    index[file_id] = {
         "filename": filename,
         "size": len(data),
         "sha256": digest,
         "slot": slot,
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
     }
-    _meta_path(folder / f"{file_id}.xlsx").write_text(json.dumps(meta), encoding="utf-8")
+    _write_index(index)
     return file_id
 
 
-def stored_path(file_id: str) -> Optional[Path]:
+def _stored_meta(file_id: str) -> Optional[Dict[str, Any]]:
     if not file_id or not FILE_ID.match(file_id):
         return None
-    path = upload_dir() / f"{file_id}.xlsx"
-    return path if path.is_file() else None
+    return _read_index().get(file_id)
 
 
 def stored_name(file_id: str) -> str:
-    path = stored_path(file_id)
-    return str(_read_meta(path).get("filename") or "Uploaded workbook") if path else "Uploaded workbook"
+    meta = _stored_meta(file_id)
+    return str(meta.get("filename") or "Uploaded workbook") if meta else "Uploaded workbook"
 
 
 def repo_workbooks(slot: str = SLOT_LOGFRAME) -> List[Path]:
@@ -157,26 +153,21 @@ def _when(value: Any) -> str:
 def list_disk_files(slot: str = SLOT_LOGFRAME) -> List[Dict[str, Any]]:
     """Uploads kept for ``slot``, then its repository workbooks. Each row carries a ``ref``."""
     rows: List[Dict[str, Any]] = []
-    stored = []
-    try:
-        for path in upload_dir().glob("*.xlsx"):
-            if path.is_file() and FILE_ID.match(path.stem):
-                meta = _read_meta(path)
-                if _slot_of(meta) != slot:
-                    continue
-                stored.append((str(meta.get("uploaded_at") or ""), path, meta))
-    except OSError:
-        stored = []
-    for uploaded, path, meta in sorted(stored, key=lambda row: row[0], reverse=True)[:STORED_LIMIT]:
-        size = meta.get("size") if isinstance(meta.get("size"), int) else path.stat().st_size
+    stored = [
+        (str(meta.get("uploaded_at") or ""), file_id, meta)
+        for file_id, meta in _read_index().items()
+        if _slot_of(meta) == slot
+    ]
+    for uploaded, file_id, meta in sorted(stored, key=lambda row: row[0], reverse=True)[:STORED_LIMIT]:
+        size = meta.get("size") if isinstance(meta.get("size"), int) else 0
         rows.append({
             "name": str(meta.get("filename") or "Uploaded workbook"),
             "found": True,
             "size_label": _format_bytes(int(size or 0)),
-            "modified_label": _when(uploaded or path.stat().st_mtime),
+            "modified_label": _when(uploaded),
             "note": "Uploaded to this server.",
             "kind": REF_STORED,
-            "ref": f"{REF_STORED}:{path.stem}",
+            "ref": f"{REF_STORED}:{file_id}",
         })
     for path in repo_workbooks(slot):
         stat = path.stat()
@@ -192,19 +183,32 @@ def list_disk_files(slot: str = SLOT_LOGFRAME) -> List[Dict[str, Any]]:
     return rows
 
 
-def resolve_ref(ref: str, slot: str = SLOT_LOGFRAME) -> Optional[tuple[Path, str]]:
-    """``(path, display name)`` for a ref from :func:`list_disk_files` of ``slot``, or ``None``.
+def read_ref(ref: str, slot: str = SLOT_LOGFRAME) -> Optional[tuple[bytes, str]]:
+    """``(workbook bytes, display name)`` for a ref from :func:`list_disk_files` of ``slot``, or ``None``.
 
     A file kept for the other slot does not resolve, so a logframe cannot be imported as the
-    sectoral workbook or the other way round.
+    sectoral workbook or the other way round. A stored file whose bytes are gone from storage
+    does not resolve either.
     """
     kind, _sep, value = (ref or "").partition(":")
     if kind == REF_STORED:
-        path = stored_path(value)
-        if path is None or _slot_of(_read_meta(path)) != slot:
+        meta = _stored_meta(value)
+        if meta is None or _slot_of(meta) != slot:
             return None
-        return path, stored_name(value)
+        try:
+            if not _store().exists(_file_rel(value)):
+                return None
+            data = _store().read_bytes(_file_rel(value))
+        except Exception:  # storage may be Azure Blob, which raises its own error types
+            log.exception("Global Award upload %s could not be read from storage", value)
+            return None
+        return data, str(meta.get("filename") or "Uploaded workbook")
     if kind == REF_REPO:
         path = repo_workbook(value, slot)
-        return (path, path.name) if path else None
+        if path is None:
+            return None
+        try:
+            return path.read_bytes(), path.name
+        except OSError:
+            return None
     return None

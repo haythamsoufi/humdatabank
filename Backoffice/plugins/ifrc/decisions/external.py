@@ -9,7 +9,6 @@ National Societies.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -123,29 +122,26 @@ class ExternalContext:
 
 
 def _read_json(path: Any) -> dict[str, Any]:
-    try:
-        if not path.is_file():
-            return {}
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
-        return {}
+    from plugins.upr.secondary.io import read_json
+
+    payload = read_json(path, default={})
     return payload if isinstance(payload, dict) else {}
 
 
 @lru_cache(maxsize=1)
 def _files() -> dict[str, dict[str, Any]]:
     from plugins.upr.secondary import paths
+    from plugins.upr.secondary.io import exists
 
     risk_path = paths.GLOBAL_FILES["inform_risk"]
-    if not risk_path.is_file():
+    if not exists(risk_path):
         risk_path = paths.LEGACY_INFORM_RISK
     return {
         "inform_severity": _read_json(paths.GLOBAL_FILES["inform_severity"]),
         "inform_risk": _read_json(risk_path),
-        "ocha": _read_json(paths.GLOBAL_FILES["ocha_gho"]),
-        "go": _read_json(paths.GLOBAL_FILES["go_operations"]),
+        "ocha": _read_json(paths.DATA_DIR / "ocha_gho.json"),
+        "go": _read_json(paths.DATA_DIR / "go_operations.json"),
     }
-
 
 def _severity_records(payload: dict[str, Any]) -> dict[str, ExternalRecord]:
     block = payload.get("by_iso3") if isinstance(payload.get("by_iso3"), dict) else {}

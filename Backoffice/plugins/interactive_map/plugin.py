@@ -6,7 +6,7 @@ from typing import List, Dict, Any, Optional
 import os
 import shutil
 from pathlib import Path
-from app.utils.files.file_paths import get_plugin_upload_path
+from app.services.platform.plugin_storage import plugin_scratch_dir, plugin_storage
 from plugins.interactive_map.schemas import (
     INTERACTIVE_MAP_CONFIG_SCHEMA,
     INTERACTIVE_MAP_DATA_SCHEMA,
@@ -373,7 +373,7 @@ class InteractiveMapPlugin(FirstPartyPluginMetadata, BasePlugin):
         return {
             'database_tables': [],
             'database_rows': [f'plugin_data row "{self.plugin_id}" (settings and API keys)'],
-            'uploaded_files': [str(path) for path in self._upload_and_temp_dirs()],
+            'uploaded_files': self._upload_and_temp_dirs(),
             'configuration_keys': list(_APP_CONFIG_KEYS),
             'estimated_space_freed': f"{self._calculate_disk_space():.1f} MB",
             'warnings': [
@@ -406,22 +406,22 @@ class InteractiveMapPlugin(FirstPartyPluginMetadata, BasePlugin):
                 'memory_usage': None,
             }
 
-    def _upload_and_temp_dirs(self) -> List[Path]:
-        return [
-            Path(get_plugin_upload_path('interactive_map')),
-            Path(current_app.config.get('TEMP_FOLDER', 'temp')) / 'interactive_map',
-        ]
+    def _stored_files(self) -> List[str]:
+        """Files this plugin keeps in plugin storage (what an uninstall removes)."""
+        return plugin_storage(self.plugin_id).list()
+
+    def _upload_and_temp_dirs(self) -> List[str]:
+        """Where the plugin keeps files, for the uninstall summary."""
+        return [f'plugin storage: plugins/{self.plugin_id}', f'scratch: {plugin_scratch_dir(self.plugin_id)}']
 
     def _create_directories(self):
-        """Create necessary directories for the plugin"""
+        """Create the plugin's scratch folder. Stored files need no folder: storage creates them."""
         try:
-            for directory in self._upload_and_temp_dirs():
-                directory.mkdir(parents=True, exist_ok=True)
+            plugin_scratch_dir(self.plugin_id)
             current_app.logger.info("Created directories for Interactive Map Plugin")
         except Exception as e:
             current_app.logger.error("Error creating directories: %s", e)
             raise
-
     def _initialize_config(self):
         """Initialize plugin configuration"""
         try:
@@ -439,22 +439,14 @@ class InteractiveMapPlugin(FirstPartyPluginMetadata, BasePlugin):
     def _cleanup_uploaded_files(self):
         """Remove files uploaded by this plugin"""
         try:
-            upload_dir = Path(get_plugin_upload_path('interactive_map'))
-            if upload_dir.exists():
-                shutil.rmtree(upload_dir)
-                current_app.logger.info("Removed uploaded files directory: %s", upload_dir)
-
-            # Legacy locations used by earlier versions
-            from app.utils.files.file_paths import get_upload_base_path
-            upload_base = Path(get_upload_base_path())
-            for map_dir in ('map_tiles', 'map_exports'):
-                map_path = upload_base / map_dir
-                if map_path.exists():
-                    shutil.rmtree(map_path)
-                    current_app.logger.info("Removed map directory: %s", map_path)
+            store = plugin_storage(self.plugin_id)
+            removed = 0
+            for name in store.list():
+                if store.delete(name):
+                    removed += 1
+            current_app.logger.info("Removed %d stored files of the Interactive Map plugin", removed)
         except Exception as e:
             current_app.logger.warning("Could not remove uploaded files: %s", e)
-
     def _cleanup_database(self):
         """Delete this plugin's settings document."""
         from app.extensions import db
@@ -479,24 +471,21 @@ class InteractiveMapPlugin(FirstPartyPluginMetadata, BasePlugin):
     def _cleanup_temp_files(self):
         """Remove temporary files created by plugin"""
         try:
-            temp_dir = Path(current_app.config.get('TEMP_FOLDER', 'temp')) / 'interactive_map'
-            if temp_dir.exists():
-                shutil.rmtree(temp_dir)
-                current_app.logger.info("Removed temporary files directory: %s", temp_dir)
+            temp_dir = plugin_scratch_dir(self.plugin_id)
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            current_app.logger.info("Removed temporary files directory: %s", temp_dir)
         except Exception as e:
             current_app.logger.warning("Could not remove temporary files: %s", e)
 
     def _calculate_disk_space(self) -> float:
-        """Disk space (MB) used by the plugin's code and uploads."""
+        """Space (MB) used by the plugin's code and its stored files."""
         try:
             total_size = 0
-            roots = [Path(__file__).parent, Path(get_plugin_upload_path('interactive_map'))]
-            for root in roots:
-                if not root.exists():
-                    continue
-                for file_path in root.rglob('*'):
-                    if file_path.is_file() and '__pycache__' not in file_path.parts:
-                        total_size += file_path.stat().st_size
+            for file_path in Path(__file__).parent.rglob('*'):
+                if file_path.is_file() and '__pycache__' not in file_path.parts:
+                    total_size += file_path.stat().st_size
+            store = plugin_storage(self.plugin_id)
+            total_size += sum(max(store.size(name), 0) for name in store.list())
             return total_size / (1024 * 1024)
         except Exception as e:
             current_app.logger.warning("Error calculating disk space: %s", e)
@@ -505,14 +494,10 @@ class InteractiveMapPlugin(FirstPartyPluginMetadata, BasePlugin):
     def _count_uploaded_files(self) -> int:
         """Count uploaded files for this plugin"""
         try:
-            upload_dir = Path(get_plugin_upload_path('interactive_map'))
-            if not upload_dir.exists():
-                return 0
-            return sum(1 for path in upload_dir.rglob('*') if path.is_file())
+            return len(self._stored_files())
         except Exception as e:
             current_app.logger.warning("Error counting uploaded files: %s", e)
             return 0
-
     def _count_configuration_keys(self) -> int:
         """Count app config keys this plugin has set"""
         return sum(1 for key in _APP_CONFIG_KEYS if key in current_app.config)

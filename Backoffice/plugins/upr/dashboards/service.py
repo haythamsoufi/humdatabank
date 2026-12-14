@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from flask import current_app
 
+from app.services.platform.plugin_storage import plugin_scratch_dir
 from plugins.upr.dashboards.catalog import DASHBOARD_BY_ID
 from plugins.upr.dashboards.data import (
     UprError,
@@ -61,8 +62,7 @@ class UprVisualsService:
             timeout=RENDER_TIMEOUT_SECONDS,
         )
         with export_locale(lang):
-            work_dir = Path(current_app.instance_path) / "upr_tmp"
-            work_dir.mkdir(parents=True, exist_ok=True)
+            work_dir = plugin_scratch_dir("upr", "tmp", app=current_app)
             stamp = uuid.uuid4().hex
             png_path = work_dir / f"{stamp}.png"
             pdf_path = work_dir / f"{stamp}.src.pdf"
@@ -105,7 +105,7 @@ class UprVisualsService:
             payload, html = cls._dashboard_html(aes_id, dashboard_id, bundle=bundle)
             meta = payload.get("meta") or {}
             filename = visual_export_filename(meta, dashboard_id, "pdf")
-            tmp = Path(current_app.instance_path) / "upr_tmp" / f"{uuid.uuid4().hex}_{filename}"
+            tmp = plugin_scratch_dir("upr", "tmp", app=current_app) / f"{uuid.uuid4().hex}_{filename}"
             tmp.parent.mkdir(parents=True, exist_ok=True)
             html_path = tmp.with_suffix(tmp.suffix + ".html")
             html_path.write_text(html, encoding="utf-8")
@@ -159,7 +159,7 @@ class UprVisualsService:
             )
             title = title_for_export_filename(payload.get("meta") or {}) or "UPR"
             filename = f"{filename_from_visual_title(title, 'zip')[:-4]} - InDesign.zip"
-            work_dir = Path(current_app.instance_path) / "upr_tmp" / f"idml_{uuid.uuid4().hex}"
+            work_dir = plugin_scratch_dir("upr", "tmp", app=current_app) / f"idml_{uuid.uuid4().hex}"
             work_dir.mkdir(parents=True, exist_ok=True)
             html_path = work_dir / "in.html"
             payload_path = work_dir / "payload.json"
@@ -258,7 +258,7 @@ class UprVisualsService:
                 ),
                 on_progress=on_translate,
             )
-            work_dir = Path(current_app.instance_path) / "upr_tmp" / f"nar_{uuid.uuid4().hex}"
+            work_dir = plugin_scratch_dir("upr", "tmp", app=current_app) / f"nar_{uuid.uuid4().hex}"
             work_dir.mkdir(parents=True, exist_ok=True)
             html_path = work_dir / "in.html"
             payload_path = work_dir / "payload.json"

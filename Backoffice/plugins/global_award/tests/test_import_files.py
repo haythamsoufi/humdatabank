@@ -3,22 +3,12 @@
 from __future__ import annotations
 
 import pytest
+from flask import Flask
 
 from plugins.global_award.importer import files
 from plugins.global_award.importer.apply import _Changes, _shown_change
 
 pytestmark = pytest.mark.unit
-
-
-@pytest.fixture
-def folders(tmp_path, monkeypatch):
-    uploads = tmp_path / "uploads"
-    uploads.mkdir()
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    monkeypatch.setattr(files, "upload_dir", lambda: uploads)
-    monkeypatch.setattr(files, "REPO_ROOT", repo)
-    return uploads, repo
 
 
 def test_uploads_and_repository_workbooks_are_all_listed(folders):
@@ -42,31 +32,51 @@ def test_uploads_and_repository_workbooks_are_all_listed(folders):
 
 
 def test_the_same_upload_is_kept_once(folders):
-    uploads, _repo = folders
+    storage, _repo = folders
     first = files.store_upload(b"PK-same", "Framework.xlsx")
     again = files.store_upload(b"PK-same", "Framework v2.xlsx")
 
     assert first == again
-    assert len(list(uploads.glob("*.xlsx"))) == 1
+    assert len([key for key in storage.blobs if key[1].endswith(".xlsx")]) == 1
     assert files.stored_name(first) == "Framework v2.xlsx"
 
 
-def test_resolve_ref_only_returns_listed_files(folders):
-    _uploads, repo = folders
+def test_read_ref_only_returns_listed_files(folders):
+    _storage, repo = folders
     (repo / "Global Award annex.xlsx").write_bytes(b"PK")
     (repo / "secret.xlsx").write_bytes(b"PK")
     file_id = files.store_upload(b"PK-upload", "Mine.xlsx")
 
-    path, name = files.resolve_ref(f"stored:{file_id}")
-    assert path.read_bytes() == b"PK-upload" and name == "Mine.xlsx"
-    path, name = files.resolve_ref("repo:Global Award annex.xlsx")
-    assert path.name == name == "Global Award annex.xlsx"
+    assert files.read_ref(f"stored:{file_id}") == (b"PK-upload", "Mine.xlsx")
+    assert files.read_ref("repo:Global Award annex.xlsx") == (b"PK", "Global Award annex.xlsx")
 
-    assert files.resolve_ref("repo:secret.xlsx") is None
-    assert files.resolve_ref("repo:../Global Award annex.xlsx") is None
-    assert files.resolve_ref("stored:../../etc/passwd") is None
-    assert files.resolve_ref("stored:" + "0" * 32) is None
-    assert files.resolve_ref("") is None
+    assert files.read_ref("repo:secret.xlsx") is None
+    assert files.read_ref("repo:../Global Award annex.xlsx") is None
+    assert files.read_ref("stored:../../etc/passwd") is None
+    assert files.read_ref("stored:" + "0" * 32) is None
+    assert files.read_ref("") is None
+
+
+def test_uploads_go_to_plugin_storage_and_never_to_the_instance_folder(tmp_path):
+    # No in-memory stand-in here: the real storage service on the filesystem provider.
+    instance = tmp_path / "instance"
+    uploads = tmp_path / "uploads"
+    app = Flask(__name__, instance_path=str(instance))
+    app.config.update(UPLOAD_FOLDER=str(uploads), UPLOAD_STORAGE_PROVIDER="filesystem")
+
+    with app.app_context():
+        file_id = files.store_upload(b"PK-kept", "Kept.xlsx")
+
+    assert not instance.exists()
+    assert (uploads / "plugins" / "global_award" / "uploads" / f"{file_id}.xlsx").read_bytes() == b"PK-kept"
+
+    # A new container has an empty instance folder but sees the same storage.
+    fresh = Flask(__name__, instance_path=str(tmp_path / "other_instance"))
+    fresh.config.update(UPLOAD_FOLDER=str(uploads), UPLOAD_STORAGE_PROVIDER="filesystem")
+    with fresh.app_context():
+        stored_rows = [row["name"] for row in files.list_disk_files() if row["kind"] == files.REF_STORED]
+        assert stored_rows == ["Kept.xlsx"]
+        assert files.read_ref(f"stored:{file_id}") == (b"PK-kept", "Kept.xlsx")
 
 
 def test_unchanged_rows_are_not_logged_and_changes_carry_a_before_value():

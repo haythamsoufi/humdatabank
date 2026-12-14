@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from plugins.upr.secondary import paths
+from plugins.upr.secondary.io import exists as snapshot_exists
 from plugins.upr.secondary.io import read_json
 from plugins.upr.secondary.planning_bundle import planning_bundle_by_iso3
 
@@ -33,7 +34,7 @@ def load_income_groups() -> dict[str, Any]:
 
 def load_inform_risk() -> dict[str, Any]:
     path = paths.GLOBAL_FILES["inform_risk"]
-    if not path.is_file():
+    if not snapshot_exists(path):
         path = paths.LEGACY_INFORM_RISK
     payload = read_json(path, default={}) or {}
     scores = _by_iso3_map(payload)

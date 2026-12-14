@@ -24,6 +24,12 @@ readme            ``README.md`` is present and not trivially short
 tests             at least one ``test_*.py`` under ``plugins/<id>/tests/`` or
                   ``tests/unit/test_plugins/test_<id>*.py``
 bundled           the id is listed in ``plugins/metadata.py::BUNDLED_PLUGIN_IDS``
+storage           plugin code never picks where files live: no ``instance_path``, no
+                  ``UPLOAD_FOLDER`` / ``TEMP_FOLDER`` config, no raw upload path helpers
+                  (``get_plugin_upload_path`` and friends). A deploy rebuilds the container,
+                  so files must go through ``app.services.platform.plugin_storage``:
+                  ``plugin_storage(plugin_id)`` for anything that must survive,
+                  ``plugin_scratch_dir(plugin_id, ...)`` for throw-away files.
 
 Authoritative runtime checks (the URL really resolves, templates render) live in
 ``tests/unit/test_plugins/test_plugin_contract.py``.
@@ -60,6 +66,26 @@ GUARD_RE = re.compile(
     r"(PLUGIN_MANAGE_PERMISSION|admin\.plugins\.manage|plugin_admin_route_wrapper|system_manager_required)"
 )
 MIN_README_CHARS = 200
+
+# storage rule: names a plugin must not use to decide where files live.
+STORAGE_FORBIDDEN_ATTRS = {"instance_path"}
+STORAGE_FORBIDDEN_CONFIG_KEYS = {"UPLOAD_FOLDER", "TEMP_FOLDER"}
+STORAGE_FORBIDDEN_HELPERS = {
+    "get_upload_base_path",
+    "get_plugin_upload_path",
+    "get_temp_upload_path",
+    "get_resource_upload_path",
+    "get_admin_documents_upload_path",
+    "get_submissions_upload_path",
+    "get_system_upload_path",
+    "get_sector_logo_path",
+    "resolve_plugin_file",
+    "resolve_temp_file",
+}
+STORAGE_HINT = (
+    "use app.services.platform.plugin_storage: plugin_storage(plugin_id) for files that must survive a "
+    "deploy, plugin_scratch_dir(plugin_id, ...) for throw-away files"
+)
 
 # (plugin_id, rule) -> reason. Plugins that predate the contract. New plugins must not
 # be added here; a stale entry (rule now passes) fails the check so the list shrinks.
@@ -213,6 +239,33 @@ def _bundled_ids() -> set[str]:
     return set()
 
 
+def storage_violations(plugin_dir: Path) -> list[str]:
+    """``file:line what`` for every place plugin code chooses where files live (see the storage rule)."""
+    found: list[str] = []
+    for path in _plugin_py_files(plugin_dir):
+        tree = _parse(path)
+        if tree is None:
+            continue
+        rel = path.relative_to(plugin_dir).as_posix()
+        for node in ast.walk(tree):
+            what = None
+            if isinstance(node, ast.Attribute) and node.attr in STORAGE_FORBIDDEN_ATTRS | STORAGE_FORBIDDEN_HELPERS:
+                what = node.attr
+            elif isinstance(node, ast.Name) and node.id in STORAGE_FORBIDDEN_HELPERS:
+                what = node.id
+            elif isinstance(node, ast.alias) and node.name in STORAGE_FORBIDDEN_HELPERS:
+                what = node.name
+            elif (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and node.value in STORAGE_FORBIDDEN_CONFIG_KEYS
+            ):
+                what = node.value
+            if what:
+                found.append(f"{rel}:{getattr(node, 'lineno', 0)} {what}")
+    return sorted(set(found))
+
+
 def _has_tests(plugin_dir: Path, plugin_id: str) -> bool:
     own = plugin_dir / "tests"
     if own.is_dir() and any(own.rglob("test_*.py")):
@@ -230,6 +283,11 @@ def check_plugin(plugin_dir: Path, *, starter: bool = False) -> list[Finding]:
     def add(rule: str, message: str, plugin_id: str | None = None) -> None:
         findings.append(Finding(plugin_id or folder, rule, message))
 
+    # storage: files go through the central helper, never a folder the plugin picks
+    violations = storage_violations(plugin_dir)
+    if violations:
+        shown = "; ".join(violations[:6]) + (f"; and {len(violations) - 6} more" if len(violations) > 6 else "")
+        add("storage", f"{shown}. A deploy rebuilds the container, so {STORAGE_HINT}")
     plugin_py = plugin_dir / "plugin.py"
     tree = _parse(plugin_py)
     classes = _plugin_classes(tree)
@@ -316,6 +374,7 @@ def check_plugin(plugin_dir: Path, *, starter: bool = False) -> list[Finding]:
         add("readme", f"README.md missing or shorter than {MIN_README_CHARS} characters", plugin_id)
     if not _has_tests(plugin_dir, plugin_id):
         add("tests", f"no tests: add plugins/{plugin_id}/tests/test_*.py", plugin_id)
+
 
     # registration
     if starter:

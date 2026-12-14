@@ -367,7 +367,9 @@ def execute_verification(
         or (current_app.config.get("FDRS_DATA_API_BASE") or "").strip().rstrip("/")
         or DEFAULT_DATA_API_BASE
     )
-    cache_dir = os.path.join(current_app.instance_path, "fdrs_imputed_cache")
+    from app.services.platform.plugin_storage import plugin_scratch_dir
+
+    cache_dir = str(plugin_scratch_dir("fdrs", "imputed_cache"))
     year_list = list(years)
     if not year_list:
         year_list = list(range(DEFAULT_FDRS_YEARS_START, DEFAULT_FDRS_YEARS_END + 1))
@@ -494,15 +496,14 @@ def execute_verification(
 
 def run_verification(args: argparse.Namespace) -> int:
     from app import create_app
+    from app.services.platform.plugin_storage import plugin_scratch_dir
     from flask import current_app, has_app_context
 
     years = _parse_years(args.years, test=args.test)
     states = _parse_states(args.fdrs_reported_states)
     app = current_app._get_current_object() if has_app_context() else create_app()
     with app.app_context():
-        output_path = args.output or os.path.join(
-            current_app.instance_path, "fdrs_sync_verification.xlsx"
-        )
+        output_path = args.output or str(plugin_scratch_dir("fdrs") / "fdrs_sync_verification.xlsx")
         result = execute_verification(
             years=years,
             output_path=output_path,
@@ -571,7 +572,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         "-o",
-        help="Excel path (default: instance/fdrs_sync_verification.xlsx).",
+        help="Excel path (default: instance/plugin_scratch/fdrs/fdrs_sync_verification.xlsx).",
     )
     parser.add_argument(
         "--verbose",

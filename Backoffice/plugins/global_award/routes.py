@@ -33,7 +33,7 @@ from plugins.global_award.importer.files import (
     SLOT_SECTORAL,
     SLOTS,
     list_disk_files,
-    resolve_ref,
+    read_ref,
     store_upload,
 )
 from plugins.global_award.importer.sectoral_apply import import_sectoral
@@ -270,12 +270,12 @@ def _run_import(slot: str = SLOT_LOGFRAME):
     publish = _publish_sectoral if slot == SLOT_SECTORAL else _publish
     try:
         if file_ref:
-            resolved = resolve_ref(file_ref, slot)
+            resolved = read_ref(file_ref, slot)
             if resolved is None:
                 flash("That workbook is no longer on disk. Upload it again.", "danger")
                 return None
-            path, name = resolved
-            report = importer(path.read_bytes(), dry_run=dry_run)
+            data, name = resolved
+            report = importer(data, dry_run=dry_run)
             publish(report, filename=name, source="disk")
             return report
         if not has_upload:
@@ -295,8 +295,8 @@ def _run_import(slot: str = SLOT_LOGFRAME):
         # Keep the file so it is listed under "Files on disk" and can be imported again.
         try:
             store_upload(data, filename, slot)
-        except OSError:
-            log.exception("Global Award upload could not be kept on disk")
+        except Exception:  # storage may be Azure Blob, which raises its own error types
+            log.exception("Global Award upload could not be kept in storage")
         publish(report, filename=filename, source="upload")
         return report
     except ClientInputError as exc:

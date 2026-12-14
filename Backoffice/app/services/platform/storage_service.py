@@ -18,7 +18,8 @@ import mimetypes
 import os
 import re
 import tempfile
-from typing import Optional, Tuple, Union
+from datetime import datetime, timezone
+from typing import List, Optional, Tuple, Union
 from urllib.parse import quote
 
 from flask import current_app, send_file
@@ -505,6 +506,49 @@ def get_size(category: str, rel_path: str) -> int:
             return os.path.getsize(abs_path)
         except (OSError, PermissionError):
             return -1
+
+
+def get_modified(category: str, rel_path: str) -> Optional[datetime]:
+    """Return when the file was last written (timezone-aware UTC), or ``None`` if it cannot be found."""
+    safe_rel = _normalize_rel(rel_path)
+    if _provider() == "azure_blob":
+        try:
+            name = _blob_name(category, safe_rel)
+            props = _get_container_client().get_blob_client(name).get_blob_properties()
+            modified = props.last_modified
+        except Exception:
+            return None
+        if modified is not None and modified.tzinfo is None:
+            modified = modified.replace(tzinfo=timezone.utc)
+        return modified
+    try:
+        return datetime.fromtimestamp(os.path.getmtime(_local_abs(category, safe_rel)), tz=timezone.utc)
+    except (OSError, PermissionError):
+        return None
+
+
+def list_files(category: str, prefix: str = "") -> List[str]:
+    """Return the files in *category* whose path starts with *prefix*, sorted.
+
+    Paths are relative to the category with forward slashes, so each one can be passed straight
+    back to :func:`download`, :func:`exists` or :func:`delete`.
+    """
+    safe_prefix = _normalize_rel(prefix)
+    if safe_prefix and (prefix or "").replace("\\", "/").endswith("/"):
+        safe_prefix += "/"  # "uploads/" means the folder, not every name that starts with "uploads"
+    if _provider() == "azure_blob":
+        root = f"{category}/" if category else ""
+        container = _get_container_client()
+        names = [blob.name for blob in container.list_blobs(name_starts_with=root + safe_prefix)]
+        return sorted(name[len(root):] for name in names if name.startswith(root) and name[len(root):])
+    base = _local_abs(category, "")
+    found: List[str] = []
+    for folder, _dirs, filenames in os.walk(base):
+        for filename in filenames:
+            rel = os.path.relpath(os.path.join(folder, filename), base).replace(os.sep, "/")
+            if rel.startswith(safe_prefix):
+                found.append(rel)
+    return sorted(found)
 
 
 def archive(category: str, rel_path: str, archive_rel_path: str) -> str:

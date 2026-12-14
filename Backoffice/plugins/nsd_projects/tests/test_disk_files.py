@@ -1,20 +1,36 @@
-"""Uploaded NSD workbooks keep the original file name on disk."""
+"""Uploaded NSD workbooks keep the original file name, and live in plugin storage (not on the container)."""
 import json
 
+import pytest
+from flask import Flask
+
+from app.services.platform import plugin_storage as core_plugin_storage
+from app.services.platform.plugin_storage import InMemoryStorageService
 from plugins.nsd_projects import routes
 
+CATEGORY = "plugins/nsd_projects"
 
-def test_list_disk_files_shows_the_original_name(tmp_path, monkeypatch):
-    monkeypatch.setattr(routes, "_upload_dir", lambda: tmp_path)
+
+@pytest.fixture
+def storage(monkeypatch):
+    memory = InMemoryStorageService()
+    monkeypatch.setattr(core_plugin_storage, "storage_service", memory)
+    app = Flask(__name__)
+    with app.app_context():
+        yield memory
+
+
+def test_list_disk_files_shows_the_original_name(storage):
     file_id = "a" * 32
-    (tmp_path / f"{file_id}.xlsx").write_bytes(b"PK")
-    (tmp_path / f"{file_id}.meta.json").write_text(
+    storage.upload(CATEGORY, f"import_uploads/{file_id}.xlsx", b"PK")
+    storage.upload(
+        CATEGORY,
+        f"import_uploads/{file_id}.meta.json",
         json.dumps({
             "filename": "CBF master.xlsx",
             "size": 12,
             "uploaded_at": "2026-11-18T10:15:00+00:00",
-        }),
-        encoding="utf-8",
+        }).encode("utf-8"),
     )
     rows = routes.list_disk_files()
     assert len(rows) == 1
@@ -25,13 +41,21 @@ def test_list_disk_files_shows_the_original_name(tmp_path, monkeypatch):
     assert rows[0]["modified_label"] == "2026-11-18 10:15 UTC"
 
 
-def test_list_disk_files_hides_the_storage_id_when_the_name_was_not_kept(tmp_path, monkeypatch):
-    monkeypatch.setattr(routes, "_upload_dir", lambda: tmp_path)
+def test_list_disk_files_hides_the_storage_id_when_the_name_was_not_kept(storage):
     file_id = "b" * 32
-    (tmp_path / f"{file_id}.xlsx").write_bytes(b"PK")
+    storage.upload(CATEGORY, f"import_uploads/{file_id}.xlsx", b"PK")
     rows = routes.list_disk_files()
     assert rows[0]["name"] == "Uploaded workbook"
     assert file_id not in rows[0]["name"]
     assert "not stored" in rows[0]["note"]
     assert rows[0]["file_id"] == file_id
     assert rows[0]["size_label"] == "2 B"
+
+
+def test_only_stored_workbooks_with_a_valid_id_resolve(storage):
+    file_id = "c" * 32
+    storage.upload(CATEGORY, f"import_uploads/{file_id}.xlsx", b"PK")
+    assert routes._stored_id(file_id) == file_id
+    assert routes._stored_id("d" * 32) is None
+    assert routes._stored_id("../" + file_id) is None
+    assert routes._stored_id("") is None

@@ -157,9 +157,19 @@ def _read_sheet(book: Book, ws, name: str):
 
 
 def parse(path: str) -> Book:
+    try:
+        data = read_workbook_file_bytes(path)
+    except Exception as exc:
+        book = Book()
+        book.error(f'The file could not be read as an Excel workbook: {exc}')
+        return book
+    return parse_bytes(data)
+
+
+def parse_bytes(data: bytes) -> Book:
     book = Book()
     try:
-        wb = load_workbook_safe(read_workbook_file_bytes(path), read_only=True, data_only=True)
+        wb = load_workbook_safe(data, read_only=True, data_only=True)
     except Exception as exc:  # UnsafeWorkbookError, corrupt file, ...
         book.error(f'The file could not be read as an Excel workbook: {exc}')
         return book

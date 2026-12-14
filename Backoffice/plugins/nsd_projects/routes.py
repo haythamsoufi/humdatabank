@@ -5,7 +5,6 @@ import re
 import threading
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 from flask import current_app, redirect, request, send_file, url_for
 from flask_login import current_user
@@ -22,6 +21,7 @@ from app.services.imports.import_change_log import (
     publish_import_log,
     set_import_audit_details,
 )
+from app.services.platform.plugin_storage import plugin_storage
 from app.utils.audit.audit_context import set_audit_details
 from app.utils.files.file_scanning import check_upload_safe
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
@@ -33,6 +33,7 @@ from plugins.nsd_projects import bp
 from plugins.nsd_projects.importer import apply as importer_apply
 from plugins.nsd_projects.importer import jobs, layout, workbook
 
+PLUGIN_ID = 'nsd_projects'
 IMPORT_KIND = "nsd_master"
 _STAT_LABELS = {
     "projects_created": "Projects created",
@@ -61,48 +62,42 @@ MAX_UPLOAD_BYTES = 40 * 1024 * 1024
 _FILE_ID = re.compile(r'^[0-9a-f]{32}$')
 
 
-def _upload_dir() -> Path:
-    d = Path(current_app.instance_path) / 'nsd_import_uploads'
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+def _store():
+    return plugin_storage(PLUGIN_ID)
 
 
-def _stored_path(file_id: str):
+def _file_rel(file_id: str) -> str:
+    return f'import_uploads/{file_id}.xlsx'
+
+
+def _meta_rel(file_id: str) -> str:
+    return f'import_uploads/{file_id}.meta.json'
+
+
+def _stored_id(file_id: str):
+    """``file_id`` when it names a workbook kept in plugin storage, else ``None``."""
     if not file_id or not _FILE_ID.match(file_id):
         return None
-    p = _upload_dir() / f'{file_id}.xlsx'
-    return p if p.is_file() else None
+    return file_id if _store().exists(_file_rel(file_id)) else None
 
 
-def _meta_path(path: Path) -> Path:
-    return path.with_name(path.stem + '.meta.json')
-
-
-def _read_meta(path: Path) -> dict:
-    meta_path = _meta_path(path)
-    if not meta_path.is_file():
-        return {}
-    try:
-        payload = json.loads(meta_path.read_text(encoding='utf-8'))
-    except (OSError, json.JSONDecodeError):
-        return {}
+def _read_meta(file_id: str) -> dict:
+    payload = _store().read_json(_meta_rel(file_id), default={})
     return payload if isinstance(payload, dict) else {}
 
 
-def _write_meta(path: Path, filename: str, size: int) -> None:
-    payload = {
+def _write_meta(file_id: str, filename: str, size: int) -> None:
+    _store().write_json(_meta_rel(file_id), {
         'filename': filename,
         'size': size,
         'uploaded_at': datetime.now(timezone.utc).isoformat(),
-    }
-    _meta_path(path).write_text(json.dumps(payload), encoding='utf-8')
+    })
 
 
-def _display_name(path: Path) -> str:
-    name = str(_read_meta(path).get('filename') or '').strip()
+def _display_name(file_id: str) -> str:
+    name = str(_read_meta(file_id).get('filename') or '').strip()
     # Older uploads were stored as a random id only. Don't show that id as the file name.
     return name or 'Uploaded workbook'
-
 
 def _format_bytes(size: int) -> str:
     value = float(size)
@@ -129,27 +124,30 @@ def _format_when(value) -> str:
 def list_disk_files(limit: int = 12) -> list:
     """Uploaded master workbooks, newest first, with the original file name."""
     try:
-        paths = [p for p in _upload_dir().glob('*.xlsx') if p.is_file() and _FILE_ID.match(p.stem)]
-    except OSError:
+        names = _store().list('import_uploads/')
+    except Exception:  # storage may be Azure Blob, which raises its own error types
+        current_app.logger.exception('NSD uploaded workbooks could not be listed')
         return []
+    ids = sorted({
+        name.rsplit('/', 1)[-1][:-len('.xlsx')]
+        for name in names
+        if name.endswith('.xlsx') and _FILE_ID.match(name.rsplit('/', 1)[-1][:-len('.xlsx')])
+    })
     rows = []
-    for path in paths:
-        meta = _read_meta(path)
-        try:
-            stat = path.stat()
-        except OSError:
-            continue
-        uploaded = meta.get('uploaded_at') or stat.st_mtime
-        sort_key = uploaded if isinstance(uploaded, str) else datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
-        size = meta.get('size') if isinstance(meta.get('size'), int) else stat.st_size
+    for file_id in ids:
+        meta = _read_meta(file_id)
+        written = _store().modified(_file_rel(file_id))
+        uploaded = meta.get('uploaded_at') or (written.timestamp() if written else None)
+        sort_key = uploaded if isinstance(uploaded, str) else (written.isoformat() if written else '')
+        size = meta.get('size') if isinstance(meta.get('size'), int) else _store().size(_file_rel(file_id))
         stored_name = str(meta.get('filename') or '').strip()
         rows.append({
             'name': stored_name or 'Uploaded workbook',
             'found': True,
-            'size_label': _format_bytes(int(size or 0)),
+            'size_label': _format_bytes(max(int(size or 0), 0)),
             'modified_label': _format_when(uploaded),
             'note': 'Uploaded master workbook' if stored_name else 'Original file name was not stored with this upload',
-            'file_id': path.stem,
+            'file_id': file_id,
             'kind': 'stored',
             '_sort': sort_key,
         })
@@ -157,7 +155,6 @@ def list_disk_files(limit: int = 12) -> list:
     for row in rows:
         row.pop('_sort', None)
     return rows[:limit]
-
 
 def import_history():
     try:
@@ -168,8 +165,8 @@ def import_history():
     return runs, latest_import_run(runs)
 
 
-def _preview_payload(path: Path, file_id: str, filename: str) -> dict:
-    book = workbook.parse(str(path))
+def _preview_payload(file_id: str, filename: str) -> dict:
+    book = workbook.parse_bytes(_store().read_bytes(_file_rel(file_id)))
     result = {
         'success': True,
         'file_id': file_id,
@@ -235,11 +232,10 @@ def upload():
     if len(data) > MAX_UPLOAD_BYTES:
         return json_bad_request('File too large (max 40 MB)')
     file_id = uuid.uuid4().hex
-    path = _upload_dir() / f'{file_id}.xlsx'
-    path.write_bytes(data)
+    _store().write_bytes(_file_rel(file_id), data)
     filename = secure_filename(f.filename) or 'workbook.xlsx'
-    _write_meta(path, filename, len(data))
-    return json_ok(**_preview_payload(path, file_id, filename))
+    _write_meta(file_id, filename, len(data))
+    return json_ok(**_preview_payload(file_id, filename))
 
 
 @bp.route('/stored/<file_id>/check', methods=['POST'])
@@ -247,11 +243,10 @@ def upload():
 @system_manager_required
 def check_stored(file_id):
     """Re-check a workbook that is already stored on disk."""
-    path = _stored_path(file_id)
-    if path is None:
+    if _stored_id(file_id) is None:
         return json_bad_request('Uploaded file not found. Please upload it again.')
-    set_audit_details(filename=_display_name(path), file_id=file_id)
-    return json_ok(**_preview_payload(path, file_id, _display_name(path)))
+    set_audit_details(filename=_display_name(file_id), file_id=file_id)
+    return json_ok(**_preview_payload(file_id, _display_name(file_id)))
 
 
 @bp.route('/run', methods=['POST'])
@@ -259,8 +254,8 @@ def check_stored(file_id):
 @system_manager_required
 def run_import():
     data = get_json_safe()
-    path = _stored_path(str(data.get('file_id') or ''))
-    if path is None:
+    file_id = _stored_id(str(data.get('file_id') or ''))
+    if file_id is None:
         return json_bad_request('Uploaded file not found. Please upload it again.')
     from plugins.nsd_projects.importer.lock import import_running
 
@@ -270,7 +265,7 @@ def run_import():
     overwrite = bool(data.get('overwrite_reports', False))
     user_id = current_user.id
     app = current_app._get_current_object()
-    filename = _display_name(path)
+    filename = _display_name(file_id)
     log_id = uuid.uuid4().hex
     set_import_audit_details(
         log_id=log_id,
@@ -284,7 +279,7 @@ def run_import():
     def work():
         with app.app_context():
             try:
-                book = workbook.parse(str(path))
+                book = workbook.parse_bytes(_store().read_bytes(_file_rel(file_id)))
                 if book.errors:
                     message = '; '.join(book.errors[:5])
                     _safe_publish(log_id, filename, success=False, summary=message, user_id=user_id)

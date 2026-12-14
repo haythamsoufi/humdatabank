@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from flask import current_app, session
 
+from app.services.platform.plugin_storage import plugin_scratch_dir
 from plugins.upr.excel._scripts_path import ensure_scripts_in_path as _ensure_scripts_in_path
 
 logger = logging.getLogger(__name__)
@@ -25,9 +26,7 @@ class UprExcelImportService:
 
     @classmethod
     def _upload_dir(cls) -> str:
-        path = os.path.join(current_app.instance_path, "upr_import_uploads")
-        os.makedirs(path, exist_ok=True)
-        return path
+        return str(plugin_scratch_dir("upr", "import_uploads"))
 
     @classmethod
     def store_upload(cls, file_bytes: bytes, original_filename: str) -> str:

@@ -34,6 +34,7 @@ from plugins.ifrc.pb_progress.versions import (
     version_storage_prefix,
 )
 from app.services.platform import storage_service
+from app.services.platform.plugin_storage import plugin_scratch_dir
 from app.utils.common.datetime_helpers import utcnow
 
 logger = logging.getLogger(__name__)
@@ -1175,10 +1176,9 @@ class PBProgressService:
 
     @classmethod
     def _build_workspace_dir(cls, version: str) -> Path:
-        upload_root = Path(current_app.config.get("UPLOAD_FOLDER") or "instance/uploads")
-        path = upload_root / STORAGE_CATEGORY / version_storage_prefix(version) / "build_workspace"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
+        """Local working folder of a build. Results are copied to storage; this folder may vanish."""
+        key = validate_version(version)
+        return plugin_scratch_dir("ifrc", "pb_progress", "versions", key, "build_workspace")
 
     @classmethod
     def _read_build_log_excerpt(cls, log_path: Path, *, max_lines: int = 40) -> str:
@@ -1196,8 +1196,8 @@ class PBProgressService:
 
     @classmethod
     def _build_log_path(cls, version: str) -> Path:
-        upload_root = Path(current_app.config.get("UPLOAD_FOLDER") or "instance/uploads")
-        return upload_root / STORAGE_CATEGORY / version_storage_prefix(version) / BUILD_LOG_NAME
+        key = validate_version(version)
+        return plugin_scratch_dir("ifrc", "pb_progress", "versions", key) / BUILD_LOG_NAME
 
     @classmethod
     def _patch_report_html(cls, html: str) -> str:

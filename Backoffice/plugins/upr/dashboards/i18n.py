@@ -185,12 +185,12 @@ def _progress_key(progress_id: str, aes_id: int | None = None) -> str:
 
 def _progress_dir() -> Path | None:
     try:
-        from flask import current_app, has_app_context
+        from flask import has_app_context
+
+        from app.services.platform.plugin_storage import plugin_scratch_dir
 
         if has_app_context():
-            path = Path(current_app.instance_path) / "upr_progress"
-            path.mkdir(parents=True, exist_ok=True)
-            return path
+            return plugin_scratch_dir("upr", "progress")
     except Exception:
         logger.debug("UPR: progress directory unavailable", exc_info=True)
     return None

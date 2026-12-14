@@ -3,8 +3,18 @@ from pathlib import Path
 
 import pytest
 
+from app.services.platform import plugin_storage as core_plugin_storage
+from app.services.platform.plugin_storage import InMemoryStorageService
 
-def test_write_and_load_population(tmp_path, monkeypatch):
+
+@pytest.fixture(autouse=True)
+def snapshot_storage(monkeypatch):
+    """Snapshots are kept in plugin storage; the tests use an in-memory stand-in, not a disk."""
+    storage = InMemoryStorageService()
+    monkeypatch.setattr(core_plugin_storage, "storage_service", storage)
+    return storage
+
+def test_write_and_load_population(tmp_path, monkeypatch, snapshot_storage):
     from plugins.upr.secondary import paths
     from plugins.upr.secondary import imports as imp
     from plugins.upr.secondary.loaders import load_population
@@ -19,8 +29,9 @@ def test_write_and_load_population(tmp_path, monkeypatch):
     assert result["row_count"] == 2
     assert result["year"] == 2024
     assert load_population()["KEN"] == 1.0
-    payload = json.loads((tmp_path / "population.json").read_text(encoding="utf-8"))
+    payload = json.loads(snapshot_storage.download("plugins/upr", "secondary/population.json"))
     assert payload["year"] == 2024
+    assert not (tmp_path / "population.json").exists()  # nothing is written next to the plugin code
 
 
 def test_import_multilateral_and_eas(tmp_path, monkeypatch):
@@ -310,3 +321,27 @@ def test_settings_status_includes_secondary(monkeypatch):
     assert status["secondary_sources"][0]["id"] == "population"
     assert status["secondary_by_id"]["population"]["id"] == "population"
     assert "planning_bundle_tagged" not in status
+
+
+def test_shipped_snapshot_is_read_until_a_refresh_is_stored(tmp_path, monkeypatch, snapshot_storage):
+    from plugins.upr.secondary import io as snapshot_io
+    from plugins.upr.secondary import paths
+    from plugins.upr.secondary.registry import list_round_files
+
+    monkeypatch.setattr(paths, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(paths, "MULTILATERAL_DIR", tmp_path / "multilateral")
+    (tmp_path / "multilateral").mkdir()
+    shipped = tmp_path / "multilateral" / "P27.json"
+    shipped.write_text(json.dumps({"year": 2026, "rows": [{"iso3": "AFG", "ns": "Shipped"}]}), encoding="utf-8")
+
+    assert snapshot_io.read_json(shipped)["rows"][0]["ns"] == "Shipped"
+    assert [item["round"] for item in list_round_files("multilateral")] == ["P27"]
+
+    snapshot_io.write_json(shipped, {"year": 2026, "rows": [{"iso3": "AFG", "ns": "Refreshed"}]})
+    assert snapshot_io.read_json(shipped)["rows"][0]["ns"] == "Refreshed"
+    assert json.loads(shipped.read_text(encoding="utf-8"))["rows"][0]["ns"] == "Shipped"  # code folder untouched
+    assert [item["round"] for item in list_round_files("multilateral")] == ["P27"]
+
+    # Removing the stored copy brings the shipped one back.
+    assert snapshot_io.delete(shipped) is True
+    assert snapshot_io.read_json(shipped)["rows"][0]["ns"] == "Shipped"

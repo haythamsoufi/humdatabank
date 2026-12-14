@@ -25,8 +25,17 @@ from plugins.fdrs.services.ecr_external import (
     mechanism_cause,
     mechanism_group,
 )
-from plugins.fdrs.services.external_snapshots import save_snapshot
+from plugins.fdrs.services.external_snapshots import SNAPSHOT_DIR, save_snapshot
 from plugins.fdrs.services.world_bank_snapshot import USER_AGENT, _iso3
+
+# None: write to plugin storage (the admin refresh on the Everyone Counts page, inside the app).
+# main() sets it to the plugin's data folder, so the command line fills a local seed for development.
+_OUTPUT_DIR: Path | None = None
+
+
+def _save(name: str, payload: dict) -> None:
+    save_snapshot(name, payload, _OUTPUT_DIR)
+
 
 ROOT = "https://api.worldbank.org/v2"
 GO_ROOT = "https://goadmin.ifrc.org/api/v2/appeal/?format=json&limit=500"
@@ -186,7 +195,7 @@ def build_go() -> None:
             )
         url = page.get("next")
         print(f"  GO page, {len(appeals)} appeals", flush=True)
-    save_snapshot("go_appeals", {"source": "https://goadmin.ifrc.org/api/v2/appeal/", "appeals": appeals})
+    _save("go_appeals", {"source": "https://goadmin.ifrc.org/api/v2/appeal/", "appeals": appeals})
     print(f"GO appeals: {len(appeals)}")
 
 
@@ -219,7 +228,7 @@ def build_wgi(by_name: dict[str, str]) -> None:
                     "volunteering": score("Volunteering time Score"),
                 }
             )
-    save_snapshot(
+    _save(
         "world_giving_index",
         {
             "source": "Charities Aid Foundation World Giving Index country files, 2010-2018 and 2021-2022",
@@ -257,7 +266,7 @@ def build_median_age() -> None:
             continue
         rows.append({"iso3": iso3, "year": year, "median_age": round(age, 2)})
     rows.sort(key=lambda item: (item["iso3"], item["year"]))
-    save_snapshot(
+    _save(
         MEDIAN_AGE_NAME,
         {"source": "World Bank population by five-year age band, SP.POP.<band>.MA and .FE", "rows": rows},
     )
@@ -279,7 +288,7 @@ def build_awsd() -> None:
         group = "movement" if movement > 0 else "other"
         counts[(year, group)] += killed
     rows = [{"year": year, "group": group, "killed": killed} for (year, group), killed in sorted(counts.items())]
-    save_snapshot(
+    _save(
         "awsd_killed",
         {
             "source": "Humanitarian Outcomes Aid Worker Security Database, yearly totals only",
@@ -341,7 +350,7 @@ def build_deaths() -> None:
         for (year, role, mechanism, cause), killed in sorted(counts.items())
         if killed
     ]
-    save_snapshot(
+    _save(
         "rcrc_deaths_aggregate",
         {"source": "IFRC security-unit register, counts only; names are not stored", "rows": rows},
     )
@@ -398,7 +407,7 @@ def build_ocac(by_iso2: dict[str, str]) -> None:
         if current is None or year < current[0]:
             best[iso3] = (year, mean)
     rows = [{"iso3": iso3, "year": year, "volmgmt": round(score, 3)} for iso3, (year, score) in sorted(best.items())]
-    save_snapshot(
+    _save(
         "ocac_volunteer_management",
         {
             "source": "OCAC baseline, mean of volunteer recruitment/retention and volunteering strategy only",
@@ -451,7 +460,7 @@ def build_wages() -> None:
     gni_ppp = {iso3: value for iso3, (_year, value) in gni_ppp_year.items()}
     from plugins.fdrs.services.world_bank_snapshot import SNAPSHOT_NAME, load_snapshot
 
-    world_bank = load_snapshot(SNAPSHOT_NAME) or {}
+    world_bank = load_snapshot(SNAPSHOT_NAME, _OUTPUT_DIR) or {}
     gni_usd = {
         row.get("iso3"): row.get("gni_per_capita_usd")
         for row in world_bank.get("gni_per_capita") or []
@@ -495,7 +504,7 @@ def build_wages() -> None:
                     "mean_imputed": row["mean_imputed"],
                 }
             )
-    save_snapshot("ilo_wages", {"source": "ILOSTAT monthly wages, gaps filled from GNI", "rows": saved})
+    _save("ilo_wages", {"source": "ILOSTAT monthly wages, gaps filled from GNI", "rows": saved})
     print(f"ILO wage countries: {len(saved)}")
 
 
@@ -518,7 +527,7 @@ def build_hours() -> None:
                 "hours_mid": hours_mid,
             }
         )
-    save_snapshot(
+    _save(
         "americas_volunteer_hours",
         {"source": "IFRC Americas volunteer-hours study, monthly hours band midpoints", "rows": rows},
     )
@@ -526,6 +535,8 @@ def build_hours() -> None:
 
 
 def main() -> None:
+    global _OUTPUT_DIR
+    _OUTPUT_DIR = SNAPSHOT_DIR
     print(datetime.now(timezone.utc).isoformat(), "country maps", flush=True)
     by_name, by_iso2 = _country_maps()
     print("GO", flush=True)

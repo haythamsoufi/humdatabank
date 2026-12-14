@@ -46,6 +46,10 @@ def get_temp_upload_path() -> str:
 def get_plugin_upload_path(plugin_name: str) -> str:
     """Return absolute path for plugin-specific uploads.
 
+    Local scratch only: the folder is rebuilt with the container on every deploy and is
+    not shared between instances. Plugins must not call this (the plugin contract's
+    ``storage`` check fails); use ``app.services.platform.plugin_storage.plugin_storage``.
+
     Args:
         plugin_name: The name of the plugin
 

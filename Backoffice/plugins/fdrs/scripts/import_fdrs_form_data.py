@@ -2752,7 +2752,9 @@ def run_import(
             fdrs_sync_years = fdrs_years
             _progress(stage="fetch_fdrs", message="Fetching FDRS data (codebook, fdrsdata, disagg)...", percent=1.0)
             logger.info("Fetching FDRS data (codebook, fdrsdata, country map, FDRS Data + disagg)...")
-            cache_dir = os.path.join(current_app.instance_path, "fdrs_imputed_cache")
+            from app.services.platform.plugin_storage import plugin_scratch_dir
+
+            cache_dir = str(plugin_scratch_dir("fdrs", "imputed_cache"))
             (
                 fdrs_data,
                 disagg_by_key,

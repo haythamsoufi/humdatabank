@@ -179,19 +179,8 @@ def test_country_shorthands_in_the_sectoral_sheet_match():
     assert index.match("Turkiye").iso3 == "TUR"
 
 
-@pytest.fixture
-def folders(tmp_path, monkeypatch):
-    uploads = tmp_path / "uploads"
-    uploads.mkdir()
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    monkeypatch.setattr(files, "upload_dir", lambda: uploads)
-    monkeypatch.setattr(files, "REPO_ROOT", repo)
-    return uploads, repo
-
-
 def test_each_slot_lists_only_its_own_files(folders):
-    _uploads, repo = folders
+    _storage, repo = folders
     (repo / "Annex 4_IFRC Global Award Framework.xlsx").write_bytes(b"PK1")
     (repo / "Sectoral Interventions.xlsx").write_bytes(b"PK2")
     logframe_id = files.store_upload(b"PK-logframe", "Logframe upload.xlsx")
@@ -203,24 +192,26 @@ def test_each_slot_lists_only_its_own_files(folders):
     assert logframe_names == {"Logframe upload.xlsx", "Annex 4_IFRC Global Award Framework.xlsx"}
     assert sectoral_names == {"Sectoral upload.xlsx", "Sectoral Interventions.xlsx"}
     # A file of one slot cannot be imported through the other.
-    assert files.resolve_ref(f"stored:{sectoral_id}", files.SLOT_LOGFRAME) is None
-    assert files.resolve_ref(f"stored:{logframe_id}", files.SLOT_SECTORAL) is None
-    assert files.resolve_ref("repo:Sectoral Interventions.xlsx", files.SLOT_LOGFRAME) is None
-    assert files.resolve_ref("repo:Sectoral Interventions.xlsx", files.SLOT_SECTORAL) is not None
-    assert files.resolve_ref(f"stored:{sectoral_id}", files.SLOT_SECTORAL)[1] == "Sectoral upload.xlsx"
+    assert files.read_ref(f"stored:{sectoral_id}", files.SLOT_LOGFRAME) is None
+    assert files.read_ref(f"stored:{logframe_id}", files.SLOT_SECTORAL) is None
+    assert files.read_ref("repo:Sectoral Interventions.xlsx", files.SLOT_LOGFRAME) is None
+    assert files.read_ref("repo:Sectoral Interventions.xlsx", files.SLOT_SECTORAL) is not None
+    assert files.read_ref(f"stored:{sectoral_id}", files.SLOT_SECTORAL)[1] == "Sectoral upload.xlsx"
 
 
 def test_the_same_bytes_are_kept_once_per_slot_and_old_uploads_are_logframes(folders):
-    uploads, _repo = folders
+    storage, _repo = folders
     first = files.store_upload(b"PK-same", "A.xlsx")
     assert files.store_upload(b"PK-same", "B.xlsx") == first
     other = files.store_upload(b"PK-same", "A.xlsx", files.SLOT_SECTORAL)
     assert other != first
-    assert len(list(uploads.glob("*.xlsx"))) == 2
+    assert len([key for key in storage.blobs if key[1].endswith(".xlsx")]) == 2
 
-    # An upload kept before slots existed has no slot in its meta file.
+    # An upload kept before slots existed has no slot in its index entry.
     legacy = "a" * 32
-    (uploads / f"{legacy}.xlsx").write_bytes(b"PK-old")
-    (uploads / f"{legacy}.meta.json").write_text('{"filename": "Old.xlsx", "size": 6}', encoding="utf-8")
-    assert files.resolve_ref(f"stored:{legacy}", files.SLOT_LOGFRAME) is not None
-    assert files.resolve_ref(f"stored:{legacy}", files.SLOT_SECTORAL) is None
+    storage.upload("plugins/global_award", f"uploads/{legacy}.xlsx", b"PK-old")
+    index = files._read_index()
+    index[legacy] = {"filename": "Old.xlsx", "size": 6}
+    files._write_index(index)
+    assert files.read_ref(f"stored:{legacy}", files.SLOT_LOGFRAME) is not None
+    assert files.read_ref(f"stored:{legacy}", files.SLOT_SECTORAL) is None

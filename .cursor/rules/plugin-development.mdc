@@ -16,11 +16,13 @@ Full table: [`Backoffice/plugins/README.md`](../../Backoffice/plugins/README.md#
 4. Add the id to `BUNDLED_PLUGIN_IDS` in `plugins/metadata.py`.
 5. Write `README.md` (200+ chars: purpose, permissions, settings, config, how to test) and tests in `plugins/<id>/tests/test_*.py`: plugin loads, settings page renders for an admin, anonymous is denied.
 6. Permissions and roles only through `get_seed_permissions()` / `get_seed_roles()`. Never edit core RBAC for a plugin.
+7. **Files:** the container is rebuilt on every deploy, so `instance/`, `UPLOAD_FOLDER` and the plugin folder are erased. Keep anything that must last (uploads, snapshots, state) with `plugin_storage(PLUGIN_ID)` from `app.services.platform.plugin_storage` (`write_bytes`/`read_bytes`/`list`/`write_json`, optional read-only `seed_dir` for data shipped with the plugin). Throwaway files use `plugin_scratch_dir(PLUGIN_ID, ...)`. Reference: `plugins/global_award/importer/files.py`.
 
 ## Never
 
 - Add a route without an auth decorator (`test_plugin_route_access.py`). Public routes need a reasoned entry in `INTENTIONALLY_UNGUARDED`.
 - Import `plugins.*` from `app/` core code; add an extension hook on `BasePlugin` instead (`test_core_plugin_boundary.py`).
+- Write files under `current_app.instance_path`, `UPLOAD_FOLDER` / `TEMP_FOLDER`, or via `app.utils.files.file_paths.get_*_upload_path` / `resolve_plugin_file` (the `storage` check fails; they vanish on deploy). Use `plugin_storage` / `plugin_scratch_dir`.
 - Add an entry to `EXEMPT` in `scripts/ci/check_plugin_contract.py`. Fix the plugin. The list may only shrink.
 - Weaken, skip or delete a contract check or test to make CI pass.
 - Use inline `<script>` / `onclick`, `|safe` on request or DB data, or hardcode author metadata (use `plugins/metadata.py`). Log or return API keys: use `secret_paths` / `redact_secrets`.

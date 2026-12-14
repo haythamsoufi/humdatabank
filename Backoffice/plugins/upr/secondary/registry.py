@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from plugins.upr.secondary import paths
-from plugins.upr.secondary.io import read_json
+from plugins.upr.secondary.io import exists as snapshot_exists
+from plugins.upr.secondary.io import list_json, read_json
+from plugins.upr.secondary.io import modified as snapshot_modified
 from plugins.upr.secondary.store import load_secondary_meta, update_source_meta
 
 
@@ -23,9 +25,9 @@ def _rel_plugin_path(path: Path) -> str:
 
 
 def _file_meta(path: Path) -> dict[str, Any]:
-    if not path.is_file():
+    if not snapshot_exists(path):
         return {"exists": False, "row_count": 0, "file_updated_at": None}
-    stat = path.stat()
+    written = snapshot_modified(path)
     payload = read_json(path, default={})
     rows = 0
     if isinstance(payload, dict):
@@ -40,19 +42,19 @@ def _file_meta(path: Path) -> dict[str, Any]:
     return {
         "exists": True,
         "row_count": rows,
-        "file_updated_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
-        .replace(microsecond=0)
-        .isoformat()
-        .replace("+00:00", "Z"),
+        "file_updated_at": (
+            written.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            if written
+            else None
+        ),
         "path": _rel_plugin_path(path),
     }
 
 
 def list_round_files(kind: str) -> list[dict[str, Any]]:
     folder = paths.MULTILATERAL_DIR if kind == "multilateral" else paths.EAS_SPRM_OPS_DIR
-    paths.ensure_dirs()
     found: list[dict[str, Any]] = []
-    for path in sorted(folder.glob("*.json")):
+    for path in sorted(list_json(folder)):
         payload = read_json(path, default={}) or {}
         found.append(
             {

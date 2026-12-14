@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, BinaryIO
 
 from plugins.upr.secondary import paths
+from plugins.upr.secondary.io import delete as delete_snapshot
 from plugins.upr.secondary.io import write_json
 from plugins.upr.secondary.registry import touch_source
 from plugins.upr.secondary.tabular import (
@@ -43,7 +44,6 @@ def _num(value: Any) -> float | None:
 
 
 def refresh_population() -> dict[str, Any]:
-    paths.ensure_dirs()
     values, max_year = population_latest_by_iso3()
     payload = {
         "indicator": "SP.POP.TOTL",
@@ -67,7 +67,6 @@ def refresh_population() -> dict[str, Any]:
 
 
 def refresh_poverty() -> dict[str, Any]:
-    paths.ensure_dirs()
     values = poverty_latest_by_iso3()
     payload = {
         "indicator": "SI.POV.NAHC",
@@ -85,7 +84,6 @@ def refresh_poverty() -> dict[str, Any]:
 
 
 def refresh_income_groups() -> dict[str, Any]:
-    paths.ensure_dirs()
     values = income_groups_by_iso3()
     payload = {"updated_at": _now(), "by_iso3": values, "source": "World Bank country API"}
     write_json(paths.GLOBAL_FILES["income_groups"], payload)
@@ -99,7 +97,6 @@ def refresh_income_groups() -> dict[str, Any]:
 
 
 def import_income_groups(filename: str, data: bytes | BinaryIO) -> dict[str, Any]:
-    paths.ensure_dirs()
     values: dict[str, str] = {}
     for row in rows_from_upload(filename, data):
         iso3 = iso3_of(row)
@@ -118,7 +115,6 @@ def import_income_groups(filename: str, data: bytes | BinaryIO) -> dict[str, Any
 
 
 def import_inform_risk(filename: str, data: bytes | BinaryIO, *, edition: str | None = None) -> dict[str, Any]:
-    paths.ensure_dirs()
     scores: dict[str, float] = {}
     classes: dict[str, str] = {}
     for row in rows_from_upload(filename, data):
@@ -148,7 +144,6 @@ def import_inform_risk(filename: str, data: bytes | BinaryIO, *, edition: str | 
 
 
 def import_inform_severity(filename: str, data: bytes | BinaryIO) -> dict[str, Any]:
-    paths.ensure_dirs()
     values: dict[str, Any] = {}
     for row in rows_from_upload(filename, data):
         iso3 = iso3_of(row)
@@ -164,7 +159,6 @@ def import_inform_severity(filename: str, data: bytes | BinaryIO) -> dict[str, A
 
 
 def import_inform_climate(filename: str, data: bytes | BinaryIO) -> dict[str, Any]:
-    paths.ensure_dirs()
     values: dict[str, Any] = {}
     for row in rows_from_upload(filename, data):
         iso3 = iso3_of(row)
@@ -178,7 +172,6 @@ def import_inform_climate(filename: str, data: bytes | BinaryIO) -> dict[str, An
 
 
 def refresh_hdi() -> dict[str, Any]:
-    paths.ensure_dirs()
     values, year = hdi_latest_by_iso3()
     payload = {
         "updated_at": _now(),
@@ -193,7 +186,6 @@ def refresh_hdi() -> dict[str, Any]:
 
 
 def import_hdi(filename: str, data: bytes | BinaryIO) -> dict[str, Any]:
-    paths.ensure_dirs()
     values: dict[str, dict[str, Any]] = {}
     for row in rows_from_upload(filename, data):
         iso3 = iso3_of(row)
@@ -305,7 +297,6 @@ def import_multilateral(
     Accepts either a simple ``iso3,ns`` sheet or a GO pledges export with
     ``Geographical focus``, ``Donor name``, ``Donor type``, ``Year``.
     """
-    paths.ensure_dirs()
     code = (round_code or "").strip().upper()
     y = _round_year(code, year)
     years = _year_window(y)
@@ -409,7 +400,6 @@ def import_eas_sprm_ops(
     *,
     year: int | None = None,
 ) -> dict[str, Any]:
-    paths.ensure_dirs()
     code = (round_code or "").strip().upper()
     y = _round_year(code, year)
     years = _year_window(y)
@@ -481,8 +471,5 @@ def import_eas_sprm_ops(
 
 
 def delete_round_snapshot(kind: str, round_code: str) -> bool:
-    path = paths.round_file(kind, round_code)
-    if path.is_file():
-        path.unlink()
-        return True
-    return False
+    """Remove an uploaded round. A round shipped with the plugin cannot be removed this way."""
+    return delete_snapshot(paths.round_file(kind, round_code))

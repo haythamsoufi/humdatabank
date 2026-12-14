@@ -35,12 +35,6 @@ SOURCE_LABELS = {
 }
 
 
-def ensure_dirs() -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    MULTILATERAL_DIR.mkdir(parents=True, exist_ok=True)
-    EAS_SPRM_OPS_DIR.mkdir(parents=True, exist_ok=True)
-
-
 def round_file(kind: str, round_code: str) -> Path:
     code = (round_code or "").strip().upper()
     if kind == "multilateral":

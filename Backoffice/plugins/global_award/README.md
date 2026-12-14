@@ -13,7 +13,7 @@ Admin → Plugins → Global Award → Settings (`/admin/plugins/global_award/se
 
 ## Uploaded workbooks
 
-Workbooks uploaded on the Import tab are kept through `storage_service` under the `plugins/global_award` category (`app.services.platform.plugin_storage`) (`uploads/<id>.xlsx` plus `uploads/index.json` with the name, slot and time of each), so they survive a deploy: `UPLOAD_FOLDER` locally, Azure Blob where `UPLOAD_STORAGE_PROVIDER=azure_blob`. They are not written to `instance/`, which is rebuilt with every container. Workbooks an earlier version left in `instance/global_award_uploads` are not picked up; upload them again. The workbooks stored with the repository are listed too, but only exist where the repository is checked out.
+Workbooks uploaded on the Import tab are kept with `plugin_storage("global_award")` (`uploads/<id>.xlsx` plus `uploads/index.json` with the name, slot and time of each), so they survive a deploy: `UPLOAD_FOLDER` locally, Azure Blob where `UPLOAD_STORAGE_PROVIDER=azure_blob`. They are not written to `instance/`, which is rebuilt with every container. Workbooks an earlier version left in `instance/global_award_uploads` are not picked up; upload them again. The workbooks stored with the repository are listed too, but only exist where the repository is checked out.
 
 ## The two workbooks
 

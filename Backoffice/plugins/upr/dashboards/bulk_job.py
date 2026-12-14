@@ -21,6 +21,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from werkzeug.exceptions import NotFound
 
 from app.extensions import db
+from app.services.platform.plugin_storage import plugin_scratch_dir
 from app.models import AIJob, AIJobItem
 from app.services.platform.background_jobs.cleanup import maybe_cleanup_expired_jobs
 from app.services.platform.background_jobs.db import isolated_job_session as _isolated_job_session
@@ -63,7 +64,7 @@ _last_persist_ts: dict[str, float] = {}
 
 
 def _job_dir(job_id: str) -> Path:
-    return Path(current_app.instance_path) / "upr_tmp" / str(job_id)
+    return plugin_scratch_dir("upr", "tmp") / str(job_id)
 
 
 def _write_narrative_files(job_id: str, narrative_files: dict[str, bytes] | None) -> dict[str, str]:
@@ -442,7 +443,7 @@ def _persist_country_files(
 
 
 def _process_bulk_export_item_sync(app, *, job_id: str, item_id: int) -> None:
-    work_root = Path(app.instance_path) / "upr_tmp"
+    work_root = plugin_scratch_dir("upr", "tmp", app=app)
     job_dir = work_root / str(job_id)
     zip_path = work_root / f"{job_id}.zip"
     with app.app_context():

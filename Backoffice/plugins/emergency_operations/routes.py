@@ -709,6 +709,7 @@ def create_blueprint():
             return json_ok(
                 success=True,
                 record_count=result['record_count'],
+                fetched_at=status.get('fetched_at'),
                 fetched_at_display=status.get('fetched_at_display', ''),
             )
         return json_error(result.get('error', 'Unknown error'), 502, success=False)

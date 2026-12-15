@@ -44,10 +44,9 @@ def _datetimeformat_filter(value: Any) -> str:
         return ""
     if isinstance(value, datetime):
         try:
-            from app.utils.common.datetime_helpers import ensure_utc
+            from app.utils.common.datetime_helpers import format_in_org_timezone
 
-            dt = ensure_utc(value)
-            return dt.strftime("%Y-%m-%d %H:%M:%S UTC") if dt else ""
+            return format_in_org_timezone(value, "%Y-%m-%d %H:%M:%S")
         except Exception:
             return str(value)
     if isinstance(value, date):
@@ -57,7 +56,7 @@ def _datetimeformat_filter(value: Any) -> str:
             return str(value)
     if hasattr(value, "strftime"):
         try:
-            return value.strftime("%Y-%m-%d %H:%M:%S UTC")
+            return value.strftime("%Y-%m-%d")
         except Exception:
             return str(value)
     return str(value)

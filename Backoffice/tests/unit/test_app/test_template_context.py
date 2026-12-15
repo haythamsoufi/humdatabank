@@ -449,6 +449,16 @@ class TestDatetimeFilters:
             assert fn is not None
             assert fn(None) == ''
 
+    def test_datetime_local_iso_string_shifts_into_the_viewer_zone(self, app):
+        # 10:30 UTC is 11:30 in Paris in January (CET, UTC+1).
+        with app.test_request_context('/', headers={'Cookie': 'hdb_tz=Europe/Paris'}):
+            fn = app.jinja_env.filters['datetime_local']
+            result = str(fn('2024-01-15T10:30:00+00:00', format='datetimeShort'))
+            body = result.split('>', 1)[1].rsplit('<', 1)[0]
+            assert '11:30' in body
+            assert '10:30' not in body
+            assert 'data-datetime="2024-01-15T10:30:00+00:00"' in result
+
     def test_datetime_local_returns_html_span(self, app):
         with app.test_request_context('/'):
             fn = app.jinja_env.filters['datetime_local']

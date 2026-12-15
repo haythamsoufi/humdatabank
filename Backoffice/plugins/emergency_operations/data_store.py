@@ -27,6 +27,19 @@ from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
+
+def _clock_label(dt: Optional[datetime]) -> str:
+    """Clock time in the browsing user's zone. Falls back to UTC wall time."""
+    if dt is None:
+        return ""
+    try:
+        from app.utils.common.datetime_helpers import format_for_viewer
+
+        return format_for_viewer(dt, "datetimeShort")
+    except Exception:
+        aware = dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        return aware.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")
+
 # ── Process-level memory cache ─────────────────────────────────────────────────
 # Avoids re-downloading and re-parsing the JSON on every Flask-cache miss.
 # Fingerprint is (byte_size, fetched_at) so a refresh from another worker that
@@ -250,7 +263,7 @@ class EmergencyOperationsDataStore:
         return {
             'exists':             True,
             'fetched_at':         fetched_at_str,
-            'fetched_at_display': fetched_at.strftime('%Y-%m-%d %H:%M UTC') if fetched_at else fetched_at_str,
+            'fetched_at_display': _clock_label(fetched_at) if fetched_at else fetched_at_str,
             'age_display':        age_display,
             'record_count':       data.get('record_count', len(data.get('results', []))),
             'age_days':           age_days,
@@ -277,14 +290,14 @@ class EmergencyOperationsDataStore:
         return (_utcnow() - dt) >= interval
 
     def next_scheduled_refresh(self, schedule: str, fetched_at_iso: Optional[str]) -> Optional[str]:
-        """Return ISO string of the next scheduled refresh, or None if off."""
+        """When the next refresh is due, as an ISO-8601 UTC instant, or None if off."""
         interval = SCHEDULE_INTERVALS.get(schedule)
         if not interval or not fetched_at_iso:
             return None
         dt = _parse_iso(fetched_at_iso)
         if dt is None:
             return None
-        return (dt + interval).strftime('%Y-%m-%d %H:%M UTC')
+        return (dt + interval).isoformat()
 
     # ── Refresh ────────────────────────────────────────────────────────────────
 

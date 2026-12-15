@@ -1730,7 +1730,7 @@ _DIGEST_TEMPLATE_SRC = """
                         <div class="meta">
                             <span>{{ notification.notification_type.value.replace('_', ' ').title() }}</span>
                             <span> • </span>
-                            <span>{{ notification.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+                            <span>{{ notification.created_at_display }}</span>
                             {% if notification.priority != 'normal' %}
                             <span> • </span>
                             <span style="color: #dc2626; font-weight: 600;">{{ notification.priority.upper() }}</span>
@@ -1769,6 +1769,8 @@ def render_digest_email(user, notifications, frequency, locale: Optional[str] = 
     # Sanitize (and translate) notification content for safe rendering.
     # Translate at send time using the user's preferred locale so digest emails
     # respect the user's language, not just the stored English fallback.
+    from app.utils.common.datetime_helpers import format_in_org_timezone
+
     sanitized_notifications = []
     for notif in notifications:
         translated_title, translated_message = _translate_notification_for_email(notif, user_locale)
@@ -1777,7 +1779,7 @@ def render_digest_email(user, notifications, frequency, locale: Optional[str] = 
             'message': sanitize_for_email(translated_message or notif.message),
             'notification_type': notif.notification_type,
             'is_read': notif.is_read,
-            'created_at': notif.created_at,
+            'created_at_display': format_in_org_timezone(notif.created_at, '%Y-%m-%d %H:%M') if notif.created_at else '',
             'priority': sanitize_for_email(notif.priority),
             'related_url': notif.related_url  # URL is validated separately
         })

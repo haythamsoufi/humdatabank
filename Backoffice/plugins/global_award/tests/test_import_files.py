@@ -31,6 +31,17 @@ def test_uploads_and_repository_workbooks_are_all_listed(folders):
     assert f"stored:{first}" in refs and f"stored:{second}" in refs
 
 
+def test_listed_uploads_keep_a_utc_instant_for_the_viewer_clock(folders):
+    files.store_upload(b"PK-when", "When.xlsx")
+
+    uploaded = next(row for row in files.list_disk_files() if row["name"] == "When.xlsx")
+
+    instant = uploaded["modified_at"]
+    assert instant.tzinfo is not None
+    assert instant.utcoffset().total_seconds() == 0
+    assert "modified_label" not in uploaded
+
+
 def test_the_same_upload_is_kept_once(folders):
     storage, _repo = folders
     first = files.store_upload(b"PK-same", "Framework.xlsx")

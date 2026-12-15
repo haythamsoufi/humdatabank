@@ -814,10 +814,20 @@ function loadCacheStatus() {
 
             // Stat cells
             const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            const viewerClock = (iso, fallback) => {
+                if (!iso) return fallback || '';
+                if (window.DateTimeUtils && typeof window.DateTimeUtils.format === 'function') {
+                    const formatted = window.DateTimeUtils.format(iso, 'datetimeShort');
+                    if (formatted) return formatted;
+                }
+                return fallback || iso;
+            };
             setText('cache-record-count', s.exists ? s.record_count.toLocaleString() : '—');
-            setText('cache-fetched-at',   s.exists ? s.fetched_at_display : 'Never');
+            setText('cache-fetched-at',   s.exists ? viewerClock(s.fetched_at, s.fetched_at_display) : 'Never');
             setText('cache-age',          s.exists ? s.age_display : '—');
-            setText('cache-next-refresh', s.next_refresh || (s.schedule === 'off' ? 'Off' : '—'));
+            setText('cache-next-refresh', s.next_refresh
+                ? viewerClock(s.next_refresh)
+                : (s.schedule === 'off' ? 'Off' : '—'));
 
             // Schedule selector
             const sel = document.getElementById('cache-schedule-select');
@@ -860,7 +870,10 @@ function refreshCache() {
     .then(r => r.json())
     .then(data => {
         if (data.success) {
-            showCacheMsg(`✓ Refreshed successfully — ${Number(data.record_count).toLocaleString()} records pulled (${data.fetched_at_display})`);
+            const pulledAt = (window.DateTimeUtils && data.fetched_at)
+                ? (DateTimeUtils.format(data.fetched_at, 'datetimeShort') || data.fetched_at_display)
+                : data.fetched_at_display;
+            showCacheMsg(`✓ Refreshed successfully — ${Number(data.record_count).toLocaleString()} records pulled (${pulledAt})`);
             loadCacheStatus();
             if (window.EoSnapshotPreview) {
                 window.EoSnapshotPreview.markStale();

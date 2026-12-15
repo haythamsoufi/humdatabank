@@ -224,6 +224,12 @@ class TestViewerTimezone:
             text = format_for_viewer(stamp, "time")
             assert "10" in text
 
+    def test_percent_encoded_cookie_is_decoded(self, app):
+        stamp = datetime(2024, 1, 15, 23, 28)  # naive stored UTC
+        with app.test_request_context("/", headers={"Cookie": "hdb_tz=Europe%2FZurich"}):
+            assert viewer_timezone_name() == "Europe/Zurich"
+            assert viewer_wall_clock(stamp).hour == 0
+
     def test_bad_cookie_stays_utc(self, app):
         with app.test_request_context("/", headers={"Cookie": "hdb_tz=Not/A_Zone"}):
             assert viewer_timezone_name() == "UTC"

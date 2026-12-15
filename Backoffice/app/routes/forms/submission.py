@@ -543,10 +543,17 @@ def handle_public_submission_form(submission_id, is_edit_mode=False):
     template_structure = form_template
     template_structure.sections = all_sections
 
+    from app.utils.common.datetime_helpers import viewer_strftime
+
+    submitted_label = (
+        viewer_strftime(submission.submitted_at, "%Y-%m-%d %H:%M")
+        if submission.submitted_at
+        else ""
+    )
     if can_edit:
-        title = f"Edit Submission: {_submission_title_label(submission)} - {submission.submitted_at.strftime('%Y-%m-%d %H:%M')}"
+        title = f"Edit Submission: {_submission_title_label(submission)} - {submitted_label}"
     else:
-        title = f"View Submission: {_submission_title_label(submission)} - {submission.submitted_at.strftime('%Y-%m-%d %H:%M')}"
+        title = f"View Submission: {_submission_title_label(submission)} - {submitted_label}"
 
     form_features = build_entry_form_features(all_sections, form_template)
 

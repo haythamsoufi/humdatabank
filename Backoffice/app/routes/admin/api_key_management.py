@@ -15,7 +15,7 @@ from app.routes.admin.shared import admin_permission_required
 from app.services.platform.user_analytics_service import log_admin_action
 from app.utils.api.api_responses import json_ok, json_ok_result, json_server_error
 from app.utils.database.transactions import request_transaction_rollback
-from app.utils.common.datetime_helpers import utcnow
+from app.utils.common.datetime_helpers import sql_stored_utc_local_date, utcnow, viewer_wall_clock
 from app.utils.database.sql_utils import safe_ilike_pattern
 from app.services.security.api_key_permissions import (
     CAPABILITIES,
@@ -103,20 +103,22 @@ def _permissions_audit_summary(document: dict | None) -> dict:
 def _key_daily_chart(key_id: int, days: int = 30) -> list[dict]:
     """Return per-day request counts for a key over the last *days* days."""
     start = utcnow() - timedelta(days=days)
+    day_expr = sql_stored_utc_local_date(APIKeyUsage.timestamp)
     rows = (
         db.session.query(
-            func.date(APIKeyUsage.timestamp).label('d'),
+            day_expr.label('d'),
             func.count(APIKeyUsage.id).label('n'),
             func.sum(case((APIKeyUsage.status_code >= 400, 1), else_=0)).label('errors'),
         )
         .filter(APIKeyUsage.api_key_id == key_id, APIKeyUsage.timestamp >= start)
-        .group_by(func.date(APIKeyUsage.timestamp))
+        .group_by(day_expr)
         .all()
     )
     by_day = {str(row.d): (int(row.n), int(row.errors or 0)) for row in rows}
     result = []
+    current = viewer_wall_clock(utcnow())
     for i in range(days - 1, -1, -1):
-        d = (utcnow() - timedelta(days=i)).strftime('%Y-%m-%d')
+        d = (current - timedelta(days=i)).strftime('%Y-%m-%d')
         n, errors = by_day.get(d, (0, 0))
         result.append({'date': d, 'requests': n, 'errors': errors})
     return result
@@ -507,15 +509,16 @@ def api_key_usage(key_id):
         days = min(max(int(request.args.get('days', 30)), 1), 365)
         start_date = utcnow() - timedelta(days=days)
 
+        day_expr = sql_stored_utc_local_date(APIKeyUsage.timestamp)
         usage_data = db.session.query(
-            func.date(APIKeyUsage.timestamp).label('date'),
+            day_expr.label('date'),
             func.count(APIKeyUsage.id).label('requests'),
             func.avg(APIKeyUsage.response_time_ms).label('avg_response_time'),
             func.sum(case((APIKeyUsage.status_code >= 400, 1), else_=0)).label('errors')
         ).filter(
             APIKeyUsage.api_key_id == key_id,
             APIKeyUsage.timestamp >= start_date
-        ).group_by(func.date(APIKeyUsage.timestamp)).order_by('date').all()
+        ).group_by(day_expr).order_by('date').all()
 
         result = {
             'key_id': key_id,

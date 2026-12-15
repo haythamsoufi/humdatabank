@@ -86,9 +86,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function formatLastRunDate(iso) {
         if (!iso) return '';
+        if (window.DateTimeUtils && typeof window.DateTimeUtils.format === 'function') {
+            const formatted = window.DateTimeUtils.format(iso, 'datetimeShort');
+            if (formatted) return formatted;
+        }
         const parsed = new Date(iso);
         if (isNaN(parsed.getTime())) return String(iso);
-        return parsed.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+        try {
+            return new Intl.DateTimeFormat(undefined, {
+                year: '2-digit', month: 'numeric', day: 'numeric',
+                hour: '2-digit', minute: '2-digit',
+                timeZone: window.VIEWER_TIMEZONE || undefined
+            }).format(parsed);
+        } catch (e) {
+            return parsed.toLocaleString();
+        }
     }
 
     function prependFaIcon(btn, className) {

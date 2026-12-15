@@ -41,8 +41,8 @@
     {% set stats = summary.stats or {} %}
     {% set meta = summary.meta or {} %}
     <dl class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-      <div><dt class="text-gray-500">{{ _('Started') }}</dt><dd class="text-gray-900">{{ summary.started_at or '—' }}</dd></div>
-      <div><dt class="text-gray-500">{{ _('Finished') }}</dt><dd class="text-gray-900">{{ summary.finished_at or '—' }}</dd></div>
+      <div><dt class="text-gray-500">{{ _('Started') }}</dt><dd class="text-gray-900">{% if summary.started_at %}{{ summary.started_at|datetime_local('datetimeShort') }}{% else %}—{% endif %}</dd></div>
+      <div><dt class="text-gray-500">{{ _('Finished') }}</dt><dd class="text-gray-900">{% if summary.finished_at %}{{ summary.finished_at|datetime_local('datetimeShort') }}{% else %}—{% endif %}</dd></div>
       <div><dt class="text-gray-500">{{ _('Inserted') }}</dt><dd class="text-gray-900">{{ stats.inserted if stats.inserted is not none else '—' }}</dd></div>
       <div><dt class="text-gray-500">{{ _('Updated') }}</dt><dd class="text-gray-900">{{ stats.updated if stats.updated is not none else stats.updated_count or '—' }}</dd></div>
       <div><dt class="text-gray-500">{{ _('Unchanged') }}</dt><dd class="text-gray-900">{{ stats.unchanged if stats.unchanged is not none else '—' }}</dd></div>

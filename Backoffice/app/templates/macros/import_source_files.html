@@ -2,7 +2,8 @@
   Files on disk, last import, and change logs for a plugin Excel import tab.
 
   disk_files(files, empty_message): each file is
-    name, found, size_label, modified_label, note (optional).
+    name, found, size_label, modified_at (UTC instant), note (optional).
+    modified_label is a plain fallback when no instant is available.
   The call block receives the file and renders the action cell.
 
   import_activity(last, runs): last is the highlighted run; runs is the full list.
@@ -39,7 +40,9 @@
             </div>
           </td>
           <td class="px-3 py-2 text-gray-700 whitespace-nowrap">{{ file.size_label or '—' }}</td>
-          <td class="px-3 py-2 text-gray-700 whitespace-nowrap">{{ file.modified_label or '—' }}</td>
+          <td class="px-3 py-2 text-gray-700 whitespace-nowrap">
+            {% if file.modified_at %}{{ file.modified_at|datetime_local('datetimeShort') }}{% else %}{{ file.modified_label or '—' }}{% endif %}
+          </td>
           <td class="px-3 py-2 whitespace-nowrap">
             {% if file.found %}
             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">{{ _('On disk') }}</span>
@@ -69,7 +72,7 @@
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <p class="text-sm font-medium text-gray-900">
-          {{ last.finished_label or '—' }}
+          {% if last.finished_at %}{{ last.finished_at|datetime_local('datetimeShort') }}{% else %}{{ last.finished_label or '—' }}{% endif %}
           {% if last.dry_run %}
           <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">{{ _('Preview') }}</span>
           {% elif last.success %}
@@ -113,14 +116,15 @@
       <tbody class="divide-y divide-gray-100 bg-white">
         {% for run in runs %}
         <tr>
-          <td class="px-3 py-2 text-gray-700 whitespace-nowrap">{{ run.finished_label or '—' }}</td>
+          <td class="px-3 py-2 text-gray-700 whitespace-nowrap">
+            {% if run.finished_at %}{{ run.finished_at|datetime_local('datetimeShort') }}{% else %}{{ run.finished_label or '—' }}{% endif %}
+          </td>
           <td class="px-3 py-2 text-gray-900 break-all">
             {{ run.filename or '—' }}
             <span class="block text-xs text-gray-500">{{ run.source_label or '' }}</span>
           </td>
           <td class="px-3 py-2 whitespace-nowrap">
-            {% if run.dry_run %}{{ _('Preview {%% elif run.success %%}Imported {%% else %%}Failed') }}
-            {% endif %}
+            {% if run.dry_run %}{{ _('Preview') }}{% elif run.success %}{{ _('Imported') }}{% else %}{{ _('Failed') }}{% endif %}
           </td>
           <td class="px-3 py-2 text-gray-700">{{ run.summary or '—' }}</td>
           <td class="px-3 py-2 text-right whitespace-nowrap">

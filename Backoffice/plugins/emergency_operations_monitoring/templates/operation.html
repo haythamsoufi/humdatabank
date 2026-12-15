@@ -941,7 +941,7 @@
                         <li class="px-4 py-3">
                             <p class="text-sm text-gray-900">{{ delay.reason }}</p>
                             {% if delay.created_at %}
-                            <p class="mt-1 text-xs text-gray-500">{{ delay.created_at.strftime('%Y-%m-%d') }}</p>
+                            <p class="mt-1 text-xs text-gray-500">{{ delay.created_at|datetime_local('date') }}</p>
                             {% endif %}
                         </li>
                         {% else %}

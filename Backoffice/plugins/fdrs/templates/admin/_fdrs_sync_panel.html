@@ -21,7 +21,7 @@
             <i class="fas fa-history mr-1.5 text-gray-500"></i>{{ _('Last sync check') }}
             <span id="sync-verify-last-run-date" class="font-normal text-gray-600">
               {% if verify_latest and verify_latest.completed_at %}
-                · {{ verify_latest.completed_at }}
+                · {{ verify_latest.completed_at|datetime_local('datetimeShort') }}
               {% endif %}
             </span>
           </p>

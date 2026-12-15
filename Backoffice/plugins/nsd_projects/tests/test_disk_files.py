@@ -1,5 +1,6 @@
 """Uploaded NSD workbooks keep the original file name, and live in plugin storage (not on the container)."""
 import json
+from datetime import datetime, timezone
 
 import pytest
 from flask import Flask
@@ -38,7 +39,7 @@ def test_list_disk_files_shows_the_original_name(storage):
     assert rows[0]["note"] == "Uploaded master workbook"
     assert rows[0]["file_id"] == file_id
     assert rows[0]["size_label"] == "12 B"
-    assert rows[0]["modified_label"] == "2026-11-18 10:15 UTC"
+    assert rows[0]["modified_at"] == datetime(2026, 11, 18, 10, 15, tzinfo=timezone.utc)
 
 
 def test_list_disk_files_hides_the_storage_id_when_the_name_was_not_kept(storage):

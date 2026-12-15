@@ -14,7 +14,7 @@ from app.models import (
 from app import db
 from app.routes.admin.shared import admin_permission_required
 from flask import current_app
-from app.utils.common.datetime_helpers import utcnow
+from app.utils.common.datetime_helpers import utcnow, viewer_strftime, viewer_wall_clock
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_responses import json_ok, json_server_error
 from app.services.platform.api_usage_stats import (
@@ -583,10 +583,10 @@ def api_management():
     ).all()
     hour_counts = {}
     for record in stats:
-        hour = record.timestamp.strftime('%H:00')
+        hour = viewer_strftime(record.timestamp, '%H:00')
         hour_counts[hour] = hour_counts.get(hour, 0) + 1
     all_hours = {}
-    current   = utcnow()
+    current   = viewer_wall_clock(utcnow())
     for i in range(24):
         hour = (current - timedelta(hours=i)).strftime('%H:00')
         all_hours[hour] = hour_counts.get(hour, 0)

@@ -40,7 +40,7 @@
         {% for draft in drafts %}
         <li class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
-                <p class="text-sm font-medium text-gray-900">{{ draft.created_at.strftime('%Y-%m-%d') if draft.created_at else '-' }}</p>
+                <p class="text-sm font-medium text-gray-900">{% if draft.created_at %}{{ draft.created_at|datetime_local('date') }}{% else %}-{% endif %}</p>
                 <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
                     <span class="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 font-medium text-gray-700">{{ language_names.get(draft.language or 'en', draft.language) }}</span>
                     <span>

@@ -653,7 +653,7 @@ def register_template_context(app, config_class):
 
     # Date formatting filters
     from flask_babel import format_date
-    from app.utils.common.datetime_helpers import ensure_utc, format_for_viewer, viewer_wall_clock
+    from app.utils.common.datetime_helpers import ensure_utc, format_for_viewer, parse_iso_utc, viewer_wall_clock
     from app.i18n.viewer_timezone import viewer_timezone_name
 
     @app.template_filter('datetime_iso')
@@ -678,6 +678,14 @@ def register_template_context(app, config_class):
 
         if not dt:
             return ''
+
+        # Import history and similar stores keep ISO-8601 text. Treat that as a
+        # UTC instant so the span can shift into the browsing user's zone.
+        if isinstance(dt, str):
+            parsed = parse_iso_utc(dt)
+            if parsed is None:
+                return ''
+            dt = parsed
 
         # Calendar dates have no instant. Do not attach a data-datetime attribute:
         # the client would treat midnight UTC as a timestamp and shift the day.

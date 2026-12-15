@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.services.platform.plugin_storage import plugin_storage
+from app.utils.common.datetime_helpers import parse_iso_utc
 from plugins.global_award.constants import PLUGIN_ID, REPO_ROOT
 
 log = logging.getLogger(__name__)
@@ -141,13 +142,15 @@ def _format_bytes(size: int) -> str:
     return f"{size} B"
 
 
-def _when(value: Any) -> str:
+def _instant(value: Any) -> Optional[datetime]:
+    """UTC instant for an uploaded-at string or a filesystem mtime.
+
+    The import tab formats this in the browsing user's zone. A preformatted
+    UTC label would ignore that zone.
+    """
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    text = str(value or "")
-    if len(text) >= 16 and text[10] == "T":
-        return text[:10] + " " + text[11:16] + " UTC"
-    return text or "—"
+        return datetime.fromtimestamp(value, timezone.utc)
+    return parse_iso_utc(value)
 
 
 def list_disk_files(slot: str = SLOT_LOGFRAME) -> List[Dict[str, Any]]:
@@ -164,7 +167,7 @@ def list_disk_files(slot: str = SLOT_LOGFRAME) -> List[Dict[str, Any]]:
             "name": str(meta.get("filename") or "Uploaded workbook"),
             "found": True,
             "size_label": _format_bytes(int(size or 0)),
-            "modified_label": _when(uploaded),
+            "modified_at": _instant(uploaded),
             "note": "Uploaded to this server.",
             "kind": REF_STORED,
             "ref": f"{REF_STORED}:{file_id}",
@@ -175,7 +178,7 @@ def list_disk_files(slot: str = SLOT_LOGFRAME) -> List[Dict[str, Any]]:
             "name": path.name,
             "found": True,
             "size_label": _format_bytes(stat.st_size),
-            "modified_label": _when(stat.st_mtime),
+            "modified_at": _instant(stat.st_mtime),
             "note": "Stored with the repository.",
             "kind": REF_REPO,
             "ref": f"{REF_REPO}:{path.name}",

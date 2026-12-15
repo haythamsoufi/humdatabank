@@ -1,5 +1,5 @@
 # File: Backoffice/app/routes/admin/analytics.py
-from app.utils.common.datetime_helpers import utcnow
+from app.utils.common.datetime_helpers import sql_stored_utc_local_date, utcnow, viewer_wall_clock
 """
 Analytics Module - Dashboard APIs and Reporting
 """
@@ -270,19 +270,20 @@ def dashboard_trends_api():
     """Get trend data for dashboard charts"""
     try:
         days = request.args.get('days', 30, type=int)
-        end_date = utcnow().date()
+        end_date = viewer_wall_clock(utcnow()).date()
         start_date = end_date - timedelta(days=days-1)
 
         # Daily login trends
         login_trends = []
         if has_table(UserLoginLog.__tablename__):
+            login_day = sql_stored_utc_local_date(UserLoginLog.timestamp)
             login_data = db.session.query(
-                func.date(UserLoginLog.timestamp).label('date'),
+                login_day.label('date'),
                 func.count(UserLoginLog.id).label('count')
             ).filter(
-                func.date(UserLoginLog.timestamp).between(start_date, end_date)
+                login_day.between(start_date, end_date)
             ).group_by(
-                func.date(UserLoginLog.timestamp)
+                login_day
             ).order_by('date').all()
 
             login_trends = [
@@ -292,13 +293,14 @@ def dashboard_trends_api():
 
         # Daily submission trends
         submission_trends = []
+        submission_day = sql_stored_utc_local_date(PublicSubmission.submitted_at)
         submission_data = db.session.query(
-            func.date(PublicSubmission.submitted_at).label('date'),
+            submission_day.label('date'),
             func.count(PublicSubmission.id).label('count')
         ).filter(
-            func.date(PublicSubmission.submitted_at).between(start_date, end_date)
+            submission_day.between(start_date, end_date)
         ).group_by(
-            func.date(PublicSubmission.submitted_at)
+            submission_day
         ).order_by('date').all()
 
         submission_trends = [
@@ -309,13 +311,14 @@ def dashboard_trends_api():
         # User registration trends (if user creation date is tracked)
         registration_trends = []
         if hasattr(User, 'created_at'):
+            registration_day = sql_stored_utc_local_date(User.created_at)
             registration_data = db.session.query(
-                func.date(User.created_at).label('date'),
+                registration_day.label('date'),
                 func.count(User.id).label('count')
             ).filter(
-                func.date(User.created_at).between(start_date, end_date)
+                registration_day.between(start_date, end_date)
             ).group_by(
-                func.date(User.created_at)
+                registration_day
             ).order_by('date').all()
 
             registration_trends = [

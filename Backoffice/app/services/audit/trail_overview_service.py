@@ -8,7 +8,7 @@ activity types) so the overview counts match what reviewers see in the table.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import timedelta, timezone
 from typing import Any
 
 from app.models import AdminActionLog, User, UserActivityLog
@@ -21,7 +21,7 @@ from app.services.audit.trail_session_query import (
     apply_audit_trail_user_activity_noise_filters,
 )
 from app.utils.audit.audit_trail_labels import activity_type_display_label
-from app.utils.common.datetime_helpers import ensure_utc, utcnow
+from app.utils.common.datetime_helpers import ensure_utc, utcnow, viewer_wall_clock
 
 OVERVIEW_WINDOW_DAYS = 30
 TREND_DAYS = 14
@@ -38,14 +38,20 @@ def _pct_change(current: int, previous: int) -> float | None:
 
 
 def build_audit_trail_overview() -> dict[str, Any]:
-    now = utcnow()
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    yesterday_start = today_start - timedelta(days=1)
+    now = ensure_utc(utcnow())
+    now_local = viewer_wall_clock(now)
+    today_local = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = today_local.astimezone(timezone.utc)
+    yesterday_local = today_local - timedelta(days=1)
+    yesterday_start = yesterday_local.astimezone(timezone.utc)
     yesterday_cutoff = yesterday_start + (now - today_start)  # like-for-like with "today so far"
-    week_start = today_start - timedelta(days=today_start.weekday())  # Monday 00:00 UTC
-    prev_week_start = week_start - timedelta(days=7)
+    week_local = today_local - timedelta(days=today_local.weekday())  # Monday 00:00 in the viewer's zone
+    week_start = week_local.astimezone(timezone.utc)
+    prev_week_local = week_local - timedelta(days=7)
+    prev_week_start = prev_week_local.astimezone(timezone.utc)
     prev_week_cutoff = prev_week_start + (now - week_start)
-    window_start = today_start - timedelta(days=OVERVIEW_WINDOW_DAYS - 1)
+    window_local = today_local - timedelta(days=OVERVIEW_WINDOW_DAYS - 1)
+    window_start = window_local.astimezone(timezone.utc)
     # Need previous calendar week for the week-over-week delta.
     query_start = min(window_start, prev_week_start)
 
@@ -111,8 +117,8 @@ def build_audit_trail_overview() -> dict[str, Any]:
     source_window: Counter = Counter()
     risk_window: Counter = Counter()
     day_counts: Counter = Counter()
-    hour_counts: Counter = Counter()  # last 7 days, hour of day (UTC)
-    seven_days_ago = today_start - timedelta(days=6)
+    hour_counts: Counter = Counter()  # last 7 days, hour of day in the viewer's zone
+    seven_days_local = today_local - timedelta(days=6)
 
     cat_counts: dict[str, dict[str, int]] = defaultdict(lambda: {"today": 0, "week": 0, "window": 0})
     user_counts: dict[int, dict[str, int]] = defaultdict(lambda: {"today": 0, "week": 0, "window": 0})
@@ -149,9 +155,10 @@ def build_audit_trail_overview() -> dict[str, Any]:
         if is_error:
             errors_window += 1
 
-        day_counts[ts.date()] += 1
-        if ts >= seven_days_ago:
-            hour_counts[ts.hour] += 1
+        local = viewer_wall_clock(ts)
+        day_counts[local.date()] += 1
+        if local >= seven_days_local:
+            hour_counts[local.hour] += 1
 
         c = cat_counts[category]
         c["window"] += 1
@@ -202,7 +209,7 @@ def build_audit_trail_overview() -> dict[str, Any]:
 
     trend = []
     for i in range(TREND_DAYS - 1, -1, -1):
-        d = (today_start - timedelta(days=i)).date()
+        d = (today_local - timedelta(days=i)).date()
         trend.append({"date": d.isoformat(), "count": day_counts.get(d, 0)})
 
     hours = [{"hour": h, "count": hour_counts.get(h, 0)} for h in range(24)]
@@ -214,7 +221,7 @@ def build_audit_trail_overview() -> dict[str, Any]:
     return {
         "generated_at": now.isoformat(),
         "window_days": OVERVIEW_WINDOW_DAYS,
-        "week_start": week_start.date().isoformat(),
+        "week_start": week_local.date().isoformat(),
         "totals": {
             "today": total_today,
             "yesterday": total_yesterday,

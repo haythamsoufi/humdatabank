@@ -22,6 +22,7 @@ from app.services.imports.import_change_log import (
     set_import_audit_details,
 )
 from app.services.platform.plugin_storage import plugin_storage
+from app.utils.common.datetime_helpers import parse_iso_utc
 from app.utils.audit.audit_context import set_audit_details
 from app.utils.files.file_scanning import check_upload_safe
 from app.utils.forms.advanced_validation import validate_upload_extension_and_mime
@@ -110,15 +111,11 @@ def _format_bytes(size: int) -> str:
     return f'{size} B'
 
 
-def _format_when(value) -> str:
+def _instant(value):
+    """UTC instant for an uploaded-at string or a filesystem mtime."""
     if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value, timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
-    text = str(value or '')
-    if len(text) >= 16 and text[10] == 'T':
-        return text[:10] + ' ' + text[11:16] + ' UTC'
-    if text:
-        return text
-    return '—'
+        return datetime.fromtimestamp(value, timezone.utc)
+    return parse_iso_utc(value)
 
 
 def list_disk_files(limit: int = 12) -> list:
@@ -145,7 +142,7 @@ def list_disk_files(limit: int = 12) -> list:
             'name': stored_name or 'Uploaded workbook',
             'found': True,
             'size_label': _format_bytes(max(int(size or 0), 0)),
-            'modified_label': _format_when(uploaded),
+            'modified_at': _instant(uploaded) if uploaded else None,
             'note': 'Uploaded master workbook' if stored_name else 'Original file name was not stored with this upload',
             'file_id': file_id,
             'kind': 'stored',

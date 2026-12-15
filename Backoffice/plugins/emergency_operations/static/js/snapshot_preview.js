@@ -519,7 +519,11 @@
           return;
         }
         setText('snapshot-source', data.exists ? data.source || '—' : '—');
-        setText('snapshot-fetched-at', data.exists ? data.fetched_at_display || '—' : 'Never');
+        var fetchedLabel = data.fetched_at_display || '—';
+        if (data.fetched_at && window.DateTimeUtils && typeof window.DateTimeUtils.format === 'function') {
+          fetchedLabel = window.DateTimeUtils.format(data.fetched_at, 'datetimeShort') || fetchedLabel;
+        }
+        setText('snapshot-fetched-at', data.exists ? fetchedLabel : 'Never');
         setText('snapshot-record-count', data.exists ? Number(data.record_count || 0).toLocaleString() : '—');
 
         if (!data.exists) {

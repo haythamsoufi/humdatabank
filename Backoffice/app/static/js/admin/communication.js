@@ -4,6 +4,15 @@
  * Method groups live in communication-{bulk-selection,entity-campaigns,email-delivery}.js (loaded first).
  */
 
+function localDateTimeInput(date) {
+    if (window.DateTimeUtils && typeof DateTimeUtils.utcToLocalInput === 'function') {
+        return DateTimeUtils.utcToLocalInput(date);
+    }
+    const pad = (n) => String(n).padStart(2, '0');
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+        + 'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+}
+
 async function _anFetch(url, options = {}) {
     const fn = (window.getApiFetch && window.getApiFetch()) || window.apiFetch || fetch;
     if (options.body && !options.headers) options.headers = { 'Content-Type': 'application/json' };
@@ -491,7 +500,7 @@ class AdminNotifications {
         if (campaignScheduledInput) {
             const now = new Date();
             now.setMinutes(now.getMinutes() + 1);
-            campaignScheduledInput.min = now.toISOString().slice(0, 16);
+            campaignScheduledInput.min = localDateTimeInput(now);
         }
 
         // Open campaign modal
@@ -2428,7 +2437,7 @@ class AdminNotifications {
         if (campaignScheduledInput) {
             const now = new Date();
             now.setMinutes(now.getMinutes() + 1);
-            campaignScheduledInput.min = now.toISOString().slice(0, 16);
+            campaignScheduledInput.min = localDateTimeInput(now);
             campaignScheduledInput.value = '';
         }
 
@@ -2470,16 +2479,14 @@ class AdminNotifications {
         if (campaignScheduledInput) {
             if (campaign.scheduled_for) {
                 // Convert ISO string to datetime-local format
-                const scheduledDate = new Date(campaign.scheduled_for);
-                const localDate = new Date(scheduledDate.getTime() - scheduledDate.getTimezoneOffset() * 60000);
-                campaignScheduledInput.value = localDate.toISOString().slice(0, 16);
+                campaignScheduledInput.value = localDateTimeInput(new Date(campaign.scheduled_for));
             } else {
                 campaignScheduledInput.value = '';
             }
             // Update min date
             const now = new Date();
             now.setMinutes(now.getMinutes() + 1);
-            campaignScheduledInput.min = now.toISOString().slice(0, 16);
+            campaignScheduledInput.min = localDateTimeInput(now);
         }
 
         // Hide "Save as Campaign" button, show "Update Campaign" button

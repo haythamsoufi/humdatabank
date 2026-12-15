@@ -2327,7 +2327,9 @@ class FormTemplateAIService:
     @staticmethod
     def _append_change_log(draft: FormTemplateVersion, summary: str) -> None:
         """Append an AI change summary to the draft comment so reviewers see it at deploy."""
-        stamp = utcnow().strftime("%Y-%m-%d %H:%M UTC")
+        from app.utils.common.datetime_helpers import format_in_org_timezone
+
+        stamp = format_in_org_timezone(utcnow(), "%Y-%m-%d %H:%M")
         line = f"[AI {stamp}] {summary}"
         existing = (draft.comment or "").strip()
         combined = f"{existing}\n{line}".strip() if existing else line

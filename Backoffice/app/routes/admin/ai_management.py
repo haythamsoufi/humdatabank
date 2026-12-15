@@ -19,7 +19,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from app.extensions import db, limiter
 from app.routes.admin.shared import admin_permission_required
-from app.utils.common.datetime_helpers import utcnow, ensure_utc
+from app.utils.common.datetime_helpers import sql_stored_utc_local_date, utcnow, ensure_utc
 from app.utils.database.sql_utils import safe_ilike_pattern
 from app.utils.api.api_errors import ClientInputError, GENERIC_NOT_FOUND_MESSAGE, client_error_message
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, get_json_safe
@@ -3452,9 +3452,10 @@ def ai_chat_analytics():
             from app.models import AIReasoningTrace
             from app.services.ai.quality.reasoning_trace import TRACE_FAILURE_STATUSES
 
+            day_expr = sql_stored_utc_local_date(AIReasoningTrace.created_at)
             daily_stats = (
                 db.session.query(
-                    _func.date(AIReasoningTrace.created_at).label("day"),
+                    day_expr.label("day"),
                     _func.count(AIReasoningTrace.id).label("total"),
                     _func.sum(
                         _case((AIReasoningTrace.status.in_(TRACE_FAILURE_STATUSES), 1), else_=0)
@@ -3463,8 +3464,8 @@ def ai_chat_analytics():
                     _func.avg(AIReasoningTrace.total_cost_usd).label("avg_cost"),
                 )
                 .filter(AIReasoningTrace.created_at >= cutoff)
-                .group_by(_func.date(AIReasoningTrace.created_at))
-                .order_by(_func.date(AIReasoningTrace.created_at).asc())
+                .group_by(day_expr)
+                .order_by(day_expr.asc())
                 .all()
             )
             analytics["daily_stats"] = [

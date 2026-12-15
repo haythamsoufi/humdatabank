@@ -51,7 +51,11 @@ def viewer_timezone_name() -> str:
     cached = getattr(g, "_viewer_timezone_name", None)
     if isinstance(cached, str):
         return cached
-    raw = (request.cookies.get(VIEWER_TIMEZONE_COOKIE) or "").strip()
+    # The layout script stores encodeURIComponent(zone), so Europe/Zurich
+    # arrives as Europe%2FZurich. Werkzeug does not unquote cookie values.
+    from urllib.parse import unquote
+
+    raw = unquote((request.cookies.get(VIEWER_TIMEZONE_COOKIE) or "").strip())
     name = raw if is_valid_timezone_name(raw) else "UTC"
     g._viewer_timezone_name = name
     return name

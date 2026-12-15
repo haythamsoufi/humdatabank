@@ -13,7 +13,7 @@ This blueprint handles:
 # ========== Notifications Routes ==========
 import logging
 
-from app.utils.common.datetime_helpers import utcnow
+from app.utils.common.datetime_helpers import format_in_org_timezone, utcnow
 from app.utils.database.sql_utils import safe_ilike_pattern
 
 from flask import Blueprint, render_template, request, redirect, url_for, current_app, flash, session
@@ -1401,7 +1401,7 @@ def api_admin_send_push():
                     campaign_name = f"Immediate Send: {title[:50]}"
                     campaign = NotificationCampaign(
                         name=campaign_name,
-                        description=f"Immediate notification send (blocked) - {utcnow().strftime('%Y-%m-%d %H:%M:%S')}",
+                        description=f"Immediate notification send (blocked) - {format_in_org_timezone(utcnow(), '%Y-%m-%d %H:%M:%S')}",
                         title=title,
                         message=message,
                         priority=priority,
@@ -1556,7 +1556,7 @@ def api_admin_send_push():
             # Create campaign record
             campaign = NotificationCampaign(
                 name=campaign_name,
-                description=f"Immediate notification send - {utcnow().strftime('%Y-%m-%d %H:%M:%S')}",
+                description=f"Immediate notification send - {format_in_org_timezone(utcnow(), '%Y-%m-%d %H:%M:%S')}",
                 title=title,
                 message=message,
                 priority=priority,

@@ -32,7 +32,7 @@
         </span>
         <span id="fdrs-docs-last-run-date">
           {% if docs_latest and docs_latest.completed_at %}
-            · {{ docs_latest.completed_at }}
+            · {{ docs_latest.completed_at|datetime_local('datetimeShort') }}
           {% endif %}
         </span>
       </span>

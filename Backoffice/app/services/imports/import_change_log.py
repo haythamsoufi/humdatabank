@@ -992,11 +992,8 @@ def _hydrate_history(kind: str, path: str, *, log_dir: Optional[str]) -> None:
 
 def _present_import_run(row: Dict[str, Any]) -> Dict[str, Any]:
     item = dict(row)
-    finished = str(item.get("finished_at") or "")
-    if len(finished) >= 16 and finished[10] == "T":
-        item["finished_label"] = finished[:10] + " " + finished[11:16] + " UTC"
-    else:
-        item["finished_label"] = finished or "—"
+    # finished_at stays an ISO-8601 UTC instant. The import tab renders it with
+    # the datetime_local filter so the clock matches the browsing user's zone.
     source = str(item.get("source") or "")
     item["source_label"] = _SOURCE_LABELS.get(source, source.replace("_", " ") or "Import")
     log_id = str(item.get("log_id") or "")

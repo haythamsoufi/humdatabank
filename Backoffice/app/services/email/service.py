@@ -392,7 +392,11 @@ def send_suggestion_confirmation_email(suggestion):
         suggestion_type_display = suggestion.suggestion_type_display
 
         # Format the submission date
-        submitted_date = suggestion.submitted_at.strftime("%B %d, %Y at %I:%M %p")
+        from app.utils.common.datetime_helpers import format_in_org_timezone
+
+        submitted_date = format_in_org_timezone(
+            suggestion.submitted_at, "%B %d, %Y at %I:%M %p"
+        )
 
         # Determine if this is a correction or new indicator
         is_correction = suggestion.suggestion_type in ['correction', 'improvement']
@@ -537,7 +541,11 @@ def send_admin_notification_email(suggestion):
         suggestion_type_display = suggestion.suggestion_type_display
 
         # Format the submission date
-        submitted_date = suggestion.submitted_at.strftime("%B %d, %Y at %I:%M %p")
+        from app.utils.common.datetime_helpers import format_in_org_timezone
+
+        submitted_date = format_in_org_timezone(
+            suggestion.submitted_at, "%B %d, %Y at %I:%M %p"
+        )
 
         # Admin URL for the suggestion review page in Backoffice.
         # url_for needs a request (or SERVER_NAME); the public API call has one,
@@ -606,13 +614,13 @@ def send_admin_notification_email(suggestion):
 def _security_alert_fallback_html_body(context):
     """Minimal HTML when template render or sanitisation yields an empty body."""
     from markupsafe import escape
-    from app.utils.common.datetime_helpers import ensure_utc
 
     ts = context.get("timestamp")
     if ts is not None and hasattr(ts, "strftime"):
         try:
-            dt = ensure_utc(ts)
-            ts_display = dt.strftime("%Y-%m-%d %H:%M:%S UTC") if dt else str(ts)
+            from app.utils.common.datetime_helpers import format_in_org_timezone
+
+            ts_display = format_in_org_timezone(ts, "%Y-%m-%d %H:%M:%S")
         except Exception:
             ts_display = str(ts)
     else:

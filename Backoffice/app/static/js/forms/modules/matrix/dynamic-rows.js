@@ -32,6 +32,33 @@ const HOST_ROW_STRIPE = '#059669';
 export const matrixDynamicRowsMixin = {
 
 /**
+ * The matrix table for this field. Prefer the registered container so a cloned
+ * activation slice, or a header control that reuses the same data-field-id,
+ * is not treated as the table.
+ */
+_matrixContainerFor(fieldId) {
+    const fieldIdStr = String(fieldId || '');
+    const known = this.matrices?.get(fieldIdStr);
+    if (known?.container?.isConnected && String(known.container.dataset?.fieldId || '') === fieldIdStr) {
+        return known.container;
+    }
+    const escaped = (window.CSS && CSS.escape) ? CSS.escape(fieldIdStr) : fieldIdStr.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return document.querySelector(`.matrix-container[data-field-id="${escaped}"]`);
+},
+
+/**
+ * Tbody that belongs to this matrix, not another table that shares an id prefix.
+ */
+_matrixTbodyFor(fieldId, container = null) {
+    const root = container || this._matrixContainerFor(fieldId);
+    if (root) {
+        const local = root.querySelector('tbody[id*="matrix-tbody-"]') || root.querySelector('tbody');
+        if (local) return local;
+    }
+    return document.getElementById(`matrix-tbody-${String(fieldId || '')}`);
+},
+
+/**
  * Add dynamic row to matrix
  * @param {string} fieldId - Matrix field ID
  * @param {string} rowLabel - Row label/name
@@ -41,14 +68,8 @@ export const matrixDynamicRowsMixin = {
  */
 addDynamicRow(fieldId, rowLabel, rowData, rowId = null, isAutoLoaded = false) {
     const fieldIdStr = String(fieldId || '');
-    const container = document.querySelector(`[data-field-id="${fieldIdStr}"]`);
-
-    // Find tbody - try by ID first, then via container (works with repeat sections)
-    let tbody = document.getElementById(`matrix-tbody-${fieldIdStr}`);
-    if (!tbody && container) {
-        // Find tbody within container (works with repeat sections where IDs are transformed)
-        tbody = container.querySelector('tbody[id*="matrix-tbody-"]') || container.querySelector('tbody');
-    }
+    const container = this._matrixContainerFor(fieldIdStr);
+    const tbody = this._matrixTbodyFor(fieldIdStr, container);
 
     // Ensure matrix is registered (important when matrices are injected after initial init)
     let matrixInfo = this.matrices.get(fieldIdStr);
@@ -373,7 +394,7 @@ addDynamicRow(fieldId, rowLabel, rowData, rowId = null, isAutoLoaded = false) {
 _isEmergencyRowMatrix(fieldId) {
     const matrix = this.matrices.get(String(fieldId || ''));
     if (String(matrix?.config?.lookup_list_id || '') === EMERGENCY_LOOKUP_ID) return true;
-    const container = matrix?.container || document.querySelector(`[data-field-id="${fieldId}"]`);
+    const container = matrix?.container || this._matrixContainerFor(fieldId);
     const search = container?.querySelector('[data-lookup-list-id]');
     return (search?.dataset?.lookupListId || '') === EMERGENCY_LOOKUP_ID;
 },
@@ -383,15 +404,7 @@ _isEmergencyRowMatrix(fieldId) {
  */
 existingEmergencyCodes(fieldId, tbody = null) {
     if (!this._isEmergencyRowMatrix(fieldId)) return new Set();
-    const fieldIdStr = String(fieldId || '');
-    let body = tbody;
-    if (!body) {
-        body = document.getElementById(`matrix-tbody-${fieldIdStr}`);
-        if (!body) {
-            const container = document.querySelector(`[data-field-id="${fieldIdStr}"]`);
-            body = container?.querySelector('tbody[id*="matrix-tbody-"]') || container?.querySelector('tbody') || null;
-        }
-    }
+    const body = tbody || this._matrixTbodyFor(fieldId);
     if (!body) return new Set();
     const codes = new Set();
     body.querySelectorAll('tr.matrix-data-row').forEach((row) => {
@@ -633,14 +646,7 @@ handleRemoveRowClick(button) {
  * Get existing rows in matrix
  */
 getExistingRows(fieldId) {
-    // Find tbody - try by ID first, then via container (works with repeat sections)
-    let tbody = document.getElementById(`matrix-tbody-${fieldId}`);
-    if (!tbody) {
-        const container = document.querySelector(`[data-field-id="${fieldId}"]`);
-        if (container) {
-            tbody = container.querySelector('tbody[id*="matrix-tbody-"]') || container.querySelector('tbody');
-        }
-    }
+    const tbody = this._matrixTbodyFor(fieldId);
     if (!tbody) return [];
 
     return Array.from(tbody.querySelectorAll('tr[data-row-label]'))
@@ -1130,10 +1136,7 @@ sortMatrixRows(fieldId) {
         return;
     }
 
-    let tbody = document.getElementById(`matrix-tbody-${fieldId}`);
-    if (!tbody && matrix.container) {
-        tbody = matrix.container.querySelector('tbody[id*="matrix-tbody-"]') || matrix.container.querySelector('tbody');
-    }
+    const tbody = this._matrixTbodyFor(fieldId, matrix.container);
     if (!tbody) {
         return;
     }

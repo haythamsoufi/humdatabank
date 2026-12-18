@@ -636,113 +636,123 @@ class MatrixHandler {
      * Initialize all matrices on the page.
      * Returns a Promise that resolves when all matrix async work (restore rows, auto-load, variable lookups) is done.
      */
+    /**
+     * Register one matrix and restore its saved rows.
+     * Returns a Promise that resolves when that matrix's async restore finishes.
+     * Callers that add a single table (activation slices) use this so the rest of
+     * the form is left alone.
+     */
+    initializeMatrixContainer(container) {
+        if (!container) return Promise.resolve();
+        const fieldId = container.dataset.fieldId;
+        const configData = container.dataset.matrixConfig || '{}';
+        let config = JSON.parse(configData);
+
+        // Handle nested matrix_config structure
+        let matrixConfig;
+        if (config.matrix_config) {
+            matrixConfig = { ...config.matrix_config, is_required: config.is_required };
+        } else {
+            matrixConfig = config;
+        }
+
+        // Parse existing data
+        const existingData = this.parseExistingData(container);
+
+        // Find and store hidden field reference
+        const hiddenField = container.querySelector('input[type="hidden"][name^="field_value"]') ||
+                            container.querySelector('input[type="hidden"]');
+
+        this.matrices.set(fieldId, {
+            container,
+            config: matrixConfig,
+            data: existingData,
+            hiddenField: hiddenField,
+            carryForwardRef: __parseCarryForwardRef(container),
+            lookupRefs: {},
+        });
+        this._normalizeExclusiveTicks(fieldId);
+
+        // Initialize selectable column-header dropdowns (non-blocking)
+        this.initSelectableHeaders(fieldId);
+
+        // For advanced mode matrices, restore dynamic rows from saved data
+        const _isHybrid = matrixConfig.row_mode === 'hybrid';
+        let pending = Promise.resolve();
+        if (matrixConfig.row_mode === 'list_library' || _isHybrid) {
+            const autoLoadEnabled = !_isHybrid && __configFlag(matrixConfig.auto_load_entities, false);
+            // Hybrid: pre-rendered static rows already exist in the DOM — fill their cell values now
+            if (_isHybrid) {
+                this.restoreStaticMatrixValues(fieldId);
+            }
+            pending = this.restoreDynamicRows(fieldId).then(() => {
+                // Apply highlighting to existing rows after restoration
+                this.applyManualRowHighlighting(fieldId);
+                // Run auto-load after restore completes so DOM and variable resolution are stable
+                // (with variable columns + row totals, a fixed 100ms timeout could run before restore finished)
+                if (autoLoadEnabled) {
+                    const delay = 50; // Allow template variables script to have executed
+                    return new Promise((resolve) => {
+                        setTimeout(() => {
+                            this.autoLoadEntities(fieldId).then(() => {
+                                this.applyManualRowHighlighting(fieldId);
+                                this.applyWholeNumberViolationHighlighting(fieldId);
+                                this.applyPrefilledCellHighlighting(fieldId);
+                                resolve();
+                            }).catch((err) => {
+                                debugError('matrix-handler', 'autoLoadEntities failed', err);
+                                resolve();
+                            });
+                        }, delay);
+                    });
+                }
+            });
+        } else {
+            // For static matrices, restore cell values directly
+            this.restoreStaticMatrixValues(fieldId);
+            // Resolve variable columns on load (read-only/closed forms need this too)
+            if (this._matrixHasVariableColumns(matrixConfig)) {
+                pending = Promise.resolve()
+                    .then(() => this.resolveVariablesForAllRows(fieldId))
+                    .then(() => {
+                        this.applyWholeNumberViolationHighlighting(fieldId);
+                        this.applyPrefilledCellHighlighting(fieldId);
+                    });
+            } else {
+                this.applyPrefilledCellHighlighting(fieldId);
+            }
+        }
+
+        // Apply highlighting for non-list_library / non-hybrid modes (dynamic modes apply it in restoreDynamicRows)
+        if (matrixConfig.row_mode !== 'list_library' && !_isHybrid) {
+            setTimeout(() => {
+                this.applyManualRowHighlighting(fieldId);
+                this.applyWholeNumberViolationHighlighting(fieldId);
+                this.applyPrefilledCellHighlighting(fieldId);
+            }, 50);
+        }
+
+        // Note: Event listeners are handled via event delegation in setupEventListeners
+        // No need to add per-input listeners to avoid duplicate event firing
+
+        const tbody = container.querySelector('tbody');
+        if (tbody) {
+            this._ensureTotalsRowAtTop(tbody);
+        }
+
+        pinMatrixColumnHeaders(container);
+
+        debugLog('matrix-handler', `Initialized matrix for field ${fieldId}`, config);
+        return pending;
+    }
+
     initializeMatrices() {
         const matrixContainers = document.querySelectorAll('.matrix-container');
         debugLog('matrix-handler', `Found ${matrixContainers.length} matrix containers`);
         const matrixPromises = [];
 
-        matrixContainers.forEach((container, index) => {
-            const fieldId = container.dataset.fieldId;
-            const configData = container.dataset.matrixConfig || '{}';
-            let config = JSON.parse(configData);
-
-            // Handle nested matrix_config structure
-            let matrixConfig;
-            if (config.matrix_config) {
-                matrixConfig = { ...config.matrix_config, is_required: config.is_required };
-            } else {
-                matrixConfig = config;
-            }
-
-            // Parse existing data
-            const existingData = this.parseExistingData(container);
-
-            // Find and store hidden field reference
-            const hiddenField = container.querySelector('input[type="hidden"][name^="field_value"]') ||
-                                container.querySelector('input[type="hidden"]');
-
-            this.matrices.set(fieldId, {
-                container,
-                config: matrixConfig,
-                data: existingData,
-                hiddenField: hiddenField,
-                carryForwardRef: __parseCarryForwardRef(container),
-                lookupRefs: {},
-            });
-            this._normalizeExclusiveTicks(fieldId);
-
-            // Initialize selectable column-header dropdowns (non-blocking)
-            this.initSelectableHeaders(fieldId);
-
-            // For advanced mode matrices, restore dynamic rows from saved data
-            const _isHybrid = matrixConfig.row_mode === 'hybrid';
-            if (matrixConfig.row_mode === 'list_library' || _isHybrid) {
-                const autoLoadEnabled = !_isHybrid && __configFlag(matrixConfig.auto_load_entities, false);
-                // Hybrid: pre-rendered static rows already exist in the DOM — fill their cell values now
-                if (_isHybrid) {
-                    this.restoreStaticMatrixValues(fieldId);
-                }
-                const listLibraryPromise = this.restoreDynamicRows(fieldId).then(() => {
-                    // Apply highlighting to existing rows after restoration
-                    this.applyManualRowHighlighting(fieldId);
-                    // Run auto-load after restore completes so DOM and variable resolution are stable
-                    // (with variable columns + row totals, a fixed 100ms timeout could run before restore finished)
-                    if (autoLoadEnabled) {
-                        const delay = 50; // Allow template variables script to have executed
-                        return new Promise((resolve) => {
-                            setTimeout(() => {
-                                this.autoLoadEntities(fieldId).then(() => {
-                                    this.applyManualRowHighlighting(fieldId);
-                                    this.applyWholeNumberViolationHighlighting(fieldId);
-                                    this.applyPrefilledCellHighlighting(fieldId);
-                                    resolve();
-                                }).catch((err) => {
-                                    debugError('matrix-handler', 'autoLoadEntities failed', err);
-                                    resolve();
-                                });
-                            }, delay);
-                        });
-                    }
-                });
-                matrixPromises.push(listLibraryPromise);
-            } else {
-                // For static matrices, restore cell values directly
-                this.restoreStaticMatrixValues(fieldId);
-                // Resolve variable columns on load (read-only/closed forms need this too)
-                if (this._matrixHasVariableColumns(matrixConfig)) {
-                    matrixPromises.push(
-                        Promise.resolve()
-                            .then(() => this.resolveVariablesForAllRows(fieldId))
-                            .then(() => {
-                                this.applyWholeNumberViolationHighlighting(fieldId);
-                                this.applyPrefilledCellHighlighting(fieldId);
-                            })
-                    );
-                } else {
-                    this.applyPrefilledCellHighlighting(fieldId);
-                }
-            }
-
-            // Apply highlighting for non-list_library / non-hybrid modes (dynamic modes apply it in restoreDynamicRows)
-            if (matrixConfig.row_mode !== 'list_library' && !_isHybrid) {
-                setTimeout(() => {
-                    this.applyManualRowHighlighting(fieldId);
-                    this.applyWholeNumberViolationHighlighting(fieldId);
-                    this.applyPrefilledCellHighlighting(fieldId);
-                }, 50);
-            }
-
-            // Note: Event listeners are handled via event delegation in setupEventListeners
-            // No need to add per-input listeners to avoid duplicate event firing
-
-            const tbody = container.querySelector('tbody');
-            if (tbody) {
-                this._ensureTotalsRowAtTop(tbody);
-            }
-
-            pinMatrixColumnHeaders(container);
-
-            debugLog('matrix-handler', `Initialized matrix for field ${fieldId}`, config);
+        matrixContainers.forEach((container) => {
+            matrixPromises.push(this.initializeMatrixContainer(container));
         });
 
         return Promise.all(matrixPromises).then(() => {

@@ -5,6 +5,7 @@
     var NON_ACTIVATION = 'Non-activation related activities';
     var LIST_MESSAGE = 'List each activation. Every cross-cutting indicator is then entered for each one.';
     var SUM_MESSAGE = 'Non-activation and the activation figures must add up to the overall.';
+    var UNTITLED = 'Untitled activation';
 
     function gateBlock() {
         return document.querySelector('[data-entry-style="activation_gate"]');
@@ -36,9 +37,42 @@
         }
     }
 
+    function entryInstanceId(input) {
+        var entry = input.closest('.repeat-entry');
+        var instance = entry && entry.getAttribute('data-repeat-instance');
+        if (instance) return instance;
+        var match = String(input.name || '').match(/^repeat_\d+_(\d+)_/);
+        return match ? match[1] : (input.name || '');
+    }
+
+    function preferredInput(inputs) {
+        var visible = inputs.filter(function (el) { return el.offsetParent !== null; })[0];
+        if (visible) return { input: visible, visible: true };
+        // A page hidden with display:none makes every offsetParent null. An empty
+        // twin is often first in the DOM; keep the typed name instead of copying it.
+        var filled = inputs.filter(function (el) { return String(el.value || '').trim() !== ''; })[0];
+        return { input: filled || inputs[0], visible: false };
+    }
+
+    function syncNameGroup(inputs) {
+        var picked = preferredInput(inputs);
+        if (picked.visible && picked.input) {
+            inputs.forEach(function (el) {
+                if (el !== picked.input) el.value = picked.input.value;
+            });
+        }
+        return picked.input;
+    }
+
     function readActivations() {
         var section = document.querySelector('[data-entry-key="activation-list"]');
         if (!section || section.classList.contains('relevance-hidden')) {
+            return [];
+        }
+        // Repeat setup has not moved the name into an entry yet. Removing or hiding
+        // it now leaves the section with nothing to clone, and restoring the saved
+        // entry never finishes.
+        if (!section.querySelector('.repeat-entry')) {
             return [];
         }
         simplifyNameList(section);
@@ -57,21 +91,31 @@
         Array.prototype.forEach.call(section.querySelectorAll('[data-entry-style="activation_name"]'), function (block) {
             if (!block.closest('.repeat-entry')) block.style.display = 'none';
         });
-        // The repeat UI keeps the field the user types in, and a hidden copy inside
-        // the entry. Both share a name. Keep them equal, then read one name per entry.
-        var groups = {};
-        Array.prototype.forEach.call(section.querySelectorAll('input[type="text"], textarea'), function (el) {
+        // One activation per repeat entry. Twins that share a name stay in sync only
+        // while the entry is on screen. A blank name still keeps its entry id so the
+        // figures are not thrown away while the name is retyped.
+        var entries = {};
+        Array.prototype.forEach.call(section.querySelectorAll('[data-entry-style="activation_name"] input[type="text"], [data-entry-style="activation_name"] textarea'), function (el) {
             if (!el.name || el.name.indexOf('repeat_') !== 0) return;
-            (groups[el.name] = groups[el.name] || []).push(el);
+            var id = entryInstanceId(el);
+            if (!id) return;
+            if (!entries[id]) entries[id] = {};
+            (entries[id][el.name] = entries[id][el.name] || []).push(el);
         });
-        return Object.keys(groups).map(function (name) {
-            var inputs = groups[name];
-            var visible = inputs.filter(function (el) { return el.offsetParent !== null; })[0];
-            var source = visible || inputs[0];
-            inputs.forEach(function (el) { if (el !== source) el.value = source.value; });
-            var match = name.match(/^repeat_\d+_(\d+)_/);
-            return { id: match ? match[1] : name, name: (source.value || '').trim() };
-        }).filter(function (row) { return row.name; });
+        return Object.keys(entries).map(function (id) {
+            var groups = entries[id];
+            var names = Object.keys(groups);
+            var chosen = names[0];
+            names.forEach(function (name) {
+                var candidate = preferredInput(groups[name]).input;
+                var selected = preferredInput(groups[chosen]).input;
+                var candidateText = candidate ? String(candidate.value || '').trim() : '';
+                var selectedText = selected ? String(selected.value || '').trim() : '';
+                if (candidateText && !selectedText) chosen = name;
+            });
+            var source = syncNameGroup(groups[chosen]);
+            return { id: id, name: source ? String(source.value || '').trim() : '' };
+        });
     }
 
     function storeInput() {
@@ -115,11 +159,44 @@
         return isNaN(number) ? null : number;
     }
 
-    function cellMap(value) {
+    function numericColumnNames(control) {
+        var container = control && control.classList && control.classList.contains('matrix-container') ? control : null;
+        if (!container) return null;
+        var parsed;
+        try {
+            parsed = JSON.parse(container.getAttribute('data-matrix-config') || '{}');
+        } catch (error) {
+            parsed = {};
+        }
+        var config = parsed.matrix_config || parsed;
+        var columns = Array.isArray(config.columns) ? config.columns : [];
+        var names = [];
+        columns.forEach(function (column) {
+            if (!column || typeof column !== 'object') return;
+            var kind = String(column.type || 'number').toLowerCase();
+            var name = String(column.name || '');
+            if (!name) return;
+            if (kind.indexOf('number') === 0 || kind === 'percentage' || kind === 'currency') names.push(name);
+        });
+        return names;
+    }
+
+    function columnForCell(key, names) {
+        var match = '';
+        names.forEach(function (name) {
+            if (key === name || key.slice(-(name.length + 1)) === '_' + name) {
+                if (name.length > match.length) match = name;
+            }
+        });
+        return match;
+    }
+
+    function cellMap(value, names) {
         var found = {};
         if (value && typeof value === 'object' && !Array.isArray(value)) {
             Object.keys(value).forEach(function (key) {
                 if (!key || key.charAt(0) === '_') return;
+                if (names && names.length && !columnForCell(key, names)) return;
                 var number = asNumber(value[key]);
                 if (number !== null) found[key] = number;
             });
@@ -131,9 +208,9 @@
         return found;
     }
 
-    function gapsFor(overall, parts) {
-        var overallCells = cellMap(overall);
-        var partMaps = parts.map(cellMap);
+    function gapsFor(overall, parts, names) {
+        var overallCells = cellMap(overall, names);
+        var partMaps = parts.map(function (part) { return cellMap(part, names); });
         var keys = Object.keys(overallCells);
         partMaps.forEach(function (part) {
             Object.keys(part).forEach(function (key) {
@@ -179,25 +256,66 @@
         return activations[sliceId] !== undefined ? activations[sliceId] : '';
     }
 
+    function replaceFieldToken(value, originalId, newId) {
+        var from = String(originalId);
+        var to = String(newId);
+        if (!value || !from) return value;
+        var escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        var pattern = new RegExp('(^|[^0-9])' + escaped + '(?![0-9])', 'g');
+        return String(value).replace(pattern, function (_match, prefix) {
+            return prefix + to;
+        });
+    }
+
+    function retargetElement(el, originalId, newId) {
+        if (!el) return;
+        if (el.id) el.id = replaceFieldToken(el.id, originalId, newId);
+        ['for', 'aria-labelledby', 'aria-describedby', 'aria-controls'].forEach(function (attr) {
+            var value = el.getAttribute(attr);
+            if (!value) return;
+            var next = replaceFieldToken(value, originalId, newId);
+            if (next !== value) el.setAttribute(attr, next);
+        });
+        if (el.getAttribute('data-field-id') === String(originalId)) {
+            el.setAttribute('data-field-id', String(newId));
+        }
+    }
+
+    function displayScalar(raw) {
+        var value = raw;
+        if (value && typeof value === 'object') {
+            if (value.modified !== undefined && value.modified !== '') return value.modified;
+            if (value.value !== undefined && value.value !== '') return value.value;
+            if (value.original !== undefined && value.original !== '') return value.original;
+            return '';
+        }
+        return value === null || value === undefined ? '' : value;
+    }
+
     function retargetClone(clone, originalId, newId, saved) {
         clone.setAttribute('data-slice-clone', '1');
         if (clone.classList.contains('matrix-container')) {
-            Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (el) {
-                if (el.id && el.id.indexOf(String(originalId)) !== -1) {
-                    el.id = el.id.split(String(originalId)).join(newId);
+            retargetElement(clone, originalId, newId);
+            Array.prototype.forEach.call(clone.querySelectorAll('[id], [for], [aria-labelledby], [aria-describedby], [aria-controls], [data-field-id]'), function (el) {
+                retargetElement(el, originalId, newId);
+            });
+            Array.prototype.forEach.call(clone.querySelectorAll('[name]'), function (el) {
+                el.removeAttribute('name');
+            });
+            var data = saved && typeof saved === 'object' ? saved : {};
+            var hidden = clone.querySelector('input[type="hidden"]');
+            if (hidden) hidden.value = JSON.stringify(data);
+            Array.prototype.forEach.call(clone.querySelectorAll('[data-cell-key]'), function (input) {
+                var key = input.getAttribute('data-cell-key');
+                var value = Object.prototype.hasOwnProperty.call(data, key) ? displayScalar(data[key]) : '';
+                if (input.type === 'checkbox') {
+                    input.checked = value == 1 || value === true || value === '1' || value === 'true';
+                } else {
+                    input.value = value;
                 }
             });
-            clone.dataset.fieldId = newId;
-            var hidden = clone.querySelector('input[type="hidden"]');
-            if (hidden) {
-                hidden.removeAttribute('name');
-                hidden.value = JSON.stringify(saved && typeof saved === 'object' ? saved : {});
-            }
-            Array.prototype.forEach.call(clone.querySelectorAll('input'), function (input) {
-                if (input.type === 'hidden') return;
-                if (input.type === 'checkbox') input.checked = false;
-                else input.value = '';
-            });
+            // Row restore is async. Until it finishes, keep saved keys that are not in the DOM yet.
+            clone.setAttribute('data-slice-needs-init', '1');
             return;
         }
         var input = clone.matches('input, textarea') ? clone : clone.querySelector('input, textarea');
@@ -213,7 +331,7 @@
         slice.dataset.slice = row.id;
         var title = document.createElement('p');
         title.className = 'ga-activation-slice__title';
-        title.textContent = row.id === 'non_activation' ? NON_ACTIVATION : row.name;
+        title.textContent = row.id === 'non_activation' ? NON_ACTIVATION : (row.name || UNTITLED);
         var clone = control.cloneNode(true);
         retargetClone(clone, itemId, itemId + '__' + row.id, savedSlice(store, itemId, row.id));
         slice.appendChild(title);
@@ -254,7 +372,7 @@
                 changed = true;
             } else {
                 var heading = slice.querySelector('.ga-activation-slice__title');
-                if (heading) heading.textContent = row.id === 'non_activation' ? NON_ACTIVATION : row.name;
+                if (heading) heading.textContent = row.id === 'non_activation' ? NON_ACTIVATION : (row.name || UNTITLED);
             }
         });
         return changed;
@@ -268,29 +386,62 @@
         return input ? input.value : '';
     }
 
+    function slicePending(slice) {
+        return !!(slice && slice.querySelector('[data-slice-needs-init]'));
+    }
+
+    function mergePending(previous, current) {
+        if (!current || typeof current !== 'object' || Array.isArray(current)) return current;
+        var prev = previous && typeof previous === 'object' && !Array.isArray(previous) ? previous : null;
+        if (!prev) return current;
+        var merged = {};
+        Object.keys(prev).forEach(function (key) { merged[key] = prev[key]; });
+        Object.keys(current).forEach(function (key) {
+            var value = current[key];
+            if ((value === '' || value === null || value === undefined) && Object.prototype.hasOwnProperty.call(prev, key)) return;
+            merged[key] = value;
+        });
+        return merged;
+    }
+
     function writeStore(activations) {
         var input = storeInput();
         if (!input || !gateIsYes()) return;
+        var previous = readStore();
         var fields = {};
         document.querySelectorAll('[data-entry-style="activation_split"], [data-entry-style="activation_split_repeat"]').forEach(function (block) {
             if (block.closest('.relevance-hidden')) return;
             var itemId = block.getAttribute('data-item-id');
             var control = originalControl(block);
             if (!itemId || !control) return;
+            var prevField = (previous.fields || {})[itemId] || {};
+            var prevActivations = prevField.activations && typeof prevField.activations === 'object' ? prevField.activations : {};
             var activationsData = {};
             Array.prototype.forEach.call(block.querySelectorAll('.ga-activation-slice'), function (slice) {
                 if (slice.dataset.slice === 'non_activation') return;
-                activationsData[slice.dataset.slice] = readSliceValue(slice);
+                var value = readSliceValue(slice);
+                if (slicePending(slice)) value = mergePending(prevActivations[slice.dataset.slice], value);
+                activationsData[slice.dataset.slice] = value;
             });
+            var nonSlice = block.querySelector('[data-slice="non_activation"]');
+            var nonValue = readSliceValue(nonSlice);
+            if (slicePending(nonSlice)) nonValue = mergePending(prevField.non_activation, nonValue);
             fields[itemId] = {
-                non_activation: readSliceValue(block.querySelector('[data-slice="non_activation"]')),
+                non_activation: nonValue,
                 activations: activationsData
             };
         });
         input.value = JSON.stringify({ names: activations, fields: fields });
     }
 
+    function valueForCheck(slice, previous) {
+        var value = readSliceValue(slice);
+        if (slicePending(slice)) return mergePending(previous, value);
+        return value;
+    }
+
     function markSums() {
+        var previous = readStore();
         document.querySelectorAll('[data-entry-style="activation_split"]').forEach(function (block) {
             if (block.closest('.relevance-hidden') || !block.querySelector('.ga-activation-slice')) {
                 var stale = block.querySelector('.ga-activation-error');
@@ -298,11 +449,14 @@
                 return;
             }
             var control = originalControl(block);
-            var parts = [readSliceValue(block.querySelector('[data-slice="non_activation"]'))];
+            var itemId = block.getAttribute('data-item-id');
+            var prevField = ((previous.fields || {})[itemId]) || {};
+            var prevActivations = prevField.activations && typeof prevField.activations === 'object' ? prevField.activations : {};
+            var parts = [valueForCheck(block.querySelector('[data-slice="non_activation"]'), prevField.non_activation)];
             Array.prototype.forEach.call(block.querySelectorAll('.ga-activation-slice'), function (slice) {
-                if (slice.dataset.slice !== 'non_activation') parts.push(readSliceValue(slice));
+                if (slice.dataset.slice !== 'non_activation') parts.push(valueForCheck(slice, prevActivations[slice.dataset.slice]));
             });
-            var gaps = gapsFor(readControl(control), parts);
+            var gaps = gapsFor(readControl(control), parts, numericColumnNames(control));
             var error = block.querySelector('.ga-activation-error');
             if (!gaps.length) {
                 if (error) error.remove();
@@ -320,7 +474,7 @@
 
     function pageError() {
         if (!gateIsYes()) return '';
-        if (!readActivations().length) return LIST_MESSAGE;
+        if (!readActivations().some(function (row) { return row.name; })) return LIST_MESSAGE;
         var error = document.querySelector('.ga-activation-error');
         return error ? error.textContent : '';
     }
@@ -343,34 +497,86 @@
     }
 
     var syncing = false;
+    var resync = false;
+
+    function render() {
+        var active = gateIsYes();
+        var activations = active ? readActivations() : null;
+        var store = readStore();
+        document.querySelectorAll('[data-entry-style="activation_split"], [data-entry-style="activation_split_repeat"]').forEach(function (block) {
+            if (!active || block.closest('.relevance-hidden')) {
+                layout(block, null, store);
+                return;
+            }
+            layout(block, activations, store);
+        });
+        return { active: active, activations: activations || [] };
+    }
+
+    function commit(state) {
+        if (!state.active) return;
+        writeStore(state.activations);
+        markSums();
+    }
+
+    function initPendingSlices() {
+        var handler = window.matrixHandler;
+        if (!handler || typeof handler.initializeMatrixContainer !== 'function') {
+            return Promise.resolve();
+        }
+        var pending = Array.prototype.slice.call(document.querySelectorAll('[data-slice-needs-init]'));
+        if (!pending.length) return Promise.resolve();
+        return Promise.all(pending.map(function (container) {
+            if (!container.isConnected) return Promise.resolve();
+            try {
+                return Promise.resolve(handler.initializeMatrixContainer(container)).then(function () {
+                    container.removeAttribute('data-slice-needs-init');
+                }).catch(function () {});
+            } catch (error) {
+                return Promise.resolve();
+            }
+        }));
+    }
+
+    function repeatEntriesReady() {
+        if (!gateIsYes()) return true;
+        var section = document.querySelector('[data-entry-key="activation-list"]');
+        if (!section || section.classList.contains('relevance-hidden')) return true;
+        return !!section.querySelector('.repeat-entry');
+    }
 
     function sync() {
         if (syncing || !gateBlock()) return;
+        if (!repeatEntriesReady()) return;
         syncing = true;
+        resync = false;
+        var state;
         try {
-            var active = gateIsYes();
-            var activations = active ? readActivations() : null;
-            var store = readStore();
-            var changed = false;
-            document.querySelectorAll('[data-entry-style="activation_split"], [data-entry-style="activation_split_repeat"]').forEach(function (block) {
-                if (block.closest('.relevance-hidden')) {
-                    layout(block, null, store);
-                    return;
-                }
-                if (layout(block, activations, store)) changed = true;
-            });
-            if (changed && window.matrixHandler && typeof window.matrixHandler.initializeMatrices === 'function') {
-                window.matrixHandler.initializeMatrices();
-            }
-            writeStore(activations || []);
-            markSums();
-        } finally {
+            state = render();
+            // Write the store before row restore. Cells are already painted, and any
+            // saved key that is not in the DOM yet stays in the store until restore finishes.
+            commit(state);
+        } catch (error) {
             syncing = false;
+            return;
         }
+        var finish = function () {
+            try {
+                commit(state);
+            } finally {
+                syncing = false;
+                if (resync) schedule();
+            }
+        };
+        initPendingSlices().then(finish, finish);
     }
 
     var scheduled = false;
     function schedule() {
+        if (syncing) {
+            resync = true;
+            return;
+        }
         if (scheduled) return;
         scheduled = true;
         setTimeout(function () {
@@ -379,8 +585,31 @@
         }, 200);
     }
 
-    function boot() {
+    function submitAction(event) {
+        var submitter = event.submitter;
+        if (submitter && submitter.getAttribute('name') === 'action') return submitter.value || '';
+        var button = event.target && event.target.closest && event.target.closest('button[type="submit"][name="action"]');
+        if (button) return button.value || '';
+        var current = document.activeElement;
+        if (current && current.getAttribute && current.getAttribute('name') === 'action') return current.value || '';
+        return '';
+    }
+
+    function guardSubmit(event) {
         if (!gateBlock()) return;
+        if (SUBMIT_ACTIONS.indexOf(submitAction(event)) === -1) return;
+        var state = render();
+        commit(state);
+        var message = pageError();
+        ensureBanner(message);
+        if (!message) return;
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    function boot() {
+        if (boot.done || !gateBlock()) return;
+        boot.done = true;
         sync();
         setTimeout(sync, 500);
         setTimeout(sync, 1500);
@@ -390,17 +619,8 @@
         }
         document.addEventListener('input', schedule, true);
         document.addEventListener('change', schedule, true);
-        document.addEventListener('click', function (event) {
-            var button = event.target.closest && event.target.closest('button[type="submit"][name="action"]');
-            // Only a submit is checked; save and save_page are drafts.
-            if (!button || SUBMIT_ACTIONS.indexOf(button.value) === -1 || !gateBlock()) return;
-            sync();
-            var message = pageError();
-            ensureBanner(message);
-            if (!message) return;
-            event.preventDefault();
-            event.stopPropagation();
-        }, true);
+        document.addEventListener('click', guardSubmit, true);
+        document.addEventListener('submit', guardSubmit, true);
     }
 
     if (document.readyState === 'loading') {

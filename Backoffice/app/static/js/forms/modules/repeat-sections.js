@@ -1853,6 +1853,15 @@ function ensureRepeatEntryForInstance(sectionId, instanceNumber, repeatContainer
     while (repeatContainer.querySelectorAll('.repeat-entry').length < instanceNumber) {
         const currentCount = repeatContainer.querySelectorAll('.repeat-entry').length;
         createRepeatEntry(sectionId, currentCount === 0);
+        // A failed create used to leave the count unchanged and spin forever,
+        // which kept the entry form on its loading screen.
+        if (repeatContainer.querySelectorAll('.repeat-entry').length <= currentCount) {
+            debugError(
+                'repeat-sections',
+                `Stopped restoring section ${sectionId}: could not create entry ${currentCount + 1} for saved instance ${instanceNumber}`
+            );
+            break;
+        }
     }
 
     return repeatContainer.querySelector(`.repeat-entry[data-repeat-instance="${instanceNumber}"]`)

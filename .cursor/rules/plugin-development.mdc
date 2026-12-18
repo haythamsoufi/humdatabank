@@ -21,6 +21,7 @@ Full table: [`Backoffice/plugins/README.md`](../../Backoffice/plugins/README.md#
 ## Never
 
 - Add a route without an auth decorator (`test_plugin_route_access.py`). Public routes need a reasoned entry in `INTENTIONALLY_UNGUARDED`.
+- Put a permission (`permission_required`, an admin or Data Explorer permission) on a static route whose files `get_entry_form_assets()` returns. Focal points load those files, so the route is `login_required` only (`test_plugin_entry_form_asset_access.py`). Keep admin-only data behind its own endpoint.
 - Import `plugins.*` from `app/` core code; add an extension hook on `BasePlugin` instead (`test_core_plugin_boundary.py`).
 - Write files under `current_app.instance_path`, `UPLOAD_FOLDER` / `TEMP_FOLDER`, or via `app.utils.files.file_paths.get_*_upload_path` / `resolve_plugin_file` (the `storage` check fails; they vanish on deploy). Use `plugin_storage` / `plugin_scratch_dir`.
 - Add an entry to `EXEMPT` in `scripts/ci/check_plugin_contract.py`. Fix the plugin. The list may only shrink.
@@ -34,7 +35,7 @@ From `Backoffice/`:
 
 ```powershell
 python scripts/ci/check_plugin_contract.py --plugin <plugin_id>
-python -m pytest tests/unit/test_plugins/test_plugin_contract.py tests/unit/test_plugins/test_plugin_route_access.py tests/unit/test_plugins/test_first_party_plugins.py plugins/<plugin_id>/tests --no-cov
+python -m pytest tests/unit/test_plugins/test_plugin_contract.py tests/unit/test_plugins/test_plugin_route_access.py tests/unit/test_plugins/test_plugin_entry_form_asset_access.py tests/unit/test_plugins/test_first_party_plugins.py plugins/<plugin_id>/tests --no-cov
 ```
 
 Then check it in the browser (see the Playwright rule): restart the dev server (plugin blueprints register at startup, so new routes 404 until then), log in with **Act as Admin**, activate the plugin in Admin > Plugins, and open `http://127.0.0.1:5000/admin/plugins/<plugin_id>/settings`. The settings (gear) button in the plugin list must appear and the page must render without console errors.

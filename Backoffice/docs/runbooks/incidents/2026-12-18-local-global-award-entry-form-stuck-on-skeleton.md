@@ -1,6 +1,6 @@
 # Global Award entry form sits on the loading skeleton (local, 2026-12-18)
 
-**Status:** Root cause of the permanent hang found and fixed (section 0). The slow-but-loading case in sections 1 to 3 is a separate, still open load-time problem. Finding 4.1 is fixed; 4.2 is open.  
+**Status:** Root cause of the permanent hang found and fixed (section 0). The slow-but-loading case in sections 1 to 3 is a separate, still open load-time problem. Findings 4.1 and 4.2 are fixed.  
 **Environment:** Local dev server (`python run.py`, `http://127.0.0.1:5000`, Flask dev server with the stat reloader on Windows), signed in with **Act as Admin**.  
 **Page:** `/assignment/4771` (GA-PAN, Global Award, Panama, Y1Q1).  
 **Reporter symptom:** `/assignment/4771` "gets stuck": the header card renders, the form body stays on grey skeleton bars.  
@@ -90,9 +90,11 @@ def static_file(filename: str):
 
 Direction: the entry-form assets need a route guarded by assignment access (or a plain `login_required`), not by the explorer permission.
 
-### 4.2 Orphaned tab keeps polling after the session expires
+### 4.2 Orphaned tab keeps polling after the session expires (fixed)
 
-After the session is gone the form keeps sending presence sync every few seconds with a missing CSRF token (400) and does not send the user to `/login`. It is harmless but noisy. The client should stop polling and redirect on the first 401/400-CSRF.
+After the session was gone the form kept sending presence sync every few seconds with a missing CSRF token (400). The CSRF refresh got a 401 and marked the session expired, but `presence.js` ignored that and posted again.
+
+Fixed in `7929517f3` (`app/static/js/forms/modules/presence.js`): a 401, a CSRF rejection whose token refresh returns nothing, or three CSRF rejections in a row ends presence for that page. It stops polling, hides the presence bar, and stays stopped when the tab becomes visible again. One stale-token rejection that a refresh fixes still carries on as before. Presence stays best-effort: the next save or navigation takes the user to login. Covered by `tests/js/forms/presence-session-end.test.js`.
 
 ---
 
@@ -110,6 +112,7 @@ After the session is gone the form keeps sending presence sync every few seconds
 - [ ] Reproduce with the reloader off and record first-byte time.
 - [x] Permanent hang on reload with saved repeat data (section 0).
 - [x] Focal point 403 on `/global-award/static/js/activations.js` (4.1): route is login-only.
-- [ ] Stop the presence poll on a 401/CSRF 400 (4.2).
+- [x] Stop the presence poll on a 401/CSRF 400 (4.2).
+- [x] Contract: entry-form asset routes are login-only for every plugin (`test_plugin_entry_form_asset_access.py`, plugin README rule 14).
 - [ ] Reproduce the slow load with the reloader off and record first-byte time.
 - [ ] Close this report once the slow load is explained.

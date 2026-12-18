@@ -133,6 +133,7 @@ class TestPlanPytestRun:
         assert plan.targets == (
             "tests/unit/test_plugins/test_first_party_plugins.py",
             "tests/unit/test_plugins/test_plugin_contract.py",
+            "tests/unit/test_plugins/test_plugin_entry_form_asset_access.py",
             "tests/unit/test_plugins/test_plugin_metadata.py",
             "tests/unit/test_plugins/test_plugin_route_access.py",
         )
@@ -159,6 +160,7 @@ class TestPlanPytestRun:
             (
                 "tests/unit/test_plugins/test_first_party_plugins.py",
                 "tests/unit/test_plugins/test_plugin_contract.py",
+                "tests/unit/test_plugins/test_plugin_entry_form_asset_access.py",
                 "tests/unit/test_plugins/test_plugin_metadata.py",
                 "tests/unit/test_plugins/test_plugin_route_access.py",
             ),

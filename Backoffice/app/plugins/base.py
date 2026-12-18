@@ -441,6 +441,11 @@ class BasePlugin(ABC):
 
         Each item is ``{"kind": "stylesheet"|"script", "url": "..."}``.
         Core renders them and does not decide which template they belong to.
+
+        Every user who can open the form fetches these files, focal points included.
+        Serve them from a route guarded by ``login_required`` only. A permission on that
+        route (Data Explorer, admin) makes the browser get a 403 and the form quietly
+        loses the plugin's behaviour. ``test_plugin_entry_form_asset_access.py`` checks it.
         """
         return []
 

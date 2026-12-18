@@ -41,6 +41,9 @@
   // Sync backoff cap: base + backoff + max-jitter (2 s) must stay under TTL.
   const SYNC_BACKOFF_CAP_MS = PRESENCE_TTL_MS - SYNC_BASE_MS - 5000;
   const MAX_SYNC_ERRORS_BEFORE_HIDE = 3;
+  // CSRF rejections in a row before presence gives up. A refresh that works clears a
+  // stale token at once; repeated rejections mean the session itself is gone.
+  const MAX_CSRF_FAILURES = 3;
 
   // Cross-tab dedupe: one "leader" tab per assignment does the network syncs
   // and shares results over a BroadcastChannel; sibling tabs just render them.
@@ -55,6 +58,10 @@
 
   let syncTimer = null;
   let stopped = false;
+  // Set once the session is gone. Unlike ``stopped`` (a hidden tab), a tab that comes
+  // back into view must not restart polling: every request would be rejected again.
+  let sessionEnded = false;
+  let csrfFailureCount = 0;
   let syncBackoffMs = 0;
   let lastHadUsers = false;
   let leaderId = null;                 // tabId currently doing network syncs (may be self)
@@ -317,8 +324,19 @@
     bcPost({ type: 'HELLO' });
   }
 
+  // The signed-in session ended (expired, or signed out in another tab). Presence is
+  // best-effort, so stop quietly; the next save or navigation takes the user to login.
+  function endPresence() {
+    sessionEnded = true;
+    bcPost({ type: 'ABDICATE' });
+    leaderId = null;
+    stop();
+    showOrHideBar(false);
+    showOrHideWarning(false);
+  }
+
   async function sync() {
-    if (stopped || document.visibilityState !== 'visible') return;
+    if (sessionEnded || stopped || document.visibilityState !== 'visible') return;
     if (hasFreshForeignLease()) {
       // Another tab of this browser is polling for this assignment; its
       // results arrive over the BroadcastChannel.
@@ -346,13 +364,31 @@
         scheduleNext(sync, SYNC_BASE_MS, syncBackoffMs);
         return;
       }
+      if (res && res.status === 401) {
+        endPresence();
+        return;
+      }
       if (res && res.status === 400) {
+        let csrfRejected = false;
         try {
           const body = await res.clone().text();
-          if (body.includes('CSRF') && typeof window.refreshCSRFToken === 'function') {
-            window.refreshCSRFToken().catch(() => null);
-          }
+          csrfRejected = body.includes('CSRF');
         } catch (_) { /* ignore body read errors */ }
+        if (csrfRejected) {
+          csrfFailureCount++;
+          let refreshed = null;
+          if (typeof window.refreshCSRFToken === 'function') {
+            try {
+              refreshed = await window.refreshCSRFToken();
+            } catch (_) { refreshed = null; }
+          }
+          // No token back means the session is expired (the refresh got a 401), and
+          // repeated rejections after a fresh token mean it will not recover.
+          if (sessionEnded || !refreshed || csrfFailureCount >= MAX_CSRF_FAILURES) {
+            endPresence();
+            return;
+          }
+        }
         syncBackoffMs = 0;
         scheduleNext(sync, SYNC_BASE_MS, syncBackoffMs);
         return;
@@ -369,6 +405,7 @@
       const data = await res.json();
       const users = Array.isArray(data.users) ? data.users : [];
       syncErrorCount = 0;
+      csrfFailureCount = 0;
       syncBackoffMs = 0;
       renderUsers(users);
       leaderId = TAB_ID;
@@ -414,6 +451,7 @@
   }
 
   function start() {
+    if (sessionEnded) return;
     stopped = false;
     syncErrorCount = 0;
     clearTimers();

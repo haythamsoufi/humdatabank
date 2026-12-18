@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask_login import login_required
 
 from app.assets.plugin_static import plugin_static_url, send_plugin_static
 from app.plugins.plugin_utils import PLUGIN_MANAGE_PERMISSION, settings_plugin_info
@@ -67,8 +68,14 @@ def ga_static_url(filename: str) -> str:
 
 
 @bp.route("/global-award/static/<path:filename>", methods=["GET"])
-@permission_required(EXPLORE_PERMISSION)
+@login_required
 def static_file(filename: str):
+    """Plugin JS/CSS for the entry form and the Data Explorer tab.
+
+    Login only, never an explorer permission: ``get_entry_form_assets`` points focal
+    points here, and a 403 would drop the activation split from their form. The data
+    the explorer shows stays behind ``analysis_data``'s own permission.
+    """
     return send_plugin_static(_STATIC_DIR, filename, private=True)
 
 

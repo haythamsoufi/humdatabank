@@ -27,6 +27,7 @@ Plugins are written by different people, teams and AI agents. Everything below i
 | 11 | The id is listed in `BUNDLED_PLUGIN_IDS` in `plugins/metadata.py` (any plugin folder committed to the repo ships with the image). Add it to `FIRST_PARTY_PLUGIN_IDS` only when it is first-party. | `bundled` | `test_first_party_plugins.py` |
 | 12 | Core code never imports `plugins.*`. Add an extension point on `BasePlugin` instead. | `test_core_plugin_boundary.py` | |
 | 13 | **Files go through core storage.** A deploy rebuilds the container, so `instance/`, `UPLOAD_FOLDER` and the plugin folder are wiped. Durable files (uploads, snapshots, caches worth keeping) use `app.services.platform.plugin_storage.plugin_storage(PLUGIN_ID)` (Azure Blob or `UPLOAD_FOLDER`, category `plugins/<id>`); throwaway files use `plugin_scratch_dir(PLUGIN_ID, ...)`. Never use `current_app.instance_path`, `config["UPLOAD_FOLDER"]` / `["TEMP_FOLDER"]`, or the `get_*_upload_path` helpers in `app.utils.files.file_paths`. | `storage` | `global_award/importer/files.py` |
+| 14 | **Entry-form assets load for everyone who can open the form.** A plugin that returns files from `get_entry_form_assets()` serves them from a static route guarded by `login_required` only. A permission on that route (Data Explorer, admin, `permission_required`) gives focal points a 403: the form renders without the plugin's script or stylesheet and nothing says why. Data an admin-only screen needs stays behind its own endpoint, never behind the static route. | `test_plugin_entry_form_asset_access.py` | `fdrs/currency_routes.py`, `global_award/routes.py` |
 
 Plugins that create template fields should store the data type on `FormItem.item_type` (`number`, `text`, `yesno`, ...) and set `type` to the same value. Use `app.models.item_types.canonical_field_type`. Put a standard indicator on `indicator_bank_id` when the measurement type matches. `plugin_*` item types are unchanged. Core does not import plugins; plugins may import `app.models.item_types`.
 
@@ -39,7 +40,7 @@ From `Backoffice/`:
 ```powershell
 python scripts/ci/check_plugin_contract.py                       # static rules, a few seconds, no database
 python scripts/ci/check_plugin_contract.py --plugin my_plugin    # one plugin
-python -m pytest tests/unit/test_plugins/test_plugin_contract.py tests/unit/test_plugins/test_plugin_route_access.py tests/unit/test_plugins/test_first_party_plugins.py --no-cov
+python -m pytest tests/unit/test_plugins/test_plugin_contract.py tests/unit/test_plugins/test_plugin_route_access.py tests/unit/test_plugins/test_plugin_entry_form_asset_access.py tests/unit/test_plugins/test_first_party_plugins.py --no-cov
 ```
 
 ### What runs in GitHub
@@ -47,7 +48,7 @@ python -m pytest tests/unit/test_plugins/test_plugin_contract.py tests/unit/test
 | Workflow | Trigger | Gate |
 |---|---|---|
 | `Plugin contract` (`.github/workflows/plugin-contract.yml`) | every PR to `main`/`develop`, every push to `main`/`develop` | Static contract above; the exemption list may only shrink. Required status check on `main`. |
-| `Backoffice CI` (`.github/workflows/backoffice-ci.yml`) | PR / push touching `Backoffice/**` | Code guards, Bandit, then pytest on the changed files. Plugin changes always include `test_plugin_contract.py`, `test_plugin_route_access.py` and `test_first_party_plugins.py`. |
+| `Backoffice CI` (`.github/workflows/backoffice-ci.yml`) | PR / push touching `Backoffice/**` | Code guards, Bandit, then pytest on the changed files. Plugin changes always include `test_plugin_contract.py`, `test_plugin_route_access.py`, `test_plugin_entry_form_asset_access.py` and `test_first_party_plugins.py`. |
 | `CodeQL` | PR / push | Required status check on `main`. |
 
 ### Exemptions

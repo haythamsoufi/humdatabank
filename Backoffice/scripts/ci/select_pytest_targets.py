@@ -324,6 +324,7 @@ def _plugin_targets(rel: str, root: Path, test_files: list[Path]) -> set[str]:
 PLUGIN_CONTRACT_TESTS = (
     "tests/unit/test_plugins/test_plugin_contract.py",
     "tests/unit/test_plugins/test_plugin_route_access.py",
+    "tests/unit/test_plugins/test_plugin_entry_form_asset_access.py",
     "tests/unit/test_plugins/test_first_party_plugins.py",
 )
 PLUGIN_CONTRACT_PREFIXES = ("plugins/", "app/plugins/", "app/sample_plugin_package/")

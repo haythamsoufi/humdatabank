@@ -192,3 +192,83 @@ describe('activation slices', () => {
         expect(draft.defaultPrevented).toBe(false);
     });
 });
+
+function listHtml(entriesHtml) {
+    return `
+        <form id="entry">
+            <div data-entry-style="activation_gate"><input type="radio" name="field_value[9]" value="yes" checked></div>
+            <div data-entry-key="activation-list">${entriesHtml}</div>
+            <div data-entry-style="activation_store"><textarea id="store">{"names":[],"fields":{"1":{"non_activation":{"Total_m1_actual":4},"activations":{"1":{"Total_m1_actual":6}}}}}</textarea></div>
+            <div data-item-id="1" data-entry-style="activation_split">
+                <div class="matrix-container" data-field-id="1" data-matrix-config='${MATRIX_CONFIG}'>
+                    <table><tbody><tr><td><input data-cell-key="Total_m1_actual" value="10"></td></tr></tbody></table>
+                    <input type="hidden" value="">
+                </div>
+            </div>
+        </form>
+    `;
+}
+
+function entry(instance, value) {
+    return `
+        <div class="repeat-entry" data-repeat-instance="${instance}">
+            <div data-entry-style="activation_name"><input type="text" name="repeat_9_${instance}_field_0" value="${value}"></div>
+        </div>`;
+}
+
+describe('activation entries after a delete', () => {
+    beforeAll(async () => {
+        vi.useFakeTimers();
+        // Entry 2 was deleted. A blank entry 3 has no name and no table.
+        document.body.innerHTML = listHtml(entry(1, 'Floods') + entry(3, ''));
+        window.matrixHandler = { initializeMatrixContainer: () => Promise.resolve() };
+        window.eval(SCRIPT);
+        await vi.advanceTimersByTimeAsync(300);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+        delete window.matrixHandler;
+    });
+
+    it('builds a table only for named activations', () => {
+        const ids = Array.from(document.querySelectorAll('.ga-activation-slice')).map((el) => el.dataset.slice);
+        expect(ids).toContain('1');
+        expect(ids).toContain('non_activation');
+        expect(ids).not.toContain('3');
+    });
+
+    it('keeps the unnamed entry out of the saved names', () => {
+        const names = JSON.parse(document.getElementById('store').value).names;
+        expect(names.map((row) => row.id)).toEqual(['1']);
+    });
+});
+
+describe('activation slice whose matrix never finishes restoring', () => {
+    beforeAll(async () => {
+        vi.useFakeTimers();
+        document.body.innerHTML = listHtml(entry(1, 'Floods'));
+        window.matrixHandler = { initializeMatrixContainer: () => new Promise(() => {}) };
+        window.eval(SCRIPT);
+        await vi.advanceTimersByTimeAsync(300);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+        delete window.matrixHandler;
+    });
+
+    it('still saves what the user types, and lets a cell be cleared', async () => {
+        const cell = document.querySelector('[data-slice="1"] [data-cell-key="Total_m1_actual"]');
+        expect(cell.value).toBe('6');
+
+        // Past the restore timeout the store follows the page again.
+        await vi.advanceTimersByTimeAsync(11000);
+        cell.value = '';
+        document.body.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(300);
+
+        const saved = JSON.parse(document.getElementById('store').value);
+        expect(saved.fields['1'].activations['1']).toEqual({});
+    });
+});

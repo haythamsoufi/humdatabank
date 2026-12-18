@@ -6,6 +6,8 @@
     var LIST_MESSAGE = 'List each activation. Every cross-cutting indicator is then entered for each one.';
     var SUM_MESSAGE = 'Non-activation and the activation figures must add up to the overall.';
     var UNTITLED = 'Untitled activation';
+    var PENDING_MS = 10000;
+    var INIT_TIMEOUT_MS = 5000;
 
     function gateBlock() {
         return document.querySelector('[data-entry-style="activation_gate"]');
@@ -316,6 +318,7 @@
             });
             // Row restore is async. Until it finishes, keep saved keys that are not in the DOM yet.
             clone.setAttribute('data-slice-needs-init', '1');
+            clone.setAttribute('data-slice-built', String(Date.now()));
             return;
         }
         var input = clone.matches('input, textarea') ? clone : clone.querySelector('input, textarea');
@@ -386,8 +389,14 @@
         return input ? input.value : '';
     }
 
+    // A slice counts as still restoring for a short time only. If the matrix module never
+    // answers, the user must still be able to clear a cell, so the saved value stops
+    // being preferred over an empty one.
     function slicePending(slice) {
-        return !!(slice && slice.querySelector('[data-slice-needs-init]'));
+        var node = slice && slice.querySelector('[data-slice-needs-init]');
+        if (!node) return false;
+        var built = parseInt(node.getAttribute('data-slice-built') || '0', 10);
+        return !built || Date.now() - built < PENDING_MS;
     }
 
     function mergePending(previous, current) {
@@ -499,9 +508,18 @@
     var syncing = false;
     var resync = false;
 
+    // An entry with no name and no table yet is a fresh "Add activation" row, or one the
+    // user deleted the text of before saving. It gets a table once it has a name. An
+    // activation that already has a table keeps it while the name is retyped.
+    function keepActivation(row) {
+        if (row.name) return true;
+        var id = window.CSS && CSS.escape ? CSS.escape(row.id) : row.id;
+        return !!document.querySelector('.ga-activation-slice[data-slice="' + id + '"]');
+    }
+
     function render() {
         var active = gateIsYes();
-        var activations = active ? readActivations() : null;
+        var activations = active ? readActivations().filter(keepActivation) : null;
         var store = readStore();
         document.querySelectorAll('[data-entry-style="activation_split"], [data-entry-style="activation_split_repeat"]').forEach(function (block) {
             if (!active || block.closest('.relevance-hidden')) {
@@ -524,18 +542,31 @@
         if (!handler || typeof handler.initializeMatrixContainer !== 'function') {
             return Promise.resolve();
         }
-        var pending = Array.prototype.slice.call(document.querySelectorAll('[data-slice-needs-init]'));
+        var pending = Array.prototype.slice.call(
+            document.querySelectorAll('[data-slice-needs-init]:not([data-slice-init-started])')
+        );
         if (!pending.length) return Promise.resolve();
         return Promise.all(pending.map(function (container) {
             if (!container.isConnected) return Promise.resolve();
+            // One attempt per slice. Success or failure, it is no longer "restoring".
+            container.setAttribute('data-slice-init-started', '1');
+            var done = function () { container.removeAttribute('data-slice-needs-init'); };
             try {
-                return Promise.resolve(handler.initializeMatrixContainer(container)).then(function () {
-                    container.removeAttribute('data-slice-needs-init');
-                }).catch(function () {});
+                return withTimeout(Promise.resolve(handler.initializeMatrixContainer(container)), INIT_TIMEOUT_MS).then(done, done);
             } catch (error) {
+                done();
                 return Promise.resolve();
             }
         }));
+    }
+
+    // A matrix restore can wait on the network. Do not let a slow one stop the store
+    // from following the user's edits.
+    function withTimeout(promise, ms) {
+        return new Promise(function (resolve) {
+            var timer = setTimeout(resolve, ms);
+            promise.then(function () { clearTimeout(timer); resolve(); }, function () { clearTimeout(timer); resolve(); });
+        });
     }
 
     function repeatEntriesReady() {

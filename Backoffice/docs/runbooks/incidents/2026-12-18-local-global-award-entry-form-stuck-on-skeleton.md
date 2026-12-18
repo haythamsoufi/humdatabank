@@ -1,10 +1,31 @@
 # Global Award entry form sits on the loading skeleton (local, 2026-12-18)
 
-**Status:** Open. The page was not reproduced as a permanent hang, and no single root cause is proven. It loads, slowly (6 to 14 s). Two code-level findings need a follow-up (section 4).  
+**Status:** Root cause of the permanent hang found and fixed (section 0). The slow-but-loading case in sections 1 to 3 is a separate, still open load-time problem. Finding 4.1 is fixed; 4.2 is open.  
 **Environment:** Local dev server (`python run.py`, `http://127.0.0.1:5000`, Flask dev server with the stat reloader on Windows), signed in with **Act as Admin**.  
 **Page:** `/assignment/4771` (GA-PAN, Global Award, Panama, Y1Q1).  
 **Reporter symptom:** `/assignment/4771` "gets stuck": the header card renders, the form body stays on grey skeleton bars.  
 **Not this issue:** The 2026-12-11 stream/`DetachedInstanceError` failure ([entry form stream incident](2026-12-11-staging-fdrs-entry-form-stream-detached.md)). That one returns 200 with a truncated body. Here the full page arrives and the entry form then initialises late.
+
+---
+
+## 0. Permanent hang after saving an activation (fixed)
+
+**Symptom:** A form that loaded normally stopped loading on reload once a Global Award assignment had a saved activation (seen on `/assignment/4791`). The page stayed on "Preparing components".
+
+**Cause, two parts:**
+
+1. `plugins/global_award/static/js/activations.js` removed the activation name field from the Activations repeat section before `repeat-sections.js` had moved it into Entry #1. Entry #1 is created from that field, so there was nothing to build it from.
+2. `ensureRepeatEntryForInstance` (restore of saved repeat data) was `while (entryCount < savedInstance) createRepeatEntry(...)`. A create that adds nothing leaves the count unchanged, so the loop never ended and `formInitialized` was never set. Any repeat section whose entry cannot be created could do this, not only Global Award.
+
+**Fix:**
+
+- The activation script does nothing until the repeat section has an entry.
+- Saved entries are created by their saved instance number, once, with no loop. Gaps left by deleted entries are no longer refilled with blank entries.
+- New entries take the highest existing number plus one. Counting entries handed out a number already in use after deleting a middle entry (delete #2 of 3, add: two entries numbered 3, same ids and field names).
+
+**Check:** Saved data for 4791 is one `repeat_group_instance` (section 537, instance 1) with one `repeat_group_data` row (item 1810, value `qwe`). Reload `/assignment/<id>` for an assignment with saved repeat entries; the form body must appear within the normal load time.
+
+**Prevention:** Tests in `tests/js/plugins/activations.test.js` cover the script running before entries exist, gaps after a delete, and a slice whose matrix restore never finishes.
 
 ---
 
@@ -53,7 +74,9 @@ That produced the log noise but is a result of the expired session, not the caus
 
 ## 4. Findings that need follow-up
 
-### 4.1 Entry-form assets are gated by a Data Explorer permission
+### 4.1 Entry-form assets are gated by a Data Explorer permission (fixed)
+
+Fixed in `7929517f3`: the route is now `@login_required`, and `test_plugin_entry_form_asset_access.py` checks that entry-form asset routes carry no permission. The text below is the original finding.
 
 `plugins/global_award/routes.py`:
 
@@ -85,6 +108,8 @@ After the session is gone the form keeps sending presence sync every few seconds
 ## 6. Checklist
 
 - [ ] Reproduce with the reloader off and record first-byte time.
-- [ ] Confirm the focal point 403 on `/global-award/static/js/activations.js` (4.1) and fix the route guard.
+- [x] Permanent hang on reload with saved repeat data (section 0).
+- [x] Focal point 403 on `/global-award/static/js/activations.js` (4.1): route is login-only.
 - [ ] Stop the presence poll on a 401/CSRF 400 (4.2).
-- [ ] Close or update this report once a root cause is confirmed.
+- [ ] Reproduce the slow load with the reloader off and record first-byte time.
+- [ ] Close this report once the slow load is explained.

@@ -1081,7 +1081,25 @@ async function injectExistingRepeatIndicators(sectionId, instanceNumber) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function createRepeatEntry(sectionId, isInitialEntry = false) {
+/**
+ * Next free instance number. Deleting an entry leaves a gap and the other entries keep
+ * their numbers, so counting entries would hand out a number that is already in use.
+ */
+function nextRepeatInstanceNumber(repeatContainer) {
+    let highest = 0;
+    repeatContainer.querySelectorAll('.repeat-entry').forEach((entry) => {
+        const n = parseInt(entry.getAttribute('data-repeat-instance') || '0', 10);
+        if (Number.isFinite(n) && n > highest) highest = n;
+    });
+    return highest + 1;
+}
+
+/**
+ * @param {string} sectionId
+ * @param {boolean} isInitialEntry
+ * @param {number|null} requestedInstance Restoring saved data asks for the exact number it saved.
+ */
+function createRepeatEntry(sectionId, isInitialEntry = false, requestedInstance = null) {
     // Get the section container
     const sectionContainer = document.getElementById(`section-container-${sectionId}`);
     if (!sectionContainer) {
@@ -1097,8 +1115,11 @@ function createRepeatEntry(sectionId, isInitialEntry = false) {
     }
 
     // Get the current number of entries
-    const existingEntries = repeatContainer.querySelectorAll('.repeat-entry');
-    const instanceNumber = existingEntries.length + 1;
+    const instanceNumber = requestedInstance || nextRepeatInstanceNumber(repeatContainer);
+    if (repeatContainer.querySelector(`.repeat-entry[data-repeat-instance="${instanceNumber}"]`)) {
+        debugWarn('repeat-sections', `Entry #${instanceNumber} already exists in section ${sectionId}; not creating a duplicate`);
+        return;
+    }
 
     // Find fields to use
     let fieldsToUse;
@@ -1850,23 +1871,17 @@ function ensureRepeatEntryForInstance(sectionId, instanceNumber, repeatContainer
         }
     }
 
-    while (repeatContainer.querySelectorAll('.repeat-entry').length < instanceNumber) {
-        const currentCount = repeatContainer.querySelectorAll('.repeat-entry').length;
-        createRepeatEntry(sectionId, currentCount === 0);
-        // A failed create used to leave the count unchanged and spin forever,
-        // which kept the entry form on its loading screen.
-        if (repeatContainer.querySelectorAll('.repeat-entry').length <= currentCount) {
-            debugError(
-                'repeat-sections',
-                `Stopped restoring section ${sectionId}: could not create entry ${currentCount + 1} for saved instance ${instanceNumber}`
-            );
-            break;
-        }
+    // Entry #1 is the one that holds the original fields. Every other entry clones it.
+    if (repeatContainer.querySelectorAll('.repeat-entry').length === 0) {
+        createRepeatEntry(sectionId, true, 1);
     }
+    // Create exactly the saved number. Filling the gaps with blank entries brought back
+    // entries the user had deleted. One attempt, no loop: a failed create used to spin
+    // forever and keep the entry form on its loading screen.
+    createRepeatEntry(sectionId, false, instanceNumber);
 
-    return repeatContainer.querySelector(`.repeat-entry[data-repeat-instance="${instanceNumber}"]`)
-        || repeatContainer.querySelectorAll('.repeat-entry')[instanceNumber - 1]
-        || null;
+    // Match by number only. Position is not the number once an entry has been deleted.
+    return repeatContainer.querySelector(`.repeat-entry[data-repeat-instance="${instanceNumber}"]`) || null;
 }
 
 function loadExistingRepeatData() {

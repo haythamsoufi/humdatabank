@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
+
+from flask_babel import gettext as _
 
 GATE_KEY = "id:cross-cutting:activations-gate"
 LIST_SECTION_KEY = "cross-cutting-activations"
@@ -190,11 +193,66 @@ def parse_store(raw: Any) -> dict:
 
 
 def named_activations(store: Mapping[str, Any]) -> List[dict]:
+    """Activations in the store's own name list that have a name."""
     named = []
     for row in store.get("names") or []:
         if isinstance(row, dict) and str(row.get("name") or "").strip():
-            named.append(row)
+            named.append({"id": str(row.get("id")), "name": str(row.get("name")).strip()})
     return named
+
+
+def posted_activation_names(form, section_id: int) -> List[dict]:
+    """Activation names from the posted repeat entries, ``{"id": "<instance>", "name": ...}``.
+
+    These are the entries the core form saves, so the list the check uses is the list
+    that is stored. An entry's id is its repeat instance number, the key the browser
+    script files that activation's figures under. A name that is typed in two inputs
+    (the entry and its hidden twin) counts once; the first filled one wins.
+    """
+    # A text input posts as ``repeat_<section>_<instance>_field_<item>_<input>`` (the page) or
+    # without the trailing input index. Names such as ``..._emergency_metadata`` are not answers.
+    pattern = re.compile(rf"^repeat_{int(section_id)}_(\d+)_field_\d+(?:_\d+)?$")
+    found: Dict[str, str] = {}
+    for key in list(form.keys()):
+        match = pattern.match(str(key))
+        if not match:
+            continue
+        values = form.getlist(key) if hasattr(form, "getlist") else [form.get(key)]
+        text = next((str(value).strip() for value in values if str(value or "").strip()), "")
+        instance = str(int(match.group(1)))
+        if text or instance not in found:
+            found[instance] = text or found.get(instance, "")
+    return [{"id": instance, "name": name} for instance, name in sorted(found.items(), key=lambda row: int(row[0]))]
+
+
+def _named(rows: Optional[Sequence[Mapping[str, Any]]]) -> List[dict]:
+    return [
+        {"id": str(row.get("id")), "name": str(row.get("name")).strip()}
+        for row in rows or []
+        if isinstance(row, Mapping) and str(row.get("name") or "").strip()
+    ]
+
+
+def list_message() -> str:
+    return _("List each activation. Every cross-cutting indicator is then entered for each one.")
+
+
+def not_captured_message() -> str:
+    return _(
+        "The activation breakdown did not load with this page, so it cannot be checked. "
+        "Reload the page and submit again. Your figures are saved as a draft."
+    )
+
+
+def sum_message(labels: Sequence[str]) -> str:
+    shown = "; ".join(labels[:3])
+    extra = len(labels) - 3
+    if extra > 0:
+        shown = _("%(shown)s; and %(count)s more", shown=shown, count=extra)
+    return _(
+        "Non-activation and the activation figures must add up to the overall for: %(items)s.",
+        items=shown,
+    )
 
 
 def activation_failure(
@@ -202,45 +260,49 @@ def activation_failure(
     gate_yes: bool,
     store: Mapping[str, Any],
     fields: Sequence[Mapping[str, Any]],
+    names: Optional[Sequence[Mapping[str, Any]]] = None,
+    store_captured: bool = True,
 ) -> Optional[str]:
     """An error to show when submitting, or ``None`` when the breakdown is consistent.
 
     ``fields`` rows are ``{"id", "label", "check", "overall", "columns"}`` for the
     cross-cutting questions that were posted. ``check`` is ``sum`` or ``repeat``.
+
+    ``names`` is the activation list taken from the saved repeat entries. Without it the
+    store's own list is used. Only figures filed under a named activation are counted, so
+    a stale or invented activation id in the store changes nothing. ``store_captured`` is
+    false when the page never posted the breakdown (its script did not load).
     """
     if not gate_yes:
         return None
-    if not named_activations(store):
-        return "List each activation. Every cross-cutting indicator is then entered for each one."
+    activations = _named(names) if names is not None else named_activations(store)
+    if not activations:
+        return list_message()
+    wanted = {row["id"] for row in activations}
+    sum_fields = [field for field in fields if field.get("check") == "sum"]
+    if not store_captured:
+        if any(_cell_map(field.get("overall"), field.get("columns") or []) for field in sum_fields):
+            return not_captured_message()
+        return None
     problems: List[str] = []
     field_payloads = store.get("fields") if isinstance(store.get("fields"), dict) else {}
-    for field in fields:
-        if field.get("check") != "sum":
-            continue
+    for field in sum_fields:
         payload = field_payloads.get(str(field.get("id"))) or {}
         if not isinstance(payload, dict):
             payload = {}
-        activations = payload.get("activations") if isinstance(payload.get("activations"), dict) else {}
+        filed = payload.get("activations") if isinstance(payload.get("activations"), dict) else {}
+        counted = [value for key, value in filed.items() if str(key) in wanted]
         gaps = breakdown_gaps(
             field.get("overall"),
             payload.get("non_activation"),
-            activations.values(),
+            counted,
             field.get("columns") or [],
         )
         if gaps:
-            label = str(field.get("label") or "Indicator").strip()
-            problems.append(label)
+            problems.append(str(field.get("label") or _("Indicator")).strip())
     if not problems:
         return None
-    shown = "; ".join(problems[:3])
-    extra = len(problems) - 3
-    if extra > 0:
-        shown = f"{shown}; and {extra} more"
-    return (
-        "Non-activation and the activation figures must add up to the overall for: "
-        + shown
-        + "."
-    )
+    return sum_message(problems)
 
 
 def check_posted_form(form) -> Optional[str]:
@@ -257,7 +319,7 @@ def check_posted_form(form) -> Optional[str]:
         version_id = int(version_id)
     except (TypeError, ValueError):
         return None
-    from app.models import FormItem, FormTemplateVersion
+    from app.models import FormItem, FormSection, FormTemplateVersion
 
     from plugins.global_award.constants import TEMPLATE_NAME
 
@@ -279,7 +341,15 @@ def check_posted_form(form) -> Optional[str]:
 
     gate_values = form.getlist(f"field_value[{gate.id}]") if hasattr(form, "getlist") else [form.get(f"field_value[{gate.id}]")]
     gate_yes = any(str(value or "").strip().casefold() == "yes" for value in gate_values)
-    store = parse_store(read_waf_protected_form_value(form, f"field_value[{store_item.id}]"))
+    raw_store = read_waf_protected_form_value(form, f"field_value[{store_item.id}]")
+    store = parse_store(raw_store)
+    store_captured = isinstance(decode_posted_value(raw_store), dict)
+    names = None
+    for section in FormSection.query.filter_by(version_id=version.id, archived=False).all():
+        marc = (section.config or {}).get("marc") if isinstance(section.config, dict) else None
+        if isinstance(marc, dict) and marc.get("key") == LIST_SECTION_KEY:
+            names = posted_activation_names(form, section.id)
+            break
     posted_fields = []
     for item in items:
         marc = (item.config or {}).get("marc") if isinstance(item.config, dict) else {}
@@ -300,4 +370,10 @@ def check_posted_form(form) -> Optional[str]:
             "overall": decode_posted_value(raw),
             "columns": columns,
         })
-    return activation_failure(gate_yes=gate_yes, store=store, fields=posted_fields)
+    return activation_failure(
+        gate_yes=gate_yes,
+        store=store,
+        fields=posted_fields,
+        names=names,
+        store_captured=store_captured,
+    )

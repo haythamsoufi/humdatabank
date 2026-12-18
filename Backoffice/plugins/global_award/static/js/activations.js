@@ -2,12 +2,21 @@
 (function () {
     var SUM_TOLERANCE = 0.02;
     var SUBMIT_ACTIONS = ['submit', 'send_for_review', 'submit_page'];
-    var NON_ACTIVATION = 'Non-activation related activities';
-    var LIST_MESSAGE = 'List each activation. Every cross-cutting indicator is then entered for each one.';
-    var SUM_MESSAGE = 'Non-activation and the activation figures must add up to the overall.';
-    var UNTITLED = 'Untitled activation';
     var PENDING_MS = 10000;
     var INIT_TIMEOUT_MS = 5000;
+
+    // Every literal below is listed in core/_js_i18n_strings.html, which is what ships
+    // it to the browser. The server check uses the same msgids for its own messages.
+    function _t(key) {
+        return typeof window.t === 'function' ? window.t(key) : key;
+    }
+    function nonActivationLabel() { return _t('Non-activation related activities'); }
+    function listMessage() { return _t('List each activation. Every cross-cutting indicator is then entered for each one.'); }
+    function sumMessage() { return _t('Non-activation and the activation figures must add up to the overall.'); }
+    function untitledLabel() { return _t('Untitled activation'); }
+    function sliceTitle(row) {
+        return row.id === 'non_activation' ? nonActivationLabel() : (row.name || untitledLabel());
+    }
 
     function gateBlock() {
         return document.querySelector('[data-entry-style="activation_gate"]');
@@ -34,8 +43,9 @@
             if (row && !row.querySelector('.form-item-block, .repeat-entry, button')) row.remove();
         });
         var addLabel = section.querySelector('.repeat-add-entry-btn__main span');
-        if (addLabel && addLabel.textContent !== 'Add activation') {
-            addLabel.textContent = 'Add activation';
+        var addText = _t('Add activation');
+        if (addLabel && addLabel.textContent !== addText) {
+            addLabel.textContent = addText;
         }
     }
 
@@ -334,7 +344,7 @@
         slice.dataset.slice = row.id;
         var title = document.createElement('p');
         title.className = 'ga-activation-slice__title';
-        title.textContent = row.id === 'non_activation' ? NON_ACTIVATION : (row.name || UNTITLED);
+        title.textContent = sliceTitle(row);
         var clone = control.cloneNode(true);
         retargetClone(clone, itemId, itemId + '__' + row.id, savedSlice(store, itemId, row.id));
         slice.appendChild(title);
@@ -357,10 +367,10 @@
         if (!block.querySelector('.ga-overall-title')) {
             var overall = document.createElement('p');
             overall.className = 'ga-overall-title';
-            overall.textContent = 'Overall';
+            overall.textContent = _t('Overall');
             control.parentNode.insertBefore(overall, control);
         }
-        var wanted = [{ id: 'non_activation', name: NON_ACTIVATION }].concat(activations);
+        var wanted = [{ id: 'non_activation', name: nonActivationLabel() }].concat(activations);
         var wantedIds = {};
         wanted.forEach(function (row) { wantedIds[row.id] = true; });
         Array.prototype.forEach.call(block.querySelectorAll('.ga-activation-slice'), function (slice) {
@@ -375,7 +385,7 @@
                 changed = true;
             } else {
                 var heading = slice.querySelector('.ga-activation-slice__title');
-                if (heading) heading.textContent = row.id === 'non_activation' ? NON_ACTIVATION : (row.name || UNTITLED);
+                if (heading) heading.textContent = sliceTitle(row);
             }
         });
         return changed;
@@ -477,13 +487,13 @@
                 error.setAttribute('role', 'alert');
                 block.appendChild(error);
             }
-            error.textContent = SUM_MESSAGE;
+            error.textContent = sumMessage();
         });
     }
 
     function pageError() {
         if (!gateIsYes()) return '';
-        if (!readActivations().some(function (row) { return row.name; })) return LIST_MESSAGE;
+        if (!readActivations().some(function (row) { return row.name; })) return listMessage();
         var error = document.querySelector('.ga-activation-error');
         return error ? error.textContent : '';
     }

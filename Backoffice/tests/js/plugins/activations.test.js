@@ -272,3 +272,35 @@ describe('activation slice whose matrix never finishes restoring', () => {
         expect(saved.fields['1'].activations['1']).toEqual({});
     });
 });
+
+describe('activation labels follow the page language', () => {
+    beforeAll(() => {
+        vi.useFakeTimers();
+        document.body.innerHTML = formHtml();
+        document.getElementById('store').value = '';
+        window.t = (key) => `[fr] ${key}`;
+        window.eval(SCRIPT);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+        delete window.t;
+    });
+
+    it('translates the slice titles, the overall heading and the sum message', () => {
+        expect(document.querySelector('.ga-overall-title').textContent).toBe('[fr] Overall');
+        expect(document.querySelector('[data-slice="non_activation"] .ga-activation-slice__title').textContent)
+            .toBe('[fr] Non-activation related activities');
+        // Figures that do not add up show the translated message.
+        expect(document.querySelector('.ga-activation-error').textContent)
+            .toBe('[fr] Non-activation and the activation figures must add up to the overall.');
+    });
+
+    it('translates the message that blocks a submit with no activation named', () => {
+        document.querySelector('[data-entry-style="activation_name"] input[value="Floods"]').value = '';
+        document.querySelectorAll('[data-entry-style="activation_name"] input').forEach((el) => { el.value = ''; });
+        document.querySelector('button[value="submit"]').click();
+        expect(document.querySelector('.ga-activation-banner').textContent)
+            .toBe('[fr] List each activation. Every cross-cutting indicator is then entered for each one.');
+    });
+});

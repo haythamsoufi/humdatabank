@@ -29,6 +29,12 @@
 
 ---
 
+## 0.1 Slow load, measured
+
+`/assignment/4791` with nothing else running on the machine (dev server, one browser tab, Bangladesh Y1Q1, 22 activation tables): first byte 1.3 s, DOM ready 2.4 s, load 3.8 s, form initialised. The 8 to 19 s loads in sections 1 to 3 were taken while pytest and the dev reloader were running against the same database (the server logged `[SLOW_REQUEST] Completed in 19.48s` with `db_pool_out=1/20` at that moment). The page is therefore not slow by itself. It is sensitive to a busy local database, because core renders every section server-side. If it is slow with nothing else running, take the `[SLOW_REQUEST]` line from the server log and profile that request.
+
+---
+
 ## 1. What was observed
 
 | Check | Result |
@@ -114,5 +120,5 @@ Fixed in `7929517f3` (`app/static/js/forms/modules/presence.js`): a 401, a CSRF 
 - [x] Focal point 403 on `/global-award/static/js/activations.js` (4.1): route is login-only.
 - [x] Stop the presence poll on a 401/CSRF 400 (4.2).
 - [x] Contract: entry-form asset routes are login-only for every plugin (`test_plugin_entry_form_asset_access.py`, plugin README rule 14).
-- [ ] Reproduce the slow load with the reloader off and record first-byte time.
-- [ ] Close this report once the slow load is explained.
+- [x] Slow load explained (see "Slow load, measured" below).
+- [ ] Close this report once 4.2 is done.

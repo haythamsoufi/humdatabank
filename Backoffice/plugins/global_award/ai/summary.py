@@ -124,6 +124,16 @@ def _logframe_payload(analysis: dict) -> dict:
                     if row.get("ratio")
                     else {}
                 ),
+                **(
+                    {
+                        "note": (
+                            "The reported figure is the median score. The form also collects the "
+                            "mean. Target and reported are averages across countries, not sums."
+                        )
+                    }
+                    if row.get("score")
+                    else {}
+                ),
             }
             for row in indicators[:MAX_INDICATORS]
         ],

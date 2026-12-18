@@ -312,6 +312,58 @@ class TestDashboardSessionEntity:
             resp = logged_in_client.get("/")
         assert resp.status_code == 200
 
+    def test_dashboard_passes_focal_point_access_groups(
+        self, logged_in_client, db_session, app, admin_user
+    ):
+        from app.models.rbac import RbacRole, RbacUserRole
+
+        country = create_test_country(db_session, name="Access Group Land")
+        _grant_entity_permission(db_session, admin_user, "country", country.id)
+        grouped = create_test_user(
+            db_session,
+            email="grouped.focal.dash@example.com",
+            name="Grouped Focal",
+            role="focal_point",
+        )
+        plain = create_test_user(
+            db_session,
+            email="plain.focal.dash@example.com",
+            name="Plain Focal",
+            role="focal_point",
+        )
+        _grant_entity_permission(db_session, grouped, "country", country.id)
+        _grant_entity_permission(db_session, plain, "country", country.id)
+        finance = RbacRole(code="group_finance_dashboard_list", name="Finance", kind="group")
+        db_session.add(finance)
+        db_session.flush()
+        db_session.add(RbacUserRole(user_id=grouped.id, role_id=finance.id))
+        db_session.commit()
+
+        with logged_in_client.session_transaction() as sess:
+            sess["selected_country_id"] = country.id
+            sess["selected_entity_type"] = "country"
+            sess["selected_entity_id"] = country.id
+
+        with patch("app.routes.main.dashboard.get_enabled_entity_groups", return_value=["countries"]), \
+             patch("app.routes.main.dashboard.get_allowed_entity_type_codes", return_value=["country"]), \
+             patch("app.routes.main.dashboard.CountryAccessRequest.query") as mock_req_query, \
+             patch("app.routes.main.dashboard.get_country_recent_activities", return_value=[]), \
+             patch("app.routes.main.dashboard.is_data_quality_dashboard_enabled", return_value=False), \
+             patch("app.routes.main.dashboard.AssignmentCompletionService.prefetch") as mock_prefetch, \
+             patch("app.routes.main.dashboard.render_template", return_value="<html>ok</html>") as mock_rt:
+            mock_req_query.filter_by.return_value.options.return_value.order_by.return_value.all.return_value = []
+            mock_prefetch.return_value = MagicMock()
+            mock_prefetch.return_value.metrics_for.return_value = MagicMock(
+                completion_rate=0.0, filled_items=0, total_items=0
+            )
+            resp = logged_in_client.get("/")
+
+        assert resp.status_code == 200
+        kwargs = mock_rt.call_args.kwargs
+        groups = kwargs.get("focal_access_groups") or {}
+        assert groups.get(grouped.id) == ["Finance"]
+        assert plain.id not in groups
+
     def test_legacy_country_session_restored(self, logged_in_client, db_session, app, admin_user):
         country = create_test_country(db_session)
         _grant_entity_permission(db_session, admin_user, "country", country.id)

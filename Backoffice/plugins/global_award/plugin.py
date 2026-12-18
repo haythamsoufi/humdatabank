@@ -14,7 +14,27 @@ from plugins.global_award.constants import (
     EXPLORE_ROLE,
     EXPLORE_TAB_ID,
     PLUGIN_ID,
+    TEMPLATE_NAME,
 )
+
+
+def _owns_template(template_id) -> bool:
+    """True when ``template_id`` is the published Global Award form."""
+    if not template_id:
+        return False
+    try:
+        from app.models import FormTemplate, FormTemplateVersion
+
+        row = (
+            FormTemplate.query.join(
+                FormTemplateVersion, FormTemplateVersion.id == FormTemplate.published_version_id
+            )
+            .filter(FormTemplate.id == int(template_id), FormTemplateVersion.name == TEMPLATE_NAME)
+            .first()
+        )
+    except (TypeError, ValueError):
+        return False
+    return row is not None
 
 
 class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
@@ -114,6 +134,23 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
         if not kind:
             return ""
         return render_template("plugins/global_award/section_kind_badge.html", kind=kind)
+
+    def get_entry_form_assets(self, template_id=None):
+        """The activation split script, only on the Global Award template."""
+        if not _owns_template(template_id):
+            return []
+        from plugins.global_award.routes import ga_static_url
+
+        return [
+            {"kind": "stylesheet", "url": ga_static_url("css/activations.css")},
+            {"kind": "script", "url": ga_static_url("js/activations.js")},
+        ]
+
+    def save_entry_extras(self, assignment_entity_status, form):
+        """Refuse a submit whose activation breakdown does not add up to the overall."""
+        from plugins.global_award.activations import check_posted_form
+
+        return check_posted_form(form)
 
     def get_seed_permissions(self) -> List[SeedPermission]:
         return [

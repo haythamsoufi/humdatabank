@@ -1,0 +1,11 @@
+{# Access-group chips for one focal-point (or FDS) contact. Hidden when the user is in none. #}
+{% set groups = focal_access_groups.get(contact_user_id, []) if focal_access_groups is defined else [] %}
+{% if groups %}
+    <p class="text-xs text-gray-500 mt-1">
+        {% if groups|length == 1 %}
+            {{ _('Access group') }}: {{ groups[0] }}
+        {% else %}
+            {{ _('Access groups') }}: {{ groups|join(', ') }}
+        {% endif %}
+    </p>
+{% endif %}

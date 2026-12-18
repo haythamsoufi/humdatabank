@@ -228,7 +228,7 @@ def test_question_type_follows_the_unit():
     assert question_type_for("People", "Number of people reached") == "number"
     assert question_type_for("Percentage", "Percentage of households") == "percentage"
     assert question_type_for("Percent", "Percent of households with a Food Consumption Score") == "percentage"
-    assert question_type_for("Mean rCSI score", "Mean and median Reduced Coping Strategy Index") == "textarea"
+    assert question_type_for("Mean rCSI score", "Mean and median Reduced Coping Strategy Index") == "number"
 
 
 def test_bank_id_wins_and_wording_must_be_unambiguous():

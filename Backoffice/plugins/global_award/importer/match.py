@@ -56,7 +56,7 @@ def question_type_for(unit: str, label: str) -> str:
     if "percent" in blob:
         return "percentage"
     if "mean" in blob and "median" in blob:
-        return "textarea"
+        return "number"
     return "number"
 
 

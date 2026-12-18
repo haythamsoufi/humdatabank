@@ -261,6 +261,9 @@ addDynamicRow(fieldId, rowLabel, rowData, rowId = null, isAutoLoaded = false) {
             input.className = 'w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mx-auto';
             input.value = '1';
             input.setAttribute('data-column-type', 'tick');
+            if (typeof column === 'object' && column.exclusive_group) {
+                input.setAttribute('data-exclusive-group', column.exclusive_group);
+            }
             input.setAttribute('aria-label', `Tick for ${rowLabel} and ${columnDisplayName}`);
         } else {
             input.type = 'number';

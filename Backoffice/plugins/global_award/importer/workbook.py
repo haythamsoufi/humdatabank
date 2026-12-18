@@ -133,6 +133,30 @@ class LogframeSection:
 
 
 @dataclass
+class GateQuestion:
+    """One qualifying question that applies to a whole section, not to one indicator."""
+
+    code: str
+    text: str
+    measurement_type: str = ""
+    skip_logic: str = ""
+    required: Optional[bool] = True
+
+
+@dataclass
+class SectionGate:
+    """The opening questions for a section, such as Pillar 3 before every O3 indicator.
+
+    ``code`` is the short id used in skip logic (``P3``, ``P1A``). ``section_key`` is
+    where the questions sit on the form.
+    """
+
+    code: str
+    section_key: str
+    questions: List[GateQuestion] = field(default_factory=list)
+
+
+@dataclass
 class ParsedLogframe:
     goal: str
     countries: List[str]
@@ -140,6 +164,7 @@ class ParsedLogframe:
     indicators: List[LogframeIndicator]
     award: Optional[AwardWindow] = None
     timeframe_note: str = ""
+    gates: List[SectionGate] = field(default_factory=list)
 
 
 def clean_text(value: Any) -> str:
@@ -517,6 +542,7 @@ def parse_workbook(workbook) -> ParsedLogframe:
         indicators=indicators,
         award=parse_award_window(workbook),
         timeframe_note=_timeframe_note(rows[:header_index]),
+        gates=_parse_gates(workbook),
     )
 
 
@@ -613,6 +639,80 @@ def _put_section(sections: Dict[str, LogframeSection], outline: _Outline) -> Non
         parent_key=outline.section_parent_key,
         kind=outline.section_kind,
     )
+
+
+# Rows that qualify a whole section. The indicator id is not a logframe code, and the
+# question number is P3-1 / P1A-2 rather than 1, 2, 3.
+_GATE_CODE = re.compile(r"^(P\d+[A-Z]*)-(\d+)$", re.IGNORECASE)
+_GATE_SECTIONS = (
+    ("pillar 3", "P3", "objective-3"),
+    ("pillar 1a", "P1A", "cross-cutting"),
+)
+
+
+def _gate_section(indicator_id: str) -> Optional[tuple]:
+    folded = indicator_id.casefold()
+    for needle, code, section_key in _GATE_SECTIONS:
+        if needle in folded:
+            return code, section_key
+    return None
+
+
+def _parse_gates(workbook) -> List[SectionGate]:
+    """Section-level questions (Pillar 3, Pillar 1A) from the Monitoring Questions sheet."""
+    if QUESTION_SHEET not in getattr(workbook, "sheetnames", []):
+        return []
+    rows = [tuple(row) for row in workbook[QUESTION_SHEET].iter_rows(values_only=True)]
+    located = _question_header(rows)
+    if located is None:
+        return []
+    header_at, index = located
+
+    def cell(row: tuple, name: str) -> str:
+        position = index.get(name)
+        return clean_text(row[position]) if position is not None and position < len(row) else ""
+
+    grouped: Dict[str, SectionGate] = {}
+    for row in rows[header_at + 1 :]:
+        indicator_id = cell(row, "indicator id")
+        number_text = cell(row, "question no.")
+        text = cell(row, "monitoring question")
+        placed = _gate_section(indicator_id)
+        coded = _GATE_CODE.match(number_text)
+        if placed is None or coded is None or not text:
+            continue
+        code, section_key = placed
+        gate = grouped.get(code)
+        if gate is None:
+            gate = SectionGate(code=code, section_key=section_key)
+            grouped[code] = gate
+        required_text = cell(row, "required/optional").casefold()
+        if required_text.startswith("required"):
+            required: Optional[bool] = True
+        elif required_text.startswith("optional"):
+            required = False
+        else:
+            required = None
+        skip = cell(row, "skip logic or condition")
+        gate.questions.append(
+            GateQuestion(
+                code=number_text.upper(),
+                text=text,
+                measurement_type=cell(row, "type of measurement"),
+                skip_logic="" if skip.casefold() in {"none", "n/a", "not applicable"} else skip,
+                required=required,
+            )
+        )
+    return list(grouped.values())
+
+
+def _question_header(rows: List[tuple]) -> Optional[tuple]:
+    for index, row in enumerate(rows[:10]):
+        labels = {_header_key(cell) for cell in row}
+        if "indicator id" in labels and "monitoring question" in labels:
+            columns = {_header_key(cell): position for position, cell in enumerate(row) if _header_key(cell)}
+            return index, columns
+    return None
 
 
 def _parse_questions(workbook) -> Dict[str, List[MonitoringQuestion]]:

@@ -22,6 +22,23 @@ from app.models.enums import FormTemplateVersionStatusValue
 from app.services.indicators.bank_service import indicator_bank_supports_disaggregation
 from app.utils.common.datetime_helpers import utcnow
 
+from plugins.global_award.activations import (
+    GATE_KEY,
+    GATE_LABEL,
+    LIST_SECTION_KEY,
+    LIST_SECTION_NAME,
+    NAME_KEY,
+    NAME_LABEL,
+    STORE_KEY,
+    STORE_LABEL,
+    STYLE_GATE,
+    STYLE_NAME,
+    STYLE_REPEAT,
+    STYLE_STORE,
+    STYLE_SUM,
+    activation_check_for,
+    entry_style_for,
+)
 from plugins.global_award.constants import (
     FUND,
     PLUGIN_ID,
@@ -31,11 +48,14 @@ from plugins.global_award.constants import (
     is_analysis_level,
 )
 from plugins.global_award.entry_forms import (
+    SharedOpening,
     build_entry,
+    condition_for_rule,
+    criteria_from_disaggregation,
     indicator_value_question,
-    parse_skip_logic,
+    parse_skip_clauses,
     question_item_type,
-    skip_condition,
+    shared_openings,
 )
 from plugins.global_award.importer.countries import CountryIndex, CountryRef
 from plugins.global_award.importer.societies import pick_national_society
@@ -213,9 +233,20 @@ def _apply(parsed: ParsedLogframe) -> Dict[str, Any]:
         row.id: row.name for row in FormSection.query.filter_by(version_id=version.id).all()
     }
     sections = _upsert_sections(template, version, parsed, changes)
+    pillar3 = _upsert_pillar3(template, version, parsed, sections, changes)
     linked, questions = _upsert_items(
-        template, version, parsed, sections, bank, countries, changes, section_names_before
+        template,
+        version,
+        parsed,
+        sections,
+        bank,
+        countries,
+        changes,
+        section_names_before,
+        gates=pillar3,
     )
+    _bind_pillar3(parsed, sections, pillar3)
+    _upsert_activations(template, version, parsed, sections, changes)
     _archive_removed(version, parsed, changes)
     projects, unmatched = _upsert_projects(parsed, countries, changes)
     cycles = official_cycles()
@@ -438,8 +469,13 @@ def _plan_questions(indicator: LogframeIndicator) -> List[dict]:
     ]
 
 
-def _item_keys(indicator: LogframeIndicator) -> set:
-    return {step["key"] for step in _plan_questions(indicator)}
+def _item_keys(indicator: LogframeIndicator, openings: Optional[Dict[str, SharedOpening]] = None) -> set:
+    opening = (openings or {}).get(indicator.key)
+    steps = _plan_questions(indicator)
+    # A later indicator drops the opening its section already asked.
+    if opening is not None and indicator.key != opening.lead_key:
+        steps = [step for step in steps if step["question"].number > opening.length]
+    return {step["key"] for step in steps}
 
 
 def _definition(indicator: LogframeIndicator, question=None, total: int = 1) -> str:
@@ -462,7 +498,10 @@ def _definition(indicator: LogframeIndicator, question=None, total: int = 1) -> 
     if indicator.definition:
         parts.append(indicator.definition)
     disaggregation = (question.disaggregation if question is not None else "") or indicator.disaggregation
-    if disaggregation:
+    criteria = criteria_from_disaggregation(disaggregation)
+    if criteria:
+        parts.append("Rows: " + ", ".join(name for name, _detail in criteria))
+    elif disaggregation:
         parts.append(f"Disaggregation: {disaggregation}")
     if indicator.frequency:
         parts.append(f"Frequency: {indicator.frequency}")
@@ -484,6 +523,26 @@ def _description(indicator: LogframeIndicator, question, total: int) -> str:
     if total > 1:
         text += f"\nQuestion {question.number} of {total}"
     return text
+
+
+def _shared_description(opening: SharedOpening) -> str:
+    """Every indicator that uses the one shared answer, shown under that question."""
+    return "\n".join(f"{member.display_code} · {_item_label(member)}" for member in opening.members)
+
+
+def _shared_definition(opening: SharedOpening, question) -> str:
+    parts = [
+        "Asked once. The questions for each indicator below appear when this answer says to ask them.",
+        "\n".join(f"{member.display_code} · {_item_label(member)}" for member in opening.members),
+    ]
+    unit = (question.unit or "").strip()
+    if unit and unit.casefold() != "not applicable":
+        parts.append(f"Unit: {unit}")
+    if question.skip_logic:
+        parts.append(f"Ask only when: {question.skip_logic}")
+    if opening.country_names:
+        parts.append("Applies to: " + ", ".join(opening.country_names))
+    return "\n\n".join(parts)
 
 
 def _marc_block(
@@ -573,11 +632,54 @@ def _skip_label(item: FormItem) -> str:
 
 def _with_question_condition(iso3: List[str], condition: Optional[dict]) -> str:
     """Country relevance, plus a condition on an earlier question when there is one."""
+    return _with_question_conditions(iso3, [condition] if condition else [])
+
+
+def _with_question_conditions(iso3: List[str], conditions: List[dict]) -> str:
+    """Country relevance, plus every question condition that could be expressed."""
     base = relevance_for_countries(iso3)
-    if condition is None:
+    extra = [condition for condition in conditions if condition]
+    if not extra:
         return base
     rule = json.loads(base)
-    return json.dumps({"logic": "AND", "conditions": list(rule["conditions"]) + [condition]})
+    return json.dumps({"logic": "AND", "conditions": list(rule["conditions"]) + extra})
+
+
+def _skip_conditions(skip_logic: str, built: Dict[int, FormItem], item: FormItem, gates: Dict[str, FormItem]):
+    """Conditions the form can test, and whether any clause could not be expressed.
+
+    ``question 1`` refers to another question of the same indicator. ``P3-1`` refers to
+    a section gate. A clause that names the item itself is ignored.
+    """
+    conditions = []
+    unresolved = False
+    for clause in parse_skip_clauses(skip_logic):
+        ref = clause["question"]
+        if ref.isdigit():
+            target = built.get(int(ref))
+        else:
+            target = gates.get(ref.casefold())
+        if target is None or target is item:
+            unresolved = True
+            continue
+        target_type = "matrix" if target.item_type == "matrix" else (target.item_type or "")
+        condition = condition_for_rule(clause, target_type, target.id)
+        if condition is None:
+            unresolved = True
+            continue
+        conditions.append(condition)
+    return conditions, unresolved
+
+
+def _and_existing(relevance: Optional[str], condition: dict) -> str:
+    """``relevance`` with one more condition, joined by AND."""
+    try:
+        rule = json.loads(relevance or "{}")
+    except (TypeError, ValueError):
+        rule = {}
+    conditions = [item for item in rule.get("conditions") or [] if isinstance(item, dict)]
+    conditions.append(condition)
+    return json.dumps({"logic": "AND", "conditions": conditions})
 
 
 def _upsert_items(
@@ -589,6 +691,7 @@ def _upsert_items(
     countries: CountryIndex,
     changes: _Changes,
     section_names_before: Dict[int, str],
+    gates: Optional[Dict[str, FormItem]] = None,
 ):
     from app.models.item_types import bank_link_compatible, canonical_field_type
 
@@ -628,17 +731,41 @@ def _upsert_items(
     questions: List[dict] = []
     section_names_after = {section.id: section.name for section in sections.values()}
     no_link = IndicatorMatch(None, "none", "", "")
+    openings = shared_openings([indicator for indicator, _match in decisions])
+    seen_openings = set()
+    for opening in openings.values():
+        if id(opening) in seen_openings:
+            continue
+        seen_openings.add(id(opening))
+        iso_codes: List[str] = []
+        names: List[str] = []
+        for member in opening.members:
+            for code in _iso3_for(member, countries):
+                if code not in iso_codes:
+                    iso_codes.append(code)
+            for name in member.targets:
+                if name not in names:
+                    names.append(name)
+        opening.iso3 = iso_codes
+        opening.country_names = names
+    # lead indicator key -> question number -> the one shared item
+    shared_items: Dict[str, Dict[int, FormItem]] = {}
     order = 0
     for indicator, match in decisions:
         section = sections[indicator.section_key]
         bank_row = bank_rows.get(match.bank_id) if match.linked else None
         if match.linked and bank_row is None:
             match = IndicatorMatch(None, "none", "", match.note or "Indicator bank row could not be loaded.")
-        iso3 = _iso3_for(indicator, countries)
+        own_iso3 = _iso3_for(indicator, countries)
+        opening = openings.get(indicator.key)
         plan = _plan_questions(indicator)
+        if opening is not None and indicator.key != opening.lead_key:
+            plan = [step for step in plan if step["question"].number > opening.length]
         built: Dict[int, FormItem] = {}
         for step in plan:
             question = step["question"]
+            shared = opening is not None and question.number <= opening.length
+            iso3 = opening.iso3 if shared else own_iso3
             order += 1
             entry = build_entry(indicator, question)
             fallback_type = question_type_for(question.unit or indicator.unit, question.text)
@@ -684,10 +811,26 @@ def _upsert_items(
                     config.pop(stale, None)
             config["allowed_disaggregation_options"] = disaggregation
             config["is_required"] = bool(question.required)
-            config["marc"] = _marc_block(indicator, item_match, iso3, entry, step)
+            block = _marc_block(indicator, item_match, iso3, entry, step)
+            if shared:
+                block["country_iso3"] = iso3
+                block["countries"] = list(opening.country_names)
+                block["shared_with"] = list(opening.codes)
+            check = activation_check_for(indicator.section_key, entry, question_type)
+            style = entry_style_for(check)
+            if style:
+                config["entry_style"] = style
+                block["activation_check"] = check
+            elif config.get("entry_style") in (STYLE_SUM, STYLE_REPEAT):
+                config.pop("entry_style", None)
+            config["marc"] = block
             label = _question_label(indicator, question)
-            definition = _definition(indicator, question, step["total"])
-            description = _description(indicator, question, step["total"])
+            if shared:
+                definition = _shared_definition(opening, question)
+                description = _shared_description(opening)
+            else:
+                definition = _definition(indicator, question, step["total"])
+                description = _description(indicator, question, step["total"])
             if item is None:
                 item = FormItem(
                     template_id=template.id,
@@ -750,17 +893,21 @@ def _upsert_items(
                 })
         # Question-to-question conditions need the ids of the items just built.
         db.session.flush()
+        if opening is not None and indicator.key == opening.lead_key:
+            shared_items[opening.lead_key] = {
+                number: item for number, item in built.items() if number <= opening.length
+            }
+        elif opening is not None:
+            for number, item in shared_items[opening.lead_key].items():
+                built[number] = item
         for step in plan:
             question = step["question"]
             item = built[question.number]
-            condition = None
-            rule = parse_skip_logic(question.skip_logic)
-            target = built.get(int(rule["question"])) if rule else None
-            if target is not None and target is not item:
-                target_type = "matrix" if target.item_type == "matrix" else target.item_type
-                condition = skip_condition(question.skip_logic, target_type, target.id)
-            item.relevance_condition = _with_question_condition(iso3, condition)
-            if question.skip_logic and condition is None:
+            shared = opening is not None and question.number <= opening.length
+            step_iso3 = opening.iso3 if shared else own_iso3
+            conditions, unresolved = _skip_conditions(question.skip_logic, built, item, gates or {})
+            item.relevance_condition = _with_question_conditions(step_iso3, conditions)
+            if question.skip_logic and unresolved:
                 # A rule the form cannot test must not make the question mandatory.
                 config = dict(item.config)
                 config["is_required"] = False
@@ -771,7 +918,7 @@ def _upsert_items(
                 step.get("before"),
                 after,
                 label=item.label,
-                kpi=indicator.display_code,
+                kpi=" · ".join(opening.codes) if shared else indicator.display_code,
                 insert_value=f"{after['Type']} · {after['Section']}",
             )
     _apply_section_relevance(sections, parsed, countries)
@@ -803,19 +950,300 @@ def _apply_section_relevance(sections, parsed: ParsedLogframe, countries: Countr
         section.relevance_condition = relevance_for_countries(codes_by_section.get(key, []))
 
 
+def _by_marc_key(rows, key: str):
+    found = None
+    for row in rows:
+        if _marc(row.config).get("key") == key:
+            found = row
+            if not getattr(row, "archived", False):
+                return row
+    return found
+
+
+P3_GATE_KEY = "id:objective-3:pillar3-gate"
+P3_NAME_KEY = "id:objective-3:pillar3-name"
+P3_GATE_LABEL = (
+    "During this quarter, did the National Society implement any award-funded activities "
+    "under a Pillar 3 activation (rapid response to acute shocks within complex emergencies)?"
+)
+P3_NAME_LABEL = "Please indicate the name of the Pillar 3 activation."
+
+
+def _gate_text(parsed: ParsedLogframe, gate_code: str, question_code: str, fallback: str) -> str:
+    """The monitoring-question wording for a section gate, or ``fallback``."""
+    for gate in parsed.gates:
+        if gate.code != gate_code:
+            continue
+        for question in gate.questions:
+            if question.code.casefold() == question_code.casefold() and question.text:
+                return question.text
+    return fallback
+
+
+def _upsert_pillar3(template, version, parsed: ParsedLogframe, sections, changes: _Changes) -> Dict[str, FormItem]:
+    """The Pillar 3 yes/no and activation name at the top of section 3.
+
+    Answering yes reveals the name and every later question in the section. The
+    questions are the Monitoring Questions rows for "Pillar 3 (all O3 indicators)".
+    """
+    if not any(gate.code == "P3" for gate in parsed.gates):
+        return {}
+    parent = sections.get("objective-3")
+    if parent is None:
+        return {}
+    items = FormItem.query.filter_by(version_id=version.id).all()
+    gate_label = _gate_text(parsed, "P3", "P3-1", P3_GATE_LABEL)
+    name_label = _gate_text(parsed, "P3", "P3-2", P3_NAME_LABEL)
+    gate = _by_marc_key(items, P3_GATE_KEY)
+    gate_config = {
+        **_BASE_CONFIG,
+        "is_required": True,
+        "show_hint": True,
+        "hint_style": "info",
+        "hint_text": (
+            "Answer no to leave the rest of this section blank. Answer yes to name the "
+            "Pillar 3 activation and answer the questions that follow."
+        ),
+        "marc": {"key": P3_GATE_KEY, "section": "objective-3", "code": "P3-1"},
+    }
+    if gate is None:
+        gate = FormItem(
+            template_id=template.id,
+            section_id=parent.id,
+            version_id=version.id,
+            label=gate_label,
+            order=0.1,
+            item_type="yesno",
+            config=gate_config,
+        )
+        db.session.add(gate)
+        changes.tally["items"]["new"] += 1
+    else:
+        gate.section_id = parent.id
+        gate.label = gate_label
+        gate.order = 0.1
+        gate.archived = False
+        gate.item_type = "yesno"
+        gate.type = None
+        gate.config = gate_config
+    name = _by_marc_key(items, P3_NAME_KEY)
+    name_config = {
+        **_BASE_CONFIG,
+        "is_required": True,
+        "marc": {"key": P3_NAME_KEY, "section": "objective-3", "code": "P3-2"},
+    }
+    if name is None:
+        name = FormItem(
+            template_id=template.id,
+            section_id=parent.id,
+            version_id=version.id,
+            label=name_label,
+            order=0.2,
+            item_type="text",
+            config=name_config,
+        )
+        db.session.add(name)
+        changes.tally["items"]["new"] += 1
+    else:
+        name.section_id = parent.id
+        name.label = name_label
+        name.order = 0.2
+        name.archived = False
+        name.item_type = "text"
+        name.type = None
+        name.config = name_config
+    db.session.flush()
+    return {"p3-1": gate, "p3-2": name}
+
+
+def _bind_pillar3(parsed: ParsedLogframe, sections, gates: Dict[str, FormItem]) -> None:
+    """Country relevance for the gate, and hide the rest of section 3 until the answer is yes."""
+    gate = gates.get("p3-1")
+    name = gates.get("p3-2")
+    parent = sections.get("objective-3")
+    if gate is None or parent is None:
+        return
+    country_rule = parent.relevance_condition or relevance_for_countries([])
+    gate.relevance_condition = country_rule
+    if name is not None:
+        name.relevance_condition = _and_existing(
+            country_rule, {"item_id": str(gate.id), "condition_type": "is_yes", "value": ""}
+        )
+    yes = {"item_id": str(gate.id), "condition_type": "is_yes", "value": ""}
+    for section in sections.values():
+        if section.parent_section_id == parent.id:
+            section.relevance_condition = _and_existing(section.relevance_condition, yes)
+
+
+def _upsert_activations(template, version, parsed: ParsedLogframe, sections: Dict[str, FormSection], changes: _Changes) -> None:
+    """Yes/no, the activation list, and the hidden breakdown store at the top of Cross-cutting."""
+    parent = sections.get("cross-cutting")
+    if parent is None:
+        return
+    gate_label = _gate_text(parsed, "P1A", "P1A-1", GATE_LABEL)
+    name_label = _gate_text(parsed, "P1A", "P1A-2", NAME_LABEL)
+    items = FormItem.query.filter_by(version_id=version.id).all()
+    section_rows = FormSection.query.filter_by(version_id=version.id).all()
+    country_rule = parent.relevance_condition or relevance_for_countries([])
+
+    gate = _by_marc_key(items, GATE_KEY)
+    gate_config = {
+        **_BASE_CONFIG,
+        "is_required": True,
+        "entry_style": STYLE_GATE,
+        "show_hint": True,
+        "hint_style": "info",
+        "hint_text": (
+            "Answer no to keep one entry per indicator. Answer yes to name each Pillar 1A "
+            "activation. Each cross-cutting indicator is then entered as an overall, for "
+            "non-activation activities, and once for each activation. Counts must add up to the overall."
+        ),
+        "marc": {"key": GATE_KEY, "section": "cross-cutting", "code": ""},
+    }
+    if gate is None:
+        gate = FormItem(
+            template_id=template.id,
+            section_id=parent.id,
+            version_id=version.id,
+            label=gate_label,
+            order=0.1,
+            item_type="yesno",
+            config=gate_config,
+        )
+        db.session.add(gate)
+        changes.tally["items"]["new"] += 1
+    else:
+        gate.section_id = parent.id
+        gate.label = gate_label
+        gate.order = 0.1
+        gate.archived = False
+        gate.item_type = "yesno"
+        gate.type = None
+        gate.config = gate_config
+    gate.relevance_condition = country_rule
+    db.session.flush()
+
+    list_rule = json.loads(country_rule)
+    list_rule["logic"] = "AND"
+    list_rule["conditions"] = list(list_rule.get("conditions") or []) + [
+        {"item_id": str(gate.id), "condition_type": "is_yes", "value": ""}
+    ]
+    list_relevance = json.dumps(list_rule)
+
+    section = _by_marc_key(section_rows, LIST_SECTION_KEY)
+    section_config = {
+        "marc": {"key": LIST_SECTION_KEY, "parent": "cross-cutting", "kind": "activations"},
+        "entry_render": "activation-list",
+        "entry_key": "activation-list",
+        "hide_section_header": True,
+    }
+    if section is None:
+        section = FormSection(
+            template_id=template.id,
+            version_id=version.id,
+            name=LIST_SECTION_NAME,
+            order=float(parent.order) + 0.5,
+            section_type="repeat",
+            parent_section_id=parent.id,
+            config=section_config,
+        )
+        db.session.add(section)
+        changes.tally["sections"]["new"] += 1
+    else:
+        section.name = LIST_SECTION_NAME
+        section.order = float(parent.order) + 0.5
+        section.archived = False
+        section.section_type = "repeat"
+        section.parent_section_id = parent.id
+        section.config = section_config
+    section.relevance_condition = list_relevance
+    db.session.flush()
+
+    name = _by_marc_key(items, NAME_KEY)
+    name_config = {
+        **_BASE_CONFIG,
+        "is_required": False,
+        "entry_style": STYLE_NAME,
+        "show_hint": True,
+        "hint_style": "info",
+        "hint_text": (
+            "Add one entry for each Pillar 1A activation. The indicators below then show an overall "
+            "table, a table for non-activation activities, and a table for each name."
+        ),
+        "marc": {"key": NAME_KEY, "section": LIST_SECTION_KEY, "code": ""},
+    }
+    if name is None:
+        name = FormItem(
+            template_id=template.id,
+            section_id=section.id,
+            version_id=version.id,
+            label=name_label,
+            order=1,
+            item_type="text",
+            config=name_config,
+        )
+        db.session.add(name)
+        changes.tally["items"]["new"] += 1
+    else:
+        name.section_id = section.id
+        name.label = name_label
+        name.order = 1
+        name.archived = False
+        name.item_type = "text"
+        name.type = None
+        name.config = name_config
+    name.relevance_condition = country_rule
+
+    store = _by_marc_key(items, STORE_KEY)
+    store_config = {
+        **_BASE_CONFIG,
+        "is_required": False,
+        "exclude_from_completion_rate": True,
+        "entry_style": STYLE_STORE,
+        "marc": {"key": STORE_KEY, "section": "cross-cutting", "code": ""},
+    }
+    if store is None:
+        store = FormItem(
+            template_id=template.id,
+            section_id=parent.id,
+            version_id=version.id,
+            label=STORE_LABEL,
+            order=0.2,
+            item_type="textarea",
+            config=store_config,
+        )
+        db.session.add(store)
+        changes.tally["items"]["new"] += 1
+    else:
+        store.section_id = parent.id
+        store.label = STORE_LABEL
+        store.order = 0.2
+        store.archived = False
+        store.item_type = "textarea"
+        store.type = None
+        store.config = store_config
+    store.relevance_condition = country_rule
+    db.session.flush()
+
+
 def _archive_removed(version, parsed: ParsedLogframe, changes: _Changes) -> None:
+    openings = shared_openings(parsed.indicators)
     entry_keys = {
         key
         for indicator in parsed.indicators
         if not is_analysis_level(indicator.display_code)
-        for key in _item_keys(indicator)
+        for key in _item_keys(indicator, openings)
     }
+    entry_keys.update({GATE_KEY, NAME_KEY, STORE_KEY})
+    if any(gate.code == "P3" for gate in parsed.gates):
+        entry_keys.update({P3_GATE_KEY, P3_NAME_KEY})
     analysis_keys = {
         indicator.key
         for indicator in parsed.indicators
         if is_analysis_level(indicator.display_code)
     }
     section_keys = {section.key for section in parsed.sections}
+    section_keys.add(LIST_SECTION_KEY)
     for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
         key = _marc(item.config).get("key")
         if not key or key in entry_keys:

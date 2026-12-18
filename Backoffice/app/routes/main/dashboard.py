@@ -250,6 +250,7 @@ def dashboard():
     # NEW: Initialize focal points lists
     ns_focal_points = []
     org_focal_points = []
+    focal_access_groups = {}
 
     current_app.logger.debug(f"User {current_user.email} accessed dashboard.")
     current_app.logger.debug(f"User has {len(user_entities)} entities assigned")
@@ -930,9 +931,26 @@ def dashboard():
                     if is_org_email(fp.email) and fp.id not in admin_role_user_ids
                 ]
                 current_app.logger.debug(f"Found {len(ns_focal_points)} NS focal points and {len(org_focal_points)} organization focal points for {selected_country.name}.")
+                try:
+                    from app.utils.organization.dashboard_focal_points import (
+                        access_group_names_by_user_id,
+                    )
+
+                    focal_user_ids = [fp.id for fp in ns_focal_points]
+                    focal_user_ids.extend(fp.id for fp in org_focal_points)
+                    fds_user = getattr(selected_country, "fds_member_user", None)
+                    if fds_user is not None and getattr(fds_user, "id", None):
+                        focal_user_ids.append(fds_user.id)
+                    focal_access_groups = access_group_names_by_user_id(focal_user_ids)
+                except Exception as group_err:
+                    current_app.logger.warning(
+                        "Failed to load focal-point access groups: %s", group_err, exc_info=True
+                    )
+                    focal_access_groups = {}
             else:
                 ns_focal_points = []
                 org_focal_points = []
+                focal_access_groups = {}
 
             # NEW: Fetch templates available for self-reporting for the selected country
             self_report_templates = FormTemplate.query.join(
@@ -1023,6 +1041,7 @@ def dashboard():
                        current_date=current_date,
                        ns_focal_points=ns_focal_points,
                        org_focal_points=org_focal_points,
+                       focal_access_groups=focal_access_groups,
                        self_report_templates=self_report_templates,
                        delete_form=delete_form,
                        reopen_form=reopen_form,

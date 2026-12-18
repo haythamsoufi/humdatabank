@@ -25,7 +25,7 @@ from app.services.projects.service import cycle_phase, cycle_selected_by_default
 from app.utils.common.datetime_helpers import utcnow
 
 from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME, is_analysis_level
-from plugins.global_award.entry_forms import is_ratio_entry, reported_total
+from plugins.global_award.entry_forms import is_ratio_entry, is_score_entry, reported_total
 from plugins.global_award.importer.schedule import AWARD_END, AWARD_START, WAIVED_PERIOD_NOTE, official_cycles
 
 DONE_STATUSES = frozenset({"submitted", "approved"})
@@ -441,7 +441,7 @@ def _load_answers(
     no_value_ids: Optional[set] = None,
 ) -> Dict[tuple, dict]:
     """One answer per (report, item). A matrix item keeps its cells in ``disagg_data``, so a
-    monthly matrix is read back as its Actual total and any other matrix as reported-or-not."""
+    monthly matrix is read back as its month total and any other matrix as reported-or-not."""
     if not aes_ids or not item_ids:
         return {}
     matrix_entries = matrix_entries or {}
@@ -728,6 +728,8 @@ def _format_figure(value: Any, row: dict) -> str:
         return "—"
     if row.get("ratio"):
         return f"{value * 100:.1f}".rstrip("0").rstrip(".") + "%"
+    if row.get("score"):
+        return f"{float(value):.2f}".rstrip("0").rstrip(".")
     return _format_int(value)
 
 
@@ -827,8 +829,8 @@ def _progress_charts(
 ) -> List[dict]:
     rows = []
     for item in items:
-        # Shares sit on a different scale from the counts this chart adds up.
-        if is_ratio_entry(item.get("entry")):
+        # Shares and scores sit on a different scale from the counts this chart adds up.
+        if is_ratio_entry(item.get("entry")) or is_score_entry(item.get("entry")):
             continue
         in_scope = [code for code in item["iso3"] if not selected_iso3 or code in selected_iso3]
         if selected_iso3 and not in_scope:
@@ -948,10 +950,11 @@ def _indicator_summaries(
             for iso3 in (in_scope or item["iso3"])
         ]
         numbers = [number for number in numbers if number is not None]
-        # A share (households with acceptable FCS) is averaged across countries; adding
-        # percentages up would mean nothing.
+        # A share (households with acceptable FCS) and a score (the rCSI median) are
+        # averaged across countries; adding them up would mean nothing.
         ratio = is_ratio_entry(item.get("entry"))
-        combine = (lambda values: sum(values) / len(values)) if ratio else sum
+        score = is_score_entry(item.get("entry"))
+        combine = (lambda values: sum(values) / len(values)) if ratio or score else sum
         if numbers:
             target_sum = combine(numbers)
         actuals = latest_by_item.get(item["id"], {})
@@ -959,6 +962,7 @@ def _indicator_summaries(
         summaries.append(
             {
                 "ratio": ratio,
+                "score": score,
                 "id": item["id"],
                 "code": item["code"],
                 "label": item["label"],

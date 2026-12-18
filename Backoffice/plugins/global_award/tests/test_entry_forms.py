@@ -9,18 +9,26 @@ from app.utils.forms.matrix_column_total import column_total_violations
 from plugins.global_award.entry_forms import (
     FIVE_POINT_ROWS,
     KIND_FIVE_POINT,
+    KIND_MEAN_MEDIAN,
     KIND_MONTHLY,
     KIND_SURVEY_CATEGORY,
+    KIND_YES_NO_CHOICE,
     build_entry,
+    condition_for_rule,
+    criteria_from_disaggregation,
     entry_kind,
     is_ratio_entry,
+    is_score_entry,
     indicator_value_question,
     month_rule,
+    parse_skip_clauses,
     parse_skip_logic,
     question_item_type,
     reported_total,
+    shared_openings,
     skip_condition,
 )
+from plugins.global_award.importer.apply import _item_keys
 from plugins.global_award.importer.workbook import MonitoringQuestion, parse_workbook
 
 pytestmark = pytest.mark.unit
@@ -45,7 +53,7 @@ def _q(number=1, measurement_type="Number", disaggregation="None", unit="People"
     )
 
 
-def test_sex_and_month_question_gets_three_months_of_planned_and_actual_by_sex():
+def test_sex_and_month_question_gets_three_month_columns_by_sex():
     entry = build_entry(
         _Indicator(aggregation_rule="Sum of months"), _q(disaggregation="Sex (male/female); month")
     )
@@ -53,16 +61,12 @@ def test_sex_and_month_question_gets_three_months_of_planned_and_actual_by_sex()
     assert entry["kind"] == KIND_MONTHLY
     config = entry["matrix_config"]
     assert [row["text"] for row in config["rows"]] == ["Male", "Female", "Unknown"]
-    assert [column["name"] for column in config["columns"]] == [
-        "m1_planned", "m1_actual", "m2_planned", "m2_actual", "m3_planned", "m3_actual",
+    assert [column["name"] for column in config["columns"]] == ["m1_actual", "m2_actual", "m3_actual"]
+    # The column header is the cycle's calendar month. No group, so there is no Planned/Actual row.
+    assert [column["name_translations"]["en"] for column in config["columns"]] == [
+        "[assignment_month_1]", "[assignment_month_2]", "[assignment_month_3]",
     ]
-    assert [column["name_translations"]["en"] for column in config["columns"]] == ["Planned", "Actual"] * 3
-    # The group headers are the cycle's calendar months, resolved by core per assignment.
-    assert [column["group"] for column in config["columns"]] == [
-        "[assignment_month_1]", "[assignment_month_1]",
-        "[assignment_month_2]", "[assignment_month_2]",
-        "[assignment_month_3]", "[assignment_month_3]",
-    ]
+    assert all("group" not in column for column in config["columns"])
     assert {column["type"] for column in config["columns"]} == {"number_whole"}
     assert config["show_row_totals"] is False
     assert config["show_column_totals"] is True
@@ -92,9 +96,10 @@ def test_monthly_headers_resolve_to_the_calendar_months_of_the_cycle():
         replace_fn=lambda text: VariableResolutionService.replace_variables_in_text(text, resolved, {}),
     )
 
-    assert [c["group"] for c in columns[::2]] == ["Oct 2026", "Nov 2026", "Dec 2026"]
+    assert [c["name_translations"]["en"] for c in columns] == ["Oct 2026", "Nov 2026", "Dec 2026"]
     # Saved cell keys are built from the column codes, which never change.
     assert [c["name"] for c in columns] == [c["name"] for c in config["columns"]]
+    assert all("group" not in c for c in columns)
 
 
 def test_month_only_question_has_a_single_total_row():
@@ -180,6 +185,86 @@ def test_survey_categories_follow_the_itt_order_without_duplicates():
     assert [row["text"] for row in config["rows"]] == ["Acceptable", "Borderline", "Poor", "Total surveyed"]
 
 
+def test_a_mean_and_median_question_is_two_score_fields_and_the_median_is_the_result():
+    question = _q(3, measurement_type="Number", unit="rCSI score (mean and median)")
+    question.text = "What were the mean and median rCSI scores?"
+    entry = build_entry(_Indicator(code="CC-FOOD-03", unit="Median rCSI score"), question)
+    assert entry["kind"] == KIND_MEAN_MEDIAN
+    assert [column["name"] for column in entry["matrix_config"]["columns"]] == ["mean", "median"]
+    assert [column["name_translations"]["en"] for column in entry["matrix_config"]["columns"]] == ["Mean", "Median"]
+    assert is_score_entry(entry)
+    assert not is_ratio_entry(entry)
+    data = {"rCSI_mean": "8.4", "rCSI_median": "7.5"}
+    assert reported_total(data, entry) == 7.5
+    assert reported_total({"rCSI_mean": "8.4"}, entry) is None
+    # A text question that merely mentions both words stays a text question.
+    assert entry_kind(_Indicator(), _q(1, measurement_type="Text", unit="rCSI score (mean and median)")) is None
+
+
+def test_criteria_rows_come_from_the_disaggregation_column_and_the_label_stays_the_question():
+    question = _q(1, measurement_type="Yes/No", disaggregation=(
+        "Scalable: Is the National Society able to increase the scope? "
+        "Timely: Is the National Society able to deliver quickly? "
+        "Accountable: Does the National Society have mechanisms in place?"
+    ))
+    question.text = (
+        "As of the end of this quarter, is the National Society able to deliver "
+        "scalable, timely and accountable cash and voucher assistance?"
+    )
+    entry = build_entry(_Indicator(code="CC-CVA-01", unit="National Societies"), question)
+    rows = entry["matrix_config"]["rows"]
+    assert [row["text"] for row in rows] == ["Scalable", "Timely", "Accountable"]
+    assert rows[1]["name_translations"]["en"].startswith("Timely: Is the National Society able to deliver")
+    yes = {"Scalable_yes": 1, "Timely_yes": 1, "Accountable_yes": 1}
+    assert reported_total(yes, entry) == 1.0
+    # A sex/month split is not a list of criteria.
+    assert criteria_from_disaggregation("Sex (male/female); month") == []
+    # A blank measure does not make a labelled disaggregation a yes/no table.
+    labelled = _q(1, measurement_type="", disaggregation="Sex: Male, Female Age: 0-17, 18+")
+    assert entry_kind(_Indicator(code="X-1"), labelled) is None
+
+
+def test_skip_logic_can_name_a_section_gate_and_an_earlier_question():
+    assert parse_skip_clauses("If P3-1 = Yes; if question 1 = Yes") == [
+        {"question": "P3-1", "operator": "=", "value": "Yes"},
+        {"question": "1", "operator": "=", "value": "Yes"},
+    ]
+    assert parse_skip_clauses("If question 1 > 0") == [
+        {"question": "1", "operator": ">", "value": "0"},
+    ]
+    assert condition_for_rule({"question": "P3-1", "operator": "=", "value": "Yes"}, "yesno", 9) == {
+        "item_id": "9", "condition_type": "is_yes", "value": "",
+    }
+
+
+def test_cash_criteria_is_one_tick_per_row_and_yes_only_when_every_row_is_yes():
+    question = _q(1, measurement_type="Yes/No", unit="National Societies")
+    question.text = (
+        "As of the end of this quarter, does the National Society meet the documented "
+        "criteria for delivering scalable, timely and accountable cash and voucher assistance?"
+    )
+    entry = build_entry(_Indicator(code="CC-CVA-01", unit="National Societies"), question)
+    assert entry["kind"] == KIND_YES_NO_CHOICE
+    columns = entry["matrix_config"]["columns"]
+    assert [column["name"] for column in columns] == ["yes", "no"]
+    assert [column["name_translations"]["en"] for column in columns] == ["Yes", "No"]
+    assert {column["type"] for column in columns} == {"tick"}
+    assert {column["exclusive_group"] for column in columns} == {"yes_no"}
+    assert [row["text"] for row in entry["matrix_config"]["rows"]] == ["Scalable", "Timely", "Accountable"]
+    assert not is_ratio_entry(entry)
+    assert not is_score_entry(entry)
+    yes = {"Scalable_yes": 1, "Scalable_no": 0, "Timely_yes": 1, "Timely_no": 0, "Accountable_yes": 1, "Accountable_no": 0}
+    assert reported_total(yes, entry) == 1.0
+    mixed = dict(yes, Accountable_yes=0, Accountable_no=1)
+    assert reported_total(mixed, entry) == 0.0
+    # A blank row is not yet a no, and both ticks on one row is not an answer.
+    assert reported_total({"Scalable_yes": 1, "Timely_yes": 1}, entry) is None
+    assert reported_total(dict(yes, Scalable_no=1), entry) is None
+    # Another yes/no question stays a single yes/no.
+    assert entry_kind(_Indicator(code="CC-CVA-03"), _q(1, measurement_type="Yes/No")) is None
+    assert entry_kind(_Indicator(code="CC-CVA-01"), _q(1, measurement_type="Number")) is None
+
+
 def test_survey_categories_apply_only_to_the_listed_code_and_a_percentage_or_untyped_question():
     assert entry_kind(_Indicator(code="CC-FOOD-02"), _q(1, measurement_type="Yes/No")) is None
     assert entry_kind(_Indicator(code="CC-FOOD-03"), _q(1, measurement_type="Percentage")) is None
@@ -234,7 +319,7 @@ def test_item_type_follows_the_type_of_measurement():
     assert question_item_type(_q(measurement_type="Number")) == "number"
     assert question_item_type(_q(measurement_type="Currency USD")) == "number"
     assert question_item_type(_q(measurement_type="Text")) == "textarea"
-    assert question_item_type(_q(measurement_type="Number", unit="rCSI score (mean and median)")) == "textarea"
+    assert question_item_type(_q(measurement_type="Number", unit="rCSI score (mean and median)")) == "number"
     assert question_item_type(_q(measurement_type="Something else"), fallback="text") == "text"
 
 
@@ -372,6 +457,88 @@ def test_workbook_reads_one_question_per_row_of_the_questions_sheet():
     # "No question is asked" has no question number, so it is not a question.
     g02 = next(item for item in parsed.indicators if item.display_code == "G-02")
     assert g02.questions == []
+    assert parsed.gates == []
+
+
+def test_pillar_rows_are_section_gates_not_indicator_questions():
+    workbook = _workbook()
+    sheet = workbook["Monitoring Questions"]
+    sheet.append([
+        "Pillar 3 (all O3 indicators)", "Pillar 3 qualifying questions", "P3-1",
+        "During this quarter, did the National Society implement any award-funded activities under a Pillar 3 activation?",
+        "Yes/No", "Not applicable", "None", "None", "Required",
+    ])
+    sheet.append([
+        "Pillar 3 (all O3 indicators)", "Pillar 3 qualifying questions", "P3-2",
+        "Please indicate the name of the Pillar 3 activation.",
+        "Text", "Not applicable", "None", "If P3-1 = Yes", "Required",
+    ])
+    parsed = parse_workbook(workbook)
+    [gate] = parsed.gates
+    assert gate.code == "P3" and gate.section_key == "objective-3"
+    assert [question.code for question in gate.questions] == ["P3-1", "P3-2"]
+    assert gate.questions[1].skip_logic == "If P3-1 = Yes"
+    assert all("PILLAR" not in item.display_code for item in parsed.indicators)
+
+
+PDM = "Did the National Society undertake a post-distribution monitoring (PDM) survey during this quarter?"
+HOUSEHOLDS = "If yes, how many households were surveyed?"
+
+
+class _Line:
+    def __init__(self, key, section, code, questions, unit="Percent (of beneficiary households)"):
+        self.key = key
+        self.section_key = section
+        self.display_code = code
+        self.unit = unit
+        self.questions = questions
+
+    def effective_questions(self):
+        return list(self.questions)
+
+
+def _pdm_questions(third, third_type="Percentage"):
+    return [
+        MonitoringQuestion(1, PDM, "Yes/No", "Not applicable", "None", "", True),
+        MonitoringQuestion(2, HOUSEHOLDS, "Number", "Households", "None", "If question 1 = Yes", True),
+        MonitoringQuestion(3, third, third_type, "Percent", "None", "If question 1 = Yes", True),
+    ]
+
+
+def test_indicators_in_one_section_share_the_same_opening_questions():
+    basic = _Line("id:o2-oc2-1-01", "outcome-2-1", "O2-OC2.1-01", _pdm_questions("Basic needs?"))
+    satisfaction = _Line("id:o2-oc2-1-02", "outcome-2-1", "O2-OC2.1-02", _pdm_questions("Satisfied?", "Percentage"))
+    food = _Line("id:cc-food-02", "cross-cutting-food-assistance", "CC-FOOD-02", _pdm_questions("Food score?"))
+    alone = _Line("id:o3", "outcome-3-2", "O3-OC3.2-01", _pdm_questions("Basic needs?"))
+
+    openings = shared_openings([basic, satisfaction, food, alone])
+
+    assert openings["id:o2-oc2-1-01"] is openings["id:o2-oc2-1-02"]
+    shared = openings["id:o2-oc2-1-01"]
+    assert shared.length == 2
+    assert shared.lead_key == "id:o2-oc2-1-01"
+    assert shared.codes == ["O2-OC2.1-01", "O2-OC2.1-02"]
+    # The same wording in another section is a different survey.
+    assert "id:cc-food-02" not in openings
+    assert "id:o3" not in openings
+
+
+def test_a_different_second_question_is_not_a_shared_opening():
+    first = _Line("a", "section", "A-01", _pdm_questions("One?"))
+    second = _Line("b", "section", "B-01", _pdm_questions("Two?"))
+    second.questions[1] = MonitoringQuestion(2, "How many sites?", "Number", "Sites", "None", "If question 1 = Yes", True)
+    assert shared_openings([first, second]) == {}
+
+
+def test_the_shared_opening_stops_before_the_indicator_result():
+    """Two identical result questions stay two items; only the gate in front of them is shared."""
+    first = _Line("a", "section", "A-01", _pdm_questions("Same result?"))
+    second = _Line("b", "section", "B-01", _pdm_questions("Same result?"))
+    opening = shared_openings([first, second])["a"]
+    assert opening.length == 2
+    # The later indicator keeps its own result and drops the repeated gate.
+    assert _item_keys(second, {"b": opening}) == {"b"}
+    assert _item_keys(first, {"a": opening}) == {"a:q1", "a:q2", "a"}
 
 
 def test_indicator_without_any_question_text_falls_back_to_its_own_wording():

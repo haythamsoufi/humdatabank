@@ -215,6 +215,13 @@ function setupRepeatObserver() {
                     if (node.nodeType === 1 && node.classList.contains('repeat-entry')) {
                         debugLog('layout', '\nRepeat entry added - updating layout');
                         const section = node.closest('[id^="section-container-"]');
+                        // A repeat section already lays its fields out inside each entry.
+                        // Re-running section layout clones those fields back into the
+                        // section, so every added entry repeats the whole question.
+                        if (section && section.getAttribute('data-section-type') === 'repeat') {
+                            debugLog('layout', `Skipping layout refresh for repeat section ${section.id}`);
+                            return;
+                        }
                         if (section) {
                             debugLog('layout', `Found parent section: ${section.id}`);
                             const container = section.querySelector('[data-collapsible-content]');
@@ -254,6 +261,13 @@ function applyLayoutToSubSection(subSectionContainer) {
     debugLog('layout', '\nApplying layout to sub-section...');
     if (!subSectionContainer) {
         debugLog('layout', '❌ Sub-section container is null');
+        return;
+    }
+    // Repeat groups move their own fields into entries. Laying the section out
+    // again clones each field, so the question shows once per entry plus extras.
+    const repeatOwner = subSectionContainer.closest('[data-section-type="repeat"]');
+    if (repeatOwner) {
+        debugLog('layout', `Skipping repeat sub-section layout (${repeatOwner.id})`);
         return;
     }
 

@@ -29,6 +29,8 @@ def test_a_share_is_shown_as_a_percentage_and_a_count_as_a_whole_number():
     assert _format_figure(0.655, {"ratio": True}) == "65.5%"
     assert _format_figure(None, {"ratio": True}) == "—"
     assert _format_figure(12345.4, {}) == "12,345"
+    assert _format_figure(7.5, {"score": True}) == "7.5"
+    assert _format_figure(8, {"score": True}) == "8"
 
 
 def test_status_bucket_groups_workflow():

@@ -669,6 +669,7 @@ class MatrixHandler {
                 carryForwardRef: __parseCarryForwardRef(container),
                 lookupRefs: {},
             });
+            this._normalizeExclusiveTicks(fieldId);
 
             // Initialize selectable column-header dropdowns (non-blocking)
             this.initSelectableHeaders(fieldId);
@@ -898,6 +899,53 @@ class MatrixHandler {
     }
 
     /**
+     * Tick columns that share data-exclusive-group are one choice per row.
+     * Ticking one clears the others on that row and stores them as 0.
+     */
+    _clearExclusiveSiblings(input, matrix) {
+        const group = input.dataset.exclusiveGroup;
+        if (!group || input.type !== 'checkbox' || !input.checked) {
+            return false;
+        }
+        const row = input.closest('tr');
+        if (!row) {
+            return false;
+        }
+        let cleared = false;
+        row.querySelectorAll('input[type="checkbox"][data-exclusive-group]').forEach((other) => {
+            if (other === input || other.dataset.exclusiveGroup !== group || !other.checked) {
+                return;
+            }
+            other.checked = false;
+            const key = other.dataset.cellKey;
+            if (key && matrix) {
+                matrix.data[key] = 0;
+            }
+            cleared = true;
+        });
+        return cleared;
+    }
+
+    /**
+     * A saved row with more than one tick in a group keeps the first and clears the rest.
+     */
+    _normalizeExclusiveTicks(fieldId) {
+        const matrix = this.matrices.get(fieldId);
+        if (!matrix?.container) {
+            return;
+        }
+        let changed = false;
+        matrix.container.querySelectorAll('input[type="checkbox"][data-exclusive-group]:checked').forEach((input) => {
+            if (this._clearExclusiveSiblings(input, matrix)) {
+                changed = true;
+            }
+        });
+        if (changed && matrix.hiddenField) {
+            matrix.hiddenField.value = __serializeMatrixData(matrix.data);
+        }
+    }
+
+    /**
      * Update matrix data when input changes
      */
     updateMatrixData(fieldId, input) {
@@ -954,6 +1002,9 @@ class MatrixHandler {
         let value;
         let omitNumericCell = false;
         if (input.type === 'checkbox') {
+            if (input.checked) {
+                this._clearExclusiveSiblings(input, matrix);
+            }
             value = input.checked ? 1 : 0;
             if (isVariable && cellKey) {
                 this._writeVariableCellFromInput(matrix, input, cellKey);

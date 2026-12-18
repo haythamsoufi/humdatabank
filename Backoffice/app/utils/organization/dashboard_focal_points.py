@@ -7,7 +7,49 @@ from sqlalchemy import or_
 from app import db
 from app.models import User
 from app.models.core import UserEntityPermission
-from app.models.rbac import RbacRole, RbacUserRole
+from app.models.rbac import ROLE_KIND_GROUP, RbacRole, RbacUserRole
+
+
+def access_group_names_by_user_id(user_ids) -> dict[int, list[str]]:
+    """Access-group display names for the given users, keyed by user id.
+
+    Only roles with kind ``group`` are included. Users who are not in any
+    access group are omitted. Names are sorted case-insensitively.
+    """
+    ids: list[int] = []
+    seen: set[int] = set()
+    for raw in user_ids or []:
+        try:
+            uid = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if uid in seen:
+            continue
+        seen.add(uid)
+        ids.append(uid)
+    if not ids:
+        return {}
+
+    rows = (
+        db.session.query(RbacUserRole.user_id, RbacRole.name)
+        .join(RbacRole, RbacUserRole.role_id == RbacRole.id)
+        .filter(
+            RbacUserRole.user_id.in_(ids),
+            RbacRole.kind == ROLE_KIND_GROUP,
+        )
+        .all()
+    )
+    grouped: dict[int, list[str]] = {}
+    for user_id, name in rows:
+        label = (name or "").strip()
+        if not label:
+            continue
+        names = grouped.setdefault(int(user_id), [])
+        if label not in names:
+            names.append(label)
+    for names in grouped.values():
+        names.sort(key=str.casefold)
+    return grouped
 
 
 def _serialize_focal_point(user: User) -> dict:

@@ -474,6 +474,7 @@
                                 {% set outer_loop = loop %}
                                 {% set column_name = column.name if column.name else column %}
                                 {% set column_type = column.type if column.type else 'number' %}
+                                {% set exclusive_group = column.get('exclusive_group') if column is mapping else '' %}
                                 {% set calc_readonly = column_type == 'calculated' and (column.calculation_readonly is not defined or column.calculation_readonly) %}
                                 {# Explicit whole/decimal types disambiguate pasted "," vs "." by declared precision
                                    instead of guessing from locale; legacy 'number' columns keep the old behaviour
@@ -558,6 +559,7 @@
                                                    data-cell-key="{{ cell_key }}"
                                                    autocomplete="off"
                                                    data-column-type="variable"
+                                                   {% if exclusive_group %}data-exclusive-group="{{ exclusive_group }}"{% endif %}
                                                    data-variable-name="{{ column_variable }}"
                                                    data-variable-save-value="{{ 'true' if variable_save_value else 'false' }}"
                                                    data-variable-readonly="{{ 'true' if variable_readonly else 'false' }}"
@@ -598,6 +600,7 @@
                                                data-cell-key="{{ cell_key }}"
                                                autocomplete="off"
                                                data-column-type="tick"
+                                               {% if exclusive_group %}data-exclusive-group="{{ exclusive_group }}"{% endif %}
                                                value="1"
                                                {% if cell_value == '1' or cell_value == 1 %}checked{% endif %}
                                                class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mx-auto{% if _cell_prefill.has_value %} ring-2 ring-yellow-200{% endif %}"

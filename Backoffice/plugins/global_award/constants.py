@@ -47,6 +47,11 @@ FIVE_POINT_SCALE_CODES = frozenset({"O2-OC2.1-01", "O3-OC3.2-01", "CC-CVA-03"})
 # come from the ITT sheet's "Response category" column; this is the fallback.
 SURVEY_CATEGORY_CODES = frozenset({"CC-FOOD-02"})
 DEFAULT_SURVEY_CATEGORIES = ("Poor", "Borderline", "Acceptable")
+
+# One yes/no asked as a row per criterion (CC-CVA-01: scalable, timely, accountable).
+# Each row has a Yes tick and a No tick, and only one of them can be ticked.
+CRITERIA_CHOICE_CODES = frozenset({"CC-CVA-01"})
+CRITERIA_CHOICE_ROWS = ("Scalable", "Timely", "Accountable")
 ITT_SHEET_NAME = "ITT"
 
 PLUGIN_DIR = Path(__file__).resolve().parent

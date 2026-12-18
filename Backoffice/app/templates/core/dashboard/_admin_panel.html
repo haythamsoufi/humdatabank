@@ -550,6 +550,9 @@
                                                 </p>
                                                 {% if fp.title %}<p class="text-sm text-gray-600">{{ fp.title }}</p>{% endif %}
                                                 <p class="text-sm text-gray-600">{{ fp.email }}</p>
+                                                {% with contact_user_id=fp.id %}
+                                                    {% include "core/dashboard/_focal_access_groups.html" %}
+                                                {% endwith %}
                                             </div>
                                         {# Contact links #}
                                         {% if fp.email %}
@@ -607,6 +610,9 @@
                                                             </p>
                                                             {% if fp.title %}<p class="text-sm text-gray-600">{{ fp.title }}</p>{% endif %}
                                                             <p class="text-sm text-gray-600">{{ fp.email }}</p>
+                                                            {% with contact_user_id=fp.id %}
+                                                                {% include "core/dashboard/_focal_access_groups.html" %}
+                                                            {% endwith %}
                                                         </div>
                                                     {# Contact links #}
                                                     {% if fp.email %}
@@ -658,6 +664,9 @@
                                                         </p>
                                                         {% if fds.title %}<p class="text-sm text-gray-600">{{ fds.title }}</p>{% endif %}
                                                         <p class="text-sm text-gray-600">{{ fds.email }}</p>
+                                                        {% with contact_user_id=fds.id %}
+                                                            {% include "core/dashboard/_focal_access_groups.html" %}
+                                                        {% endwith %}
                                                     </div>
                                                 {% if fds.email %}
                                                     <div class="dashboard-focal-contact-actions">

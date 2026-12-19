@@ -8,6 +8,7 @@
 const pins = new Set();
 let listening = false;
 let scheduled = false;
+let navEl = null;
 
 /** True once the real header has left the top of the screen and the table is still there. */
 export function shouldPinMatrixHeader(headerRect, tableRect, pinTop) {
@@ -19,54 +20,113 @@ export function shouldPinMatrixHeader(headerRect, tableRect, pinTop) {
 }
 
 function pinTop() {
-    const nav = document.getElementById('appTopNav');
-    if (!nav) return 0;
-    const bottom = nav.getBoundingClientRect().bottom;
+    if (!navEl || !navEl.isConnected) {
+        navEl = document.getElementById('appTopNav');
+    }
+    if (!navEl) return 0;
+    const bottom = navEl.getBoundingClientRect().bottom;
     return bottom > 0 ? bottom : 0;
 }
 
-function lockCellWidths(sourceRow, cloneRow) {
-    const source = sourceRow ? sourceRow.children : [];
-    const clone = cloneRow ? cloneRow.children : [];
-    for (let i = 0; i < clone.length; i += 1) {
-        const width = source[i] ? source[i].getBoundingClientRect().width : 0;
-        clone[i].style.boxSizing = 'border-box';
-        clone[i].style.width = `${width}px`;
-        clone[i].style.minWidth = `${width}px`;
-        clone[i].style.maxWidth = `${width}px`;
+function readRowWidths(row) {
+    const cells = row ? row.children : [];
+    const widths = new Array(cells.length);
+    for (let i = 0; i < cells.length; i += 1) {
+        widths[i] = cells[i].getBoundingClientRect().width;
+    }
+    return widths;
+}
+
+function applyRowWidths(row, widths) {
+    const cells = row ? row.children : [];
+    for (let i = 0; i < cells.length; i += 1) {
+        const width = widths[i] || 0;
+        const cell = cells[i];
+        cell.style.boxSizing = 'border-box';
+        cell.style.width = `${width}px`;
+        cell.style.minWidth = `${width}px`;
+        cell.style.maxWidth = `${width}px`;
     }
 }
 
-function updatePin(pin) {
-    const { scrollEl, table, thead, bar, shift } = pin;
+function measurePin(pin, top) {
+    const { scrollEl, table, thead } = pin;
     if (!scrollEl.isConnected || !thead.isConnected) {
-        bar.classList.remove('is-active');
-        return;
+        return { pin, visible: false };
     }
-    const top = pinTop();
+    // Hidden sections (relevance / pagination) collapse the scroller; skip layout work.
+    if (scrollEl.clientWidth === 0 && scrollEl.clientHeight === 0) {
+        return { pin, visible: false };
+    }
+
     const headerRect = thead.getBoundingClientRect();
     const tableRect = table.getBoundingClientRect();
-    const visible = shouldPinMatrixHeader(headerRect, tableRect, top);
-    if (!visible) {
-        bar.classList.remove('is-active');
-        return;
+    if (!shouldPinMatrixHeader(headerRect, tableRect, top)) {
+        return { pin, visible: false };
     }
 
     const scrollRect = scrollEl.getBoundingClientRect();
-    bar.style.top = `${top}px`;
-    bar.style.left = `${scrollRect.left}px`;
-    bar.style.width = `${scrollRect.width}px`;
-    bar.classList.add('is-active');
-
     const tableWidth = table.getBoundingClientRect().width;
-    shift.style.width = `${tableWidth}px`;
-    shift.style.transform = `translateX(${-scrollEl.scrollLeft}px)`;
-
-    const sourceRows = thead.rows;
-    const cloneRows = pin.clone.rows;
-    for (let i = 0; i < cloneRows.length; i += 1) {
-        lockCellWidths(sourceRows[i], cloneRows[i]);
+    let widths = null;
+    if (pin.widthsDirty) {
+        const sourceRows = thead.rows;
+        widths = new Array(sourceRows.length);
+        for (let i = 0; i < sourceRows.length; i += 1) {
+            widths[i] = readRowWidths(sourceRows[i]);
+        }
     }
+    return {
+        pin,
+        visible: true,
+        top,
+        left: scrollRect.left,
+        width: scrollRect.width,
+        tableWidth,
+        scrollLeft: scrollEl.scrollLeft,
+        widths,
+    };
+}
+
+function applyPin(measurement) {
+    const { pin } = measurement;
+    if (!measurement.visible) {
+        if (pin.bar.classList.contains('is-active')) {
+            pin.bar.classList.remove('is-active');
+        }
+        return;
+    }
+
+    pin.bar.style.top = `${measurement.top}px`;
+    pin.bar.style.left = `${measurement.left}px`;
+    pin.bar.style.width = `${measurement.width}px`;
+    pin.bar.classList.add('is-active');
+    pin.shift.style.width = `${measurement.tableWidth}px`;
+    pin.shift.style.transform = `translateX(${-measurement.scrollLeft}px)`;
+
+    if (measurement.widths) {
+        const cloneRows = pin.clone.rows;
+        for (let i = 0; i < cloneRows.length; i += 1) {
+            applyRowWidths(cloneRows[i], measurement.widths[i] || []);
+        }
+        pin.widthsDirty = false;
+    }
+}
+
+function updateAllPins() {
+    const top = pinTop();
+    const measurements = [];
+    pins.forEach((pin) => {
+        measurements.push(measurePin(pin, top));
+    });
+    for (let i = 0; i < measurements.length; i += 1) {
+        applyPin(measurements[i]);
+    }
+}
+
+function markWidthsDirty() {
+    pins.forEach((pin) => {
+        pin.widthsDirty = true;
+    });
 }
 
 function schedule() {
@@ -74,15 +134,20 @@ function schedule() {
     scheduled = true;
     requestAnimationFrame(() => {
         scheduled = false;
-        pins.forEach(updatePin);
+        updateAllPins();
     });
+}
+
+function scheduleFromResize() {
+    markWidthsDirty();
+    schedule();
 }
 
 function ensureListening() {
     if (listening) return;
     listening = true;
     window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
+    window.addEventListener('resize', scheduleFromResize);
     document.addEventListener('scroll', schedule, { passive: true, capture: true });
 }
 
@@ -107,14 +172,15 @@ export function pinMatrixColumnHeaders(container) {
     bar.appendChild(shift);
     document.body.appendChild(bar);
 
-    const pin = { scrollEl, table, thead, bar, shift, clone };
+    const pin = { scrollEl, table, thead, bar, shift, clone, widthsDirty: true };
     pins.add(pin);
     ensureListening();
 
     if (typeof ResizeObserver === 'function') {
-        const observer = new ResizeObserver(schedule);
+        const observer = new ResizeObserver(scheduleFromResize);
         observer.observe(table);
         observer.observe(scrollEl);
+        pin.observer = observer;
     }
     schedule();
 }

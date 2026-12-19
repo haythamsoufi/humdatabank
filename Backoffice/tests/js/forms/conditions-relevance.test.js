@@ -281,6 +281,22 @@ describe('conditions relevance (hide/show + clear-on-hide)', () => {
     expect(document.getElementById('field-question_2').value).toBe('keep-me');
   });
 
+  it('does not reclear an already-hidden field on a later relevance pass', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `${sourceField('no')}${dependentField()}`;
+    const { checkAllRelevanceConditions } = await loadConditions();
+
+    checkAllRelevanceConditions();
+    const input = document.getElementById('field-question_2');
+    expect(input.value).toBe('');
+
+    input.value = 'typed-while-hidden';
+    checkAllRelevanceConditions();
+
+    expect(document.querySelector('[data-item-id="question_2"]').classList.contains('relevance-hidden')).toBe(true);
+    expect(input.value).toBe('typed-while-hidden');
+  });
+
   it('evaluateConditions returns true when equals matches and false when it does not', async () => {
     document.body.innerHTML = sourceField('yes');
     const { evaluateConditions } = await loadConditions();

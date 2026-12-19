@@ -22,6 +22,60 @@ let __pluginDeps = null; // { pluginBaseFieldIds:Set, variableNames:Set }
 let __pluginDepsReady = true;
 let __afterPluginReadyRecheckScheduled = false;
 
+// Short-lived DOM lookup cache for one relevance pass. Cleared afterwards so
+// later field edits still read live values.
+let __passCache = null;
+
+function beginPassCache() {
+    __passCache = {
+        pluginFieldIds: new Map(),
+        resolvedIds: new Map(),
+        fieldValues: new Map(),
+        hiddenInputs: null,
+        parsedConditions: new WeakMap(),
+    };
+}
+
+function endPassCache() {
+    __passCache = null;
+}
+
+function readCurrentFieldValue(fieldId) {
+    if (!__passCache) return getCurrentFieldValue(fieldId);
+    const key = String(fieldId);
+    if (__passCache.fieldValues.has(key)) return __passCache.fieldValues.get(key);
+    const value = getCurrentFieldValue(fieldId);
+    __passCache.fieldValues.set(key, value);
+    return value;
+}
+
+function invalidateFieldValueCache() {
+    if (__passCache) __passCache.fieldValues.clear();
+}
+
+function parsedRelevanceCondition(el) {
+    const raw = el.getAttribute('data-relevance-condition');
+    if (!raw) return null;
+    if (__passCache) {
+        const cached = __passCache.parsedConditions.get(el);
+        if (cached && cached.raw === raw) return cached.parsed;
+        const parsed = parseConditionPayloadMaybe(raw);
+        __passCache.parsedConditions.set(el, { raw, parsed });
+        return parsed;
+    }
+    return parseConditionPayloadMaybe(raw);
+}
+
+function allHiddenInputs() {
+    if (__passCache) {
+        if (!__passCache.hiddenInputs) {
+            __passCache.hiddenInputs = Array.from(document.querySelectorAll('input[type="hidden"]'));
+        }
+        return __passCache.hiddenInputs;
+    }
+    return Array.from(document.querySelectorAll('input[type="hidden"]'));
+}
+
 function _cssEscape(value) {
     try {
         if (window.CSS && typeof window.CSS.escape === 'function') return window.CSS.escape(String(value));
@@ -38,14 +92,20 @@ function _cssEscape(value) {
 function isPluginFieldId(rawId) {
     const id = String(rawId ?? '').trim();
     if (!id) return false;
+    if (__passCache && __passCache.pluginFieldIds.has(id)) {
+        return __passCache.pluginFieldIds.get(id);
+    }
+    let found = false;
     try {
         const esc = _cssEscape(id);
         // The entry form always renders a `.plugin-field-container` with `data-field-id="<id>"` for plugin fields.
         const el = document.querySelector(`.plugin-field-container[data-field-id="${esc}"]`);
-        return !!el;
+        found = !!el;
     } catch (_e) {
-        return false;
+        found = false;
     }
+    if (__passCache) __passCache.pluginFieldIds.set(id, found);
+    return found;
 }
 
 /**
@@ -61,6 +121,10 @@ function resolveNumericFieldId(rawId) {
     const numericId = parseInt(raw, 10);
     if (!Number.isFinite(numericId)) return raw;
 
+    if (__passCache && __passCache.resolvedIds.has(raw)) {
+        return __passCache.resolvedIds.get(raw);
+    }
+
     const possibleIds = [
         raw,
         `question_${numericId}`,
@@ -68,22 +132,31 @@ function resolveNumericFieldId(rawId) {
         `document_field_${numericId}`,
     ];
 
+    let resolved = raw;
+    let matched = false;
     for (const possibleId of possibleIds) {
         if (document.querySelector(`[data-item-id="${possibleId}"]`)) {
-            return possibleId;
+            resolved = possibleId;
+            matched = true;
+            break;
         }
     }
 
-    for (const possibleId of possibleIds) {
-        const testValue = getCurrentFieldValue(possibleId);
-        if (testValue !== null && testValue !== undefined) {
-            return possibleId;
+    if (!matched) {
+        for (const possibleId of possibleIds) {
+            const testValue = readCurrentFieldValue(possibleId);
+            if (testValue !== null && testValue !== undefined) {
+                resolved = possibleId;
+                matched = true;
+                break;
+            }
         }
     }
 
     // Last resort: keep the bare numeric id. getCurrentFieldValue("961") looks up
     // indicator_961_total_value; defaulting to question_961 does not.
-    return raw;
+    if (__passCache) __passCache.resolvedIds.set(raw, resolved);
+    return resolved;
 }
 
 function requestRelevanceRecheck(reason = 'unspecified') {
@@ -130,24 +203,28 @@ function setWrapperVisibility(fieldElement, shouldShow) {
     // Toggle visibility via both inline style and the Tailwind `hidden` class so layout.js helpers work together
 
     if (shouldShow) {
-        // Show the wrapper
-        wrapper.classList.remove('hidden');
-        wrapper.style.display = '';
+        const wrapperHidden = wrapper.classList.contains('hidden') || wrapper.style.display === 'none';
+        if (wrapperHidden) {
+            wrapper.classList.remove('hidden');
+            wrapper.style.display = '';
+        }
 
         // Ensure its row container is also visible (layout.js may have hidden it)
         const rowDiv = wrapper.parentElement;
-        if (rowDiv) {
+        if (rowDiv && (rowDiv.classList.contains('hidden') || rowDiv.style.display === 'none')) {
             rowDiv.classList.remove('hidden');
             rowDiv.style.display = '';
         }
     } else {
-        // Hide the wrapper
-        wrapper.classList.add('hidden');
-        wrapper.style.display = 'none';
+        const wrapperAlreadyHidden = wrapper.classList.contains('hidden') && wrapper.style.display === 'none';
+        if (!wrapperAlreadyHidden) {
+            wrapper.classList.add('hidden');
+            wrapper.style.display = 'none';
+        }
 
         // If all wrappers in the same row are hidden, hide the entire row to remove vertical gap
         const rowDiv = wrapper.parentElement;
-        if (rowDiv) {
+        if (rowDiv && !(rowDiv.classList.contains('hidden') && rowDiv.style.display === 'none')) {
             const allHidden = Array.from(rowDiv.children).every(child => child.classList.contains('hidden'));
             if (allHidden) {
                 rowDiv.classList.add('hidden');
@@ -284,7 +361,7 @@ function elementDependsOnPlugin(el) {
     const raw = el.getAttribute('data-relevance-condition');
     if (!raw) return false;
     try {
-        const parsed = parseConditionPayloadMaybe(raw);
+        const parsed = parsedRelevanceCondition(el);
         const conditions = parsed?.conditions;
         if (!Array.isArray(conditions)) return false;
         for (const c of conditions) {
@@ -649,7 +726,7 @@ function evaluateSingleConditionQuietly(condition) {
     // Get the actual value from the field (prefer live value quietly).
     // If item_id is a variable token like "[SOME_VAR]" or "var:SOME_VAR", treat it as a plugin variable.
     const varKey = normalizeVariableToken(item_id);
-    const actualValue = varKey ? getPluginVariable(varKey) : getCurrentFieldValue(fieldId);
+    const actualValue = varKey ? getPluginVariable(varKey) : readCurrentFieldValue(fieldId);
     const resolvedExpectedValue = resolveVariablePlaceholders(expectedValue);
 
     // Debug plugin measures even in quiet mode
@@ -990,53 +1067,58 @@ export function checkAllRelevanceConditions(meta = {}) {
     // A run was requested; clear the pending flag for this pass.
     __pendingCheckAll = false;
     __checkAllPasses += 1;
+    beginPassCache();
 
     debugLog(MODULE_NAME, '\n🔍 === CHECKING ALL RELEVANCE CONDITIONS ===', meta);
 
     const elementsWithConditions = document.querySelectorAll('[data-relevance-condition]');
     debugLog(MODULE_NAME, `Checking ${elementsWithConditions.length} elements with relevance conditions`);
 
-    elementsWithConditions.forEach(element => {
-        // Section containers are identified by their ID pattern, regardless of data-item-id
-        const sectionId = element.id && element.id.startsWith('section-container-') ? element.id.replace('section-container-', '') : null;
-        const fieldId = !sectionId ? element.getAttribute('data-item-id') : null;
+    try {
+        elementsWithConditions.forEach(element => {
+            // Section containers are identified by their ID pattern, regardless of data-item-id
+            const sectionId = element.id && element.id.startsWith('section-container-') ? element.id.replace('section-container-', '') : null;
+            const fieldId = !sectionId ? element.getAttribute('data-item-id') : null;
 
-        // If this element depends on API-backed plugin variables/measures and they are not ready,
-        // skip evaluation for now (prevents incorrect hides + value clears).
-        // We'll run again once initConditions' readiness promise resolves or when plugin events fire.
-        if (!__pluginDepsReady && elementDependsOnPlugin(element)) {
-            if (!__afterPluginReadyRecheckScheduled) {
-                __afterPluginReadyRecheckScheduled = true;
-                try {
-                    const p = window.__ifrcConditionsReady;
-                    if (p && typeof p.then === 'function') {
-                        p.then(() => {
-                            __pluginDepsReady = true;
-                            __afterPluginReadyRecheckScheduled = false;
-                            requestRelevanceRecheck('after-plugin-ready');
-                        }).catch(() => {
-                            __afterPluginReadyRecheckScheduled = false;
-                        });
-                    } else {
-                        // No promise available; fall back to a short delay.
-                        setTimeout(() => {
-                            __afterPluginReadyRecheckScheduled = false;
-                            requestRelevanceRecheck('after-plugin-ready:fallback');
-                        }, 500);
+            // If this element depends on API-backed plugin variables/measures and they are not ready,
+            // skip evaluation for now (prevents incorrect hides + value clears).
+            // We'll run again once initConditions' readiness promise resolves or when plugin events fire.
+            if (!__pluginDepsReady && elementDependsOnPlugin(element)) {
+                if (!__afterPluginReadyRecheckScheduled) {
+                    __afterPluginReadyRecheckScheduled = true;
+                    try {
+                        const p = window.__ifrcConditionsReady;
+                        if (p && typeof p.then === 'function') {
+                            p.then(() => {
+                                __pluginDepsReady = true;
+                                __afterPluginReadyRecheckScheduled = false;
+                                requestRelevanceRecheck('after-plugin-ready');
+                            }).catch(() => {
+                                __afterPluginReadyRecheckScheduled = false;
+                            });
+                        } else {
+                            // No promise available; fall back to a short delay.
+                            setTimeout(() => {
+                                __afterPluginReadyRecheckScheduled = false;
+                                requestRelevanceRecheck('after-plugin-ready:fallback');
+                            }, 500);
+                        }
+                    } catch (_e) {
+                        __afterPluginReadyRecheckScheduled = false;
                     }
-                } catch (_e) {
-                    __afterPluginReadyRecheckScheduled = false;
                 }
+                return;
             }
-            return;
-        }
 
-        if (sectionId) {
-            checkSectionRelevance(sectionId);
-        } else if (fieldId) {
-            checkFieldRelevance(fieldId);
-        }
-    });
+            if (sectionId) {
+                checkSectionRelevance(sectionId);
+            } else if (fieldId) {
+                checkFieldRelevance(fieldId);
+            }
+        });
+    } finally {
+        endPassCache();
+    }
 
     debugLog(MODULE_NAME, '=== RELEVANCE CHECK COMPLETE ===\n');
 
@@ -1090,15 +1172,26 @@ function checkFieldRelevance(fieldId) {
         const shouldShow = evaluateConditions(conditionData);
         debugLog(MODULE_NAME, `🎯 Evaluation result: ${shouldShow ? 'SHOW' : 'HIDE'}`);
 
+        const alreadyHidden = field.classList.contains('relevance-hidden');
+        const alreadyVisible = field.classList.contains('relevance-visible');
+
         // Apply visibility with smooth transition
         if (shouldShow) {
-            field.classList.add('relevance-visible');
-            field.classList.remove('relevance-hidden');
+            if (alreadyVisible && !alreadyHidden) {
+                setWrapperVisibility(field, true);
+            } else {
+                field.classList.add('relevance-visible');
+                field.classList.remove('relevance-hidden');
 
-            // Load saved field values when showing
-            loadSavedFieldValues(field);
-            debugLog(MODULE_NAME, `✅ Field ${fieldId} is now VISIBLE and saved values loaded`);
-            setWrapperVisibility(field, true);
+                // Load saved field values when showing
+                loadSavedFieldValues(field);
+                debugLog(MODULE_NAME, `✅ Field ${fieldId} is now VISIBLE and saved values loaded`);
+                setWrapperVisibility(field, true);
+            }
+        } else if (alreadyHidden) {
+            // Already hidden: keep values as they are (initial load preserves
+            // server data; a later hide already cleared them).
+            setWrapperVisibility(field, false);
         } else {
             field.classList.add('relevance-hidden');
             field.classList.remove('relevance-visible');
@@ -1138,6 +1231,9 @@ function checkSectionRelevance(sectionId) {
         const shouldShow = evaluateConditions(conditionData);
         debugLog(MODULE_NAME, `🎯 Evaluation result: ${shouldShow ? 'SHOW' : 'HIDE'}`);
 
+        const alreadyHidden = section.classList.contains('relevance-hidden');
+        const alreadyVisible = section.classList.contains('relevance-visible');
+
         // Apply visibility to entire section
         if (shouldShow) {
             section.classList.add('relevance-visible');
@@ -1168,7 +1264,9 @@ function checkSectionRelevance(sectionId) {
             }
 
             // Also update navigation link if present
-            updateSectionNavigation(sectionId, true);
+            if (!alreadyVisible) {
+                updateSectionNavigation(sectionId, true);
+            }
 
             // Ask pagination to re-apply visibility (respects relevance-hidden + active page)
             if (isPaginated && window.__ifrcPagination && typeof window.__ifrcPagination.refresh === 'function') {
@@ -1179,8 +1277,7 @@ function checkSectionRelevance(sectionId) {
             // Do NOT clear when the section was already hidden (e.g. on initial load): server-rendered
             // values (e.g. dynamic indicator data) must be preserved so they appear when the user
             // later satisfies the condition and the section becomes visible.
-            const wasVisible = !section.classList.contains('relevance-hidden');
-            if (wasVisible) {
+            if (!alreadyHidden) {
                 clearSectionValues(section);
                 debugLog(MODULE_NAME, `❌ Section ${sectionId} is now HIDDEN and values cleared`);
             } else {
@@ -1192,14 +1289,15 @@ function checkSectionRelevance(sectionId) {
             // Enforce hidden even if other CSS tries to show it.
             section.style.setProperty('display', 'none', 'important');
 
-            // Also update navigation link if present
-            updateSectionNavigation(sectionId, false);
+            if (!alreadyHidden) {
+                updateSectionNavigation(sectionId, false);
 
-            // Ask pagination to re-apply visibility (prevents later page changes from re-showing relevance-hidden)
-            const sectionsContainer = document.getElementById('sections-container');
-            const isPaginated = sectionsContainer?.dataset?.isPaginated === 'true';
-            if (isPaginated && window.__ifrcPagination && typeof window.__ifrcPagination.refresh === 'function') {
-                window.__ifrcPagination.refresh({ reason: 'conditions:section-hide', sectionId });
+                // Ask pagination to re-apply visibility (prevents later page changes from re-showing relevance-hidden)
+                const sectionsContainer = document.getElementById('sections-container');
+                const isPaginated = sectionsContainer?.dataset?.isPaginated === 'true';
+                if (isPaginated && window.__ifrcPagination && typeof window.__ifrcPagination.refresh === 'function') {
+                    window.__ifrcPagination.refresh({ reason: 'conditions:section-hide', sectionId });
+                }
             }
         }
 
@@ -1213,20 +1311,28 @@ function checkSectionRelevance(sectionId) {
 
 function clearSectionValues(section) {
     // Bulk clear without firing per-input events (those can cascade into re-entrant relevance scans).
-    // We'll request a single debounced recheck after the batch.
+    // We'll request a single debounced recheck after the batch, and only if a value actually changed.
+    let changed = false;
     withBulkClearSuppressed(() => {
         const inputs = section.querySelectorAll('input, select, textarea');
         inputs.forEach(input => {
             if (input.type === 'checkbox' || input.type === 'radio') {
-                input.checked = false;
-            } else {
+                if (input.checked) {
+                    input.checked = false;
+                    changed = true;
+                }
+            } else if (input.value !== '') {
                 input.value = '';
+                changed = true;
             }
         });
         debugLog(MODULE_NAME, `🧹 Cleared ${inputs.length} field values in hidden section (batched)`);
     });
 
-    requestRelevanceRecheck('conditions:clearSectionValues');
+    if (changed) {
+        invalidateFieldValueCache();
+        requestRelevanceRecheck('conditions:clearSectionValues');
+    }
 }
 
 function updateSectionNavigation(sectionId, isVisible) {
@@ -1381,7 +1487,7 @@ function evaluateSingleCondition(condition) {
     // Get the actual value from the field (prefer current DOM over existingData).
     // If item_id is a variable token like "[SOME_VAR]" or "var:SOME_VAR", treat it as a plugin variable.
     const varKey = normalizeVariableToken(item_id);
-    const actualValue = varKey ? getPluginVariable(varKey) : getCurrentFieldValue(fieldId);
+    const actualValue = varKey ? getPluginVariable(varKey) : readCurrentFieldValue(fieldId);
     debugLog(MODULE_NAME, `    📊 Getting value for ${item_id} (fieldId: ${fieldId}): "${actualValue}" (type: ${typeof actualValue})`);
 
     // Debug plugin fields only when there are issues
@@ -1393,7 +1499,7 @@ function evaluateSingleCondition(condition) {
     let resolvedExpectedValue = expectedValue;
     if (value_field_id !== null && value_field_id !== undefined) {
         const refFieldId = resolveNumericFieldId(value_field_id);
-        resolvedExpectedValue = getCurrentFieldValue(refFieldId);
+        resolvedExpectedValue = readCurrentFieldValue(refFieldId);
         debugLog(MODULE_NAME, `    🔗 Field reference: using value from field ${refFieldId} (ID: ${value_field_id}) = "${resolvedExpectedValue}"`);
     }
 
@@ -1420,14 +1526,14 @@ function clearFieldValues(fieldContainer) {
     // Find all input, select, and textarea elements within this field
     const inputs = fieldContainer.querySelectorAll('input, select, textarea');
     debugLog(MODULE_NAME, `  Found ${inputs.length} inputs to clear`);
+    let changed = false;
 
     // Also find and clear any hidden inputs associated with this field ID
     const fieldId = fieldContainer.getAttribute('data-item-id');
     let hiddenInputsToClear = [];
     if (fieldId) {
         // Look for hidden inputs with names that match this field
-        const allHiddenInputs = document.querySelectorAll('input[type="hidden"]');
-        hiddenInputsToClear = Array.from(allHiddenInputs).filter(input => {
+        hiddenInputsToClear = allHiddenInputs().filter(input => {
             return input.name && (
                 input.name.includes(`field_value[${fieldId}]`) ||
                 input.name.includes(`field_${fieldId}_`) ||
@@ -1456,6 +1562,7 @@ function clearFieldValues(fieldContainer) {
             case 'radio':
                 if (input.checked) {
                     input.checked = false;
+                    changed = true;
                     debugLog(MODULE_NAME, `  ✅ Unchecked ${input.type}: ${inputName} (was checked)`);
                 }
                 break;
@@ -1463,6 +1570,7 @@ function clearFieldValues(fieldContainer) {
             case 'select-multiple':
                 if (input.selectedIndex !== 0) {
                     input.selectedIndex = 0; // Reset to first option (usually empty/default)
+                    changed = true;
                     debugLog(MODULE_NAME, `  📋 Reset select: ${inputName} (was "${oldValue}")`);
                 }
                 break;
@@ -1470,6 +1578,7 @@ function clearFieldValues(fieldContainer) {
                 // Text, number, textarea, etc.
                 if (input.value !== '') {
                     input.value = '';
+                    changed = true;
                     debugLog(MODULE_NAME, `  🧹 Cleared ${input.type || 'input'}: ${inputName} (was "${oldValue}")`);
 
                     // Clear any formatted number displays
@@ -1495,6 +1604,7 @@ function clearFieldValues(fieldContainer) {
 
         if (oldValue !== '') {
             hiddenInput.value = '';
+            changed = true;
             debugLog(MODULE_NAME, `  🧹 Cleared hidden input: ${inputName} (was "${oldValue}")`);
         }
     }));
@@ -1502,7 +1612,10 @@ function clearFieldValues(fieldContainer) {
     debugLog(MODULE_NAME, `🧹 Field clearing complete for container`);
 
     // Request one debounced relevance pass to settle dependent fields.
-    requestRelevanceRecheck('conditions:clearFieldValues');
+    if (changed) {
+        invalidateFieldValueCache();
+        requestRelevanceRecheck('conditions:clearFieldValues');
+    }
 }
 
 function loadSavedFieldValues(fieldContainer) {
@@ -1610,6 +1723,7 @@ function loadSavedFieldValues(fieldContainer) {
         }
     });
 
+    invalidateFieldValueCache();
     debugLog(MODULE_NAME, `🔄 Field value loading complete for field ${fieldId}`);
 }
 

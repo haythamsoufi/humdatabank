@@ -289,6 +289,110 @@ def set_show_language_flags(enabled: bool, user_id: Optional[int] = None) -> boo
     return write_settings(data, user_id=user_id)
 
 
+# ---------------------------------------------------------------------------
+# Maintenance site lock (admin System Configuration → General)
+# ---------------------------------------------------------------------------
+
+MAINTENANCE_LOCK_KEY = "maintenance_lock"
+MAINTENANCE_BYPASS_SECRET_KEY = "maintenance_bypass_secret"
+
+
+def _coerce_setting_bool(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        v = value.strip().lower()
+        if v in {"1", "true", "yes", "y", "on"}:
+            return True
+        if v in {"0", "false", "no", "n", "off", ""}:
+            return False
+    return bool(default)
+
+
+def _config_maintenance_lock_default() -> bool:
+    try:
+        if has_app_context() and current_app is not None:
+            return bool(current_app.config.get("MAINTENANCE_LOCK"))
+    except Exception:
+        pass
+    return False
+
+
+def _config_maintenance_bypass_secret() -> str:
+    try:
+        if has_app_context() and current_app is not None:
+            cfg = str(current_app.config.get("MAINTENANCE_BYPASS_SECRET") or "").strip()
+            if cfg:
+                return cfg
+    except Exception:
+        pass
+    return (os.environ.get("MAINTENANCE_BYPASS_SECRET") or "").strip()
+
+
+def maintenance_lock_setting_present() -> bool:
+    """True when System Configuration has stored an explicit maintenance_lock value."""
+    return MAINTENANCE_LOCK_KEY in read_settings()
+
+
+def get_maintenance_lock(*, default: Optional[bool] = None) -> bool:
+    """Return whether maintenance mode is on.
+
+    Database value from System Configuration wins when present; otherwise
+    ``default`` (or ``MAINTENANCE_LOCK`` from config/env) is used.
+    """
+    if default is None:
+        default = _config_maintenance_lock_default()
+    data = read_settings()
+    if MAINTENANCE_LOCK_KEY not in data:
+        return bool(default)
+    return _coerce_setting_bool(data.get(MAINTENANCE_LOCK_KEY), bool(default))
+
+
+def get_effective_maintenance_lock() -> bool:
+    """Effective maintenance lock for request handling."""
+    return get_maintenance_lock()
+
+
+def set_maintenance_lock(enabled: bool, user_id: Optional[int] = None) -> bool:
+    """Persist the maintenance-mode toggle from System Configuration."""
+    data = read_settings()
+    data[MAINTENANCE_LOCK_KEY] = bool(enabled)
+    return write_settings(data, user_id=user_id)
+
+
+def get_stored_maintenance_bypass_secret() -> str:
+    """Return the DB-stored maintenance bypass secret, if any."""
+    raw = read_settings().get(MAINTENANCE_BYPASS_SECRET_KEY)
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return ""
+
+
+def get_effective_maintenance_bypass_secret() -> str:
+    """Bypass secret: env/config first, then the value stored by System Configuration."""
+    env_secret = _config_maintenance_bypass_secret()
+    if env_secret:
+        return env_secret
+    return get_stored_maintenance_bypass_secret()
+
+
+def ensure_maintenance_bypass_secret(*, user_id: Optional[int] = None) -> str:
+    """Return a usable bypass secret, generating and storing one when none exists."""
+    existing = get_effective_maintenance_bypass_secret()
+    if existing:
+        return existing
+    import secrets
+
+    secret = secrets.token_urlsafe(32)
+    data = read_settings()
+    data[MAINTENANCE_BYPASS_SECRET_KEY] = secret
+    if not write_settings(data, user_id=user_id):
+        return ""
+    return secret
+
+
 def get_document_types(default: Optional[List[str]] = None) -> List[str]:
     """Return document types from settings; fallback to provided default.
 

@@ -1380,6 +1380,7 @@ class Config:
     COMING_SOON_BYPASS_SECRET = (os.environ.get('COMING_SOON_BYPASS_SECRET') or '').strip()
 
     # Maintenance site lock (takes precedence over COMING_SOON_LOCK when both are set).
+    # System Configuration → General can override MAINTENANCE_LOCK after an admin saves.
     MAINTENANCE_LOCK = _parse_bool(os.environ.get('MAINTENANCE_LOCK'), default=False)
     MAINTENANCE_BYPASS_SECRET = (os.environ.get('MAINTENANCE_BYPASS_SECRET') or '').strip()
 

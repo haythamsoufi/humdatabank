@@ -1,12 +1,13 @@
 """
 Site lock middleware.
 
-When COMING_SOON_LOCK or MAINTENANCE_LOCK is true, browser/HTML routes return a
+When COMING_SOON_LOCK or maintenance mode is true, browser/HTML routes return a
 lock page. Only ``/api/*``, the API-key-authenticated Indicator Bank compat routes,
 health and static assets stay reachable; the *presence* of an ``X-API-Key`` or
 ``Authorization: Bearer`` header never lifts the lock on any other path (those
 routes validate their own credentials once reachable). Maintenance takes precedence
-when both flags are enabled. Team bypass via *_BYPASS_SECRET query param; the browser
+when both flags are enabled. Maintenance can be turned on from System Configuration
+or ``MAINTENANCE_LOCK``. Team bypass via *_BYPASS_SECRET query param; the browser
 cookie stores a keyed digest, never the secret itself.
 """
 
@@ -61,8 +62,18 @@ _MODES = {
 }
 
 
+def _maintenance_lock_enabled() -> bool:
+    """True when maintenance is on via System Configuration or MAINTENANCE_LOCK."""
+    try:
+        from app.services.platform.app_settings_service import get_effective_maintenance_lock
+
+        return bool(get_effective_maintenance_lock())
+    except Exception:
+        return bool(current_app.config.get("MAINTENANCE_LOCK"))
+
+
 def _active_mode() -> Optional[_LockMode]:
-    if current_app.config.get("MAINTENANCE_LOCK"):
+    if _maintenance_lock_enabled():
         return _MODES["maintenance"]
     if current_app.config.get("COMING_SOON_LOCK"):
         return _MODES["coming_soon"]
@@ -70,6 +81,17 @@ def _active_mode() -> Optional[_LockMode]:
 
 
 def _bypass_secret(mode: _LockMode) -> str:
+    if mode.key == "maintenance":
+        try:
+            from app.services.platform.app_settings_service import (
+                get_effective_maintenance_bypass_secret,
+            )
+
+            secret = get_effective_maintenance_bypass_secret()
+            if secret:
+                return secret
+        except Exception:
+            pass
     return str(current_app.config.get(mode.bypass_secret_config) or "").strip()
 
 

@@ -1684,3 +1684,47 @@ class TestIsLangKey:
 
     def test_with_numbers_invalid(self):
         assert svc._is_lang_key("en123") is False
+
+
+# ---------------------------------------------------------------------------
+# Maintenance lock
+# ---------------------------------------------------------------------------
+
+class TestMaintenanceLockSettings:
+    def test_falls_back_to_config_when_unset(self, app, db_session):
+        with app.app_context():
+            _clear_settings(db_session, app)
+            app.config["MAINTENANCE_LOCK"] = True
+            assert svc.maintenance_lock_setting_present() is False
+            assert svc.get_maintenance_lock() is True
+            app.config["MAINTENANCE_LOCK"] = False
+            assert svc.get_effective_maintenance_lock() is False
+
+    def test_db_value_overrides_config(self, app, db_session):
+        with app.app_context():
+            _clear_settings(db_session, app)
+            app.config["MAINTENANCE_LOCK"] = True
+            assert svc.set_maintenance_lock(False) is True
+            assert svc.maintenance_lock_setting_present() is True
+            assert svc.get_maintenance_lock() is False
+            assert svc.set_maintenance_lock(True) is True
+            app.config["MAINTENANCE_LOCK"] = False
+            assert svc.get_effective_maintenance_lock() is True
+
+    def test_env_bypass_secret_wins_over_db(self, app, db_session):
+        with app.app_context():
+            _clear_settings(db_session, app)
+            app.config["MAINTENANCE_BYPASS_SECRET"] = "env-secret"
+            from app.models.system import SystemSettings
+            SystemSettings.set_value("maintenance_bypass_secret", "db-secret")
+            assert svc.get_effective_maintenance_bypass_secret() == "env-secret"
+
+    def test_ensure_generates_and_reuses_secret(self, app, db_session):
+        with app.app_context():
+            _clear_settings(db_session, app)
+            app.config.pop("MAINTENANCE_BYPASS_SECRET", None)
+            first = svc.ensure_maintenance_bypass_secret()
+            second = svc.ensure_maintenance_bypass_secret()
+            assert first
+            assert first == second
+            assert svc.get_stored_maintenance_bypass_secret() == first

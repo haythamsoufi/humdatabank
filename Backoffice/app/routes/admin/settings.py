@@ -484,6 +484,7 @@ def _manage_settings_form_baseline(
     sex_categories_translations: dict,
     current_entity_types: list,
     current_mobile_min_app_version: str,
+    current_maintenance_lock: bool,
     org_name_translations: dict,
     org_short_name_translations: dict,
     current_branding: dict,
@@ -525,6 +526,8 @@ def _manage_settings_form_baseline(
 
     if current_show_language_flags:
         base["show_language_flags"] = "1"
+    if current_maintenance_lock:
+        base["maintenance_lock"] = "1"
 
     for nt in NotificationType:
         key = nt.value
@@ -560,6 +563,7 @@ def _manage_settings_form_baseline(
 # Human labels for audit trail when saving settings (partial payload keys).
 _MANAGE_SETTINGS_AUDIT_LABELS = {
     "mobile_min_app_version": "Minimum mobile app version",
+    "maintenance_lock": "Maintenance mode",
     "languages": "Supported languages",
     "languages_order": "Language order",
     "show_language_flags": "Language flags in selectors",
@@ -693,6 +697,9 @@ def manage_settings():
         set_notification_audience_rules,
         get_mobile_min_app_version,
         set_mobile_min_app_version,
+        get_maintenance_lock,
+        set_maintenance_lock,
+        ensure_maintenance_bypass_secret,
     )
 
     # Offer the full ISO-639-1 list in the UI (searchable multi-select in template).
@@ -766,6 +773,22 @@ def manage_settings():
     notification_priorities = get_notification_priorities()
     merged_notification_audience_rules = get_merged_notification_audience_rules()
     current_mobile_min_app_version = get_mobile_min_app_version() or ""
+    current_maintenance_lock = bool(get_maintenance_lock())
+    maintenance_bypass_secret = ""
+    try:
+        _secret_user_id = current_user.id if current_user.is_authenticated else None
+        maintenance_bypass_secret = ensure_maintenance_bypass_secret(user_id=_secret_user_id) or ""
+    except Exception:
+        current_app.logger.debug("ensure_maintenance_bypass_secret failed", exc_info=True)
+        maintenance_bypass_secret = ""
+    maintenance_bypass_url = ""
+    if maintenance_bypass_secret:
+        from urllib.parse import quote
+        maintenance_bypass_url = (
+            request.url_root.rstrip("/")
+            + "/?maintenance_bypass="
+            + quote(maintenance_bypass_secret, safe="")
+        )
 
     ttl_map_ns = current_app.config.get("NOTIFICATION_TTL_DAYS", {}) or {}
 
@@ -846,6 +869,7 @@ def manage_settings():
                     sex_categories_translations=sex_categories_translations,
                     current_entity_types=current_entity_types,
                     current_mobile_min_app_version=current_mobile_min_app_version,
+                    current_maintenance_lock=current_maintenance_lock,
                     org_name_translations=org_name_translations,
                     org_short_name_translations=org_short_name_translations,
                     current_branding=current_branding,
@@ -862,7 +886,6 @@ def manage_settings():
                 current_app.logger.exception("manage_settings: failed to merge partial-save payload")
                 return json_bad_request("Invalid settings payload")
         try:
-            from flask_login import current_user
             user_id = current_user.id if current_user.is_authenticated else None
             previous_supported = set(current_supported or [])
 
@@ -929,6 +952,18 @@ def manage_settings():
 
             entity_type_choices = data.getlist("enabled_entity_types[]")
             entity_types_ok = set_enabled_entity_types(entity_type_choices or ['countries'], user_id=user_id)
+
+            # Maintenance mode (checkbox posts value only when checked)
+            maintenance_enabled = data.get("maintenance_lock") == "1"
+            maintenance_ok = set_maintenance_lock(maintenance_enabled, user_id=user_id)
+            if maintenance_ok and maintenance_enabled:
+                try:
+                    if ensure_maintenance_bypass_secret(user_id=user_id):
+                        g.set_maintenance_bypass_cookie = True
+                except Exception:
+                    current_app.logger.debug(
+                        "maintenance bypass cookie setup failed", exc_info=True
+                    )
 
             # Minimum mobile app version (optional; stored in system_settings)
             mobile_min_ok = True
@@ -1229,6 +1264,7 @@ def manage_settings():
                 and ages_ok
                 and sex_ok
                 and entity_types_ok
+                and maintenance_ok
                 and mobile_min_ok
                 and chatbot_name_ok
                 and branding_ok
@@ -1244,6 +1280,7 @@ def manage_settings():
                 current_app.config['DEFAULT_AGE_GROUPS'] = get_age_groups(default=Config.DEFAULT_AGE_GROUPS)
                 current_app.config['DEFAULT_SEX_CATEGORIES'] = get_sex_categories(default=Config.DEFAULT_SEX_CATEGORIES)
                 current_app.config['ENABLED_ENTITY_TYPES'] = get_enabled_entity_types(default=Config.ENABLED_ENTITY_TYPES)
+                current_app.config['MAINTENANCE_LOCK'] = bool(get_maintenance_lock())
                 current_app.config['ORGANIZATION_BRANDING'] = get_organization_branding()
                 # Also update global Config so views referencing Config.LANGUAGES see changes
                 with suppress(Exception):
@@ -1375,6 +1412,8 @@ def manage_settings():
         notification_delivery_catalog=notification_delivery_catalog,
         notification_feature_flags=notification_feature_flags,
         current_mobile_min_app_version=current_mobile_min_app_version,
+        current_maintenance_lock=current_maintenance_lock,
+        maintenance_bypass_url=maintenance_bypass_url,
         title="System Configuration",
         visual_branding_upload_available=branding_visual_upload_available(),
         branding_visual_ui=_branding_visual_ui,

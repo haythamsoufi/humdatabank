@@ -2689,6 +2689,7 @@
   var SETTINGS_CHECKBOX_PREFIXES = ['na_fp_', 'na_au_', 'na_sm_'];
   var SETTINGS_CHECKBOX_NAMES = {
     show_language_flags: true,
+    maintenance_lock: true,
     restart: true,
     ai_beta_enabled: true,
     ai_settings_present: true,
@@ -3302,6 +3303,50 @@
     updateState();
     syncHeadingLabels();
   }, { passive: true });
+})();
+
+    // --- Maintenance bypass link copy ---
+(function () {
+  'use strict';
+  var input = document.getElementById('maintenance-bypass-url');
+  var btn = document.getElementById('copy-maintenance-bypass-btn');
+  if (!input || !btn) return;
+
+  var copyLabel = (cfg.t && cfg.t.copyBypass) || 'Copy';
+  var copiedLabel = (cfg.t && cfg.t.copiedBypass) || 'Copied';
+  var failedLabel = (cfg.t && cfg.t.copyBypassFailed) || 'Copy failed';
+
+  function setBtnLabel(text) {
+    btn.innerHTML = '<i class="fas fa-copy text-[10px]" aria-hidden="true"></i>' + text;
+  }
+
+  function fallbackCopy(text) {
+    input.focus();
+    input.select();
+    try {
+      return document.execCommand('copy');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  btn.addEventListener('click', function () {
+    var text = (input.value || '').trim();
+    if (!text) return;
+    input.focus();
+    input.select();
+    var done = function (ok) {
+      setBtnLabel(ok ? copiedLabel : failedLabel);
+      setTimeout(function () { setBtnLabel(copyLabel); }, 2000);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }).catch(function () {
+        done(fallbackCopy(text));
+      });
+    } else {
+      done(fallbackCopy(text));
+    }
+  });
 })();
 
 }());

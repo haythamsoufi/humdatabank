@@ -394,3 +394,28 @@ class TestRegisterSiteLockMiddleware:
 
     def test_backward_alias_is_same_function(self):
         assert register_coming_soon_lock_middleware is register_site_lock_middleware
+
+    def test_db_maintenance_lock_overrides_config_off(self, app, client, db_session):
+        app.config["MAINTENANCE_LOCK"] = False
+        with app.app_context():
+            from app.services.platform.app_settings_service import set_maintenance_lock
+            assert set_maintenance_lock(True) is True
+        with patch("app.middleware.site_lock.render_template",
+                   return_value="<h1>Maintenance</h1>"):
+            resp = client.get("/dashboard")
+            assert resp.status_code == 200
+            assert b"Maintenance" in resp.data
+
+    def test_db_bypass_secret_allows_access(self, app, client, db_session):
+        app.config["MAINTENANCE_LOCK"] = True
+        app.config.pop("MAINTENANCE_BYPASS_SECRET", None)
+        with app.app_context():
+            from app.models.system import SystemSettings
+            SystemSettings.set_value("maintenance_bypass_secret", "db-team-token")
+        with patch("app.middleware.site_lock.render_template",
+                   return_value="<h1>Maintenance</h1>"):
+            blocked = client.get("/login")
+        assert b"Maintenance" in blocked.data
+        bypassed = client.get("/login?maintenance_bypass=db-team-token")
+        assert bypassed.status_code in (200, 302)
+        assert b"Maintenance" not in bypassed.data

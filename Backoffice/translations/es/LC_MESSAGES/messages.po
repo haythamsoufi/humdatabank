@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Humanitarian Databank 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 23:36+0100\n"
+"POT-Creation-Date: 2026-12-20 00:57+0100\n"
 "PO-Revision-Date: 2024-01-01 12:00+0000\n"
 "Last-Translator: \n"
 "Language: es\n"
@@ -977,6 +977,12 @@ msgstr ""
 msgid "A term with this English source and language already exists."
 msgstr ""
 
+#: app/templates/public/maintenance.html:762
+msgid ""
+"A unified platform for humanitarian data — bringing clarity, consistency,"
+" and insight to reporting across the network."
+msgstr ""
+
 #: plugins/global_award/templates/explorer/tab_panel.html:42
 #: plugins/global_award/templates/explorer/tab_panel.html:150
 #: plugins/upr/templates/upr/analysis_panel.html:40
@@ -1013,7 +1019,7 @@ msgstr "Respuesta de IA"
 msgid "AI Assistant"
 msgstr "Asistente de IA"
 
-#: app/templates/admin/settings/manage_settings.html:1374
+#: app/templates/admin/settings/manage_settings.html:1410
 msgid "AI Beta Access"
 msgstr "Acceso beta con IA"
 
@@ -1279,7 +1285,7 @@ msgstr ""
 msgid "AR"
 msgstr "AR"
 
-#: app/templates/admin/settings/manage_settings.html:611
+#: app/templates/admin/settings/manage_settings.html:647
 msgid ""
 "AZURE_STORAGE_CONNECTION_STRING is set, but UPLOAD_STORAGE_PROVIDER is "
 "not azure_blob, so file pickers stay hidden. Set UPLOAD_STORAGE_PROVIDER "
@@ -1946,7 +1952,7 @@ msgstr "Agregar página"
 msgid "Add Another Document"
 msgstr "Subir Nuevo Documento"
 
-#: app/templates/admin/settings/manage_settings.html:299
+#: app/templates/admin/settings/manage_settings.html:335
 msgid "Add Category"
 msgstr "Añadir categoría"
 
@@ -1990,7 +1996,7 @@ msgstr ""
 msgid "Add First Row"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:287
+#: app/templates/admin/settings/manage_settings.html:323
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:210
 msgid "Add Group"
 msgstr "Añadir grupo"
@@ -2131,7 +2137,7 @@ msgstr "Añadir subgrupo"
 msgid "Add Subsection"
 msgstr "Añadir subsección"
 
-#: app/templates/admin/settings/manage_settings.html:275
+#: app/templates/admin/settings/manage_settings.html:311
 msgid "Add Type"
 msgstr "Agregar Tipo"
 
@@ -2289,7 +2295,7 @@ msgid "Add sector"
 msgstr "Añadir sector"
 
 #: app/templates/admin/communication/center.html:1552
-#: app/templates/admin/settings/manage_settings.html:1552
+#: app/templates/admin/settings/manage_settings.html:1588
 msgid "Add some template content first, then show sample values."
 msgstr ""
 "Primero añade contenido de plantilla y luego muestra los valores de "
@@ -2623,7 +2629,7 @@ msgstr "Mensaje del administrador"
 msgid "Admin Notes"
 msgstr "Panel de Administración"
 
-#: app/templates/admin/settings/manage_settings.html:951
+#: app/templates/admin/settings/manage_settings.html:987
 msgid "Admin Notification (New Suggestion)"
 msgstr "Sugerencias de indicadores"
 
@@ -2733,7 +2739,7 @@ msgstr ""
 msgid "Age"
 msgstr "Edad"
 
-#: app/templates/admin/settings/manage_settings.html:283
+#: app/templates/admin/settings/manage_settings.html:319
 msgid "Age Groups"
 msgstr "Grupos de Edad"
 
@@ -3311,7 +3317,7 @@ msgstr ""
 msgid "Allowed"
 msgstr "Permitido"
 
-#: app/templates/admin/settings/manage_settings.html:1389
+#: app/templates/admin/settings/manage_settings.html:1425
 msgid "Allowed Users"
 msgstr "Usuarios permitidos"
 
@@ -3595,7 +3601,7 @@ msgstr ""
 #: app/templates/admin/analytics/page_path_analytics.html:24
 #: app/templates/admin/analytics/sessions.html:56
 #: app/templates/admin/analytics/user_detail.html:16
-#: app/templates/admin/settings/manage_settings.html:1222
+#: app/templates/admin/settings/manage_settings.html:1258
 #: app/templates/admin/user_management/user_form.html:128
 #: app/utils/audit/audit_trail_labels.py:29
 msgid "Analytics"
@@ -3767,6 +3773,12 @@ msgstr ""
 #: app/templates/documents/_document_modal.html:300
 msgid "Any file up to 10MB"
 msgstr "Cualquier archivo hasta 10MB"
+
+#: app/templates/admin/settings/manage_settings.html:233
+msgid ""
+"Anyone with this link can open the site while maintenance mode is on. "
+"Share it only with the team."
+msgstr ""
 
 #: app/templates/core/_js_i18n_strings.html:54
 msgid "ApexCharts failed to load"
@@ -4605,7 +4617,7 @@ msgstr "Asignaciones"
 msgid "Assignment Submitted"
 msgstr "Asignación enviada"
 
-#: app/templates/admin/settings/manage_settings.html:1212
+#: app/templates/admin/settings/manage_settings.html:1248
 msgid ""
 "Assignment Submitted uses a grouped email for focal points: one message "
 "is sent to the whole entity team (everyone visible on the To line), and "
@@ -5160,12 +5172,12 @@ msgstr "Punto de conexión de traducción automática no configurado"
 msgid "Auto-translate failed."
 msgstr "Traducir todo automáticamente"
 
-#: app/templates/admin/settings/manage_settings.html:1008
-#: app/templates/admin/settings/manage_settings.html:1009
+#: app/templates/admin/settings/manage_settings.html:1044
+#: app/templates/admin/settings/manage_settings.html:1045
 msgid "Auto-translate from English"
 msgstr "Traducción automática del inglés"
 
-#: app/templates/admin/settings/manage_settings.html:1563
+#: app/templates/admin/settings/manage_settings.html:1599
 msgid "Auto-translate is not available. Refresh the page and try again."
 msgstr ""
 "La traducción automática no está disponible. Actualiza la página e "
@@ -5291,7 +5303,7 @@ msgstr ""
 msgid "Awaiting accept or reject"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:485
+#: app/templates/admin/settings/manage_settings.html:521
 msgid ""
 "Azure Blob uploads are enabled. Choose image files below; they are stored"
 " in your configured Azure Blob container (same as other uploads), under "
@@ -5304,7 +5316,7 @@ msgstr ""
 "clic en Guardar para que las rutas queden registradas en la configuración"
 " de marca."
 
-#: app/templates/admin/settings/manage_settings.html:614
+#: app/templates/admin/settings/manage_settings.html:650
 msgid ""
 "Azure File Share credentials are set separately; this page does not "
 "upload to File Share. Use static file names below, enable Blob-backed "
@@ -5867,6 +5879,10 @@ msgstr "Por orden de fuente (gana la primera fuente con datos)"
 msgid "By type"
 msgstr "Por tipo"
 
+#: app/templates/admin/settings/manage_settings.html:220
+msgid "Bypass link"
+msgstr ""
+
 #: app/templates/admin/projects/detail.html:391
 #: plugins/nsd_projects/templates/nsd_pm/project_overview.html:14
 msgid "CBF final"
@@ -6112,8 +6128,8 @@ msgstr "¿No encuentras ningún indicador? Propongo uno nuevo aquí"
 #: app/templates/admin/projects/_form_partial.html:102
 #: app/templates/admin/resources/_resource_subcategories_modal.html:80
 #: app/templates/admin/resources/edit_resource.html:591
-#: app/templates/admin/settings/manage_settings.html:1185
-#: app/templates/admin/settings/manage_settings.html:1523
+#: app/templates/admin/settings/manage_settings.html:1221
+#: app/templates/admin/settings/manage_settings.html:1559
 #: app/templates/admin/templates/templates.html:327
 #: app/templates/admin/translations/manage_translations.html:560
 #: app/templates/admin/translations/manage_translations.html:687
@@ -6589,15 +6605,15 @@ msgstr ""
 "Habla con el asistente de IA para que te ayude con los informes y el uso "
 "de la plataforma."
 
-#: app/templates/admin/settings/manage_settings.html:661
+#: app/templates/admin/settings/manage_settings.html:697
 msgid "ChatFDS"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:653
+#: app/templates/admin/settings/manage_settings.html:689
 msgid "Chatbot"
 msgstr "Chatbot"
 
-#: app/templates/admin/settings/manage_settings.html:655
+#: app/templates/admin/settings/manage_settings.html:691
 msgid "Chatbot Name"
 msgstr "Nombre del chatbot"
 
@@ -6676,7 +6692,7 @@ msgstr "Comprobar valores con las directrices..."
 msgid "Checking your assignments…"
 msgstr "Revisando tus tareas..."
 
-#: app/templates/admin/settings/manage_settings.html:1526
+#: app/templates/admin/settings/manage_settings.html:1562
 #: app/templates/forms/form_builder/form_builder.html:1178
 msgid "Checking…"
 msgstr "Comprobando..."
@@ -6844,7 +6860,7 @@ msgid ""
 "is managed as an assignment type under Assignments."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1147
+#: app/templates/admin/settings/manage_settings.html:1183
 msgid ""
 "Choose who should receive this test message. It uses the current template"
 " content and sample placeholder values."
@@ -6890,7 +6906,7 @@ msgstr "Limpiado %(count)d de sesiones expiradas."
 #: app/templates/admin/communication/registry.html:34
 #: app/templates/admin/monitoring/system_monitoring.html:185
 #: app/templates/admin/monitoring/system_monitoring.html:443
-#: app/templates/admin/settings/manage_settings.html:1307
+#: app/templates/admin/settings/manage_settings.html:1343
 #: app/templates/admin/validation_dashboard.html:468
 #: app/templates/components/ag_grid_i18n_js.html:19
 #: app/templates/core/_js_i18n_strings.html:110
@@ -6969,7 +6985,7 @@ msgstr "Limpia todas las conversaciones"
 msgid "Clear all conversations?"
 msgstr "¿Aclarar todas las conversaciones?"
 
-#: app/templates/admin/settings/manage_settings.html:1363
+#: app/templates/admin/settings/manage_settings.html:1399
 msgid "Clear all database-saved AI settings and revert to defaults"
 msgstr ""
 "Borra todos los ajustes de IA guardados en la base de datos y vuelve a "
@@ -7046,8 +7062,8 @@ msgstr "Limpiar chat"
 #: app/templates/admin/resources/edit_resource.html:346
 #: app/templates/admin/resources/edit_resource.html:452
 #: app/templates/admin/resources/edit_resource.html:545
-#: app/templates/admin/settings/manage_settings.html:530
-#: app/templates/admin/settings/manage_settings.html:575
+#: app/templates/admin/settings/manage_settings.html:566
+#: app/templates/admin/settings/manage_settings.html:611
 #: app/templates/admin/templates/new_template.html:248
 #: app/templates/admin/templates/new_template.html:249
 #: app/templates/admin/templates/new_template.html:448
@@ -7101,7 +7117,7 @@ msgstr ""
 msgid "Click Search or Refresh to load documents from the IFRC API."
 msgstr "Haz clic en Buscar o Actualizar para cargar documentos desde la API IFRC."
 
-#: app/templates/admin/settings/manage_settings.html:1428
+#: app/templates/admin/settings/manage_settings.html:1464
 msgid "Click a provider to edit its settings. Drag to reorder fallback order."
 msgstr ""
 "Haz clic en un proveedor para editar su configuración. Arrastra para "
@@ -7232,7 +7248,7 @@ msgid "Click to repeat this group of fields multiple times"
 msgstr "Haz clic para repetir este grupo de campos varias veces"
 
 #: app/templates/admin/communication/center.html:1549
-#: app/templates/admin/settings/manage_settings.html:1549
+#: app/templates/admin/settings/manage_settings.html:1585
 msgid ""
 "Click to switch: edit the template with Jinja placeholders, or see sample"
 " values (server-rendered preview, not saved)."
@@ -7463,8 +7479,8 @@ msgstr "Colapso"
 
 #: app/templates/admin/docs/documentation.html:43
 #: app/templates/admin/docs/documentation.html:44
-#: app/templates/admin/settings/manage_settings.html:1367
-#: app/templates/admin/settings/manage_settings.html:1518
+#: app/templates/admin/settings/manage_settings.html:1403
+#: app/templates/admin/settings/manage_settings.html:1554
 msgid "Collapse all"
 msgstr "Colapsar todo"
 
@@ -8005,7 +8021,7 @@ msgstr ""
 msgid "Configured"
 msgstr "Configurado"
 
-#: app/templates/admin/settings/manage_settings.html:1237
+#: app/templates/admin/settings/manage_settings.html:1273
 msgid "Configured via deployment / Config.FEATURES"
 msgstr "Configurado mediante despliegue / Configuración.CARACTERÍSTICAS"
 
@@ -8228,6 +8244,7 @@ msgid "Conversations"
 msgstr "Conversaciones"
 
 #: app/templates/admin/embed_content/manage_embed_content.html:349
+#: app/templates/admin/settings/manage_settings.html:1613
 #: plugins/fdrs/templates/service_income/tab_panel.html:129
 msgid "Copied"
 msgstr "Copiado"
@@ -8263,6 +8280,8 @@ msgstr "¡Copiado!"
 #: app/templates/admin/api_keys/rotate_success.html:109
 #: app/templates/admin/api_management.html:774
 #: app/templates/admin/assignments/manage_assignment.html:642
+#: app/templates/admin/settings/manage_settings.html:230
+#: app/templates/admin/settings/manage_settings.html:1612
 #: app/templates/core/_js_i18n_strings.html:149
 #: app/templates/core/chat_immersive.html:54
 #: app/templates/forms/form_builder/partials/_item_modal.html:141
@@ -8339,6 +8358,7 @@ msgstr ""
 #: app/templates/admin/ai/trace_detail.html:907
 #: app/templates/admin/ai/trace_detail.html:925
 #: app/templates/admin/ai/trace_detail.html:943
+#: app/templates/admin/settings/manage_settings.html:1614
 msgid "Copy failed"
 msgstr "Copia fallida"
 
@@ -8418,8 +8438,8 @@ msgstr ""
 msgid "Copy to Databank"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:583
-#: app/templates/admin/settings/manage_settings.html:637
+#: app/templates/admin/settings/manage_settings.html:619
+#: app/templates/admin/settings/manage_settings.html:673
 msgid "Copyright Year"
 msgstr "Año de derechos de autor"
 
@@ -8665,7 +8685,7 @@ msgid "Could not load project monitoring."
 msgstr ""
 
 #: app/templates/admin/communication/center.html:1551
-#: app/templates/admin/settings/manage_settings.html:1551
+#: app/templates/admin/settings/manage_settings.html:1587
 msgid "Could not load sample values for this template."
 msgstr "No se pudo cargar los valores de muestra para esta plantilla."
 
@@ -8735,7 +8755,7 @@ msgstr ""
 msgid "Could not prepare delete request"
 msgstr "No se pudo preparar la solicitud de eliminación"
 
-#: app/templates/admin/settings/manage_settings.html:1568
+#: app/templates/admin/settings/manage_settings.html:1604
 msgid "Could not prepare the email body."
 msgstr "No se pudo preparar el cuerpo del correo."
 
@@ -9072,7 +9092,7 @@ msgstr "País"
 msgid "Country / Scope"
 msgstr "País / Alcance"
 
-#: app/templates/admin/settings/manage_settings.html:976
+#: app/templates/admin/settings/manage_settings.html:1012
 msgid "Country Access Request Confirmation"
 msgstr ""
 
@@ -9822,7 +9842,7 @@ msgstr ""
 msgid "Daily digest"
 msgstr "Digest diario"
 
-#: app/templates/admin/settings/manage_settings.html:972
+#: app/templates/admin/settings/manage_settings.html:1008
 msgid ""
 "Daily email sent to FDS members with pending country access requests for "
 "their countries. Variables: user_name, request_count, request_rows_html, "
@@ -10435,7 +10455,7 @@ msgstr "Default (1000)"
 msgid "Default Disaggregation Options:"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1109
+#: app/templates/admin/settings/manage_settings.html:1145
 msgid "Default email templates"
 msgstr "Plantillas de correo electrónico predeterminadas"
 
@@ -10453,7 +10473,7 @@ msgstr "Correo electrónico de notificación por defecto"
 msgid "Default priority"
 msgstr "Prioridad por defecto"
 
-#: app/templates/admin/settings/manage_settings.html:1118
+#: app/templates/admin/settings/manage_settings.html:1154
 msgid "Default templates"
 msgstr "Plantillas predeterminadas"
 
@@ -10469,8 +10489,8 @@ msgstr ""
 msgid "Default:"
 msgstr "Predeterminado:"
 
-#: app/templates/admin/settings/manage_settings.html:591
-#: app/templates/admin/settings/manage_settings.html:645
+#: app/templates/admin/settings/manage_settings.html:627
+#: app/templates/admin/settings/manage_settings.html:681
 msgid "Defaults to current year if empty."
 msgstr "Por defecto, el año actual se pone vacío."
 
@@ -11783,7 +11803,7 @@ msgstr "Tipo de documento (opcional)"
 msgid "Document Type:"
 msgstr "Tipo de Documento"
 
-#: app/templates/admin/settings/manage_settings.html:271
+#: app/templates/admin/settings/manage_settings.html:307
 msgid "Document Types"
 msgstr "Tipos de Documentos"
 
@@ -11933,7 +11953,7 @@ msgstr ""
 msgid "Does not include Emergency Appeals."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:368
+#: app/templates/admin/settings/manage_settings.html:404
 msgid "Domains"
 msgstr "Dominios"
 
@@ -12577,7 +12597,7 @@ msgid ""
 "open or closed are set here."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1209
+#: app/templates/admin/settings/manage_settings.html:1245
 msgid ""
 "Each row describes who receives the in-app notification when it is "
 "created, how long it is kept (TTL), and the default priority for new "
@@ -12957,7 +12977,7 @@ msgstr "Contenido del correo electrónico"
 msgid "Email Distribution Rules"
 msgstr "Distribución de Dispositivos"
 
-#: app/templates/admin/settings/manage_settings.html:381
+#: app/templates/admin/settings/manage_settings.html:417
 msgid "Email Domain"
 msgstr "Dominio de correo electrónico"
 
@@ -13009,7 +13029,7 @@ msgstr "Entrega por correo electrónico"
 msgid "Email delivery status chart"
 msgstr "Gráfico de estado de entrega de correos electrónicos"
 
-#: app/templates/admin/settings/manage_settings.html:1221
+#: app/templates/admin/settings/manage_settings.html:1257
 msgid "Email digests"
 msgstr "Resumen de correo electrónico"
 
@@ -13041,14 +13061,14 @@ msgstr ""
 msgid "Email sent"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:977
+#: app/templates/admin/settings/manage_settings.html:1013
 msgid ""
 "Email sent to a user when they submit a country access request. "
 "Variables: user_name, request_count, country_names, country_list_html, "
 "dashboard_url, team_email, org_name, copyright_year"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:957
+#: app/templates/admin/settings/manage_settings.html:993
 msgid ""
 "Email sent to admins for security events. Variables: event_type_display, "
 "severity_display, formatted_timestamp, header_style, alert_panel_style "
@@ -13062,7 +13082,7 @@ msgstr ""
 "header_bg_color, alert_bg_color, alert_border_color, descripción, "
 "ip_address, user_email, user_id, admin_url, org_name, copyright_year"
 
-#: app/templates/admin/settings/manage_settings.html:952
+#: app/templates/admin/settings/manage_settings.html:988
 msgid ""
 "Email sent to admins when a new indicator suggestion is submitted. "
 "Variables: submitter_name, submitter_email, suggestion_type_display, "
@@ -13075,7 +13095,7 @@ msgstr ""
 "suggestion_details, razón, additional_notes, admin_url, org_name, "
 "copyright_year"
 
-#: app/templates/admin/settings/manage_settings.html:962
+#: app/templates/admin/settings/manage_settings.html:998
 msgid ""
 "Email sent to new users upon registration. Variables: user_name, "
 "dashboard_url, documentation_url, org_name, copyright_year, t (locale-"
@@ -13092,7 +13112,7 @@ msgstr ""
 "t.docs_title, t.docs_body, t.docs_btn, t.help_title, t.help_body, "
 "t.closing, t.Honors, t.team, t.footer_note)"
 
-#: app/templates/admin/settings/manage_settings.html:947
+#: app/templates/admin/settings/manage_settings.html:983
 msgid ""
 "Email sent to users when they submit an indicator suggestion. Variables: "
 "submitter_name, suggestion_type_display, indicator_name, submitted_date, "
@@ -13333,6 +13353,10 @@ msgstr ""
 "Habilitar las pestañas de Divisiones/Departamentos y Regiones de la "
 "Secretaría para asignaciones detalladas de entidades."
 
+#: app/templates/admin/settings/manage_settings.html:212
+msgid "Enable maintenance mode"
+msgstr ""
+
 #: app/templates/auth/account_settings.html:131
 msgid ""
 "Enable or disable the AI chatbot assistant that helps you navigate the "
@@ -13527,7 +13551,7 @@ msgid "Enter Data"
 msgstr "Ingresar Datos"
 
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:119
-#: app/templates/admin/settings/manage_settings.html:1076
+#: app/templates/admin/settings/manage_settings.html:1112
 msgid "Enter Jinja2 template HTML here..."
 msgstr "Aquí entra la plantilla HTML de Jinja2..."
 
@@ -13604,8 +13628,8 @@ msgstr ""
 msgid "Enter entity ID (e.g., 61)"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1296
-#: app/templates/admin/settings/manage_settings.html:1516
+#: app/templates/admin/settings/manage_settings.html:1332
+#: app/templates/admin/settings/manage_settings.html:1552
 msgid "Enter new value…"
 msgstr "Introduce nuevo valor..."
 
@@ -13821,7 +13845,7 @@ msgstr "Iguales"
 #: app/templates/admin/monitoring/system_monitoring.html:210
 #: app/templates/admin/monitoring/system_monitoring.html:434
 #: app/templates/admin/monitoring/system_monitoring.html:439
-#: app/templates/admin/settings/manage_settings.html:1527
+#: app/templates/admin/settings/manage_settings.html:1563
 #: app/templates/admin/validation_questions.html:139
 #: app/templates/core/_js_i18n_strings.html:257
 msgid "Error"
@@ -14504,7 +14528,7 @@ msgstr "Abrir Menú de Secciones"
 
 #: app/templates/admin/docs/documentation.html:36
 #: app/templates/admin/docs/documentation.html:37
-#: app/templates/admin/settings/manage_settings.html:1517
+#: app/templates/admin/settings/manage_settings.html:1553
 msgid "Expand all"
 msgstr "Expandir todo"
 
@@ -14864,7 +14888,7 @@ msgstr ""
 " de recurso (conteo = pares únicos). Filtrado Solapamientos sigue "
 "listando cada fila del registro."
 
-#: app/templates/admin/settings/manage_settings.html:668
+#: app/templates/admin/settings/manage_settings.html:704
 msgid "External Links"
 msgstr "Enlaces externos"
 
@@ -14972,7 +14996,7 @@ msgid ""
 "that key is configured."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:971
+#: app/templates/admin/settings/manage_settings.html:1007
 msgid "FDS Access Request Digest"
 msgstr "Resumen de Solicitudes de Acceso FDS"
 
@@ -15021,7 +15045,7 @@ msgstr "Instalaciones"
 #: app/templates/admin/analytics/login_logs.html:139
 #: app/templates/admin/assignments/assignments.html:103
 #: app/templates/admin/communication/center.html:1583
-#: app/templates/admin/settings/manage_settings.html:1530
+#: app/templates/admin/settings/manage_settings.html:1566
 #: app/templates/forms/entry_form/entry_form.html:835
 #: app/templates/forms/entry_form/validation_summary_pdf.html:190
 #: app/templates/forms/entry_form/validation_summary_progress.html:72
@@ -15438,7 +15462,7 @@ msgstr "No se ha conseguido actualizar."
 msgid "Failed: {count}"
 msgstr "Fallido: {count}"
 
-#: app/templates/admin/settings/manage_settings.html:388
+#: app/templates/admin/settings/manage_settings.html:424
 msgid "Falls back to organization domain if empty."
 msgstr "Vuelve al dominio de organización si está vacío."
 
@@ -15454,15 +15478,15 @@ msgstr "Resumen rápido — preserva la distribución general de los indicadores
 msgid "Fast-path Indicator Bank similarity search"
 msgstr "Búsqueda de similitud en bancos de indicadores de camino rápido"
 
-#: app/templates/admin/settings/manage_settings.html:538
+#: app/templates/admin/settings/manage_settings.html:574
 msgid "Favicon"
 msgstr "Favicon"
 
-#: app/templates/admin/settings/manage_settings.html:628
+#: app/templates/admin/settings/manage_settings.html:664
 msgid "Favicon Path"
 msgstr "Camino Favicon"
 
-#: app/templates/admin/settings/manage_settings.html:1244
+#: app/templates/admin/settings/manage_settings.html:1280
 msgid "Feature flags come from environment variables (see Config.FEATURES)."
 msgstr ""
 "Las flags de características provienen de variables de entorno (véase "
@@ -15709,7 +15733,7 @@ msgstr "Solo llenar vacío"
 msgid "Fill in details"
 msgstr "Detalles de relleno"
 
-#: app/templates/admin/settings/manage_settings.html:1116
+#: app/templates/admin/settings/manage_settings.html:1152
 msgid ""
 "Fills empty template fields from this release, or replaces all with "
 "built-in defaults"
@@ -15717,7 +15741,7 @@ msgstr ""
 "Rellena los campos vacíos de plantilla de esta versión, o reemplaza todos"
 " por valores predeterminados integrados"
 
-#: app/templates/admin/settings/manage_settings.html:1141
+#: app/templates/admin/settings/manage_settings.html:1177
 msgid ""
 "Fills or overwrites from the current release’s bundled HTML (same as the "
 "flask seed-email-templates command). The page reloads after a successful "
@@ -16149,7 +16173,7 @@ msgid "Focal point register"
 msgstr "Registro de puntos focales"
 
 #: app/templates/admin/governance/dashboard.html:108
-#: app/templates/admin/settings/manage_settings.html:1540
+#: app/templates/admin/settings/manage_settings.html:1576
 msgid "Focal points"
 msgstr "Puntos focales"
 
@@ -16388,7 +16412,7 @@ msgstr "Cadena de formato detectada"
 msgid "Format:"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:486
+#: app/templates/admin/settings/manage_settings.html:522
 msgid ""
 "Formats: PNG, JPEG, GIF, and WebP for the logo; favicon also accepts ICO."
 " SVG uploads are not accepted (use a bundled static SVG via the path "
@@ -17205,7 +17229,7 @@ msgstr "Conexión a tierra:"
 #: app/routes/admin/communication.py:297
 #: app/templates/admin/communication/center.html:1453
 #: app/templates/admin/communication/registry.html:60
-#: app/templates/admin/settings/manage_settings.html:1537
+#: app/templates/admin/settings/manage_settings.html:1573
 #: plugins/upr/analysis/analysis_labels.py:204
 msgid "Group"
 msgstr "Grupo"
@@ -17264,7 +17288,7 @@ msgstr ""
 msgid "Grouped appeals"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1545
+#: app/templates/admin/settings/manage_settings.html:1581
 msgid "Grouped email"
 msgstr ""
 
@@ -17290,7 +17314,7 @@ msgstr ""
 
 #: app/templates/admin/communication/_campaign_email_compose_editor.html:35
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:86
-#: app/templates/admin/settings/manage_settings.html:1041
+#: app/templates/admin/settings/manage_settings.html:1077
 msgid "HTML"
 msgstr "HTML"
 
@@ -17317,7 +17341,7 @@ msgstr ""
 "composición por defecto (título, mensaje, prioridad) utilizado al iniciar"
 " una nueva campaña. Las variables incluyen:"
 
-#: app/templates/admin/settings/manage_settings.html:939
+#: app/templates/admin/settings/manage_settings.html:975
 msgid ""
 "HTML templates used when the system sends email automatically "
 "(registration welcome, security alerts, indicator suggestions, country "
@@ -17325,7 +17349,7 @@ msgid ""
 "wrapper). Use Jinja2 syntax. Typical placeholder names include:"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:967
+#: app/templates/admin/settings/manage_settings.html:1003
 msgid ""
 "HTML wrapper used when sending notifications from the Communication "
 "Center via email. Variables: title, message, org_name"
@@ -17547,7 +17571,7 @@ msgstr ""
 #: app/templates/admin/communication/center.html:714
 #: app/templates/admin/governance/dashboard.html:138
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:150
-#: app/templates/admin/settings/manage_settings.html:1533
+#: app/templates/admin/settings/manage_settings.html:1569
 #: plugins/upr/analysis/analysis_labels.py:439
 msgid "High"
 msgstr "Alto"
@@ -17837,7 +17861,7 @@ msgstr "Promoción de la higiene"
 msgid "Hypothetical"
 msgstr "Hipotético"
 
-#: app/templates/admin/settings/manage_settings.html:1215
+#: app/templates/admin/settings/manage_settings.html:1251
 msgid ""
 "Hypothetical types are listed at the bottom; the word Hypothetical "
 "appears in the Type column when no in-app notification is emitted for "
@@ -18835,7 +18859,7 @@ msgstr "Banco de indicadores — coincidencia exacta encontrada"
 msgid "Indicator Change History"
 msgstr "Ver Historial de Cambios"
 
-#: app/templates/admin/settings/manage_settings.html:671
+#: app/templates/admin/settings/manage_settings.html:707
 msgid "Indicator Details URL"
 msgstr "URL de detalles del indicador"
 
@@ -18857,7 +18881,7 @@ msgstr "Traducciones de nombres indicadores"
 msgid "Indicator Note Translations"
 msgstr "Traducciones de notas indicadoras"
 
-#: app/templates/admin/settings/manage_settings.html:946
+#: app/templates/admin/settings/manage_settings.html:982
 msgid "Indicator Suggestion Confirmation"
 msgstr "Sugerencias de indicadores"
 
@@ -20149,7 +20173,7 @@ msgstr ""
 "Deja vacío para usar los valores predeterminados de la plataforma cuando "
 "se permite el desglose por edad."
 
-#: app/templates/admin/settings/manage_settings.html:1099
+#: app/templates/admin/settings/manage_settings.html:1135
 msgid ""
 "Leave empty to use system default template. Non-English versions fall "
 "back to English when empty."
@@ -20157,7 +20181,7 @@ msgstr ""
 "Deja vacío para usar la plantilla predeterminada del sistema. Las "
 "versiones no inglesas vuelven al inglés cuando están vacías."
 
-#: app/templates/admin/settings/manage_settings.html:662
+#: app/templates/admin/settings/manage_settings.html:698
 msgid "Leave empty to use the generic assistant label."
 msgstr "Deja vacío para usar la etiqueta genérica de asistente."
 
@@ -20446,7 +20470,7 @@ msgstr "más"
 msgid "Load a reporting period to filter countries."
 msgstr "Carga un periodo de informe para filtrar países."
 
-#: app/templates/admin/settings/manage_settings.html:1130
+#: app/templates/admin/settings/manage_settings.html:1166
 msgid "Load defaults (fill empty only)"
 msgstr "Carga por defecto (solo llenar vacío)"
 
@@ -20696,7 +20720,7 @@ msgstr "Cargando la participación narrativa..."
 msgid "Loading national societies..."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1254
+#: app/templates/admin/settings/manage_settings.html:1290
 msgid "Loading notification settings…"
 msgstr "Cargando la configuración de notificaciones..."
 
@@ -21040,7 +21064,7 @@ msgstr ""
 msgid "Logo File"
 msgstr "Archivo de logo"
 
-#: app/templates/admin/settings/manage_settings.html:619
+#: app/templates/admin/settings/manage_settings.html:655
 msgid "Logo Path"
 msgstr "Cerrar Sesión"
 
@@ -21093,7 +21117,7 @@ msgstr ""
 #: app/templates/admin/analytics/audit_trail.html:471
 #: app/templates/admin/analytics/audit_trail.html:621
 #: app/templates/admin/analytics/security_events.html:64
-#: app/templates/admin/settings/manage_settings.html:1535
+#: app/templates/admin/settings/manage_settings.html:1571
 #: plugins/upr/analysis/analysis_labels.py:437
 msgid "Low"
 msgstr "Bajo"
@@ -21183,12 +21207,21 @@ msgstr ""
 "sección. Elige un elemento padre para indentarlo como subelemento. El "
 "orden es su posición en ese nivel (del 1 al 9 bajo un elemento padre)."
 
-#: app/templates/public/maintenance.html:3
+#: app/templates/public/maintenance.html:7
+#: app/templates/public/maintenance.html:787
 msgid "Maintenance"
 msgstr ""
 
-#: app/templates/public/maintenance.html:12
+#: app/templates/public/maintenance.html:795
 msgid "Maintenance in progress"
+msgstr ""
+
+#: app/templates/admin/settings/manage_settings.html:204
+msgid "Maintenance mode"
+msgstr ""
+
+#: app/templates/admin/settings/manage_settings.html:209
+msgid "Maintenance mode is currently on."
 msgstr ""
 
 #: app/templates/forms/entry_form/entry_form.html:3297
@@ -21217,9 +21250,9 @@ msgstr "Gestionar páginas"
 msgid "Manage Questions"
 msgstr "Preguntas sobre la gestión"
 
-#: app/templates/admin/settings/manage_settings.html:308
-#: app/templates/admin/settings/manage_settings.html:328
-#: app/templates/admin/settings/manage_settings.html:329
+#: app/templates/admin/settings/manage_settings.html:344
+#: app/templates/admin/settings/manage_settings.html:364
+#: app/templates/admin/settings/manage_settings.html:365
 msgid "Manage Translations"
 msgstr "Gestionar Traducciones"
 
@@ -21247,13 +21280,13 @@ msgstr ""
 msgid "Manage column header translations"
 msgstr "Gestionar traducciones de cabeceras de columna"
 
-#: app/templates/admin/settings/manage_settings.html:284
+#: app/templates/admin/settings/manage_settings.html:320
 msgid "Manage default age group buckets used for disaggregation. Drag to reorder."
 msgstr ""
 "Administrar los grupos de edad predeterminados utilizados para la "
 "desagregación. Arrastre para reordenar."
 
-#: app/templates/admin/settings/manage_settings.html:296
+#: app/templates/admin/settings/manage_settings.html:332
 msgid "Manage default sex categories used for disaggregation. Drag to reorder."
 msgstr ""
 "Administrar las categorías de sexo predeterminadas utilizadas para la "
@@ -21305,7 +21338,7 @@ msgstr "Gestionar versiones de plantillas"
 msgid "Manage the central repository of indicators used throughout the"
 msgstr "Gestionar el repositorio central de indicadores utilizados en todo el"
 
-#: app/templates/admin/settings/manage_settings.html:272
+#: app/templates/admin/settings/manage_settings.html:308
 msgid "Manage the list used in the document upload type dropdown."
 msgstr ""
 "Administrar la lista utilizada en el menú desplegable de tipos de carga "
@@ -22025,7 +22058,7 @@ msgstr "Minimizar — la traducción sigue ejecutándose en segundo plano"
 msgid "Minimum"
 msgstr "Mínimo"
 
-#: app/templates/admin/settings/manage_settings.html:202
+#: app/templates/admin/settings/manage_settings.html:238
 msgid "Minimum mobile app version"
 msgstr "Versión mínima de la app móvil"
 
@@ -22772,15 +22805,15 @@ msgstr "Error de red para el elemento"
 msgid "Network error saving"
 msgstr "Error de red para el elemento"
 
-#: app/templates/admin/settings/manage_settings.html:1572
+#: app/templates/admin/settings/manage_settings.html:1608
 msgid "Network error while seeding templates."
 msgstr "Error de red al iniciar plantillas."
 
-#: app/templates/admin/settings/manage_settings.html:1569
+#: app/templates/admin/settings/manage_settings.html:1605
 msgid "Network error while sending test email."
 msgstr "Error de red al enviar el correo de prueba."
 
-#: app/templates/admin/settings/manage_settings.html:1521
+#: app/templates/admin/settings/manage_settings.html:1557
 msgid "Network error."
 msgstr "Error de red."
 
@@ -24369,7 +24402,7 @@ msgstr "No se han encontrado eventos de seguridad que coincidan con tus criterio
 msgid "No sessions"
 msgstr "No hay sesiones"
 
-#: app/templates/admin/settings/manage_settings.html:1573
+#: app/templates/admin/settings/manage_settings.html:1609
 msgid "No settings were changed."
 msgstr "No cambiaron ningún ajuste."
 
@@ -24509,7 +24542,7 @@ msgstr ""
 msgid "No translation services configured"
 msgstr "Servicio de traducción"
 
-#: app/templates/admin/settings/manage_settings.html:1565
+#: app/templates/admin/settings/manage_settings.html:1601
 msgid "No translation was returned for this language."
 msgstr "No se devolvió ninguna traducción para este idioma."
 
@@ -24700,7 +24733,7 @@ msgstr "Ninguna — nada que seguir."
 #: app/templates/admin/analytics/admin_actions.html:158
 #: app/templates/admin/communication/center.html:713
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:149
-#: app/templates/admin/settings/manage_settings.html:1532
+#: app/templates/admin/settings/manage_settings.html:1568
 #: app/templates/forms/form_builder/partials/_item_modal_entry_form_hint_panel.html:37
 msgid "Normal"
 msgstr "Normal"
@@ -24766,7 +24799,7 @@ msgstr ""
 msgid "Not applicable"
 msgstr "No aplicable"
 
-#: app/templates/admin/settings/manage_settings.html:1536
+#: app/templates/admin/settings/manage_settings.html:1572
 msgid "Not applicable for this notification type (no delivery on this channel)."
 msgstr "No aplicable a este tipo de notificación (no hay entrega en este canal)."
 
@@ -24781,7 +24814,7 @@ msgstr "No asignado"
 msgid "Not calculated yet."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1296
+#: app/templates/admin/settings/manage_settings.html:1332
 msgid "Not configured"
 msgstr "No configurado"
 
@@ -25080,7 +25113,7 @@ msgstr "Notificación"
 msgid "Notification + email"
 msgstr "Notificación + correo electrónico"
 
-#: app/templates/admin/settings/manage_settings.html:966
+#: app/templates/admin/settings/manage_settings.html:1002
 msgid "Notification Email Wrapper"
 msgstr "Envolvente de correo electrónico de notificación"
 
@@ -25126,7 +25159,7 @@ msgstr "Tipos de notificación"
 #: app/templates/admin/communication/center.html:514
 #: app/templates/admin/communication/center.html:1510
 #: app/templates/admin/settings/manage_settings.html:95
-#: app/templates/admin/settings/manage_settings.html:1207
+#: app/templates/admin/settings/manage_settings.html:1243
 #: app/templates/auth/account_settings.html:44
 #: app/templates/core/layout.html:392 app/templates/core/layout.html:398
 #: app/templates/core/layout.html:401 app/templates/notifications/center.html:7
@@ -25159,17 +25192,17 @@ msgstr "No se enviarán notificaciones"
 msgid "Notifications, %(count)s unread"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1548
+#: app/templates/admin/settings/manage_settings.html:1584
 msgid "Notify deployment-wide system managers"
 msgstr "Notificar a los gestores de sistemas de despliegue"
 
-#: app/templates/admin/settings/manage_settings.html:1547
+#: app/templates/admin/settings/manage_settings.html:1583
 msgid "Notify entity-assigned admins (admin_core / admin_*, not system managers)"
 msgstr ""
 "Notifique a los administradores asignados a la entidad (admin_core / "
 "admin_*, no a los gestores de sistema)"
 
-#: app/templates/admin/settings/manage_settings.html:1546
+#: app/templates/admin/settings/manage_settings.html:1582
 msgid "Notify focal points (assignment editor/submitter)"
 msgstr "Notificar a los puntos focales (editor de asignaciones/remitente)"
 
@@ -25331,8 +25364,8 @@ msgstr ""
 msgid "Of translated catalog strings"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1238
-#: app/templates/admin/settings/manage_settings.html:1239
+#: app/templates/admin/settings/manage_settings.html:1274
+#: app/templates/admin/settings/manage_settings.html:1275
 msgid "Off"
 msgstr "Fuera"
 
@@ -25365,8 +25398,8 @@ msgid "Oldest first"
 msgstr ""
 
 #: app/templates/admin/assignments/_assignment_status_overview.html:104
-#: app/templates/admin/settings/manage_settings.html:1238
-#: app/templates/admin/settings/manage_settings.html:1239
+#: app/templates/admin/settings/manage_settings.html:1274
+#: app/templates/admin/settings/manage_settings.html:1275
 msgid "On"
 msgstr "On"
 
@@ -25939,7 +25972,7 @@ msgstr "Traducciones opcionales en diferentes idiomas"
 msgid "Optional — TRUE/FALSE (default: TRUE)"
 msgstr "Opcional — VERDADERO/FALSO (por defecto: VERDADERO)"
 
-#: app/templates/admin/settings/manage_settings.html:204
+#: app/templates/admin/settings/manage_settings.html:240
 msgid ""
 "Optional. Mobile clients send X-App-Version (semver from the app). If "
 "set, clients below this version receive HTTP 426 (update required). Leave"
@@ -25958,7 +25991,7 @@ msgstr ""
 msgid "Optional. Saved against the status you select."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:399
+#: app/templates/admin/settings/manage_settings.html:435
 msgid ""
 "Optional. Shown in the Indicator Suggestion Confirmation email as the "
 "team_email template variable (contact link and footer). Also used as BCC "
@@ -26037,7 +26070,7 @@ msgstr "Orden"
 
 #: app/templates/admin/communication/_campaign_email_compose_editor.html:21
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:65
-#: app/templates/admin/settings/manage_settings.html:1017
+#: app/templates/admin/settings/manage_settings.html:1053
 msgid "Org Name"
 msgstr "Nombre de la página"
 
@@ -26045,7 +26078,7 @@ msgstr "Nombre de la página"
 msgid "Org admin covering this country."
 msgstr "Administración de la organización cubriendo este país."
 
-#: app/templates/admin/settings/manage_settings.html:1541
+#: app/templates/admin/settings/manage_settings.html:1577
 msgid "Org admins"
 msgstr "Administradores de la organización"
 
@@ -26056,29 +26089,29 @@ msgstr "Administradores de la organización"
 msgid "Organization"
 msgstr "Organizaciones"
 
-#: app/templates/admin/settings/manage_settings.html:696
+#: app/templates/admin/settings/manage_settings.html:732
 msgid "Organization Branding Translations"
 msgstr "Traducción de Marca de la Organización"
 
-#: app/templates/admin/settings/manage_settings.html:371
+#: app/templates/admin/settings/manage_settings.html:407
 msgid "Organization Domain"
 msgstr "Organizaciones"
 
-#: app/templates/admin/settings/manage_settings.html:324
+#: app/templates/admin/settings/manage_settings.html:360
 msgid "Organization Identity"
 msgstr "Identidad de la organización"
 
-#: app/templates/admin/settings/manage_settings.html:335
-#: app/templates/admin/settings/manage_settings.html:700
+#: app/templates/admin/settings/manage_settings.html:371
+#: app/templates/admin/settings/manage_settings.html:736
 msgid "Organization Name"
 msgstr "Organizaciones"
 
-#: app/templates/admin/settings/manage_settings.html:350
-#: app/templates/admin/settings/manage_settings.html:701
+#: app/templates/admin/settings/manage_settings.html:386
+#: app/templates/admin/settings/manage_settings.html:737
 msgid "Organization Short Name"
 msgstr "Organizaciones"
 
-#: app/templates/admin/settings/manage_settings.html:492
+#: app/templates/admin/settings/manage_settings.html:528
 msgid "Organization logo"
 msgstr "Logotipo de la organización"
 
@@ -28166,8 +28199,8 @@ msgid ""
 "current preferences (instant email enabled)."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:512
-#: app/templates/admin/settings/manage_settings.html:557
+#: app/templates/admin/settings/manage_settings.html:548
+#: app/templates/admin/settings/manage_settings.html:593
 msgid "Preview unavailable."
 msgstr "Vista previa no disponible."
 
@@ -28296,7 +28329,7 @@ msgstr ""
 
 #: app/templates/admin/communication/center.html:710
 #: app/templates/admin/communication/center.html:1419
-#: app/templates/admin/settings/manage_settings.html:1544
+#: app/templates/admin/settings/manage_settings.html:1580
 msgid "Priority"
 msgstr "Prioridad"
 
@@ -28583,7 +28616,7 @@ msgstr "Guardar Cambios"
 msgid "Propose Indicator"
 msgstr "Seleccionar Indicador"
 
-#: app/templates/admin/settings/manage_settings.html:681
+#: app/templates/admin/settings/manage_settings.html:717
 msgid "Propose New Indicator URL"
 msgstr "Proponer nueva URL indicadora"
 
@@ -28617,11 +28650,11 @@ msgstr ""
 msgid "Provide translations of the meaning in different languages (optional)"
 msgstr "Proporcionar traducciones del significado en diferentes idiomas (opcional)"
 
-#: app/templates/admin/settings/manage_settings.html:1425
+#: app/templates/admin/settings/manage_settings.html:1461
 msgid "Provider Priority"
 msgstr "Prioridad de proveedores"
 
-#: app/templates/admin/settings/manage_settings.html:1430
+#: app/templates/admin/settings/manage_settings.html:1466
 msgid "Provider priority"
 msgstr ""
 
@@ -28831,7 +28864,7 @@ msgstr "Vista previa de notificaciones push"
 msgid "Push notification title"
 msgstr "Título de notificación push"
 
-#: app/templates/admin/settings/manage_settings.html:1220
+#: app/templates/admin/settings/manage_settings.html:1256
 msgid "Push notifications"
 msgstr "Notificaciones push"
 
@@ -29394,7 +29427,7 @@ msgstr "Procesado recientemente"
 msgid "Recently cleared"
 msgstr "Recientemente aprobado"
 
-#: app/templates/admin/settings/manage_settings.html:1151
+#: app/templates/admin/settings/manage_settings.html:1187
 msgid "Recipient"
 msgstr "Galardonado"
 
@@ -29405,7 +29438,7 @@ msgstr ""
 #: app/templates/admin/communication/_insights.html:60
 #: app/templates/admin/communication/center.html:159
 #: app/templates/admin/communication/center.html:1431
-#: app/templates/admin/settings/manage_settings.html:1539
+#: app/templates/admin/settings/manage_settings.html:1575
 #: app/utils/forms/form_localization.py:148
 msgid "Recipients"
 msgstr "Destinatarios"
@@ -29835,7 +29868,7 @@ msgstr ""
 #: app/templates/admin/organization/index.html:1357
 #: app/templates/admin/resources/edit_resource.html:336
 #: app/templates/admin/resources/edit_resource.html:530
-#: app/templates/admin/settings/manage_settings.html:248
+#: app/templates/admin/settings/manage_settings.html:284
 #: app/templates/admin/user_management/user_form.html:1552
 #: app/templates/auth/account_settings.html:447
 #: app/templates/core/_js_i18n_strings.html:567
@@ -30125,8 +30158,8 @@ msgstr "Los datos de repetición/dinámicos permanecen archivados"
 
 #: app/templates/admin/resources/edit_resource.html:330
 #: app/templates/admin/resources/edit_resource.html:524
-#: app/templates/admin/settings/manage_settings.html:525
-#: app/templates/admin/settings/manage_settings.html:570
+#: app/templates/admin/settings/manage_settings.html:561
+#: app/templates/admin/settings/manage_settings.html:606
 #: plugins/fdrs/templates/admin/_fdrs_embeds_panel.html:232
 #: plugins/fdrs/templates/admin/_fdrs_embeds_script.html:11
 msgid "Replace"
@@ -30144,7 +30177,7 @@ msgstr ""
 msgid "Replace embed"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1553
+#: app/templates/admin/settings/manage_settings.html:1589
 msgid ""
 "Replace every system email template with the built-in defaults from this "
 "version? Custom HTML will be lost."
@@ -30153,7 +30186,7 @@ msgstr ""
 "las predeterminadas integradas de esta versión? El HTML personalizado se "
 "perderá."
 
-#: app/templates/admin/settings/manage_settings.html:569
+#: app/templates/admin/settings/manage_settings.html:605
 msgid "Replace favicon"
 msgstr "Sustituir a favicon"
 
@@ -30161,7 +30194,7 @@ msgstr "Sustituir a favicon"
 msgid "Replace file"
 msgstr "Reemplazar archivo"
 
-#: app/templates/admin/settings/manage_settings.html:524
+#: app/templates/admin/settings/manage_settings.html:560
 msgid "Replace organization logo"
 msgstr "Reemplazar el logotipo de la organización"
 
@@ -30683,13 +30716,13 @@ msgstr ""
 
 #: app/templates/admin/ai/reasoning_traces.html:137
 #: app/templates/admin/assignments/gantt_chart.html:177
-#: app/templates/admin/settings/manage_settings.html:1522
+#: app/templates/admin/settings/manage_settings.html:1558
 #: app/templates/components/ag_grid_i18n_js.html:20
 #: plugins/nsd_projects/templates/nsd_deadlines/panel.html:44
 msgid "Reset"
 msgstr "Reanudar"
 
-#: app/templates/admin/settings/manage_settings.html:1524
+#: app/templates/admin/settings/manage_settings.html:1560
 msgid "Reset AI Settings?"
 msgstr "¿Restablecer la configuración de la IA?"
 
@@ -30701,7 +30734,7 @@ msgstr "Reiniciar el filtro"
 msgid "Reset Password"
 msgstr "¿Olvidaste tu contraseña?"
 
-#: app/templates/admin/settings/manage_settings.html:1519
+#: app/templates/admin/settings/manage_settings.html:1555
 msgid ""
 "Reset all AI settings to their defaults? This will remove all database-"
 "saved overrides."
@@ -30710,7 +30743,7 @@ msgstr ""
 "eliminará todas las sobrescrituras guardadas en la base de datos."
 
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:175
-#: app/templates/admin/settings/manage_settings.html:1137
+#: app/templates/admin/settings/manage_settings.html:1173
 msgid "Reset all to built-in defaults"
 msgstr "Restablecer todo a los valores predeterminados integrados"
 
@@ -30718,7 +30751,7 @@ msgstr "Restablecer todo a los valores predeterminados integrados"
 msgid "Reset camera"
 msgstr "Reiniciar la cámara"
 
-#: app/templates/admin/settings/manage_settings.html:1520
+#: app/templates/admin/settings/manage_settings.html:1556
 msgid "Reset failed."
 msgstr "El reinicio falló."
 
@@ -30726,7 +30759,7 @@ msgstr "El reinicio falló."
 msgid "Reset to Default"
 msgstr "Restablecer a predeterminado"
 
-#: app/templates/admin/settings/manage_settings.html:1364
+#: app/templates/admin/settings/manage_settings.html:1400
 msgid "Reset to defaults"
 msgstr "Restablecer a los valores predeterminados"
 
@@ -30832,7 +30865,7 @@ msgstr ""
 msgid "Responses to automatic data checks"
 msgstr "Respuestas a comprobaciones automáticas de datos"
 
-#: app/templates/admin/settings/manage_settings.html:1482
+#: app/templates/admin/settings/manage_settings.html:1518
 msgid "Restart app after saving (recommended to apply across all processes)"
 msgstr ""
 "Reinicie la aplicación después de guardar (recomendado para aplicar en "
@@ -31693,7 +31726,7 @@ msgstr "Preferencias"
 msgid "Save SVG"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1484
+#: app/templates/admin/settings/manage_settings.html:1520
 msgid "Save Settings"
 msgstr "Guardar Configuración"
 
@@ -31829,7 +31862,7 @@ msgstr ""
 #: app/templates/admin/indicator_bank/_panel_sectors_scripts.html:837
 #: app/templates/admin/organization/_countries_component.html:271
 #: app/templates/admin/organization/_nss_component.html:307
-#: app/templates/admin/settings/manage_settings.html:1575
+#: app/templates/admin/settings/manage_settings.html:1611
 #: app/templates/admin/translations/manage_translations.html:706
 #: app/templates/core/_js_i18n_strings.html:618
 msgid "Saving..."
@@ -31932,7 +31965,7 @@ msgstr ""
 msgid "Scheduled for"
 msgstr ""
 
-#: app/templates/public/maintenance.html:14
+#: app/templates/public/maintenance.html:742
 msgid "Scheduled maintenance in progress — we'll be back shortly"
 msgstr ""
 
@@ -32554,7 +32587,7 @@ msgstr "Seguridad"
 msgid "Security & Audit"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:956
+#: app/templates/admin/settings/manage_settings.html:992
 msgid "Security Alert"
 msgstr "Alertas de Seguridad"
 
@@ -32648,11 +32681,11 @@ msgstr ""
 msgid "Seed glossary"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1570
+#: app/templates/admin/settings/manage_settings.html:1606
 msgid "Seeding completed."
 msgstr "Sembrado completado."
 
-#: app/templates/admin/settings/manage_settings.html:1571
+#: app/templates/admin/settings/manage_settings.html:1607
 msgid "Seeding failed"
 msgstr "Fallo en la clasificación"
 
@@ -32772,7 +32805,7 @@ msgid "Select Question Type..."
 msgstr "Seleccionar tipo de pregunta..."
 
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:42
-#: app/templates/admin/settings/manage_settings.html:982
+#: app/templates/admin/settings/manage_settings.html:1018
 msgid "Select Template to Edit"
 msgstr "Seleccionar tipo de elemento"
 
@@ -32899,7 +32932,7 @@ msgstr ""
 msgid "Select a translation service"
 msgstr "Servicio de traducción"
 
-#: app/templates/admin/settings/manage_settings.html:1559
+#: app/templates/admin/settings/manage_settings.html:1595
 msgid "Select a user to receive the test email."
 msgstr "Selecciona un usuario para recibir el correo de prueba."
 
@@ -33227,7 +33260,7 @@ msgstr ""
 msgid "Select the time when you want to receive your digest"
 msgstr "Selecciona la hora en la que quieres recibir tu resumen"
 
-#: app/templates/admin/settings/manage_settings.html:1173
+#: app/templates/admin/settings/manage_settings.html:1209
 msgid "Select user to receive test email"
 msgstr "Seleccione el usuario para recibir el correo de prueba"
 
@@ -33239,11 +33272,11 @@ msgstr ""
 msgid "Select users..."
 msgstr "Seleccione un sector..."
 
-#: app/templates/admin/settings/manage_settings.html:1525
+#: app/templates/admin/settings/manage_settings.html:1561
 msgid "Select users…"
 msgstr "Usuarios seleccionados..."
 
-#: app/templates/admin/settings/manage_settings.html:1174
+#: app/templates/admin/settings/manage_settings.html:1210
 msgid "Select user…"
 msgstr "Seleccionar usuario..."
 
@@ -33427,7 +33460,7 @@ msgstr ""
 "mensaje móvil. Configura destinatarios, contenido, entrega y adjuntos "
 "opcionales a continuación."
 
-#: app/templates/admin/settings/manage_settings.html:1032
+#: app/templates/admin/settings/manage_settings.html:1068
 msgid "Send a test email using the current template content."
 msgstr "Envía un correo de prueba usando el contenido actual de la plantilla."
 
@@ -33497,9 +33530,9 @@ msgstr ""
 "seleccionado?"
 
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:79
-#: app/templates/admin/settings/manage_settings.html:1033
-#: app/templates/admin/settings/manage_settings.html:1145
-#: app/templates/admin/settings/manage_settings.html:1189
+#: app/templates/admin/settings/manage_settings.html:1069
+#: app/templates/admin/settings/manage_settings.html:1181
+#: app/templates/admin/settings/manage_settings.html:1225
 msgid "Send test email"
 msgstr "Enviar correo de prueba"
 
@@ -33516,7 +33549,7 @@ msgstr ""
 msgid "Send time (%(tz)s)"
 msgstr "Hora de envío (%(tz)s)"
 
-#: app/templates/admin/settings/manage_settings.html:1167
+#: app/templates/admin/settings/manage_settings.html:1203
 msgid "Send to another user"
 msgstr "Enviar a otro usuario"
 
@@ -33524,7 +33557,7 @@ msgstr "Enviar a otro usuario"
 msgid "Send to focal points?"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1159
+#: app/templates/admin/settings/manage_settings.html:1195
 msgid "Send to me"
 msgstr "Envíame"
 
@@ -33571,7 +33604,7 @@ msgstr "Información sensible detectada"
 msgid "Sensitive information detected. Please remove it before sending."
 msgstr "Información sensible detectada. Por favor, elimínalo antes de enviarlo."
 
-#: app/templates/admin/settings/manage_settings.html:1292
+#: app/templates/admin/settings/manage_settings.html:1328
 msgid "Sensitive; not stored in database. Set in environment."
 msgstr "Sensible; no almacenado en la base de datos. Ambientado en un entorno."
 
@@ -33797,7 +33830,7 @@ msgstr ""
 "variables de sistema integradas en etiquetas, por ejemplo, "
 "[assignment_period], [entity_name], [template_name]."
 
-#: app/templates/admin/settings/manage_settings.html:1290
+#: app/templates/admin/settings/manage_settings.html:1326
 msgid "Set via environment variable"
 msgstr "Establecido mediante variable de entorno"
 
@@ -33833,7 +33866,7 @@ msgid ""
 "report(s)."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1574
+#: app/templates/admin/settings/manage_settings.html:1610
 msgid "Settings saved successfully."
 msgstr "Configuración guardada correctamente."
 
@@ -33882,7 +33915,7 @@ msgstr "Gravedad"
 msgid "Sex"
 msgstr "Sexo"
 
-#: app/templates/admin/settings/manage_settings.html:295
+#: app/templates/admin/settings/manage_settings.html:331
 msgid "Sex Categories"
 msgstr "Categorías de Sexo"
 
@@ -34316,7 +34349,7 @@ msgstr ""
 msgid "Show/Hide Columns"
 msgstr "Columnas de Mostrar/Ocultar"
 
-#: app/templates/admin/settings/manage_settings.html:1301
+#: app/templates/admin/settings/manage_settings.html:1337
 msgid "Show/hide"
 msgstr "Mostrar/ocultar"
 
@@ -35588,7 +35621,7 @@ msgstr "Etiqueta de valor enviada"
 
 #: app/services/notification/preview.py:20
 #: app/templates/admin/indicator_suggestions.html:77
-#: app/templates/admin/settings/manage_settings.html:1020
+#: app/templates/admin/settings/manage_settings.html:1056
 msgid "Submitter"
 msgstr "Enviado"
 
@@ -35880,7 +35913,7 @@ msgstr "Solo sospechoso"
 msgid "Suspicious query content"
 msgstr "Contenido de consulta sospechoso"
 
-#: app/templates/admin/settings/manage_settings.html:1036
+#: app/templates/admin/settings/manage_settings.html:1072
 msgid "Switch between HTML and visual editor"
 msgstr "Cambiar entre HTML y editor visual"
 
@@ -36008,7 +36041,7 @@ msgid "System Configuration"
 msgstr "Configuración del Sistema"
 
 #. Email templates are saved via JSON (base64) to avoid WAF false positives.
-#: app/templates/admin/settings/manage_settings.html:936
+#: app/templates/admin/settings/manage_settings.html:972
 msgid "System Email Templates"
 msgstr "Plantillas de correo electrónico del sistema"
 
@@ -36062,7 +36095,7 @@ msgstr ""
 msgid "System documents"
 msgstr "Documentos del sistema"
 
-#: app/templates/admin/settings/manage_settings.html:1542
+#: app/templates/admin/settings/manage_settings.html:1578
 msgid "System managers"
 msgstr "Gestores de sistemas"
 
@@ -36095,7 +36128,7 @@ msgid ""
 "receipts) are not listed here and cannot be disabled."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1543
+#: app/templates/admin/settings/manage_settings.html:1579
 msgid "TTL"
 msgstr "TTL"
 
@@ -36195,7 +36228,7 @@ msgstr ""
 msgid "Teachers"
 msgstr "Maestros"
 
-#: app/templates/admin/settings/manage_settings.html:391
+#: app/templates/admin/settings/manage_settings.html:427
 msgid "Team contact email"
 msgstr "Correo electrónico de contacto del equipo"
 
@@ -36319,7 +36352,7 @@ msgstr "Plantilla actualizada"
 msgid "Template Exported"
 msgstr "Plantilla exportada"
 
-#: app/templates/admin/settings/manage_settings.html:1554
+#: app/templates/admin/settings/manage_settings.html:1590
 msgid "Template HTML"
 msgstr "HTML de plantilla"
 
@@ -36551,7 +36584,7 @@ msgstr "Alerta de prueba"
 msgid "Test a query…"
 msgstr "Prueba una consulta..."
 
-#: app/templates/admin/settings/manage_settings.html:1561
+#: app/templates/admin/settings/manage_settings.html:1597
 msgid ""
 "Test email could not be sent. Check the message below or your mail "
 "settings."
@@ -36559,7 +36592,7 @@ msgstr ""
 "No se pudo enviar el correo de prueba. Consulta el mensaje de abajo o la "
 "configuración de tu correo."
 
-#: app/templates/admin/settings/manage_settings.html:1560
+#: app/templates/admin/settings/manage_settings.html:1596
 msgid "Test email sent to"
 msgstr "Correo electrónico de prueba enviado a"
 
@@ -36668,7 +36701,7 @@ msgid ""
 "it back."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1557
+#: app/templates/admin/settings/manage_settings.html:1593
 msgid ""
 "The English version of this template is empty. Add or save English text "
 "first, then try again."
@@ -36895,7 +36928,7 @@ msgstr ""
 "La persona responsable de la calidad de los datos en este ciclo de "
 "recogida. Por defecto se asigna al propietario de la plantilla."
 
-#: app/templates/public/maintenance.html:8
+#: app/templates/public/maintenance.html:790
 msgid ""
 "The platform is temporarily offline while we perform scheduled "
 "maintenance. Access will be restored as soon as work is complete — thank "
@@ -37013,7 +37046,7 @@ msgstr ""
 "de archivos. Se saltan los tipos no soportados (por ejemplo, GPS, "
 "calcular)."
 
-#: app/templates/admin/settings/manage_settings.html:1562
+#: app/templates/admin/settings/manage_settings.html:1598
 msgid ""
 "The visual editor could not be loaded. Check your network, then refresh "
 "the page."
@@ -37552,7 +37585,7 @@ msgstr ""
 msgid "This key will be able to read sensitive or personal data"
 msgstr "Esta clave podrá leer datos sensibles o personales"
 
-#: app/templates/admin/settings/manage_settings.html:1567
+#: app/templates/admin/settings/manage_settings.html:1603
 msgid ""
 "This language has no template content to send. Add HTML in the editor or "
 "pick another language tab."
@@ -38662,7 +38695,7 @@ msgstr ""
 "Traduce nombres multilingües en blanco para todos los sectores y "
 "subsectores"
 
-#: app/templates/admin/settings/manage_settings.html:309
+#: app/templates/admin/settings/manage_settings.html:345
 msgid ""
 "Translate each item into supported languages. Use Auto Translate to fill "
 "all fields at once."
@@ -38670,7 +38703,7 @@ msgstr ""
 "Traduce cada elemento a los idiomas compatibles. Usa Auto Translate para "
 "rellenar todos los campos a la vez."
 
-#: app/templates/admin/settings/manage_settings.html:697
+#: app/templates/admin/settings/manage_settings.html:733
 msgid ""
 "Translate the organization name and short name shown across the "
 "application."
@@ -38788,7 +38821,7 @@ msgstr "La traducción falló."
 msgid "Translation failed: %(error)s"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1564
+#: app/templates/admin/settings/manage_settings.html:1600
 msgid "Translation failed: invalid response from the server."
 msgstr "Traducción fallida: respuesta inválida del servidor."
 
@@ -38855,7 +38888,7 @@ msgstr ""
 msgid "Translation reloading is only available in development mode."
 msgstr "La recarga de traducción solo está disponible en modo desarrollo."
 
-#: app/templates/admin/settings/manage_settings.html:1566
+#: app/templates/admin/settings/manage_settings.html:1602
 msgid "Translation request failed."
 msgstr "Solicitud de traducción fallida."
 
@@ -38919,8 +38952,8 @@ msgstr "Traducción actualizada con éxito para: %(languages)s"
 
 #: app/templates/admin/communication/center.html:528
 #: app/templates/admin/indicator_bank/_indicator_bank_translation_helpers.html:8
-#: app/templates/admin/settings/manage_settings.html:230
-#: app/templates/admin/settings/manage_settings.html:231
+#: app/templates/admin/settings/manage_settings.html:266
+#: app/templates/admin/settings/manage_settings.html:267
 #: app/templates/admin/templates/new_template.html:125
 #: app/templates/admin/translations/manage_translations.html:5
 #: app/templates/admin/translations/manage_translations.html:151
@@ -39050,7 +39083,7 @@ msgstr "Prueba a elegir otra plantilla."
 msgid "Tuesday"
 msgstr "Martes"
 
-#: app/templates/admin/settings/manage_settings.html:1358
+#: app/templates/admin/settings/manage_settings.html:1394
 msgid ""
 "Tune models, limits, RAG, agent behaviour, and chat retention here. "
 "Values are stored in the database and override code defaults. API keys "
@@ -39110,7 +39143,7 @@ msgstr "Código local de dos letras para localización"
 #: app/templates/admin/resources/manage_resources.html:151
 #: app/templates/admin/security/alerts.html:25
 #: app/templates/admin/security/event_detail.html:83
-#: app/templates/admin/settings/manage_settings.html:1538
+#: app/templates/admin/settings/manage_settings.html:1574
 #: app/templates/admin/templates/data_sync_imputation.html:266
 #: app/templates/admin/user_management/user_form.html:1318
 #: app/templates/admin/view_indicator_suggestion.html:116
@@ -39363,17 +39396,25 @@ msgstr "Sin cambios"
 msgid "Unchanged carried forward value"
 msgstr "Valor reportado sin cambios"
 
+#: app/templates/public/maintenance.html:786
+msgid "Under"
+msgstr ""
+
 #: app/templates/admin/validation_dashboard.html:425
 msgid "Under 25"
 msgstr "Sub-25"
 
-#: app/templates/public/maintenance.html:7
+#: app/templates/public/maintenance.html:785
 msgid "Under Maintenance"
 msgstr ""
 
 #: app/templates/admin/indicator_suggestions.html:37
 #: app/templates/admin/view_indicator_suggestion.html:221
 msgid "Under Review"
+msgstr ""
+
+#: app/templates/public/maintenance.html:806
+msgid "Under maintenance"
 msgstr ""
 
 #: plugins/ifrc/templates/decisions/_i18n.html:68
@@ -39733,7 +39774,7 @@ msgstr ""
 msgid "Unusual Access"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1529
+#: app/templates/admin/settings/manage_settings.html:1565
 msgid "Up to date"
 msgstr "Actualizado"
 
@@ -39839,7 +39880,7 @@ msgid "Updated %(count)d field in %(template)s"
 msgstr "Actualizado %(count)d campo en %(template)s"
 
 #: app/templates/admin/settings/manage_settings.html:18
-#: app/templates/admin/settings/manage_settings.html:1531
+#: app/templates/admin/settings/manage_settings.html:1567
 msgid "Updates"
 msgstr "Actualizaciones"
 
@@ -39856,8 +39897,8 @@ msgstr "Actualizando los conocimientos..."
 #: app/templates/admin/resources/edit_resource.html:340
 #: app/templates/admin/resources/edit_resource.html:534
 #: app/templates/admin/resources/edit_resource.html:539
-#: app/templates/admin/settings/manage_settings.html:525
-#: app/templates/admin/settings/manage_settings.html:570
+#: app/templates/admin/settings/manage_settings.html:561
+#: app/templates/admin/settings/manage_settings.html:606
 #: app/templates/documents/_document_modal.html:417
 #: app/templates/documents/_document_modal.html:420
 #: app/templates/forms/entry_form/entry_form.html:3312
@@ -39972,7 +40013,7 @@ msgstr "Fallido en la subida"
 msgid "Upload failed:"
 msgstr "Fallida la subida:"
 
-#: app/templates/admin/settings/manage_settings.html:569
+#: app/templates/admin/settings/manage_settings.html:605
 msgid "Upload favicon"
 msgstr "Subir favicon"
 
@@ -39995,7 +40036,7 @@ msgstr ""
 msgid "Upload one or more files to attach to every email."
 msgstr "Sube uno o más archivos para adjuntar a cada correo electrónico."
 
-#: app/templates/admin/settings/manage_settings.html:524
+#: app/templates/admin/settings/manage_settings.html:560
 msgid "Upload organization logo"
 msgstr "Subir el logo de la organización"
 
@@ -40095,7 +40136,7 @@ msgstr ""
 "documento coincide con el tipo establecido anteriormente."
 
 #: app/services/communication/insights_service.py:121
-#: app/templates/admin/settings/manage_settings.html:1534
+#: app/templates/admin/settings/manage_settings.html:1570
 #: plugins/ifrc/templates/decisions/_i18n.html:65
 msgid "Urgent"
 msgstr "Urgente"
@@ -40173,7 +40214,7 @@ msgstr ""
 msgid "Use filters above to see matching users"
 msgstr "Utiliza los filtros de arriba para ver a los usuarios que coinciden"
 
-#: app/templates/admin/settings/manage_settings.html:606
+#: app/templates/admin/settings/manage_settings.html:642
 msgid ""
 "Use image file names under the static folder — upload from this page is "
 "unavailable until Azure Blob is configured for application uploads "
@@ -40188,7 +40229,7 @@ msgstr ""
 "Introduce nombres como logo.svg o img/org-logo.png y despliega esos "
 "archivos con tu build."
 
-#: app/templates/admin/settings/manage_settings.html:608
+#: app/templates/admin/settings/manage_settings.html:644
 msgid ""
 "Use image file names under the static folder; upload from this page is "
 "off because the app is not using Azure Blob for uploads (for example "
@@ -40302,7 +40343,7 @@ msgstr "Utiliza esta clave en la cabecera de Autorización: Portador YOUR_KEY"
 msgid "Use your National Society or IFRC single sign-on account to continue."
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:678
+#: app/templates/admin/settings/manage_settings.html:714
 #, python-brace-format
 msgid "Use {id} as placeholder for indicator bank id."
 msgstr "Usa {id} como marcador de posición para el id del banco indicador."
@@ -40429,7 +40470,7 @@ msgstr "Modificado por el usuario"
 
 #: app/templates/admin/communication/_campaign_email_compose_editor.html:24
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:68
-#: app/templates/admin/settings/manage_settings.html:1019
+#: app/templates/admin/settings/manage_settings.html:1055
 msgid "User Name"
 msgstr "Gestión de Usuarios"
 
@@ -40585,7 +40626,7 @@ msgstr ""
 "Los usuarios podrán seleccionar filas de esta lista durante la "
 "introducción de datos."
 
-#: app/templates/admin/settings/manage_settings.html:1004
+#: app/templates/admin/settings/manage_settings.html:1040
 msgid ""
 "Uses the English template text for this form as the source. Jinja "
 "variables like org_name are preserved."
@@ -40924,7 +40965,7 @@ msgid "Variable value for"
 msgstr "Valor variable para"
 
 #: app/templates/admin/communication/center.html:1550
-#: app/templates/admin/settings/manage_settings.html:1550
+#: app/templates/admin/settings/manage_settings.html:1586
 #: app/templates/forms/form_builder/partials/_sections_container.html:538
 msgid "Variables"
 msgstr "Variables"
@@ -41327,17 +41368,17 @@ msgstr ""
 
 #: app/templates/admin/communication/_campaign_email_compose_editor.html:40
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:91
-#: app/templates/admin/settings/manage_settings.html:1046
+#: app/templates/admin/settings/manage_settings.html:1082
 msgid "Visual"
 msgstr "Visual"
 
-#: app/templates/admin/settings/manage_settings.html:406
+#: app/templates/admin/settings/manage_settings.html:442
 msgid "Visual Assets"
 msgstr "Activos visuales"
 
 #: app/templates/admin/communication/_campaign_email_compose_editor.html:68
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:133
-#: app/templates/admin/settings/manage_settings.html:1092
+#: app/templates/admin/settings/manage_settings.html:1128
 msgid "Visual email editor"
 msgstr "Editor visual de correo electrónico"
 
@@ -41531,7 +41572,11 @@ msgstr ""
 "Usamos trazas del sistema y telemetría para mejorar el asistente. Tus "
 "mensajes pueden ser procesados por proveedores externos de IA."
 
-#: app/templates/admin/settings/manage_settings.html:1223
+#: app/templates/public/maintenance.html:783
+msgid "We'll be back soon"
+msgstr ""
+
+#: app/templates/admin/settings/manage_settings.html:1259
 msgid "Webhooks"
 msgstr "Ganchos de red"
 
@@ -41577,7 +41622,7 @@ msgstr "Resumen semanal"
 msgid "Weight"
 msgstr "Peso"
 
-#: app/templates/admin/settings/manage_settings.html:961
+#: app/templates/admin/settings/manage_settings.html:997
 msgid "Welcome Email"
 msgstr "Correo Electrónico del Usuario"
 
@@ -41663,7 +41708,7 @@ msgstr "Lo que puedes hacer"
 msgid "When"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1376
+#: app/templates/admin/settings/manage_settings.html:1412
 msgid ""
 "When OFF, all users have access to the AI assistant — no restriction is "
 "applied. When ON, only the users added below can access AI (including "
@@ -41762,6 +41807,13 @@ msgstr ""
 "filas. Breakdown vs total conflictos pueden ser marcados o bloquear la "
 "entrega."
 
+#: app/templates/admin/settings/manage_settings.html:206
+msgid ""
+"When on, visitors see a maintenance page. APIs, health checks, and static"
+" files stay available. Copy the bypass link first so you and the team can"
+" still open the site."
+msgstr ""
+
 #: app/templates/forms/form_builder/partials/_item_modal_document_fields.html:100
 msgid ""
 "When the Year/Period selector is hidden, all uploads use this period. "
@@ -41855,7 +41907,7 @@ msgstr "Por qué se acepta esta brecha"
 msgid "Width"
 msgstr "Anchura"
 
-#: app/templates/admin/settings/manage_settings.html:1515
+#: app/templates/admin/settings/manage_settings.html:1551
 msgid "Will be cleared on save"
 msgstr "Se limpiará al guardar"
 
@@ -42037,7 +42089,7 @@ msgstr "YYYY-MM-DD o YYY-MM-DDTHH:MM:SS"
 #: app/templates/admin/ai/knowledge_base.html:867
 #: app/templates/admin/assignments/manage_assignment.html:280
 #: app/templates/admin/resources/manage_resources.html:175
-#: app/templates/admin/settings/manage_settings.html:1018
+#: app/templates/admin/settings/manage_settings.html:1054
 #: app/templates/admin/validation_dashboard.html:259
 #: app/templates/admin/validation_dashboard.html:288
 #: app/templates/forms/entry_form/partials/_preview_period_builder.html:49
@@ -42682,7 +42734,7 @@ msgstr ""
 "Tu sesión necesitaba una actualización, así que tu última publicación no "
 "se guardó. Por favor, inténtalo de nuevo."
 
-#: app/templates/admin/settings/manage_settings.html:1558
+#: app/templates/admin/settings/manage_settings.html:1594
 msgid ""
 "Your user account has no email address. Add one in your profile, then try"
 " again."
@@ -42849,7 +42901,7 @@ msgstr "En este momento."
 msgid "at:"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1528
+#: app/templates/admin/settings/manage_settings.html:1564
 #: app/templates/forms/entry_form/entry_form.html:4096
 msgid "available"
 msgstr "disponible"
@@ -42973,7 +43025,7 @@ msgid "deadlines shown"
 msgstr ""
 
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:103
-#: app/templates/admin/settings/manage_settings.html:1059
+#: app/templates/admin/settings/manage_settings.html:1095
 msgid "default"
 msgstr "Por defecto"
 
@@ -43095,16 +43147,16 @@ msgstr "por ejemplo, 123 o [some_variable]"
 msgid "e.g., 2023, 2024"
 msgstr "por ejemplo, 2023, 2024"
 
-#: app/templates/admin/settings/manage_settings.html:590
-#: app/templates/admin/settings/manage_settings.html:644
+#: app/templates/admin/settings/manage_settings.html:626
+#: app/templates/admin/settings/manage_settings.html:680
 msgid "e.g., 2024"
 msgstr "por ejemplo, 2024"
 
-#: app/templates/admin/settings/manage_settings.html:342
+#: app/templates/admin/settings/manage_settings.html:378
 msgid "e.g., Humanitarian Databank"
 msgstr "Base de Datos de la Red FICR"
 
-#: app/templates/admin/settings/manage_settings.html:356
+#: app/templates/admin/settings/manage_settings.html:392
 msgid "e.g., IFRC"
 msgstr "por ejemplo, IFRC"
 
@@ -43138,29 +43190,29 @@ msgstr "por ejemplo, el periodo de informe está abierto"
 msgid "e.g., fas fa-home"
 msgstr "ej., fas fa-home"
 
-#: app/templates/admin/settings/manage_settings.html:634
+#: app/templates/admin/settings/manage_settings.html:670
 msgid "e.g., favicon.svg"
 msgstr "por ejemplo, favicon.svg"
 
-#: app/templates/admin/settings/manage_settings.html:687
+#: app/templates/admin/settings/manage_settings.html:723
 msgid "e.g., https://example.org/indicator-bank"
 msgstr "por ejemplo, https://example.org/indicator-bank"
 
-#: app/templates/admin/settings/manage_settings.html:677
+#: app/templates/admin/settings/manage_settings.html:713
 #, python-brace-format
 msgid "e.g., https://example.org/{id}"
 msgstr "por ejemplo, https://example.org/{id}"
 
-#: app/templates/admin/settings/manage_settings.html:378
-#: app/templates/admin/settings/manage_settings.html:387
+#: app/templates/admin/settings/manage_settings.html:414
+#: app/templates/admin/settings/manage_settings.html:423
 msgid "e.g., humdatabank.org"
 msgstr "por ejemplo, humdatabank.org"
 
-#: app/templates/admin/settings/manage_settings.html:625
+#: app/templates/admin/settings/manage_settings.html:661
 msgid "e.g., logo.svg"
 msgstr "por ejemplo, logo.svg"
 
-#: app/templates/admin/settings/manage_settings.html:398
+#: app/templates/admin/settings/manage_settings.html:434
 msgid "e.g., support@humdatabank.org"
 msgstr "por ejemplo, support@humdatabank.org"
 
@@ -43190,7 +43242,7 @@ msgstr "Extremos visibles"
 msgid "entity/entities"
 msgstr "entidad(es)"
 
-#: app/templates/admin/settings/manage_settings.html:1284
+#: app/templates/admin/settings/manage_settings.html:1320
 msgid "env"
 msgstr "env"
 
@@ -43439,7 +43491,7 @@ msgstr ""
 msgid "layout=star"
 msgstr "Diseño=estrella"
 
-#: app/templates/admin/settings/manage_settings.html:1556
+#: app/templates/admin/settings/manage_settings.html:1592
 msgid "left unchanged"
 msgstr "dejado sin cambios"
 
@@ -43963,7 +44015,7 @@ msgstr "enviado"
 msgid "sessions in period"
 msgstr "Sesiones en periodo"
 
-#: app/templates/admin/settings/manage_settings.html:1414
+#: app/templates/admin/settings/manage_settings.html:1450
 msgid "settings"
 msgstr "Escenarios"
 
@@ -44192,7 +44244,7 @@ msgstr "actualización"
 msgid "updated"
 msgstr ""
 
-#: app/templates/admin/settings/manage_settings.html:1555
+#: app/templates/admin/settings/manage_settings.html:1591
 msgid "updated from defaults"
 msgstr "Actualizado desde los valores predeterminados"
 

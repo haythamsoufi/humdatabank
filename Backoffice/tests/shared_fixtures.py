@@ -593,6 +593,28 @@ def reset_flask_request_globals(app):
     _clear()
 
 
+def _clear_maintenance_settings_rows(app):
+    """Drop DB maintenance overrides so env/config flags stay in control during tests."""
+    try:
+        from app.extensions import db
+        from app.models.system import SystemSettings
+
+        with app.app_context():
+            SystemSettings.query.filter(
+                SystemSettings.setting_key.in_(
+                    ("maintenance_lock", "maintenance_bypass_secret")
+                )
+            ).delete(synchronize_session=False)
+            db.session.commit()
+    except Exception:
+        try:
+            from app.extensions import db
+
+            db.session.rollback()
+        except Exception:
+            pass
+
+
 @pytest.fixture(autouse=True)
 def reset_site_lock_flags(app):
     """Reset coming-soon / maintenance locks so later tests are not blocked."""
@@ -600,11 +622,13 @@ def reset_site_lock_flags(app):
     app.config["MAINTENANCE_LOCK"] = False
     app.config.pop("COMING_SOON_BYPASS_SECRET", None)
     app.config.pop("MAINTENANCE_BYPASS_SECRET", None)
+    _clear_maintenance_settings_rows(app)
     yield
     app.config["COMING_SOON_LOCK"] = False
     app.config["MAINTENANCE_LOCK"] = False
     app.config.pop("COMING_SOON_BYPASS_SECRET", None)
     app.config.pop("MAINTENANCE_BYPASS_SECRET", None)
+    _clear_maintenance_settings_rows(app)
 
 
 @pytest.fixture(autouse=True)

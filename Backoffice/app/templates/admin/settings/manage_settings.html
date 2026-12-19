@@ -198,6 +198,42 @@
       </p>
     </div>
 
+    <div class="mb-6 p-4 border border-amber-200 rounded-lg bg-amber-50/40">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h4 class="text-sm font-semibold text-gray-900">{{ _('Maintenance mode') }}</h4>
+          <p class="text-xs text-gray-600 mt-1">
+            {{ _('When on, visitors see a maintenance page. APIs, health checks, and static files stay available. Copy the bypass link first so you and the team can still open the site.') }}
+          </p>
+          {% if current_maintenance_lock %}
+          <p class="text-xs font-medium text-amber-800 mt-2" role="status">{{ _('Maintenance mode is currently on.') }}</p>
+          {% endif %}
+        </div>
+        <label class="relative inline-flex items-center cursor-pointer select-none shrink-0" title="{{ _('Enable maintenance mode')|forceescape }}">
+          <input type="checkbox" name="maintenance_lock" id="maintenance-lock-toggle" value="1"
+                 {% if current_maintenance_lock %}checked{% endif %}
+                 class="sr-only peer" />
+          <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+        </label>
+      </div>
+      <div class="mt-3">
+        <label for="maintenance-bypass-url" class="block text-xs font-medium text-gray-600 mb-1">{{ _('Bypass link') }}</label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="maintenance-bypass-url"
+                 type="text"
+                 readonly
+                 value="{{ maintenance_bypass_url or '' }}"
+                 class="flex-1 min-w-0 rounded-md border-gray-300 bg-white shadow-sm text-sm font-mono" />
+          <button type="button"
+                  id="copy-maintenance-bypass-btn"
+                  class="btn btn-secondary btn-sm inline-flex items-center justify-center gap-1.5 shrink-0">
+            <i class="fas fa-copy text-[10px]" aria-hidden="true"></i>{{ _('Copy') }}
+          </button>
+        </div>
+        <p class="text-xs text-gray-500 mt-1">{{ _('Anyone with this link can open the site while maintenance mode is on. Share it only with the team.') }}</p>
+      </div>
+    </div>
+
     <div class="mb-6">
       <label for="mobile-min-app-version" class="block text-sm font-medium text-gray-700 mb-2">{{ _('Minimum mobile app version') }}</label>
       <p class="text-xs text-gray-500 mb-2">
@@ -1572,7 +1608,10 @@ window.settingsPageConfig = {
         networkErrorSeeding: {{ _('Network error while seeding templates.')|tojson }},
         noChanges: {{ _('No settings were changed.')|tojson }},
         settingsSaved: {{ _('Settings saved successfully.')|tojson }},
-        savingLabel: {{ _('Saving...')|tojson }}
+        savingLabel: {{ _('Saving...')|tojson }},
+        copyBypass: {{ _('Copy')|tojson }},
+        copiedBypass: {{ _('Copied')|tojson }},
+        copyBypassFailed: {{ _('Copy failed')|tojson }}
     }
 };
 </script>

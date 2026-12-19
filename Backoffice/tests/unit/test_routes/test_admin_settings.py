@@ -86,6 +86,14 @@ class TestManageSettingsGet:
         assert resp.status_code == 200
         mock_rt.assert_called_once()
 
+    def test_get_settings_includes_maintenance_controls(self, logged_in_client, db_session, app):
+        with _auth(), _mock_render() as mock_rt:
+            resp = logged_in_client.get("/admin/settings")
+        assert resp.status_code == 200
+        kwargs = mock_rt.call_args.kwargs
+        assert "current_maintenance_lock" in kwargs
+        assert "maintenance_bypass=" in (kwargs.get("maintenance_bypass_url") or "")
+
     def test_get_settings_with_mocked_services(self, logged_in_client, db_session, app):
         from unittest.mock import MagicMock
         mock_settings = {
@@ -154,6 +162,16 @@ class TestManageSettingsPost:
             resp = self._post_settings(logged_in_client)
         # Successful POST redirects back to manage_settings
         assert resp.status_code in (200, 302)
+
+    def test_post_enables_maintenance_and_sets_bypass_cookie(self, logged_in_client, db_session, app):
+        with _auth():
+            resp = self._post_settings(logged_in_client, data={"maintenance_lock": "1"})
+        assert resp.status_code == 302
+        with app.app_context():
+            from app.services.platform.app_settings_service import get_maintenance_lock
+            assert get_maintenance_lock() is True
+        set_cookie = " ".join(resp.headers.getlist("Set-Cookie"))
+        assert "maintenance_bypass=" in set_cookie
 
     def test_post_settings_with_json_payload(self, logged_in_client, db_session, app):
         payload = {
@@ -1045,6 +1063,7 @@ class TestSettingsInternalHelpers:
                 sex_categories_translations={},
                 current_entity_types=["countries"],
                 current_mobile_min_app_version="",
+                current_maintenance_lock=False,
                 org_name_translations={"en": "Test"},
                 org_short_name_translations={},
                 current_branding={},

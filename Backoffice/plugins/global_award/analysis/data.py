@@ -1733,6 +1733,41 @@ def _country_table(
 
 
 _MONTH_CELL_RE = re.compile(r"^(?P<row>.+)_m(?P<month>\d+)_actual$")
+_LIST_ROW_SUFFIXES = ("_m1_actual", "_m2_actual", "_m3_actual", "_cost_usd", "_items")
+
+
+def _label_list_library_rows(values: Any, item: Optional[dict]) -> Any:
+    """Show a saved lookup-list row id as the item name. The form stores the id."""
+    if not isinstance(values, dict) or not item:
+        return values
+    matrix = ((item.get("entry") or {}).get("matrix_config") or {})
+    if str(matrix.get("row_mode") or "") != "list_library":
+        return values
+    list_id = str(matrix.get("lookup_list_id") or "").strip()
+    column = str(matrix.get("list_display_column") or "").strip()
+    if not list_id.isdigit() or not column:
+        return values
+    from app.models import LookupListRow
+
+    labels = {}
+    for row in LookupListRow.query.filter_by(lookup_list_id=int(list_id)).all():
+        name = str((row.data or {}).get(column) or "").strip()
+        if name:
+            labels[str(row.id)] = name
+    if not labels:
+        return values
+    labeled = {}
+    for key, value in values.items():
+        text = str(key)
+        renamed = text
+        for suffix in _LIST_ROW_SUFFIXES:
+            if text.endswith(suffix):
+                row_id = text[: -len(suffix)]
+                if row_id in labels:
+                    renamed = f"{labels[row_id]}{suffix}"
+                break
+        labeled[renamed] = value
+    return labeled
 
 
 def format_activation_figures(values: Any) -> str:
@@ -1795,7 +1830,7 @@ def _activation_table(projects: List[dict], reports: List[dict], items: Optional
         iso3 = project.get("iso3") or ""
         if item and item.get("iso3") and iso3 and iso3 not in item["iso3"]:
             continue
-        values = row["values"]
+        values = _label_list_library_rows(row["values"], item)
         figures = format_activation_figures(values)
         if figures in (None, ""):
             continue

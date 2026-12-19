@@ -205,4 +205,4 @@ def test_the_explorer_lists_the_split_and_keeps_the_country_on_the_row(saved):
     ]
     assert table["rows"][2]["country"] == "Testland"
     assert table["rows"][2]["cycle"] == "Y1Q1"
-    assert table["rows"][2]["figures"] == "Total_m1_actual: 6"
+    assert table["rows"][2]["figures"] == "Total 6"

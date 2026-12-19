@@ -52,6 +52,21 @@ def test_an_anonymous_visitor_cannot_load_the_assets(client, filename):
     assert response.status_code in (302, 401)
 
 
+def test_the_entry_form_header_keeps_the_guidance_url_without_a_button(app, monkeypatch):
+    from types import SimpleNamespace
+
+    from plugins.global_award.plugin import GlobalAwardPlugin
+
+    monkeypatch.setattr("plugins.global_award.plugin._owns_template", lambda template_id: True)
+    aes = SimpleNamespace(assigned_form=SimpleNamespace(template_id=1))
+    with app.test_request_context("/"):
+        html = GlobalAwardPlugin().get_entry_form_header_html(aes)
+    assert 'id="ga-guidance-url"' in html
+    assert "data-guidance-global-award" in html
+    assert "<a " not in html
+    assert "Open data guidance" not in html
+
+
 def test_the_reporting_guidance_is_a_core_documentation_page():
     from pathlib import Path
 

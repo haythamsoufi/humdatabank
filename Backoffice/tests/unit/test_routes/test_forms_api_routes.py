@@ -808,8 +808,10 @@ class TestGetLookupListOptions:
         client = _make_logged_in_client(client, admin_user.id)
         mock_list = MagicMock()
         mock_row1 = MagicMock()
+        mock_row1.id = 11
         mock_row1.data = {"code": "A", "label": "Option A"}
         mock_row2 = MagicMock()
+        mock_row2.id = 12
         mock_row2.data = {"code": "B", "label": "Option B"}
         mock_list.rows.order_by.return_value.all.return_value = [mock_row1, mock_row2]
 
@@ -818,7 +820,10 @@ class TestGetLookupListOptions:
             resp = client.get("/api/forms/lookup-lists/1/options")
         assert resp.status_code == 200
         data = resp.get_json()
-        assert len(data.get("rows", [])) == 2
+        assert data.get("rows") == [
+            {"code": "A", "label": "Option A", "_id": 11, "id": 11},
+            {"code": "B", "label": "Option B", "_id": 12, "id": 12},
+        ]
 
     def test_numeric_list_with_filters(self, app, admin_user, db_session, client):
         client = _make_logged_in_client(client, admin_user.id)

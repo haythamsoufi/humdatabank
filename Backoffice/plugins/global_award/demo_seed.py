@@ -42,7 +42,13 @@ from plugins.global_award.activations import (
     NAME_KEY,
     STORE_KEY,
 )
-from plugins.global_award.constants import PLUGIN_ID, PORTFOLIO, TEMPLATE_NAME
+from plugins.global_award.constants import (
+    NFI_LOOKUP_DISPLAY_COLUMN,
+    NFI_LOOKUP_LIST_NAME,
+    PLUGIN_ID,
+    PORTFOLIO,
+    TEMPLATE_NAME,
+)
 from plugins.global_award.entry_forms import (
     COST_COLUMN,
     HOUSEHOLDS_COLUMN,
@@ -160,6 +166,7 @@ def seed_test_data(*, user_id: Optional[int] = None) -> dict:
     name_item = by_key.get(NAME_KEY)
     list_section = _list_section(version.id)
     owner_id = _owner_id(user_id)
+    nfi_ids = _nfi_lookup_ids(items)
 
     reports = _y1q1_reports(version.template_id, [project.id for project in projects])
     if not reports:
@@ -198,6 +205,7 @@ def seed_test_data(*, user_id: Optional[int] = None) -> dict:
             name_item=name_item,
             list_section=list_section,
             owner_id=owner_id,
+            nfi_ids=nfi_ids,
         )
         filled += 1
         if names:
@@ -338,6 +346,7 @@ def _fill_report(
     name_item: Optional[FormItem],
     list_section: Optional[FormSection],
     owner_id: int,
+    nfi_ids: Dict[str, str],
 ) -> None:
     answered = []
     for item in items:
@@ -357,7 +366,7 @@ def _fill_report(
         key = _marc_key(item)
         if key in {GATE_KEY, PILLAR3_GATE_KEY, PILLAR3_NAME_KEY}:
             continue
-        payload = _answer_for(item, iso3=iso3, index=index)
+        payload = _answer_for(item, iso3=iso3, index=index, nfi_ids=nfi_ids)
         if payload is not None:
             payloads[item.id] = payload
     _cohere_payloads(answered, payloads)
@@ -414,14 +423,14 @@ def _fill_report(
                 )
 
 
-def _answer_for(item: FormItem, *, iso3: str, index: int) -> Optional[dict]:
+def _answer_for(item: FormItem, *, iso3: str, index: int, nfi_ids: Optional[Dict[str, str]] = None) -> Optional[dict]:
     entry = _entry(item)
     kind = entry.get("kind")
     scale = _scale(iso3, f"{_marc(item).get('code') or item.id}:{_marc(item).get('key') or item.id}", index)
     if kind == KIND_MONTHLY:
         return {"kind": "matrix", "cells": _monthly_cells(item, scale)}
     if kind == KIND_ITEM_TYPE:
-        return {"kind": "matrix", "cells": _nfi_cells(scale)}
+        return {"kind": "matrix", "cells": _nfi_cells(scale, nfi_ids or {})}
     if kind == KIND_PERCENT_SCALE:
         rows = _matrix_rows(item)
         shares = _SATISFACTION if len(rows) == len(_SATISFACTION) else _BASIC_NEEDS
@@ -495,12 +504,35 @@ def _monthly_cells(item: FormItem, scale: int) -> dict:
     return cells
 
 
-def _nfi_cells(scale: int) -> dict:
+def _nfi_lookup_ids(items: Sequence[FormItem]) -> Dict[str, str]:
+    """Lookup-list row ids for the seeded NFI names. The entry form saves those ids, not the names."""
+    if not any(_entry(item).get("kind") == KIND_ITEM_TYPE for item in items):
+        return {}
+    from app.models import LookupList, LookupListRow
+
+    lookup = LookupList.query.filter_by(name=NFI_LOOKUP_LIST_NAME).first()
+    if lookup is None:
+        raise DemoSeedError("The NFI item type list is missing. Import the logframe first.")
+    found: Dict[str, str] = {}
+    for row in LookupListRow.query.filter_by(lookup_list_id=lookup.id).all():
+        name = str((row.data or {}).get(NFI_LOOKUP_DISPLAY_COLUMN) or "").strip()
+        if name:
+            found[name] = str(row.id)
+    missing = [name for name, _cost in _NFI_ROWS if name not in found]
+    if missing:
+        raise DemoSeedError("The NFI item type list is missing: " + ", ".join(missing) + ".")
+    return found
+
+
+def _nfi_cells(scale: int, row_ids: Dict[str, str]) -> dict:
     cells = {}
     for offset, (name, cost) in enumerate(_NFI_ROWS):
+        row_id = row_ids.get(name)
+        if not row_id:
+            raise DemoSeedError(f"The NFI item type list has no row for {name}.")
         for month in range(1, MONTHS_PER_ROUND + 1):
-            cells[f"{name}_{month_column(month)}"] = max(1, scale // 20 + month + offset)
-        cells[f"{name}_{COST_COLUMN}"] = cost
+            cells[f"{row_id}_{month_column(month)}"] = max(1, scale // 20 + month + offset)
+        cells[f"{row_id}_{COST_COLUMN}"] = cost
     return cells
 
 

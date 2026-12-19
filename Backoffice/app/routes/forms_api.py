@@ -821,8 +821,14 @@ def get_lookup_list_options(list_id):
         truncated = len(filtered_rows) > MAX_LOOKUP_OPTIONS_ROWS
         rows_data = []
         for row in filtered_rows[:MAX_LOOKUP_OPTIONS_ROWS]:
-            # row.data is a JSON object containing the row data
-            row_dict = row.data if isinstance(row.data, dict) else {}
+            # Copy so the stored row is not mutated. Matrix restore maps a saved
+            # row id back to its display name, and that needs the list row id.
+            source = row.data if isinstance(row.data, dict) else {}
+            row_dict = dict(source)
+            row_id = getattr(row, "id", None)
+            if isinstance(row_id, int):
+                row_dict["_id"] = row_id
+                row_dict["id"] = row_id
             rows_data.append(row_dict)
 
         current_app.logger.debug(f"Returning {len(rows_data)} rows")

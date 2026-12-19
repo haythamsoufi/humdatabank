@@ -163,6 +163,17 @@ def test_award_figures_follow_the_aggregation_rules():
     )
     assert quantity == 20
     assert cost == pytest.approx(5.5)
+    quantity, cost = nfi_quantity_and_cost(
+        {
+            "1_m1_actual": 10,
+            "1_m2_actual": 5,
+            "1_cost_usd": 4,
+            "6_m1_actual": 5,
+            "6_cost_usd": 10,
+        }
+    )
+    assert quantity == 20
+    assert cost == pytest.approx(5.5)
 
 
 def test_an_empty_country_list_counts_every_selected_country():

@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from app.extensions import db
 from app.models import (
     AssignedForm,
     AssignmentEntityStatus,
+    FormData,
     FormItem,
     FormSection,
     FormTemplate,
     FormTemplateVersion,
+    LookupList,
+    LookupListRow,
     Project,
 )
 from app.models.enums import AssignmentScope, EntityType, FormTemplateVersionStatusValue
@@ -24,7 +29,8 @@ from plugins.global_award.demo_seed import (
     seed_refusal_reason,
     seed_test_data,
 )
-from plugins.global_award.entry_forms import monthly_matrix_config, survey_category_matrix_config
+from plugins.global_award.constants import NFI_LOOKUP_DISPLAY_COLUMN, NFI_LOOKUP_LIST_NAME
+from plugins.global_award.entry_forms import item_type_matrix_config, monthly_matrix_config, survey_category_matrix_config
 from plugins.global_award.importer.apply import _BASE_CONFIG
 from tests.factories import create_test_country, create_test_user
 
@@ -134,6 +140,31 @@ def award(db_session):
         template, version, cross, label=STORE_KEY, order=6, item_type="textarea",
         marc={"key": STORE_KEY},
     )
+    lookup = LookupList(
+        name=NFI_LOOKUP_LIST_NAME,
+        columns_config=[{"name": NFI_LOOKUP_DISPLAY_COLUMN, "type": "string"}],
+    )
+    db.session.add(lookup)
+    db.session.flush()
+    blankets = LookupListRow(
+        lookup_list_id=lookup.id, order=0, data={NFI_LOOKUP_DISPLAY_COLUMN: "Blankets"}
+    )
+    kitchen = LookupListRow(
+        lookup_list_id=lookup.id, order=1, data={NFI_LOOKUP_DISPLAY_COLUMN: "Kitchen sets"}
+    )
+    db.session.add_all([blankets, kitchen])
+    db.session.flush()
+    nfi = item_type_matrix_config(type("Q", (), {"disaggregation": "Item type; month", "measurement_type": "Number"})())
+    nfi["lookup_list_id"] = str(lookup.id)
+    nfi_item = _item(
+        template, version, cross, label="NFI items", order=7, item_type="matrix",
+        marc={"key": "id:cc-shl-01", "code": "CC-SHL-01", "name": "NFI items",
+              "section": "cross-cutting",
+              "entry": {"kind": "item_type", "matrix_config": nfi},
+              "question": {"representative": True, "indicator_value": True},
+              "activation_check": "sum"},
+        matrix=nfi,
+    )
 
     projects = []
     for index in range(8):
@@ -173,7 +204,14 @@ def award(db_session):
         )
         projects.append(project)
     db.session.commit()
-    return {"user": user, "projects": projects, "template": template}
+    return {
+        "user": user,
+        "projects": projects,
+        "template": template,
+        "nfi_item": nfi_item,
+        "blankets_id": str(blankets.id),
+        "kitchen_id": str(kitchen.id),
+    }
 
 
 def test_seed_fills_every_indicator_status_and_the_activation_table(award):
@@ -200,3 +238,23 @@ def test_seed_fills_every_indicator_status_and_the_activation_table(award):
     countries = analysis["tables"]["countries"]["rows"]
     assert any(row["latest_status"] == "approved" for row in countries)
     assert any(row["reported"] for row in countries)
+
+
+def test_seed_stores_nfi_rows_by_lookup_id(award):
+    seed_test_data(user_id=award["user"].id)
+    saved = FormData.query.filter_by(form_item_id=award["nfi_item"].id).all()
+    assert saved
+    blankets = award["blankets_id"]
+    kitchen = award["kitchen_id"]
+    for row in saved:
+        keys = set(row.disagg_data or {})
+        assert f"{blankets}_m1_actual" in keys
+        assert f"{kitchen}_cost_usd" in keys
+        assert not any(str(key).startswith("Blankets_") or str(key).startswith("Kitchen sets_") for key in keys)
+
+    analysis = build_analysis()
+    figures = " ".join(row["figures"] for row in analysis["tables"]["activations"]["rows"] if row["indicator"] == "NFI items")
+    assert "Blankets" in figures
+    assert "Kitchen sets" in figures
+    assert not re.search(rf"(^| · ){re.escape(blankets)} \d", figures)
+    assert not re.search(rf"(^| · ){re.escape(kitchen)} \d", figures)

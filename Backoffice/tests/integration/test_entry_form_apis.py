@@ -40,8 +40,10 @@ class TestEntryFormFormsApiLookupLists:
             db_session.add(ll)
             db_session.flush()
             ll_id = ll.id
-            db_session.add(LookupListRow(lookup_list_id=ll_id, order=1, data={"name": "A"}))
-            db_session.add(LookupListRow(lookup_list_id=ll_id, order=2, data={"name": "B"}))
+            row_a = LookupListRow(lookup_list_id=ll_id, order=1, data={"name": "A"})
+            row_b = LookupListRow(lookup_list_id=ll_id, order=2, data={"name": "B"})
+            db_session.add(row_a)
+            db_session.add(row_b)
             db_session.commit()
 
             resp = client.get(
@@ -51,7 +53,10 @@ class TestEntryFormFormsApiLookupLists:
             assert resp.status_code == 200
             data = resp.get_json()
             assert data["success"] is True
-            assert data["rows"] == [{"name": "A"}, {"name": "B"}]
+            assert data["rows"] == [
+                {"name": "A", "_id": row_a.id, "id": row_a.id},
+                {"name": "B", "_id": row_b.id, "id": row_b.id},
+            ]
 
 
 @pytest.mark.integration

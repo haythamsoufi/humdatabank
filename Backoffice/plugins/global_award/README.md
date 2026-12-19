@@ -50,7 +50,7 @@ python -m flask global-award-sectoral-import
 python -m flask global-award-seed-test-data              # invented Y1Q1 answers; development and staging only
 ```
 
-**Test data.** On development and staging, the settings overview can fill every Y1Q1 country report with invented answers: every indicator type, a mix of approved / submitted / in progress / pending, Pillar 3 yes and no, and activation splits. Follow-up counts stay within the earlier total, and day counts stay in a realistic range. Later cycles stay pending. The same seed is `flask global-award-seed-test-data`. Production refuses it. Re-seeding replaces the Y1Q1 answers.
+**Test data.** On development and staging, the settings overview can fill every Y1Q1 country report with invented answers: every indicator type, a mix of approved / submitted / in progress / pending, Pillar 3 yes and no, and activation splits. NFI item rows are stored by lookup-list id, the same way the entry form saves a selected item. Follow-up counts stay within the earlier total, and day counts stay in a realistic range. Later cycles stay pending. The same seed is `flask global-award-seed-test-data`. Production refuses it. Re-seeding replaces the Y1Q1 answers.
 
 ## Project → settings → reports
 

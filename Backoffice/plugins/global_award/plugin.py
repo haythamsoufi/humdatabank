@@ -48,7 +48,7 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
 
     @property
     def version(self) -> str:
-        return "0.12.0"
+        return "0.12.2"
 
     @property
     def description(self) -> str:
@@ -148,24 +148,18 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
         ]
 
     def get_entry_form_header_html(self, assignment_entity_status) -> str:
-        """Link to the core documentation page for this template only."""
+        """Guidance URL for the entry-form notice. The header itself shows no extra button."""
         form = getattr(assignment_entity_status, "assigned_form", None)
         template_id = getattr(form, "template_id", None) if form is not None else None
         if not _owns_template(template_id):
             return ""
         from markupsafe import escape
         from flask import url_for
-        from flask_babel import gettext as _
 
         from plugins.global_award.constants import GUIDANCE_DOC
 
         href = url_for("help_docs.view_doc", doc_path=GUIDANCE_DOC)
-        label = escape(_("Open data guidance"))
-        return (
-            f'<span id="ga-guidance-url" data-url="{escape(href)}" hidden></span>'
-            f'<a href="{escape(href)}" class="professional-action-btn" target="_blank" '
-            f'rel="noopener noreferrer">{label}</a>'
-        )
+        return f'<span id="ga-guidance-url" data-url="{escape(href)}" hidden></span>'
 
     def save_entry_extras(self, assignment_entity_status, form):
         """Refuse a submit whose activation breakdown does not add up to the overall."""

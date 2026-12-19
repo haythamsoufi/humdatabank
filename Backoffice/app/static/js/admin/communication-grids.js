@@ -255,10 +255,10 @@ class CommunicationsGridManager {
                             enableClickSelection: true,
                             checkboxes: true,
                             headerCheckbox: true,
-                        },
-                        isRowSelectable: function(node) {
-                            var d = node && node.data ? node.data : {};
-                            return !!(d.email_log_id && (d.email_can_retry || d.email_can_cancel));
+                            isRowSelectable: function(node) {
+                                var d = node && node.data ? node.data : {};
+                                return !!(d.email_log_id && (d.email_can_retry || d.email_can_cancel));
+                            },
                         },
                         onSelectionChanged: function() {
                             if (window.adminNotifications && typeof window.adminNotifications.updateGridEmailSelectionToolbar === 'function') {

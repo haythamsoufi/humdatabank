@@ -458,8 +458,12 @@ function ensureIfrcDocumentsGrid(rowData) {
                 columnDefs: columnDefs(),
                 rowData: rows,
                 options: {
-                    rowSelection: { mode: 'multiRow', enableClickSelection: true, selectAll: 'filtered' },
-                    isRowSelectable: function (node) { return !!(node && node.data && !node.data.already_imported); },
+                    rowSelection: {
+                        mode: 'multiRow',
+                        enableClickSelection: true,
+                        selectAll: 'filtered',
+                        isRowSelectable: function (node) { return !!(node && node.data && !node.data.already_imported); },
+                    },
                     onSelectionChanged: syncIfrcSelectionFromGrid,
                     paginationPageSize: 25,
                     defaultColDef: {

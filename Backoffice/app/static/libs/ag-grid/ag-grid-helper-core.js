@@ -447,6 +447,21 @@
             if (custom.rowSelection) {
                 merged.rowSelection = Object.assign({}, defaults.rowSelection, custom.rowSelection);
             }
+
+            // AG Grid v32.2+: top-level isRowSelectable is deprecated.
+            // Move leftover callbacks onto rowSelection so createGrid does not warn.
+            if (typeof merged.isRowSelectable === 'function') {
+                if (merged.rowSelection && typeof merged.rowSelection === 'object') {
+                    merged.rowSelection = Object.assign({}, merged.rowSelection, {
+                        isRowSelectable: merged.isRowSelectable
+                    });
+                } else {
+                    merged.rowSelection = Object.assign({}, defaults.rowSelection, {
+                        isRowSelectable: merged.isRowSelectable
+                    });
+                }
+                delete merged.isRowSelectable;
+            }
     
             // Deep merge selectionColumnDef
             if (custom.selectionColumnDef) {

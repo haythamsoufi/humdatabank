@@ -307,10 +307,14 @@ function ensureImportDocumentsGrid(rowData) {
                 columnDefs: columnDefs(),
                 rowData: rowData || [],
                 options: {
-                    rowSelection: { mode: 'multiRow', enableClickSelection: true, selectAll: 'filtered' },
-                    isRowSelectable: function (node) {
-                        const data = node && node.data;
-                        return !!(data && !data.ai_processed && !data.source_url_unreachable);
+                    rowSelection: {
+                        mode: 'multiRow',
+                        enableClickSelection: true,
+                        selectAll: 'filtered',
+                        isRowSelectable: function (node) {
+                            const data = node && node.data;
+                            return !!(data && !data.ai_processed && !data.source_url_unreachable);
+                        },
                     },
                     onSelectionChanged: syncImportSelectionFromGrid,
                     paginationPageSize: 25,

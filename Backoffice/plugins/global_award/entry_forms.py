@@ -34,6 +34,7 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from plugins.global_award.constants import (
+    BASIC_NEEDS_POSITIVE_ROWS,
     BASIC_NEEDS_ROWS,
     BASIC_NEEDS_SCALE_CODES,
     CRITERIA_CHOICE_CODES,
@@ -704,7 +705,9 @@ def is_ratio_entry(entry: Optional[dict]) -> bool:
         row.get("text") if isinstance(row, dict) else row
         for row in (entry.get("matrix_config") or {}).get("rows") or []
     ]
-    return entry.get("kind") in (KIND_PERCENT_SCALE, KIND_FIVE_POINT) and tuple(rows) == SATISFACTION_ROWS
+    if entry.get("kind") not in (KIND_PERCENT_SCALE, KIND_FIVE_POINT):
+        return False
+    return tuple(rows) in (SATISFACTION_ROWS, BASIC_NEEDS_ROWS)
 
 
 def _ticked(disagg_data: dict, key: str) -> bool:
@@ -741,20 +744,35 @@ def _median_score(disagg_data: Any) -> Optional[float]:
     return _cell_number(disagg_data.get(f"{SCORE_ROW}_{MEDIAN_COLUMN}"))
 
 
+def _positive_share(disagg_data: Any, rows: Sequence[str]) -> Optional[float]:
+    """The named options added up, as a fraction (0.8 = 80%).
+
+    ``None`` until at least one of those options is entered.
+    """
+    if not isinstance(disagg_data, dict):
+        return None
+    values = [_cell_number(disagg_data.get(f"{row}_{PERCENT_COLUMN}")) for row in rows]
+    if all(value is None for value in values):
+        return None
+    return sum(value or 0.0 for value in values) / 100.0
+
+
 def satisfaction_share(disagg_data: Any) -> Optional[float]:
     """Very satisfied plus Satisfied, as a fraction (0.8 = 80%).
 
     ``None`` until at least one of those two options is entered.
     """
-    if not isinstance(disagg_data, dict):
-        return None
-    values = [
-        _cell_number(disagg_data.get(f"{row}_{PERCENT_COLUMN}"))
-        for row in SATISFACTION_POSITIVE_ROWS
-    ]
-    if all(value is None for value in values):
-        return None
-    return sum(value or 0.0 for value in values) / 100.0
+    return _positive_share(disagg_data, SATISFACTION_POSITIVE_ROWS)
+
+
+def basic_needs_share(disagg_data: Any) -> Optional[float]:
+    """All plus Most, as a fraction (0.7 = 70%).
+
+    The form still collects every response option. The logframe line is the share of
+    households that report they can meet their basic needs, which is All and Most.
+    ``None`` until at least one of those two options is entered.
+    """
+    return _positive_share(disagg_data, BASIC_NEEDS_POSITIVE_ROWS)
 
 
 def _monthly_cells_total(disagg_data: dict, month_rule_name: str) -> Optional[float]:
@@ -797,6 +815,12 @@ def reported_total(disagg_data: Any, entry: Optional[dict]) -> Optional[float]:
     if isinstance(entry, dict) and entry.get("kind") == KIND_SURVEY_CATEGORY:
         return survey_share(disagg_data)
     if is_ratio_entry(entry):
+        rows = [
+            row.get("text") if isinstance(row, dict) else row
+            for row in (entry.get("matrix_config") or {}).get("rows") or []
+        ]
+        if tuple(rows) == BASIC_NEEDS_ROWS:
+            return basic_needs_share(disagg_data)
         return satisfaction_share(disagg_data)
     if is_score_entry(entry):
         return _median_score(disagg_data)

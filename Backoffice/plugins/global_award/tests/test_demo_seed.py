@@ -1,0 +1,202 @@
+"""Invented Y1Q1 reporting data, refused outside development and staging."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.extensions import db
+from app.models import (
+    AssignedForm,
+    AssignmentEntityStatus,
+    FormItem,
+    FormSection,
+    FormTemplate,
+    FormTemplateVersion,
+    Project,
+)
+from app.models.enums import AssignmentScope, EntityType, FormTemplateVersionStatusValue
+from plugins.global_award.activations import GATE_KEY, LIST_SECTION_KEY, NAME_KEY, STORE_KEY
+from plugins.global_award.analysis.data import build_analysis
+from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME
+from plugins.global_award.demo_seed import (
+    SEED_SLOT,
+    DemoSeedError,
+    seed_refusal_reason,
+    seed_test_data,
+)
+from plugins.global_award.entry_forms import monthly_matrix_config, survey_category_matrix_config
+from plugins.global_award.importer.apply import _BASE_CONFIG
+from tests.factories import create_test_country, create_test_user
+
+pytestmark = pytest.mark.db
+
+
+@pytest.fixture(autouse=True)
+def _isolated_storage(folders):
+    """Keep the seed marker off the development plugin storage."""
+    return folders
+
+
+def test_seed_is_refused_outside_development_and_staging(app):
+    app.config["TESTING"] = False
+    app.config["FLASK_CONFIG"] = "production"
+    try:
+        reason = seed_refusal_reason()
+        assert reason and "development or staging" in reason
+        with pytest.raises(DemoSeedError, match="development or staging"):
+            seed_test_data()
+    finally:
+        app.config["TESTING"] = True
+
+
+def _item(template, version, section, *, label, order, item_type, marc, matrix=None):
+    config = {**_BASE_CONFIG, "marc": marc}
+    if matrix is not None:
+        config["matrix_config"] = matrix
+    row = FormItem(
+        template_id=template.id,
+        section_id=section.id,
+        version_id=version.id,
+        label=label,
+        order=order,
+        item_type=item_type,
+        config=config,
+    )
+    db.session.add(row)
+    db.session.flush()
+    return row
+
+
+@pytest.fixture
+def award(db_session):
+    """A published Global Award template, eight country projects, and Y1Q1 reports."""
+    user = create_test_user(db_session)
+    template = FormTemplate(created_by=user.id, owned_by=user.id)
+    db.session.add(template)
+    db.session.flush()
+    version = FormTemplateVersion(
+        template_id=template.id,
+        version_number=1,
+        status=FormTemplateVersionStatusValue.published,
+        name=TEMPLATE_NAME,
+    )
+    db.session.add(version)
+    db.session.flush()
+    template.published_version_id = version.id
+
+    goal = FormSection(
+        template_id=template.id, version_id=version.id, name="Goal", order=1,
+        section_type="standard", config={"marc": {"key": "goal"}},
+    )
+    cross = FormSection(
+        template_id=template.id, version_id=version.id, name="Cross-cutting", order=2,
+        section_type="standard", config={"marc": {"key": "cross-cutting"}},
+    )
+    activations = FormSection(
+        template_id=template.id, version_id=version.id, name="Activations", order=3,
+        section_type="repeat", config={"marc": {"key": LIST_SECTION_KEY}},
+    )
+    db.session.add_all([goal, cross, activations])
+    db.session.flush()
+
+    monthly = monthly_matrix_config(type("Q", (), {"disaggregation": "Sex", "measurement_type": "Number"})())
+    _item(
+        template, version, goal, label="People reached", order=1, item_type="matrix",
+        marc={"key": "id:g-01", "code": "G-01", "name": "People reached", "section": "goal",
+              "entry": {"kind": "monthly", "month_rule": "sum", "matrix_config": monthly},
+              "question": {"representative": True, "indicator_value": True}},
+        matrix=monthly,
+    )
+    _item(
+        template, version, goal, label="Preparedness reviewed", order=2, item_type="yesno",
+        marc={"key": "id:o1-oc1-1-01", "code": "O1-OC1.1-01", "name": "Preparedness reviewed",
+              "section": "goal", "question": {"representative": True, "indicator_value": True}},
+    )
+    survey = survey_category_matrix_config(["Poor", "Borderline", "Acceptable"])
+    _item(
+        template, version, cross, label="Food consumption", order=3, item_type="matrix",
+        marc={"key": "id:cc-food-02", "code": "CC-FOOD-02", "name": "Food consumption",
+              "section": "cross-cutting",
+              "entry": {"kind": "survey_category", "matrix_config": survey},
+              "question": {"representative": True, "indicator_value": True},
+              "activation_check": "sum"},
+        matrix=survey,
+    )
+    _item(
+        template, version, cross, label=GATE_KEY, order=4, item_type="yesno",
+        marc={"key": GATE_KEY},
+    )
+    _item(
+        template, version, activations, label=NAME_KEY, order=5, item_type="text",
+        marc={"key": NAME_KEY},
+    )
+    _item(
+        template, version, cross, label=STORE_KEY, order=6, item_type="textarea",
+        marc={"key": STORE_KEY},
+    )
+
+    projects = []
+    for index in range(8):
+        country = create_test_country(
+            db_session, name=f"Seedland {index}", iso3=f"S{index:02d}", iso2=f"S{index}", region="Africa"
+        )
+        project = Project(
+            reference=f"GA-S{index:02d}",
+            portfolio=PORTFOLIO,
+            title=f"Seedland {index}",
+            country_id=country.id,
+            status="Open",
+            plan_data={
+                "indicators": [{"key": "id:g-01", "code": "G-01", "target": 1000}],
+                "sectoral": {"sectors": ["WASH"]},
+                "analysis_lines": [],
+            },
+        )
+        db.session.add(project)
+        db.session.flush()
+        assigned = AssignedForm(
+            template_id=template.id,
+            period_name=f"{project.reference} · {SEED_SLOT}",
+            scope=AssignmentScope.project_cycle.value,
+            project_id=project.id,
+            is_active=True,
+        )
+        db.session.add(assigned)
+        db.session.flush()
+        db.session.add(
+            AssignmentEntityStatus(
+                assigned_form_id=assigned.id,
+                entity_type=EntityType.project.value,
+                entity_id=project.id,
+                status="pending",
+            )
+        )
+        projects.append(project)
+    db.session.commit()
+    return {"user": user, "projects": projects, "template": template}
+
+
+def test_seed_fills_every_indicator_status_and_the_activation_table(award):
+    summary = seed_test_data(user_id=award["user"].id)
+    assert summary["reports"] == 8
+    assert summary["filled"] >= 6
+    assert set(summary["statuses"]) >= {"approved", "submitted", "in_progress", "pending"}
+
+    analysis = build_analysis()
+    assert analysis["ready"] is True
+    people = next(row for row in analysis["kpis"] if row["id"] == "people")
+    assert people["value"] not in {"—", "0", None}
+    submitted = next(row for row in analysis["kpis"] if row["id"] == "reports")
+    assert submitted["value"] != "0 / 8"
+
+    indicators = {row["code"]: row for row in analysis["indicators"]}
+    assert indicators["G-01"]["actual"] not in (None, 0)
+    assert indicators["G-01"]["countries_reported"] >= 1
+    assert indicators["O1-OC1.1-01"]["countries_reported"] >= 1
+    assert indicators["CC-FOOD-02"]["actual"] not in (None,)
+    assert analysis["tables"]["activations"]["rows"]
+    slices = {row["slice"] for row in analysis["tables"]["activations"]["rows"]}
+    assert "Overall" in slices
+    countries = analysis["tables"]["countries"]["rows"]
+    assert any(row["latest_status"] == "approved" for row in countries)
+    assert any(row["reported"] for row in countries)

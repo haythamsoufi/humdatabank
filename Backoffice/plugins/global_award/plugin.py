@@ -48,7 +48,7 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
 
     @property
     def version(self) -> str:
-        return "0.10.0"
+        return "0.12.0"
 
     @property
     def description(self) -> str:

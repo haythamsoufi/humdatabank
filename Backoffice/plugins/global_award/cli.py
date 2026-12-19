@@ -98,3 +98,18 @@ def register_cli(app):
                 click.echo(f"  {row['email']} ({row['name']}): {', '.join(notes)}")
         else:
             click.echo("No user existed before this import.")
+
+    @app.cli.command("global-award-seed-test-data")
+    @with_appcontext
+    def global_award_seed_test_data():
+        """Fill Y1Q1 reports with invented answers. Development and staging only."""
+        from plugins.global_award.demo_seed import DemoSeedError, seed_test_data
+
+        try:
+            summary = seed_test_data()
+        except DemoSeedError as exc:
+            raise click.ClickException(str(exc))
+        click.echo(
+            f"slot={summary['slot']} reports={summary['reports']} filled={summary['filled']} "
+            f"activations={summary['activations']} statuses={summary['statuses']}"
+        )

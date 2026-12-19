@@ -26,12 +26,24 @@ from app.services.projects.service import cycle_phase, cycle_selected_by_default
 from app.utils.common.datetime_helpers import utcnow
 
 from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME, is_analysis_level
-from plugins.global_award.entry_forms import is_ratio_entry, is_score_entry, reported_total
+from plugins.global_award.entry_forms import (
+    COST_COLUMN,
+    HOUSEHOLDS_COLUMN,
+    MONTHS_PER_ROUND,
+    SURVEY_TARGET_CATEGORY,
+    SURVEY_TOTAL_ROW,
+    is_ratio_entry,
+    is_score_entry,
+    month_column,
+    reported_total,
+)
 from plugins.global_award.importer.schedule import AWARD_END, AWARD_START, WAIVED_PERIOD_NOTE, official_cycles
 
 DONE_STATUSES = frozenset({"submitted", "approved"})
 PROGRESS_STATUSES = frozenset({"in_progress", "sent_for_review", "requires_revision"})
 _CYCLE_SLOT_RE = re.compile(r"^Y(\d+)Q(\d+)$")
+# The imported logframe stores people reached as G-01. Older templates used code "1".
+PEOPLE_REACHED_CODES = frozenset({"G-01", "1"})
 
 COLORS = {
     "navy": "#011e41",
@@ -189,7 +201,8 @@ def build_analysis(
             _("Import the MARC logframe on the Global Award settings page to open this tab."),
         )
 
-    items = _load_items(version.id)
+    questions = _load_items(version.id, representatives_only=False)
+    items = [item for item in questions if item.get("representative", True)]
     sections = _load_sections(version.id)
     projects = _load_projects()
     if not projects:
@@ -210,9 +223,10 @@ def build_analysis(
     reports = _load_reports(version.template_id, [row["id"] for row in projects])
     answers = _load_answers(
         [row["aes_id"] for row in reports],
-        [item["id"] for item in items],
-        matrix_entries={item["id"]: item["entry"] for item in items if item.get("entry")},
+        [item["id"] for item in questions],
+        matrix_entries={item["id"]: item["entry"] for item in questions if item.get("entry")},
         no_value_ids={item["id"] for item in items if not item.get("indicator_value", True)},
+        yesno_ids={item["id"] for item in questions if item.get("item_type") == "yesno"},
     )
     filtered_projects = _apply_filters(projects, region=region, country_id=country_id)
     filtered_ids = {row["id"] for row in filtered_projects}
@@ -224,8 +238,20 @@ def build_analysis(
     selected_iso3 = {row["iso3"] for row in filtered_projects if row["iso3"]}
     country_targets = _targets_by_country(filtered_projects)
     latest_by_item = _latest_numeric(filtered_reports, answers, items)
+    latest_reported = _latest_reported(filtered_reports, answers, items)
+    _apply_calculated_ratios(items, questions, filtered_reports, answers, latest_by_item, latest_reported)
+    award = _award_actuals(items, questions, filtered_reports, answers, filtered_projects)
     indicator_rows = _merge_indicator_rows(
-        _indicator_summaries(items, sections, selected_iso3, country_targets, latest_by_item),
+        _indicator_summaries(
+            items,
+            sections,
+            selected_iso3,
+            country_targets,
+            latest_by_item,
+            latest_reported,
+            actuals=award["actuals"],
+            details=award["details"],
+        ),
         analysis_level_rows(
             filtered_projects,
             _projects_with_results(filtered_reports, answers),
@@ -261,16 +287,44 @@ def build_analysis(
         "tables": {
             "countries": _country_table(filtered_projects, filtered_reports, items, answers),
             "indicators": _indicator_table(indicator_rows),
-            "activations": _activation_table(filtered_projects, filtered_reports),
+            "activations": _activation_table(filtered_projects, filtered_reports, questions),
         },
         "countries": _country_summaries(filtered_projects, filtered_reports, items, answers),
         "indicators": indicator_rows,
         "cycles": _cycle_summaries(filtered_reports, slots=wanted),
-        "sections": _section_summaries(items, sections, selected_iso3, latest_by_item),
+        "sections": _section_summaries(items, sections, selected_iso3, latest_reported),
     }
 
 
-def _load_items(version_id: int) -> List[dict]:
+# Numerator and denominator question numbers for percentages worked out from counts.
+CALCULATED_RATIO_QUESTIONS = {
+    "O2-OC2.2-02": (2, 1),  # communities consulted / communities targeted
+    "CC-WASH-03": (3, 2),  # functional sites / sites observed
+}
+# Status and stock lines keep the latest quarter. Other counts add the quarters up.
+LATEST_VALUE_CODES = frozenset({"O1-OC1.1-01", "O1-OC1.1-03", "CC-WASH-03", "CC-CVA-01"})
+# Household surveys: award figure weighted (or pooled) by households surveyed.
+WEIGHTED_SHARE_CODES = frozenset({
+    "O2-OC2.1-01",
+    "O2-OC2.1-02",
+    "O3-OC3.2-01",
+    "CC-CVA-03",
+    "CC-FOOD-02",
+})
+WEIGHTED_MEDIAN_CODES = frozenset({"CC-FOOD-03"})
+# Shared PDM openings keep the households question on the first indicator of the pair.
+HOUSEHOLD_SOURCE_CODES = {
+    "O2-OC2.1-02": "O2-OC2.1-01",
+    "CC-FOOD-03": "CC-FOOD-02",
+}
+# WASH keeps the latest observation round; communities add the quarters, then divide.
+RATIO_QUARTER_RULE = {
+    "O2-OC2.2-02": "sum",
+    "CC-WASH-03": "latest",
+}
+
+
+def _load_items(version_id: int, *, representatives_only: bool = True) -> List[dict]:
     rows = (
         FormItem.query.filter_by(version_id=version_id, archived=False)
         .order_by(FormItem.order.asc(), FormItem.id.asc())
@@ -281,11 +335,19 @@ def _load_items(version_id: int) -> List[dict]:
         marc = marc_block(item.config)
         if is_analysis_level(str(marc.get("code") or "")):
             continue
+        # Working items (activation gate, names, hidden store) are not logframe lines.
+        if not str(marc.get("code") or "").strip():
+            continue
         question = marc.get("question") or {}
+        representative = question.get("representative", True) if question else True
         # An indicator asked as several questions is one row; its other questions are
         # follow-ups that the country form collects but the analysis does not total.
-        if question and not question.get("representative", True):
+        if representatives_only and question and not representative:
             continue
+        entry = marc.get("entry") if isinstance(marc.get("entry"), dict) else None
+        matrix = (item.config or {}).get("matrix_config") if isinstance(item.config, dict) else None
+        if entry is not None and isinstance(matrix, dict) and not entry.get("matrix_config"):
+            entry = dict(entry, matrix_config=matrix)
         items.append(
             {
                 "id": item.id,
@@ -297,10 +359,12 @@ def _load_items(version_id: int) -> List[dict]:
                 "source": marc.get("source") or "",
                 "bank_id": marc.get("bank_id"),
                 "item_type": item.item_type or "",
-                "entry": marc.get("entry") or None,
+                "entry": entry,
                 # False when the result is calculated from several questions, so this
                 # item's own answer is not the indicator value.
                 "indicator_value": question.get("indicator_value", True) if question else True,
+                "representative": representative,
+                "question_number": question.get("number") if question else None,
                 "iso3": [code for code in (marc.get("country_iso3") or []) if code],
                 "countries": list(marc.get("countries") or []),
             }
@@ -440,11 +504,32 @@ def _load_reports(template_id: int, project_ids: Sequence[int]) -> List[dict]:
     return reports
 
 
+def matrix_cells(disagg: Any) -> Optional[dict]:
+    """The cell map of a saved matrix. Cells sit on the dict itself, or under ``values``."""
+    if not isinstance(disagg, dict) or not disagg:
+        return None
+    values = disagg.get("values")
+    if isinstance(values, dict) and ("mode" in disagg or "values" in disagg):
+        return values
+    return disagg
+
+
+def yesno_number(value: Any) -> Optional[float]:
+    """Yes/No as 1 or 0, so the logframe can count National Societies that answered Yes."""
+    token = str(value or "").strip().casefold()
+    if token in {"yes", "true", "1"}:
+        return 1.0
+    if token in {"no", "false", "0"}:
+        return 0.0
+    return None
+
+
 def _load_answers(
     aes_ids: Sequence[int],
     item_ids: Sequence[int],
     matrix_entries: Optional[Dict[int, dict]] = None,
     no_value_ids: Optional[set] = None,
+    yesno_ids: Optional[set] = None,
 ) -> Dict[tuple, dict]:
     """One answer per (report, item). A matrix item keeps its cells in ``disagg_data``, so a
     monthly matrix is read back as its month total and any other matrix as reported-or-not."""
@@ -452,6 +537,7 @@ def _load_answers(
         return {}
     matrix_entries = matrix_entries or {}
     no_value_ids = no_value_ids or set()
+    yesno_ids = yesno_ids or set()
     answers: Dict[tuple, dict] = {}
     aes_list = list(aes_ids)
     item_list = list(item_ids)
@@ -477,14 +563,17 @@ def _load_answers(
             number = numeric if numeric is not None else parse_number(value)
             entry = matrix_entries.get(item_id)
             matrix_reported = False
+            cells = None
             if entry:
-                matrix_reported = bool(disagg)
-                number = reported_total(disagg, entry)
-            if item_id in no_value_ids:
-                number = None
+                cells = matrix_cells(disagg)
+                matrix_reported = bool(cells)
+                number = reported_total(cells, entry)
+            elif item_id in yesno_ids and number is None:
+                number = yesno_number(value)
             answers[(aes_id, item_id)] = {
                 "numeric": number,
                 "value": value,
+                "cells": cells if entry else None,
                 "reported": bool(value) or number is not None or matrix_reported or bool(dna) or bool(na),
                 "dna": bool(dna),
                 "na": bool(na),
@@ -542,6 +631,8 @@ def _latest_numeric(
 
     latest: Dict[int, Dict[int, float]] = defaultdict(dict)
     for item in items:
+        if not item.get("indicator_value", True):
+            continue
         for project_id, rows in by_project.items():
             value = None
             for report in rows:
@@ -551,6 +642,538 @@ def _latest_numeric(
             if value is not None:
                 latest[item["id"]][project_id] = value
     return latest
+
+
+def _in_scope_iso3(item: dict, selected_iso3: set) -> List[str]:
+    """Countries this line applies to. An empty country list means every selected country."""
+    codes = item.get("iso3") or sorted(selected_iso3)
+    if selected_iso3:
+        return [code for code in codes if code in selected_iso3]
+    return list(codes)
+
+
+def _is_ratio_item(item: dict) -> bool:
+    """True when the logframe figure is a share, so countries are averaged."""
+    if is_ratio_entry(item.get("entry")):
+        return True
+    if not item.get("indicator_value", True):
+        return True
+    return "percent" in str(item.get("unit") or "").casefold()
+
+
+def _is_score_item(item: dict) -> bool:
+    """True when the figure is a score or an average, so countries are averaged."""
+    if is_score_entry(item.get("entry")):
+        return True
+    unit = str(item.get("unit") or "").casefold()
+    return "day" in unit
+
+
+def _apply_calculated_ratios(
+    items: List[dict],
+    questions: List[dict],
+    reports: List[dict],
+    answers: Dict[tuple, dict],
+    latest_by_item: Dict[int, Dict[int, float]],
+    latest_reported: Dict[int, set],
+) -> None:
+    """Fill representative rows whose percentage is numerator ÷ denominator."""
+    by_code_number: Dict[tuple, dict] = {}
+    for question in questions:
+        number = question.get("question_number")
+        if number is None:
+            continue
+        by_code_number[(str(question.get("code") or "").upper(), int(number))] = question
+    by_project: Dict[int, List[dict]] = defaultdict(list)
+    for report in reports:
+        by_project[report["project_id"]].append(report)
+    for rows in by_project.values():
+        rows.sort(key=lambda row: cycle_sort_key(row["slot"]))
+
+    for item in items:
+        parts = CALCULATED_RATIO_QUESTIONS.get(str(item.get("code") or "").upper())
+        if not parts:
+            continue
+        numer = by_code_number.get((str(item.get("code") or "").upper(), parts[0]))
+        denom = by_code_number.get((str(item.get("code") or "").upper(), parts[1]))
+        if numer is None or denom is None:
+            continue
+        latest_by_item[item["id"]] = {}
+        latest_reported[item["id"]] = set()
+        for project_id, rows in by_project.items():
+            value = None
+            reported = False
+            for report in rows:
+                top = answers.get((report["aes_id"], numer["id"]))
+                bottom = answers.get((report["aes_id"], denom["id"]))
+                if (top and top.get("reported")) or (bottom and bottom.get("reported")):
+                    reported = True
+                top_n = top.get("numeric") if top else None
+                bottom_n = bottom.get("numeric") if bottom else None
+                if top_n is None or bottom_n is None or bottom_n <= 0:
+                    continue
+                value = top_n / bottom_n
+            if reported:
+                latest_reported[item["id"]].add(project_id)
+            if value is not None:
+                latest_by_item[item["id"]][project_id] = value
+
+
+def pooled_ratio(pairs: Sequence[tuple]) -> Optional[float]:
+    """Numerator total divided by denominator total. A zero denominator gives no rate."""
+    numer = 0.0
+    denom = 0.0
+    found = False
+    for top, bottom in pairs:
+        if top is None or bottom is None or bottom <= 0:
+            continue
+        numer += float(top)
+        denom += float(bottom)
+        found = True
+    if not found or denom <= 0:
+        return None
+    return numer / denom
+
+
+def weighted_mean(pairs: Sequence[tuple]) -> Optional[float]:
+    """Average of values weighted by the paired counts. A missing weight counts as 1."""
+    total = 0.0
+    weight_sum = 0.0
+    for value, weight in pairs:
+        if value is None:
+            continue
+        amount = float(weight) if weight not in (None, 0) else 1.0
+        if amount <= 0:
+            continue
+        total += float(value) * amount
+        weight_sum += amount
+    if weight_sum <= 0:
+        return None
+    return total / weight_sum
+
+
+def weighted_median(pairs: Sequence[tuple]) -> Optional[float]:
+    """Median of values, each counted by its weight. Used when household scores are not collected."""
+    rows = []
+    for value, weight in pairs:
+        if value is None:
+            continue
+        amount = float(weight) if weight not in (None, 0) else 1.0
+        if amount <= 0:
+            continue
+        rows.append((float(value), amount))
+    if not rows:
+        return None
+    rows.sort(key=lambda row: row[0])
+    halfway = sum(weight for _value, weight in rows) / 2.0
+    running = 0.0
+    for value, weight in rows:
+        running += weight
+        if running >= halfway:
+            return value
+    return rows[-1][0]
+
+
+def survey_counts(cells: Any) -> tuple:
+    """Acceptable households and total surveyed from a Food Consumption Score matrix."""
+    if not isinstance(cells, dict):
+        return None, None
+    target = parse_number(cells.get(f"{SURVEY_TARGET_CATEGORY}_{HOUSEHOLDS_COLUMN}"))
+    total = parse_number(cells.get(f"{SURVEY_TOTAL_ROW}_{HOUSEHOLDS_COLUMN}"))
+    return target, total
+
+
+def nfi_quantity_and_cost(cells: Any) -> tuple:
+    """Items distributed and the quantity-weighted cost per item from an NFI table."""
+    if not isinstance(cells, dict):
+        return None, None
+    quantities: Dict[str, float] = defaultdict(float)
+    costs: Dict[str, float] = {}
+    cost_suffix = f"_{COST_COLUMN}"
+    month_suffixes = tuple(f"_{month_column(month)}" for month in range(1, MONTHS_PER_ROUND + 1))
+    for key, raw in cells.items():
+        if not isinstance(key, str):
+            continue
+        number = parse_number(raw)
+        if number is None:
+            continue
+        if key.endswith(cost_suffix):
+            costs[key[: -len(cost_suffix)]] = number
+            continue
+        for suffix in month_suffixes:
+            if key.endswith(suffix):
+                quantities[key[: -len(suffix)]] += number
+                break
+        else:
+            if key.endswith("_items"):
+                quantities[key[: -len("_items")]] += number
+    total = sum(quantities.values())
+    weighted = 0.0
+    costed = 0.0
+    for row, quantity in quantities.items():
+        cost = costs.get(row)
+        if cost is None or quantity <= 0:
+            continue
+        weighted += quantity * cost
+        costed += quantity
+    if total <= 0:
+        return None, None
+    return total, (weighted / costed if costed else None)
+
+
+def _code(item: dict) -> str:
+    return str(item.get("code") or "").strip().upper()
+
+
+def _questions_by_code_number(questions: List[dict]) -> Dict[tuple, dict]:
+    found: Dict[tuple, dict] = {}
+    for question in questions:
+        number = question.get("question_number")
+        if number is None:
+            continue
+        found[(_code(question), int(number))] = question
+    return found
+
+
+def _household_question(item: dict, questions: List[dict]) -> Optional[dict]:
+    """The households-surveyed question that weights this survey indicator."""
+    source = HOUSEHOLD_SOURCE_CODES.get(_code(item), _code(item))
+    by_number = _questions_by_code_number(questions)
+    candidate = by_number.get((source, 2))
+    if candidate and "household" in str(candidate.get("unit") or "").casefold():
+        return candidate
+    for question in questions:
+        if _code(question) != source:
+            continue
+        if "household" in str(question.get("unit") or "").casefold():
+            return question
+        if "households were surveyed" in str(question.get("label") or "").casefold():
+            return question
+    return None
+
+
+def _project_in_item_scope(item: dict, iso3: str) -> bool:
+    codes = item.get("iso3") or []
+    return not codes or not iso3 or iso3 in codes
+
+
+def _reports_by_project(reports: List[dict]) -> Dict[int, List[dict]]:
+    by_project: Dict[int, List[dict]] = defaultdict(list)
+    for report in reports:
+        by_project[report["project_id"]].append(report)
+    for rows in by_project.values():
+        rows.sort(key=lambda row: cycle_sort_key(row["slot"]))
+    return by_project
+
+
+def _answer_number(answers: Dict[tuple, dict], aes_id: int, item_id: Optional[int]) -> Optional[float]:
+    if item_id is None:
+        return None
+    answer = answers.get((aes_id, item_id))
+    if not answer or answer.get("na") or answer.get("dna"):
+        return None
+    return answer.get("numeric")
+
+
+def _answer_cells(answers: Dict[tuple, dict], aes_id: int, item_id: Optional[int]) -> Optional[dict]:
+    if item_id is None:
+        return None
+    answer = answers.get((aes_id, item_id))
+    if not answer or answer.get("na") or answer.get("dna"):
+        return None
+    cells = answer.get("cells")
+    return cells if isinstance(cells, dict) else None
+
+
+def _award_actuals(
+    items: List[dict],
+    questions: List[dict],
+    reports: List[dict],
+    answers: Dict[tuple, dict],
+    projects: List[dict],
+) -> dict:
+    """Award figure for each representative indicator, using its aggregation rule."""
+    iso_by_project = {row["id"]: row.get("iso3") or "" for row in projects}
+    by_project = _reports_by_project(reports)
+    by_number = _questions_by_code_number(questions)
+    actuals: Dict[int, Optional[float]] = {}
+    details: Dict[int, str] = {}
+
+    for item in items:
+        code = _code(item)
+        actual = None
+        detail = ""
+        if code in CALCULATED_RATIO_QUESTIONS:
+            actual = _pooled_calculated_ratio(item, questions, by_project, answers, iso_by_project)
+        elif code in WEIGHTED_SHARE_CODES:
+            actual = _weighted_survey_share(item, questions, by_project, answers, iso_by_project)
+        elif code in WEIGHTED_MEDIAN_CODES:
+            actual = _weighted_survey_median(item, questions, by_project, answers, iso_by_project)
+        elif code == "O1-OC1.2-01":
+            detail = _activation_timing_detail(item, by_number, by_project, answers, iso_by_project)
+        elif code == "O3-OC3.1-01" or _is_score_item(item):
+            actual = _mean_cycle_values(item, by_project, answers, iso_by_project)
+        elif (
+            code in LATEST_VALUE_CODES
+            or item.get("item_type") == "yesno"
+            or _is_ratio_item(item)
+        ):
+            actual = _combine_project_values(
+                item,
+                by_project,
+                answers,
+                iso_by_project,
+                how="latest",
+                countries="sum" if not _is_ratio_item(item) else "mean",
+            )
+        else:
+            actual = _combine_project_values(item, by_project, answers, iso_by_project, how="sum", countries="sum")
+        if code == "CC-SHL-01":
+            detail = _nfi_cost_detail(item, by_project, answers, iso_by_project)
+        actuals[item["id"]] = actual
+        if detail:
+            details[item["id"]] = detail
+    return {"actuals": actuals, "details": details}
+
+
+def _combine_project_values(
+    item: dict,
+    by_project: Dict[int, List[dict]],
+    answers: Dict[tuple, dict],
+    iso_by_project: Dict[int, str],
+    *,
+    how: str,
+    countries: str,
+) -> Optional[float]:
+    values = []
+    for project_id, rows in by_project.items():
+        if not _project_in_item_scope(item, iso_by_project.get(project_id) or ""):
+            continue
+        series = [
+            number
+            for report in rows
+            for number in (_answer_number(answers, report["aes_id"], item["id"]),)
+            if number is not None
+        ]
+        if not series:
+            continue
+        values.append(series[-1] if how == "latest" else sum(series))
+    if not values:
+        return None
+    if countries == "mean":
+        return sum(values) / len(values)
+    return sum(values)
+
+
+def _mean_cycle_values(
+    item: dict,
+    by_project: Dict[int, List[dict]],
+    answers: Dict[tuple, dict],
+    iso_by_project: Dict[int, str],
+) -> Optional[float]:
+    """Average of every reported country-quarter. Used for days and other scores."""
+    values = []
+    for project_id, rows in by_project.items():
+        if not _project_in_item_scope(item, iso_by_project.get(project_id) or ""):
+            continue
+        for report in rows:
+            number = _answer_number(answers, report["aes_id"], item["id"])
+            if number is not None:
+                values.append(number)
+    if not values:
+        return None
+    return sum(values) / len(values)
+
+
+def _pooled_calculated_ratio(
+    item: dict,
+    questions: List[dict],
+    by_project: Dict[int, List[dict]],
+    answers: Dict[tuple, dict],
+    iso_by_project: Dict[int, str],
+) -> Optional[float]:
+    parts = CALCULATED_RATIO_QUESTIONS.get(_code(item))
+    if not parts:
+        return None
+    by_number = _questions_by_code_number(questions)
+    numer = by_number.get((_code(item), parts[0]))
+    denom = by_number.get((_code(item), parts[1]))
+    if numer is None or denom is None:
+        return None
+    rule = RATIO_QUARTER_RULE.get(_code(item), "sum")
+    pairs = []
+    for project_id, rows in by_project.items():
+        if not _project_in_item_scope(item, iso_by_project.get(project_id) or ""):
+            continue
+        top_total = 0.0
+        bottom_total = 0.0
+        last_pair = None
+        for report in rows:
+            top = _answer_number(answers, report["aes_id"], numer["id"])
+            bottom = _answer_number(answers, report["aes_id"], denom["id"])
+            if top is None or bottom is None or bottom <= 0:
+                continue
+            last_pair = (top, bottom)
+            top_total += top
+            bottom_total += bottom
+        if rule == "latest":
+            if last_pair:
+                pairs.append(last_pair)
+        elif bottom_total > 0:
+            pairs.append((top_total, bottom_total))
+    return pooled_ratio(pairs)
+
+
+def _survey_weight(
+    item: dict,
+    questions: List[dict],
+    answers: Dict[tuple, dict],
+    aes_id: int,
+    cells: Optional[dict],
+) -> Optional[float]:
+    if _code(item) == "CC-FOOD-02":
+        _target, total = survey_counts(cells)
+        if total is not None and total > 0:
+            return total
+    household = _household_question(item, questions)
+    if household is None:
+        return None
+    return _answer_number(answers, aes_id, household["id"])
+
+
+def _weighted_survey_share(
+    item: dict,
+    questions: List[dict],
+    by_project: Dict[int, List[dict]],
+    answers: Dict[tuple, dict],
+    iso_by_project: Dict[int, str],
+) -> Optional[float]:
+    if _code(item) == "CC-FOOD-02":
+        pairs = []
+        for project_id, rows in by_project.items():
+            if not _project_in_item_scope(item, iso_by_project.get(project_id) or ""):
+                continue
+            for report in rows:
+                cells = _answer_cells(answers, report["aes_id"], item["id"])
+                target, total = survey_counts(cells)
+                if target is None or total is None or total <= 0:
+                    continue
+                pairs.append((target, total))
+        return pooled_ratio(pairs)
+    pairs = []
+    for project_id, rows in by_project.items():
+        if not _project_in_item_scope(item, iso_by_project.get(project_id) or ""):
+            continue
+        for report in rows:
+            share = _answer_number(answers, report["aes_id"], item["id"])
+            if share is None:
+                continue
+            cells = _answer_cells(answers, report["aes_id"], item["id"])
+            pairs.append((share, _survey_weight(item, questions, answers, report["aes_id"], cells)))
+    return weighted_mean(pairs)
+
+
+def _weighted_survey_median(
+    item: dict,
+    questions: List[dict],
+    by_project: Dict[int, List[dict]],
+    answers: Dict[tuple, dict],
+    iso_by_project: Dict[int, str],
+) -> Optional[float]:
+    pairs = []
+    for project_id, rows in by_project.items():
+        if not _project_in_item_scope(item, iso_by_project.get(project_id) or ""):
+            continue
+        for report in rows:
+            median = _answer_number(answers, report["aes_id"], item["id"])
+            if median is None:
+                continue
+            cells = _answer_cells(answers, report["aes_id"], item["id"])
+            pairs.append((median, _survey_weight(item, questions, answers, report["aes_id"], cells)))
+    return weighted_median(pairs)
+
+
+def _activation_timing_detail(
+    item: dict,
+    by_number: Dict[tuple, dict],
+    by_project: Dict[int, List[dict]],
+    answers: Dict[tuple, dict],
+    iso_by_project: Dict[int, str],
+) -> str:
+    """Started activations and average days. The on-time percentage is not collected."""
+    started_item = by_number.get((_code(item), 1))
+    days_item = by_number.get((_code(item), 2))
+    started = 0.0
+    day_pairs = []
+    found = False
+    for project_id, rows in by_project.items():
+        if not _project_in_item_scope(item, iso_by_project.get(project_id) or ""):
+            continue
+        for report in rows:
+            count = _answer_number(answers, report["aes_id"], started_item["id"] if started_item else None)
+            days = _answer_number(answers, report["aes_id"], days_item["id"] if days_item else None)
+            if count is not None:
+                started += count
+                found = True
+            if count is not None and days is not None and count > 0:
+                day_pairs.append((days, count))
+    if not found:
+        return ""
+    average = weighted_mean(day_pairs)
+    started_text = _format_int(started)
+    if average is None:
+        return _("Started: {started}").format(started=started_text)
+    days_text = f"{average:.2f}".rstrip("0").rstrip(".")
+    return _("Started: {started} · Average days: {days}").format(started=started_text, days=days_text)
+
+
+def _nfi_cost_detail(
+    item: dict,
+    by_project: Dict[int, List[dict]],
+    answers: Dict[tuple, dict],
+    iso_by_project: Dict[int, str],
+) -> str:
+    quantity = 0.0
+    weighted = 0.0
+    costed = 0.0
+    for project_id, rows in by_project.items():
+        if not _project_in_item_scope(item, iso_by_project.get(project_id) or ""):
+            continue
+        for report in rows:
+            cells = _answer_cells(answers, report["aes_id"], item["id"])
+            total, cost = nfi_quantity_and_cost(cells)
+            if total is None:
+                continue
+            quantity += total
+            if cost is not None:
+                weighted += total * cost
+                costed += total
+    if costed <= 0:
+        return ""
+    average = weighted / costed
+    return _("Average cost per item: {cost} USD").format(cost=f"{average:.2f}".rstrip("0").rstrip("."))
+
+
+def _latest_reported(
+    reports: List[dict],
+    answers: Dict[tuple, dict],
+    items: List[dict],
+) -> Dict[int, set]:
+    """item_id -> project ids that saved a real answer, including yes/no and text."""
+    by_project: Dict[int, List[dict]] = defaultdict(list)
+    for report in reports:
+        by_project[report["project_id"]].append(report)
+    found: Dict[int, set] = defaultdict(set)
+    for item in items:
+        for project_id, rows in by_project.items():
+            for report in rows:
+                answer = answers.get((report["aes_id"], item["id"]))
+                if not answer or answer.get("na") or answer.get("dna"):
+                    continue
+                if answer.get("reported"):
+                    found[item["id"]].add(project_id)
+                    break
+    return found
 
 
 def _projects_with_results(reports: List[dict], answers: Dict[tuple, dict]) -> set:
@@ -659,15 +1282,20 @@ def _kpis(
     questions = sum(1 for item in items if not item.get("bank_id"))
     submitted = sum(1 for row in reports if row["bucket"] in ("submitted", "approved"))
     reported = sum(1 for answer in answers.values() if answer["reported"])
-    people_item = next((item for item in items if item.get("code") == "1"), None)
+    people_item = next(
+        (item for item in items if (item.get("code") or "").strip().upper() in PEOPLE_REACHED_CODES),
+        None,
+    )
     people = None
     if people_item:
-        by_project: Dict[int, float] = {}
+        by_project: Dict[int, float] = defaultdict(float)
+        found = False
         for report in reports:
             answer = answers.get((report["aes_id"], people_item["id"]))
             if answer and answer["numeric"] is not None:
-                by_project[report["project_id"]] = answer["numeric"]
-        people = sum(by_project.values()) if by_project else None
+                by_project[report["project_id"]] += answer["numeric"]
+                found = True
+        people = sum(by_project.values()) if found else None
     kpis = [
         {
             "id": "countries",
@@ -697,7 +1325,7 @@ def _kpis(
             "id": "people",
             "label": _("People reached"),
             "value": _format_int(people) if people is not None else "—",
-            "meta": _("latest reported total of indicator 1"),
+            "meta": _("G-01 people reached across the selected cycles"),
         },
     ]
     for row in analysis_rows or []:
@@ -836,9 +1464,9 @@ def _progress_charts(
     rows = []
     for item in items:
         # Shares and scores sit on a different scale from the counts this chart adds up.
-        if is_ratio_entry(item.get("entry")) or is_score_entry(item.get("entry")):
+        if _is_ratio_item(item) or _is_score_item(item):
             continue
-        in_scope = [code for code in item["iso3"] if not selected_iso3 or code in selected_iso3]
+        in_scope = _in_scope_iso3(item, selected_iso3)
         if selected_iso3 and not in_scope:
             continue
         target_sum = 0.0
@@ -893,7 +1521,7 @@ def _country_summaries(
     for project in projects:
         in_scope = [item for item in items if not item["iso3"] or project["iso3"] in item["iso3"]]
         project_reports = reports_by_project.get(project["id"], [])
-        latest = project_reports[-1] if project_reports else None
+        latest = _latest_open_report(project_reports)
         reported = 0
         if latest:
             for item in in_scope:
@@ -922,6 +1550,24 @@ def _country_summaries(
     return summaries
 
 
+def _latest_open_report(project_reports: List[dict]) -> Optional[dict]:
+    """The latest cycle that has an answer; otherwise the latest opened quarter.
+
+    Final stays open for the whole award, so a pending Final report would otherwise
+    hide the quarter the country has actually filled in.
+    """
+    if not project_reports:
+        return None
+    ordered = sorted(project_reports, key=lambda row: cycle_sort_key(row.get("slot") or ""))
+    answered = [row for row in ordered if row.get("bucket") != "pending"]
+    if answered:
+        return answered[-1]
+    present = {row["slot"] for row in cycle_catalog() if row.get("present")}
+    started = [row for row in ordered if row.get("slot") in present and str(row.get("slot") or "").casefold() != "final"]
+    pool = started or ordered
+    return pool[-1]
+
+
 def _tone(status: str, due: Any) -> str:
     bucket = status_bucket(status)
     if bucket in ("submitted", "approved"):
@@ -943,28 +1589,35 @@ def _indicator_summaries(
     selected_iso3: set,
     country_targets: Dict[str, Dict[str, Any]],
     latest_by_item: Dict[int, Dict[int, float]],
+    latest_reported: Optional[Dict[int, set]] = None,
+    actuals: Optional[Dict[int, Optional[float]]] = None,
+    details: Optional[Dict[int, str]] = None,
 ) -> List[dict]:
     names = {section["key"]: section["name"] for section in sections}
     summaries = []
     for item in items:
-        in_scope = [code for code in item["iso3"] if not selected_iso3 or code in selected_iso3]
-        if selected_iso3 and item["iso3"] and not in_scope:
+        in_scope = _in_scope_iso3(item, selected_iso3)
+        if selected_iso3 and not in_scope:
             continue
         target_sum = None
         numbers = [
             parse_number((country_targets.get(iso3) or {}).get(item["key"]))
-            for iso3 in (in_scope or item["iso3"])
+            for iso3 in in_scope
         ]
         numbers = [number for number in numbers if number is not None]
-        # A share (households with acceptable FCS) and a score (the rCSI median) are
-        # averaged across countries; adding them up would mean nothing.
-        ratio = is_ratio_entry(item.get("entry"))
-        score = is_score_entry(item.get("entry"))
+        # A share, a percentage and an average are combined across countries; adding
+        # them up would mean nothing.
+        ratio = _is_ratio_item(item)
+        score = _is_score_item(item)
         combine = (lambda values: sum(values) / len(values)) if ratio or score else sum
         if numbers:
             target_sum = combine(numbers)
-        actuals = latest_by_item.get(item["id"], {})
-        actual_sum = combine(list(actuals.values())) if actuals else None
+        country_values = latest_by_item.get(item["id"], {})
+        if actuals is not None and item["id"] in actuals:
+            actual_sum = actuals[item["id"]]
+        else:
+            actual_sum = combine(list(country_values.values())) if country_values else None
+        reported_ids = (latest_reported or {}).get(item["id"]) or set(country_values)
         summaries.append(
             {
                 "ratio": ratio,
@@ -975,10 +1628,11 @@ def _indicator_summaries(
                 "section": names.get(item["section"], item["section"]),
                 "unit": item["unit"],
                 "bank_id": item["bank_id"],
-                "countries": len(in_scope or item["iso3"]),
+                "countries": len(in_scope),
                 "target": target_sum,
                 "actual": actual_sum,
-                "countries_reported": len(actuals),
+                "detail": (details or {}).get(item["id"]) or "",
+                "countries_reported": len(reported_ids),
             }
         )
     return summaries
@@ -1017,15 +1671,15 @@ def _section_summaries(
     items: List[dict],
     sections: List[dict],
     selected_iso3: set,
-    latest_by_item: Dict[int, Dict[int, float]],
+    latest_reported: Dict[int, set],
 ) -> List[dict]:
     counts: Dict[str, dict] = defaultdict(lambda: {"indicators": 0, "with_data": 0})
     for item in items:
-        if selected_iso3 and item["iso3"] and not any(code in selected_iso3 for code in item["iso3"]):
+        if selected_iso3 and not _in_scope_iso3(item, selected_iso3):
             continue
         bucket = counts[item["section"] or "goal"]
         bucket["indicators"] += 1
-        if latest_by_item.get(item["id"]):
+        if latest_reported.get(item["id"]):
             bucket["with_data"] += 1
     summaries = []
     for section in sections:
@@ -1078,7 +1732,34 @@ def _country_table(
     }
 
 
-def _activation_table(projects: List[dict], reports: List[dict]) -> dict:
+_MONTH_CELL_RE = re.compile(r"^(?P<row>.+)_m(?P<month>\d+)_actual$")
+
+
+def format_activation_figures(values: Any) -> str:
+    """Readable activation figures: month cells become a row total, other cells keep their name."""
+    if not isinstance(values, dict) or not values:
+        return ""
+    if list(values) == ["value"]:
+        return "" if values.get("value") in (None, "") else str(values["value"])
+    month_totals: Dict[str, float] = {}
+    other: List[str] = []
+    for key in sorted(values):
+        raw = values[key]
+        if raw in (None, ""):
+            continue
+        match = _MONTH_CELL_RE.match(str(key))
+        number = parse_number(raw)
+        if match and number is not None:
+            month_totals[match.group("row")] = month_totals.get(match.group("row"), 0.0) + number
+            continue
+        label = str(key).replace("_pct", "").replace("_households", "").replace("_", " ")
+        other.append(f"{label}: {raw}")
+    parts = [f"{row} {_format_int(total)}" for row, total in month_totals.items()]
+    parts.extend(other)
+    return " · ".join(parts)
+
+
+def _activation_table(projects: List[dict], reports: List[dict], items: Optional[List[dict]] = None) -> dict:
     """Cross-cutting figures split by activation, one row per report, indicator and slice.
 
     The indicator tables use the overall figure. This table is where the split behind it
@@ -1098,6 +1779,7 @@ def _activation_table(projects: List[dict], reports: List[dict]) -> dict:
         return table
     project_by_id = {row["id"]: row for row in projects}
     report_by_aes = {row["aes_id"]: row for row in reports}
+    item_by_id = {row["id"]: row for row in (items or [])}
     slice_labels = {"overall": _("Overall"), "non_activation": _("Non-activation related activities")}
     try:
         breakdown = activation_breakdown_rows(submission_ids=list(report_by_aes))
@@ -1109,16 +1791,20 @@ def _activation_table(projects: List[dict], reports: List[dict]) -> dict:
         if report is None:
             continue
         project = project_by_id.get(report["project_id"]) or {}
+        item = item_by_id.get(row.get("form_item_id"))
+        iso3 = project.get("iso3") or ""
+        if item and item.get("iso3") and iso3 and iso3 not in item["iso3"]:
+            continue
         values = row["values"]
-        figures = values.get("value") if list(values) == ["value"] else "; ".join(
-            f"{key}: {values[key]}" for key in sorted(values)
-        )
+        figures = format_activation_figures(values)
+        if figures in (None, ""):
+            continue
         table["rows"].append({
             "country": project.get("country") or "",
             "cycle": report.get("slot") or "",
             "indicator": row["indicator"],
             "slice": slice_labels.get(row["slice"]) or row["activation_name"] or "",
-            "figures": figures if figures not in (None, "") else "—",
+            "figures": figures,
         })
     return table
 
@@ -1133,6 +1819,7 @@ def _indicator_table(rows: List[dict]) -> dict:
             {"key": "countries", "label": _("Countries")},
             {"key": "target", "label": _("Target")},
             {"key": "actual", "label": _("Reported")},
+            {"key": "detail", "label": _("From the monitoring questions")},
             {"key": "countries_reported", "label": _("NS reported")},
         ],
         "rows": [
@@ -1143,6 +1830,7 @@ def _indicator_table(rows: List[dict]) -> dict:
                 "countries": row["countries"],
                 "target": _format_figure(row["target"], row),
                 "actual": _format_figure(row["actual"], row),
+                "detail": row.get("detail") or "—",
                 "countries_reported": "—" if row.get("calculated") else row["countries_reported"],
             }
             for row in rows

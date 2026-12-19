@@ -87,6 +87,37 @@
                         </div>
                     </div>
                 </div>
+                {% if seed and seed.allowed %}
+                <div class="bg-white p-6 rounded-lg border border-gray-200 mt-6">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-2">
+                        <i class="fas fa-flask text-gray-600 mr-2"></i>
+                        Test reporting data
+                    </h3>
+                    <p class="text-sm text-gray-700 mb-3">
+                        Fills every Y1Q1 country report with invented answers so the Data Explorer tab,
+                        presentation and A4 report can be checked. Later cycles stay pending.
+                        Available on development and staging only.
+                    </p>
+                    <div class="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 mb-4" role="note">
+                        Fake data. Seeding replaces the Y1Q1 answers of every Global Award country project.
+                    </div>
+                    <p class="text-sm text-gray-600 mb-4">
+                        {% if seed.seeded %}
+                        Test data is in place ({{ seed.reports }} {{ seed.slot }} reports{% if seed.seeded_at %}, {{ seed.seeded_at }}{% endif %}).
+                        {% else %}
+                        No test data seeded yet.
+                        {% endif %}
+                    </p>
+                    <form method="post">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="seed_test_data">
+                        <button type="submit" class="bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-lg px-4 py-2 text-sm">
+                            <i class="fas fa-seedling mr-2"></i>
+                            {% if seed.seeded %}Seed test data again{% else %}Seed test data{% endif %}
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
             </div>
 
             <div id="panel-import"

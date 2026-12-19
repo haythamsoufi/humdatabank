@@ -198,6 +198,20 @@ def settings_page():
     report = None
     sectoral_report = None
     if request.method == "POST":
+        if (request.form.get("action") or "").strip() == "seed_test_data":
+            from plugins.global_award.demo_seed import DemoSeedError, seed_test_data
+
+            try:
+                summary = seed_test_data()
+            except DemoSeedError as exc:
+                flash(str(exc), "danger")
+                return redirect(url_for(f"{PLUGIN_ID}.settings_page"))
+            flash(
+                f"Seeded {summary['filled']} of {summary['reports']} {summary['slot']} reports "
+                f"({summary['activations']} with activations).",
+                "success",
+            )
+            return redirect(url_for(f"{PLUGIN_ID}.settings_page"))
         slot = (request.form.get("slot") or SLOT_LOGFRAME).strip()
         if slot not in SLOTS:
             flash("Unknown import.", "danger")
@@ -238,7 +252,17 @@ def settings_page():
         sectoral_runs=sectoral_runs,
         template_url=template_url,
         explore_url=url_for("data_exploration.explore_data", tab="global-award"),
+        seed=_seed_context(),
     )
+
+
+def _seed_context() -> dict:
+    from plugins.global_award.demo_seed import seed_state
+
+    try:
+        return seed_state()
+    except Exception:  # noqa: BLE001 - settings page still loads
+        return {"allowed": False, "reason": None, "seeded": False, "reports": 0, "seeded_at": "", "slot": "Y1Q1"}
 
 
 def _adopt_previous_import_history() -> None:

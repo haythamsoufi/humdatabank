@@ -168,6 +168,19 @@ def test_satisfaction_percentages_include_do_not_know_and_must_total_100():
     assert is_ratio_entry(entry)
 
 
+def test_basic_needs_share_is_all_plus_most():
+    entry = build_entry(
+        _Indicator(code="O2-OC2.1-01", unit="Percent"),
+        _q(3, measurement_type="Percentage", unit="% of surveyed households"),
+    )
+    data = {
+        "All_pct": "40", "Most_pct": "30", "About half_pct": "10",
+        "Some (less than half)_pct": "10", "None_pct": "5", "Do not wish to respond_pct": "5",
+    }
+    assert reported_total(data, entry) == 0.7
+    assert is_ratio_entry(entry)
+
+
 def test_percent_scale_applies_only_to_the_percentage_question_of_the_listed_codes():
     percentage = _q(3, measurement_type="Percentage")
     assert entry_kind(_Indicator(code="O2-OC2.1-01"), _q(1, measurement_type="Yes/No")) is None

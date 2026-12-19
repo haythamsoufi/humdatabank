@@ -63,6 +63,8 @@ SATISFACTION_ROWS = (
 )
 # Positive answers that make up the satisfaction indicator.
 SATISFACTION_POSITIVE_ROWS = ("Very satisfied", "Satisfied")
+# Households that report they can meet all or most of their basic needs.
+BASIC_NEEDS_POSITIVE_ROWS = ("All", "Most")
 
 # Non-food items (CC-SHL-01): one row per item type, months of quantity, cost per item.
 NFI_ITEM_TYPE_CODES = frozenset({"CC-SHL-01"})

@@ -117,6 +117,76 @@ def test_marc_block_reads_config():
     assert marc_block({"other": 1}) == {}
 
 
+def test_people_reached_reads_g01_and_the_old_code():
+    from plugins.global_award.analysis.data import PEOPLE_REACHED_CODES, _kpis
+
+    items = [{"id": 9, "code": "G-01", "bank_id": 1}]
+    reports = [{"aes_id": 1, "project_id": 3, "bucket": "submitted"}]
+    answers = {(1, 9): {"numeric": 1200, "reported": True}}
+    people = next(row for row in _kpis([], items, reports, answers) if row["id"] == "people")
+    assert people["value"] == "1,200"
+    assert "G-01" in PEOPLE_REACHED_CODES and "1" in PEOPLE_REACHED_CODES
+
+
+def test_activation_figures_add_the_month_cells():
+    from plugins.global_award.analysis.data import format_activation_figures
+
+    assert format_activation_figures({"value": 12}) == "12"
+    assert format_activation_figures(
+        {"Male_m1_actual": 10, "Male_m2_actual": 4, "Female_m1_actual": 6, "Female_m2_actual": 5}
+    ) == "Female 11 · Male 14"
+    assert "Acceptable: 70" in format_activation_figures({"Acceptable_households": 70, "Total surveyed_households": 100})
+
+
+def test_award_figures_follow_the_aggregation_rules():
+    from plugins.global_award.analysis.data import (
+        nfi_quantity_and_cost,
+        pooled_ratio,
+        survey_counts,
+        weighted_mean,
+        weighted_median,
+    )
+
+    assert pooled_ratio([(7, 10), (3, 10)]) == 0.5
+    assert pooled_ratio([(1, 0), (None, 4)]) is None
+    assert weighted_mean([(0.8, 100), (0.6, 50)]) == pytest.approx(0.7333333333)
+    assert weighted_median([(4, 10), (9, 30), (12, 10)]) == 9
+    assert survey_counts({"Acceptable_households": 70, "Total surveyed_households": 100}) == (70.0, 100.0)
+    quantity, cost = nfi_quantity_and_cost(
+        {
+            "Blankets_m1_actual": 10,
+            "Blankets_m2_actual": 5,
+            "Blankets_cost_usd": 4,
+            "Tarpaulins_m1_actual": 5,
+            "Tarpaulins_cost_usd": 10,
+        }
+    )
+    assert quantity == 20
+    assert cost == pytest.approx(5.5)
+
+
+def test_an_empty_country_list_counts_every_selected_country():
+    from plugins.global_award.analysis.data import _in_scope_iso3, _is_ratio_item, _is_score_item
+
+    assert _in_scope_iso3({"iso3": []}, {"PAN", "LBN"}) == ["LBN", "PAN"]
+    assert _in_scope_iso3({"iso3": ["PAN", "SYR"]}, {"PAN"}) == ["PAN"]
+    assert _is_ratio_item({"indicator_value": False, "unit": "Communities"})
+    assert _is_ratio_item({"unit": "Percent (of beneficiary households)"})
+    assert _is_score_item({"unit": "Days"})
+    assert not _is_score_item({"unit": "People"})
+
+
+def test_matrix_cells_unwrap_the_saved_values_map():
+    from plugins.global_award.analysis.data import matrix_cells, yesno_number
+
+    assert matrix_cells({"Male_m1_actual": 4}) == {"Male_m1_actual": 4}
+    assert matrix_cells({"mode": "matrix", "values": {"Total_m1_actual": 11}}) == {"Total_m1_actual": 11}
+    assert matrix_cells({}) is None
+    assert yesno_number("Yes") == 1.0
+    assert yesno_number("no") == 0.0
+    assert yesno_number("") is None
+
+
 def test_plugin_registers_explorer_tab_and_roles():
     plugin = GlobalAwardPlugin()
     tabs = plugin.get_data_explorer_tabs()

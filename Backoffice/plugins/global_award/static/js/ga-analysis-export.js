@@ -106,7 +106,7 @@
         thead.appendChild(tr);
         el.appendChild(thead);
         var tbody = node('tbody');
-        table.rows.slice(0, 28).forEach(function (row) {
+        table.rows.forEach(function (row) {
             var line = node('tr');
             (table.columns || []).forEach(function (col) {
                 line.appendChild(node('td', '', row[col.key] == null ? '—' : String(row[col.key])));
@@ -116,6 +116,20 @@
         el.appendChild(tbody);
         wrap.appendChild(el);
         return { type: 'table', title: table.title, element: wrap };
+    }
+
+    function tableBlocks(table, maxRows, continued) {
+        if (!table || !(table.rows || []).length) return [];
+        var rows = table.rows;
+        var size = maxRows > 0 ? maxRows : rows.length;
+        var blocks = [];
+        for (var start = 0; start < rows.length; start += size) {
+            var title = table.title || '';
+            if (start) title = title + ' (' + (continued || 'continued') + ')';
+            var block = tableBlock({ title: title, columns: table.columns, rows: rows.slice(start, start + size) });
+            if (block) blocks.push(block);
+        }
+        return blocks;
     }
 
     function sectionHead(title, lead) {
@@ -199,10 +213,18 @@
             var section = spec.section || 'overview';
             if (include(section) || include(spec.id)) add(chartBlock(spec), section);
         });
-        if (options.includeTables) {
-            if (include('countries')) add(tableBlock((analysis.tables || {}).countries), 'countries');
-            if (include('logframe')) add(tableBlock((analysis.tables || {}).indicators), 'logframe');
+        var continued = (options.ui && options.ui.export_continued) || 'continued';
+        var rowLimits = options.tableRows || {};
+        function addTables(table, owner, limitKey) {
+            tableBlocks(table, rowLimits[limitKey] || 0, continued).forEach(function (block) {
+                add(block, owner);
+            });
         }
+        if (options.includeTables) {
+            if (include('countries')) addTables((analysis.tables || {}).countries, 'countries', 'countries');
+            if (include('logframe')) addTables((analysis.tables || {}).indicators, 'logframe', 'indicators');
+        }
+        if (include('activations')) addTables((analysis.tables || {}).activations, 'activations', 'activations');
         // AI summaries (only present when the user asked for them) close each section.
         var ai = options.ai || {};
         AI_SECTIONS.forEach(function (id) {
@@ -224,7 +246,8 @@
             { id: 'cover', label: 'Cover', available: true },
             { id: 'overview', label: ui.overview || 'Overview', available: true },
             { id: 'logframe', label: ui.logframe || 'Logframe', available: charts.some(function (c) { return c.section === 'logframe'; }) },
-            { id: 'countries', label: ui.countries || 'Countries', available: !!(analysis.tables && analysis.tables.countries && analysis.tables.countries.rows && analysis.tables.countries.rows.length) }
+            { id: 'countries', label: ui.countries || 'Countries', available: !!(analysis.tables && analysis.tables.countries && analysis.tables.countries.rows && analysis.tables.countries.rows.length) },
+            { id: 'activations', label: ui.activations || 'Activations', available: !!(analysis.tables && analysis.tables.activations && analysis.tables.activations.rows && analysis.tables.activations.rows.length) }
         ];
     }
 
@@ -251,7 +274,6 @@
         stage.style.height = STAGE.height + 'px';
         var slides = [];
         blocks.forEach(function (block) {
-            if (block.type === 'table') return;
             var slide = node('section', 'gai-slide gai-slide--' + block.type);
             slide.setAttribute('aria-roledescription', 'slide');
             if (block.section) slide.appendChild(node('p', 'gai-slide__tag', block.section));
@@ -562,6 +584,7 @@
         title.textContent = button.textContent.trim();
         go.textContent = button.getAttribute('data-go-label') || '';
         tablesRow.hidden = mode !== 'report';
+        if (tables) tables.checked = mode === 'report';
         empty.hidden = true;
         var aiRow = document.getElementById('gai-export-ai-row');
         var aiBox = document.getElementById('gai-export-ai');
@@ -626,7 +649,10 @@
                     ui: ui,
                     logoUrl: cfg.logoUrl,
                     selected: selected,
-                    includeTables: mode === 'report' && tables && tables.checked,
+                    includeTables: mode === 'present' || (tables && tables.checked),
+                    tableRows: mode === 'present'
+                        ? { indicators: 8, countries: 12, activations: 6 }
+                        : { indicators: 5, countries: 18, activations: 4 },
                     ai: summaries || null
                 });
                 dialog.close();

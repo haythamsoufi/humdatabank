@@ -92,8 +92,10 @@ _PROGRESS_FORM_UPSERT_END = 82.0
 _PROGRESS_DOCUMENTS_START = 82.0
 _PROGRESS_DOCUMENTS_END = 94.0
 _PROGRESS_ASSIGNMENT_START = 94.0
-_PROGRESS_ASSIGNMENT_END = 97.0
-_PROGRESS_VERIFY_START = 97.0
+_PROGRESS_ASSIGNMENT_END = 96.5
+_PROGRESS_COMPLETION_START = 96.5
+_PROGRESS_COMPLETION_END = 98.0
+_PROGRESS_VERIFY_START = 98.0
 _PROGRESS_VERIFY_END = 100.0
 
 
@@ -2642,6 +2644,9 @@ def run_import(
     stats.setdefault("assignment_status_updated", 0)
     stats.setdefault("assignment_status_skipped", 0)
     stats.setdefault("assignment_status_errors", 0)
+    stats.setdefault("completion_refreshed", 0)
+    stats.setdefault("completion_changed", 0)
+    stats.setdefault("completion_errors", 0)
 
     assignment_rows: List[Dict[str, Any]] = []
     fdrs_sync_base_url: Optional[str] = None
@@ -3185,6 +3190,36 @@ def run_import(
             except Exception as e:
                 stats["assignment_status_errors"] = stats.get("assignment_status_errors", 0) + 1
                 logger.error("FDRS assignment status sync failed: %s", e, exc_info=True)
+
+        if not dry_run:
+            _check_cancel()
+            try:
+                from fdrs_completion_sync import (
+                    assignment_ids_for_completion_refresh,
+                    refresh_fdrs_completion_rates,
+                )
+
+                completion_ids = assignment_ids_for_completion_refresh(
+                    assignment_rows=assignment_rows if fdrs_from_data_api else None,
+                    import_rows=rows,
+                    years=fdrs_years if fdrs_from_data_api else None,
+                )
+                completion_stats = refresh_fdrs_completion_rates(
+                    completion_ids,
+                    dry_run=dry_run,
+                    progress_cb=_emit_progress,
+                    cancel_check=cancel_check,
+                    progress_start_pct=_PROGRESS_COMPLETION_START,
+                    progress_end_pct=_PROGRESS_COMPLETION_END,
+                )
+                stats["completion_refreshed"] = completion_stats.get("completion_refreshed", 0)
+                stats["completion_changed"] = completion_stats.get("completion_changed", 0)
+                stats["completion_errors"] = completion_stats.get("completion_errors", 0)
+            except FdrsSyncCancelled:
+                raise
+            except Exception as e:
+                stats["completion_errors"] = stats.get("completion_errors", 0) + 1
+                logger.error("FDRS completion refresh failed: %s", e, exc_info=True)
 
         if (
             fdrs_from_data_api

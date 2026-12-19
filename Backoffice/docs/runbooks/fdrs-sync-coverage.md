@@ -2,7 +2,7 @@
 
 Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdrs_form_data.py`) fills from [data-api.ifrc.org](https://data-api.ifrc.org), and what remains manual or blocked.
 
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-19
 
 ## Summary
 
@@ -14,6 +14,7 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 | Document fields | 4 | **Metadata synced** on data sync; files download from the document URL scan when **Sync files** is ticked |
 | Network Support matrices | 2 (919, 929) | **Synced** (CSV DonCode + amount KPIs → matrix `disagg_data`) |
 | Assignment workflow | per `(country, year)` | **Synced** to `assignment_entity_status` and to `assignment_page_status` for Governance, Finance, and Reach. See [FDRS page-level submission](fdrs-page-submission.md). |
+| Completion rate | per synced assignment | **Recomputed** after form data, documents, and workflow status are written (`fdrs_completion_sync.py`). |
 | Missing assignment years | per sync year × ISO3 | **Created** before KPI/document import when local databank lookups are used (`fdrs_assignment_ensure.py`). |
 | **Total published items** | **47** | **47 covered** |
 
@@ -75,6 +76,13 @@ The five dated and choice questions use fixed item ids in `FDRS_QUESTION_KPI_TO_
 - Does **not** set `submitted_by_user_id` / `approved_by_user_id` (FDRS has no user identity).
 - FDRS workflow KPIs **always** overwrite databank assignment status during sync (no downgrade protection).
 - CLI opt-out: `--no-sync-assignment-status`.
+
+### Completion rate (`assignment_entity_status.completion_rate`)
+
+- Module: `Backoffice/plugins/fdrs/scripts/fdrs_completion_sync.py` (runs after form_data upsert, document metadata, and assignment status).
+- Recomputes the stored rate for every country assignment in the synced years, including assignments whose form_data did not change. File imports refresh the assignment ids present on the imported rows.
+- Dry-run does not write rates.
+- Dashboard and assignment lists read this stored value. Opening the entry form still recomputes it.
 
 ### Missing assignment years (auto-create)
 
@@ -149,13 +157,15 @@ Dry-run still counts document rows when `dry_run=true`.
 
 ## Tests
 
-- `Backoffice/tests/unit/test_fdrs_sync_helpers.py` — income matrix, network support matrix, assignment status, document plan
+- `Backoffice/plugins/fdrs/tests/test_fdrs_sync_helpers.py` — income matrix, network support matrix, assignment status, document plan
+- `Backoffice/plugins/fdrs/tests/test_fdrs_completion_sync.py` — stored completion-rate refresh after sync
 - `Backoffice/tests/unit/test_fdrs_sync_verify.py` — API vs DB verification classification
 
 ## Change log
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | Data sync recomputes stored assignment completion rates after writing form data, documents, and workflow status. |
 | 2026-12-12 | Document sync keeps the catalog uploader (`CreatedBY`, `ModifiedBy`) and creation time. Entry-form cards show them instead of the sync account. Migration `add_submitted_doc_fdrs_uploader`. |
 | 2026-12-11 | Data sync writes document metadata only. File downloads run from the document URL scan when Sync files is ticked. Imputed KPI requests run in parallel and the cache expires after 24 hours. |
 | 2026-12-11 | `_ddd` / `_wgq` are no longer skipped: sync creates them as yes/no sub-questions (Washington Group relevant only when the disability question is Yes) with a custom entry-form style |

@@ -256,12 +256,7 @@
                                 class="text-blue-600 hover:text-blue-900 inline-flex items-center justify-center" title="${i18n.title_view_details}" aria-label="${i18n.title_view_details}">
                             <i class="fas fa-eye text-base align-middle leading-none"></i>
                         </button>
-                        ${plugin.has_settings ? `<button data-action="settings"
-                                class="text-green-600 hover:text-green-900 inline-flex items-center justify-center" title="${i18n.title_settings}" aria-label="${i18n.title_settings}">
-                            <i class="fas fa-cog text-base align-middle leading-none"></i>
-                        </button>` : `<span class="text-gray-300 cursor-not-allowed inline-flex items-center justify-center" title="${i18n.title_settings}" aria-label="${i18n.title_settings}" aria-disabled="true">
-                            <i class="fas fa-cog text-base align-middle leading-none"></i>
-                        </span>`}
+                        ${renderSettingsAction(plugin)}
                         ${plugin.always_on ?
                             `<span class="text-gray-300 cursor-not-allowed inline-flex items-center justify-center" title="${plugin.is_active ? i18n.title_deactivate : i18n.title_activate}" aria-label="${plugin.is_active ? i18n.title_deactivate : i18n.title_activate}" aria-disabled="true">
                                 <i class="fas ${plugin.is_active ? 'fa-pause' : 'fa-play'} text-base align-middle leading-none"></i>
@@ -464,8 +459,36 @@
         document.getElementById('plugin-details-modal').classList.remove('hidden');
     }
 
+    function canOpenPluginSettings(plugin) {
+        return Boolean(plugin && plugin.has_settings && plugin.is_active);
+    }
+
+    function settingsActionTitle(plugin) {
+        if (plugin && plugin.has_settings && !plugin.is_active) {
+            return i18n.title_settings_inactive || i18n.title_settings;
+        }
+        return i18n.title_settings;
+    }
+
+    function renderSettingsAction(plugin) {
+        const title = settingsActionTitle(plugin);
+        if (canOpenPluginSettings(plugin)) {
+            return `<button data-action="settings"
+                                class="text-green-600 hover:text-green-900 inline-flex items-center justify-center" title="${title}" aria-label="${title}">
+                            <i class="fas fa-cog text-base align-middle leading-none"></i>
+                        </button>`;
+        }
+        return `<span class="text-gray-300 cursor-not-allowed inline-flex items-center justify-center" title="${title}" aria-label="${title}" aria-disabled="true">
+                            <i class="fas fa-cog text-base align-middle leading-none"></i>
+                        </span>`;
+    }
+
     function openPluginSettings(pluginId) {
         // pluginId is canonical and already URL-safe (snake_case)
+        const plugin = findPluginById(pluginId);
+        if (!canOpenPluginSettings(plugin)) {
+            return;
+        }
         window.location.href = `/admin/plugins/${encodeURIComponent(pluginId)}/settings`;
     }
 

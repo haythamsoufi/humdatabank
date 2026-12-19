@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Humanitarian Databank 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 20:37+0100\n"
+"POT-Creation-Date: 2026-12-19 23:36+0100\n"
 "PO-Revision-Date: 2024-01-01 12:00+0000\n"
 "Last-Translator: \n"
 "Language: ar\n"
@@ -1623,7 +1623,7 @@ msgstr ""
 
 #: app/templates/admin/assignments/assignments.html:223
 #: app/templates/admin/assignments/manage_assignment.html:647
-#: app/templates/admin/plugin_management.html:200
+#: app/templates/admin/plugin_management.html:201
 #: app/templates/admin/plugin_settings.html:182
 #: app/templates/admin/translations/quality_dashboard.html:229
 #: app/templates/admin/translations/quality_dashboard.html:371
@@ -1633,6 +1633,10 @@ msgstr "تفعيل"
 
 #: app/templates/core/_js_i18n_strings.html:27
 msgid "Activate Plugin?"
+msgstr ""
+
+#: app/templates/admin/plugin_management.html:199
+msgid "Activate the plugin to open settings"
 msgstr ""
 
 #: plugins/global_award/activations.py:509
@@ -2396,7 +2400,7 @@ msgstr "إضافة تمييز سحب"
 msgid "Additional Notes"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:243
+#: app/templates/admin/plugin_management.html:244
 msgid "Additional Warnings:"
 msgstr "تحذيرات إضافية:"
 
@@ -3076,7 +3080,7 @@ msgstr "كل شيء معلق"
 msgid "All placeholders from the original text must be preserved."
 msgstr "ويجب الحفاظ على جميع أصحاب الأماكن من النص الأصلي."
 
-#: app/templates/admin/plugin_management.html:208
+#: app/templates/admin/plugin_management.html:209
 msgid "All plugins reloaded successfully"
 msgstr "تمت إعادة تحميل جميع الإضافات بنجاح"
 
@@ -3984,7 +3988,7 @@ msgstr ""
 msgid "Archived version: all edits and additions are disabled"
 msgstr "النسخة المؤرشيفة: جميع التعديلات والإضافات معطلة"
 
-#: app/templates/admin/plugin_management.html:205
+#: app/templates/admin/plugin_management.html:206
 #, python-format
 msgid "Are you sure you want to activate the plugin \"%(plugin)s\"?"
 msgstr "%(plugin)s هل أنت متأكد من أنك تريد أن تنشط البلوغين؟?"
@@ -4015,7 +4019,7 @@ msgid ""
 "cannot be undone."
 msgstr "هل أنت متأكد أنك تريد إنهاء المحادثة كاملة؟ لا يمكن التراجع عن هذا الفعل."
 
-#: app/templates/admin/plugin_management.html:206
+#: app/templates/admin/plugin_management.html:207
 #, python-format
 msgid ""
 "Are you sure you want to deactivate the plugin \"%(plugin)s\"? This will "
@@ -4262,7 +4266,7 @@ msgstr ""
 msgid "Are you sure you want to reactivate this user?"
 msgstr "هل أنت متأكد من أنك تريد حذف هذا القطاع؟"
 
-#: app/templates/admin/plugin_management.html:203
+#: app/templates/admin/plugin_management.html:204
 msgid ""
 "Are you sure you want to reload all plugins? This may temporarily affect "
 "functionality."
@@ -4270,7 +4274,7 @@ msgstr ""
 "هل أنت متأكد أنك تريد إعادة تحميل جميع الإضافات؟ قد يؤثر ذلك مؤقتًا على "
 "الوظائف."
 
-#: app/templates/admin/plugin_management.html:204
+#: app/templates/admin/plugin_management.html:205
 #, python-format
 msgid "Are you sure you want to reload the plugin \"%(plugin)s\"?"
 msgstr "%(plugin)s هل أنت متأكد من أنك تريد إعادة تحميل \"البلوجين\"؟?"
@@ -4318,7 +4322,7 @@ msgstr ""
 msgid "Are you sure you want to unarchive this indicator?"
 msgstr "هل أنت متأكد من أنك تريد حذف هذا المؤشر؟"
 
-#: app/templates/admin/plugin_management.html:207
+#: app/templates/admin/plugin_management.html:208
 #, python-format
 msgid ""
 "Are you sure you want to uninstall the plugin \"%(plugin)s\"? This action"
@@ -4896,7 +4900,7 @@ msgid "Authentication required"
 msgstr "المصادقة المطلوبة"
 
 #: app/templates/admin/plugin_management.html:126
-#: app/templates/admin/plugin_management.html:222
+#: app/templates/admin/plugin_management.html:223
 #: app/templates/admin/plugin_settings.html:53
 msgid "Author"
 msgstr "المؤلف"
@@ -5660,7 +5664,7 @@ msgstr ""
 msgid "Bundle · {count}"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:228
+#: app/templates/admin/plugin_management.html:229
 msgid "Bundled with the application"
 msgstr ""
 
@@ -7794,7 +7798,7 @@ msgstr "قابل للتكوين"
 msgid "Configuration"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:241
+#: app/templates/admin/plugin_management.html:242
 msgid "Configuration Keys:"
 msgstr "مفاتيح الإعدادات:"
 
@@ -7943,7 +7947,7 @@ msgstr ""
 msgid "Connection lost. Please keep this window open and try again."
 msgstr "الاتصال مفقود. يرجى إبقاء هذه النافذة مفتوحة والمحاولة مرة أخرى."
 
-#: app/templates/admin/plugin_management.html:245
+#: app/templates/admin/plugin_management.html:246
 msgid "Consider backing up your data before proceeding."
 msgstr "يُنصح بعمل نسخة احتياطية من بياناتك قبل المتابعة."
 
@@ -10024,7 +10028,7 @@ msgstr ""
 msgid "Database Pool"
 msgstr "جداول قاعدة البيانات:"
 
-#: app/templates/admin/plugin_management.html:239
+#: app/templates/admin/plugin_management.html:240
 msgid "Database Tables:"
 msgstr "جداول قاعدة البيانات:"
 
@@ -10083,7 +10087,7 @@ msgstr ""
 
 #: app/templates/admin/assignments/assignments.html:222
 #: app/templates/admin/assignments/manage_assignment.html:647
-#: app/templates/admin/plugin_management.html:199
+#: app/templates/admin/plugin_management.html:200
 #: app/templates/admin/plugin_settings.html:176
 #: app/templates/admin/translations/quality_dashboard.html:230
 #: app/templates/admin/translations/quality_dashboard.html:370
@@ -10912,7 +10916,7 @@ msgstr "صف نموذجك أو أرفق استبيانا. المساعد يكت�
 #: app/templates/admin/organization/index.html:2015
 #: app/templates/admin/organization/index.html:2191
 #: app/templates/admin/organization/index.html:2347
-#: app/templates/admin/plugin_management.html:220
+#: app/templates/admin/plugin_management.html:221
 #: app/templates/admin/plugin_settings.html:81
 #: app/templates/admin/rbac/group_form.html:62
 #: app/templates/admin/rbac/groups.html:52
@@ -11297,7 +11301,7 @@ msgstr ""
 msgid "Discussion sections require \"Enable discussion\" in template settings."
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:238
+#: app/templates/admin/plugin_management.html:239
 msgid "Disk Space:"
 msgstr "مساحة القرص:"
 
@@ -14807,7 +14811,7 @@ msgstr ""
 msgid "Failed running AI opinions"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:230
+#: app/templates/admin/plugin_management.html:231
 msgid "Failed to activate plugin"
 msgstr ""
 
@@ -14849,7 +14853,7 @@ msgstr "فشل في نسخ الرابط. يرجى المحاولة مرة أخر
 msgid "Failed to create follow-up question"
 msgstr "فشل في إنشاء سؤال متابعة"
 
-#: app/templates/admin/plugin_management.html:231
+#: app/templates/admin/plugin_management.html:232
 msgid "Failed to deactivate plugin"
 msgstr ""
 
@@ -14942,7 +14946,7 @@ msgstr ""
 msgid "Failed to load jsPDF script"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:213
+#: app/templates/admin/plugin_management.html:214
 msgid "Failed to load plugins:"
 msgstr "فشل تحميل الإضافات:"
 
@@ -15042,7 +15046,7 @@ msgstr ""
 msgid "Failed to read scan status"
 msgstr "فشل في قراءة حالة المسح الضوئي"
 
-#: app/templates/admin/plugin_management.html:214
+#: app/templates/admin/plugin_management.html:215
 msgid "Failed to reload plugins"
 msgstr "فشل تحميل الإضافات:"
 
@@ -15095,7 +15099,7 @@ msgstr ""
 msgid "Failed to save translation"
 msgstr "فشل في حفظ الترجمة"
 
-#: app/templates/admin/plugin_management.html:215
+#: app/templates/admin/plugin_management.html:216
 msgid "Failed to scan for plugins"
 msgstr "فشل فحص الإضافات"
 
@@ -15107,7 +15111,7 @@ msgstr "فشل في إرسال أسئلة التحقق من الصحة"
 msgid "Failed to start PDF export."
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:217
+#: app/templates/admin/plugin_management.html:218
 msgid "Failed to start download"
 msgstr "فشل بدء التنزيل"
 
@@ -15148,7 +15152,7 @@ msgstr "فشل في إرسال النموذج. يرجى المحاولة مرة 
 msgid "Failed to translate"
 msgstr "فشل في الترجمة"
 
-#: app/templates/admin/plugin_management.html:219
+#: app/templates/admin/plugin_management.html:220
 msgid "Failed to uninstall plugin"
 msgstr "فشل إزالة الإضافة"
 
@@ -15295,7 +15299,7 @@ msgstr "نوع الحقل لم يعد مدعوما"
 
 #: app/templates/admin/plugin_management.html:65
 #: app/templates/admin/plugin_management.html:123
-#: app/templates/admin/plugin_management.html:235
+#: app/templates/admin/plugin_management.html:236
 #: app/templates/admin/plugin_settings.html:125
 msgid "Field Types"
 msgstr "لا توجد أنواع حقول"
@@ -17356,7 +17360,7 @@ msgstr ""
 "الاثنين معا، يمكن للمفتاح رؤية الصفوف التي تطابق القالب المختار والدولة "
 "المختارة فقط."
 
-#: app/templates/admin/plugin_management.html:223
+#: app/templates/admin/plugin_management.html:224
 #: app/templates/admin/plugin_settings.html:71
 msgid "Homepage"
 msgstr ""
@@ -19949,7 +19953,7 @@ msgstr ""
 msgid "Library-wide total"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:233
+#: app/templates/admin/plugin_management.html:234
 #: app/templates/admin/plugin_settings.html:66
 msgid "License"
 msgstr "الترخيص"
@@ -23382,7 +23386,7 @@ msgstr ""
 msgid "No field container provided to loadSavedFieldValues"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:236
+#: app/templates/admin/plugin_management.html:237
 msgid "No field types"
 msgstr "لا توجد أنواع حقول"
 
@@ -23727,7 +23731,7 @@ msgstr "لا توجد نقاط لهذا القالب"
 msgid "No personal limit"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:218
+#: app/templates/admin/plugin_management.html:219
 msgid "No plugin specified for uninstall"
 msgstr "لم يتم تحديد إضافة للإزالة"
 
@@ -24568,7 +24572,7 @@ msgstr "لم يتم تحديد"
 msgid "Not shared with other users."
 msgstr "لا يشارك مع مستخدمين آخرين."
 
-#: app/templates/admin/plugin_management.html:234
+#: app/templates/admin/plugin_management.html:235
 msgid "Not specified"
 msgstr "غير محدد"
 
@@ -27347,22 +27351,22 @@ msgstr ""
 msgid "Plugin"
 msgstr "إضافة"
 
-#: app/templates/admin/plugin_management.html:210
+#: app/templates/admin/plugin_management.html:211
 #, python-format
 msgid "Plugin \"%(plugin)s\" activated successfully"
 msgstr "%(plugin)s تم تفعيل اللوجين بنجاح"
 
-#: app/templates/admin/plugin_management.html:211
+#: app/templates/admin/plugin_management.html:212
 #, python-format
 msgid "Plugin \"%(plugin)s\" deactivated successfully"
 msgstr "%(plugin)s تم تعطيلها بنجاح"
 
-#: app/templates/admin/plugin_management.html:209
+#: app/templates/admin/plugin_management.html:210
 #, python-format
 msgid "Plugin \"%(plugin)s\" reloaded successfully"
 msgstr "%(plugin)s تم تحميلها بنجاح"
 
-#: app/templates/admin/plugin_management.html:212
+#: app/templates/admin/plugin_management.html:213
 #, python-format
 msgid "Plugin \"%(plugin)s\" uninstalled successfully"
 msgstr "%(plugin)s \"بلوجين\""
@@ -27414,7 +27418,7 @@ msgstr ""
 msgid "Plugin interface not available"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:216
+#: app/templates/admin/plugin_management.html:217
 msgid "Plugin scan completed"
 msgstr "اكتمل فحص الإضافات"
 
@@ -28974,7 +28978,7 @@ msgstr ""
 msgid "Recipients"
 msgstr "مستلمين"
 
-#: app/templates/admin/plugin_management.html:244
+#: app/templates/admin/plugin_management.html:245
 msgid "Recommendation:"
 msgstr "توصية:"
 
@@ -29277,7 +29281,7 @@ msgstr ""
 msgid "Related Programs"
 msgstr "برامج ذات صلة"
 
-#: app/templates/admin/plugin_management.html:224
+#: app/templates/admin/plugin_management.html:225
 msgid "Related plugins"
 msgstr ""
 
@@ -29312,7 +29316,7 @@ msgstr "قاعدة الصلة"
 msgid "Relevance Rule Builder"
 msgstr "قاعدة الصلة"
 
-#: app/templates/admin/plugin_management.html:201
+#: app/templates/admin/plugin_management.html:202
 #: app/templates/core/_js_i18n_strings.html:564
 #: app/templates/forms/form_builder/form_builder.html:248
 msgid "Reload"
@@ -30171,7 +30175,7 @@ msgstr "تتطلب انتباه"
 msgid "Required Field"
 msgstr "الميدان المطلوب"
 
-#: app/templates/admin/plugin_management.html:227
+#: app/templates/admin/plugin_management.html:228
 msgid "Required by:"
 msgstr ""
 
@@ -30216,7 +30220,7 @@ msgstr "يتطلب مراجعة"
 msgid "Requires revision"
 msgstr "يتطلب مراجعة"
 
-#: app/templates/admin/plugin_management.html:225
+#: app/templates/admin/plugin_management.html:226
 msgid "Requires:"
 msgstr ""
 
@@ -30340,7 +30344,7 @@ msgstr "تم الحل بواسطة"
 msgid "Resource Details"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:237
+#: app/templates/admin/plugin_management.html:238
 msgid "Resource Usage"
 msgstr "استخدام الموارد"
 
@@ -34090,7 +34094,7 @@ msgstr "بعض الوثائق فشلت."
 msgid "Some entity changes could not be saved. Please try again."
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:229
+#: app/templates/admin/plugin_management.html:230
 msgid "Some features need inactive plugins:"
 msgstr ""
 
@@ -34240,7 +34244,7 @@ msgstr ""
 "المصادر: سرديات داخلية {داخلية}، سرديات عامة {عامة} (واحدة لكل دولة "
 "وجولة، استئناف الدولة فقط)."
 
-#: app/templates/admin/plugin_management.html:242
+#: app/templates/admin/plugin_management.html:243
 msgid "Space to be freed:"
 msgstr "المساحة التي سيتم تحريرها:"
 
@@ -36324,7 +36328,7 @@ msgid ""
 "you for your patience."
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:232
+#: app/templates/admin/plugin_management.html:233
 msgid ""
 "The plugin's files are deleted from the server. Bundled plugins cannot be"
 " uninstalled."
@@ -38808,12 +38812,12 @@ msgstr ""
 msgid "Unified Plans"
 msgstr "الخطط الموحدة"
 
-#: app/templates/admin/plugin_management.html:202
+#: app/templates/admin/plugin_management.html:203
 #: app/templates/core/_js_i18n_strings.html:744
 msgid "Uninstall"
 msgstr "إزالة الإضافة"
 
-#: app/templates/admin/plugin_management.html:246
+#: app/templates/admin/plugin_management.html:247
 #, python-format
 msgid "Uninstall %(plugin)s"
 msgstr "إزالة %(plugin)s"
@@ -38827,7 +38831,7 @@ msgstr "إزالة الإضافة"
 msgid "Uninstall Plugin?"
 msgstr ""
 
-#: app/templates/admin/plugin_management.html:248
+#: app/templates/admin/plugin_management.html:249
 msgid "Uninstalling this plugin will permanently remove:"
 msgstr "ستؤدي إزالة هذه الإضافة إلى حذف ما يلي نهائيًا:"
 
@@ -39388,7 +39392,7 @@ msgstr "تم الرفع"
 msgid "Uploaded By"
 msgstr "تم الرفع بواسطة"
 
-#: app/templates/admin/plugin_management.html:240
+#: app/templates/admin/plugin_management.html:241
 msgid "Uploaded Files:"
 msgstr "الملفات المرفوعة:"
 
@@ -40317,7 +40321,7 @@ msgid "Verifying targets…"
 msgstr "التحقق من الأهداف..."
 
 #: app/templates/admin/plugin_management.html:120
-#: app/templates/admin/plugin_management.html:221
+#: app/templates/admin/plugin_management.html:222
 #: app/templates/admin/plugin_settings.html:49
 #: app/templates/forms/form_builder/form_builder.html:73
 #: app/templates/forms/form_builder/partials/_versions_modal.html:11
@@ -40763,7 +40767,7 @@ msgstr "تحذير: الخدمة المختارة غير متاحة حاليًا
 msgid "Warning: This action cannot be undone"
 msgstr "هل أحذف هذه النسخة؟ لا يمكن التراجع عن هذا."
 
-#: app/templates/admin/plugin_management.html:247
+#: app/templates/admin/plugin_management.html:248
 #: app/templates/admin/templates/templates.html:315
 msgid "Warning: This action cannot be undone!"
 msgstr "هل أحذف هذه النسخة؟ لا يمكن التراجع عن هذا."
@@ -40961,7 +40965,7 @@ msgstr "ما الذي يمكن أن يفعله هذا المفتاح"
 msgid "What was decided, and what residual risk remains."
 msgstr "ما الذي تم تحديده، وما هو المخاطر المتبقية."
 
-#: app/templates/admin/plugin_management.html:249
+#: app/templates/admin/plugin_management.html:250
 msgid "What will be removed:"
 msgstr "ما سيتم حذفه:"
 
@@ -41262,7 +41266,7 @@ msgstr "العمل..."
 msgid "Working…"
 msgstr "يعمل..."
 
-#: app/templates/admin/plugin_management.html:226
+#: app/templates/admin/plugin_management.html:227
 msgid "Works best with:"
 msgstr ""
 
@@ -43788,8 +43792,4 @@ msgstr "✓"
 #: app/templates/auth/account_settings.html:472
 msgid "😭 \"Bye bye... I'll miss you!\" *sad robot noises*"
 msgstr ""
-
-# [Removed] was: plugins/global_award/analysis/data.py:700
-#~ msgid "latest reported total of indicator 1"
-#~ msgstr ""
 

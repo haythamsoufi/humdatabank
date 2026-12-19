@@ -145,7 +145,7 @@ through this path. Documented only here; `entrypoint.sh` is intentionally unchan
 ## 7. Staging first
 
 1. `flask db heads` -> one head; `flask db upgrade --sql` to review the SQL (offline).
-2. Run `flask db upgrade` against **staging** with production-like data volume; note durations.
+2. Run `flask db upgrade` against **staging** with production-like data volume; note durations. Before production, also run `python scripts/ops/check_deploy_readiness.py --from-prod --candidate origin/main` from `Backoffice/` so the same upgrade is rehearsed on a scratch copy of the live data.
 3. Check section 9 queries on staging, then repeat on production in a low-traffic window.
 4. Keep the previous image available: code is rolled back by redeploying it; schema changes here are
    additive or relax constraints, so the old code keeps working against the new schema (except the

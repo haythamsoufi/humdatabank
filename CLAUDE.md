@@ -6,6 +6,8 @@ Do **not** grow long-lived duplicates here; edit the handbook so clones and revi
 
 **Creating or changing a plugin (`Backoffice/plugins/**`)?** Follow the CI-enforced contract in [`Backoffice/plugins/README.md`](Backoffice/plugins/README.md#plugin-contract-enforced) (rules in `.cursor/rules/plugin-development.mdc`). Every plugin needs a guarded `/admin/plugins/<plugin_id>/settings` page, `plugin.json`, README and tests; start from `Backoffice/app/sample_plugin_package/`. The `Plugin contract` GitHub workflow blocks PRs and pushes to `main` otherwise.
 
+**Checking whether a revision is ready to deploy to production?** Run `python scripts/ops/check_deploy_readiness.py --from-prod --candidate origin/main` from `Backoffice/` (rules in `.cursor/rules/deploy-readiness.mdc`). Do not invent a one-off prod restore, snapshot, or migrate. `NOT READY` is a blocker. The check never writes to production.
+
 Other entry points:
 
 - **[`CONTRIBUTING.md`](CONTRIBUTING.md)** — branches, PRs, CI, collaboration  

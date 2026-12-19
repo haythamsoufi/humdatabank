@@ -1,0 +1,24 @@
+---
+description: Rehearse a production deploy with check_deploy_readiness.py; do not invent a one-off restore/migrate/diff
+alwaysApply: true
+---
+
+# Deploy readiness
+
+To verify whether a candidate revision is safe to deploy to production, run `python scripts/ops/check_deploy_readiness.py` from `Backoffice/`. Do not restore prod by hand, write one-off snapshot/diff scripts, or migrate the developer's `hum_databank` as a substitute.
+
+```powershell
+cd Backoffice
+python scripts/ops/check_deploy_readiness.py --from-prod --candidate origin/main
+python scripts/ops/check_deploy_readiness.py --quick --candidate origin/main
+python scripts/ops/check_deploy_readiness.py --dump ..\prod_dump-postgres-YYYYMMDDHHMM-noai.sql --candidate origin/main
+python scripts/ops/check_deploy_readiness.py --from-local --candidate HEAD
+```
+
+- The check never writes to production. `--from-prod` is a read-only `pg_dump` of `PROD_DATABASE_URL`. Restore goes only into local `hum_databank_deploy_check`.
+- `--candidate` uses the committed git tree, not uncommitted working-tree edits.
+- Exit 0 is `READY` or `READY WITH WARNINGS`. Exit 1 is `NOT READY` and is a deploy blocker. `--strict` treats warnings as blockers.
+- `--quick` skips dump/restore/migrate. Use it only as a code and local preflight, not as the production go/no-go.
+- Reports land in `Backoffice/instance/deploy_readiness/<timestamp>/`.
+
+Runbook: `Backoffice/docs/runbooks/development/release-process.md`. Implementation: `Backoffice/scripts/ops/check_deploy_readiness.py`.

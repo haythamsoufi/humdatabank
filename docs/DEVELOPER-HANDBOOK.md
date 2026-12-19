@@ -294,7 +294,7 @@ Entity answers are stored in three data tables, all keyed by either `assignment_
 
 **Value / disaggregation invariant (F7):** When `disagg_data` is set for standard disaggregation (`mode` + `values` keys), `value` is a denormalized string cache of the numeric total. Matrix and plugin payloads may use `disagg_data` without `mode`/`values`. Always use `total_value` for reads and `set_simple_value` / `set_disaggregated_data` for writes — never mutate `disagg_data` in-place.
 
-**Pre-migration integrity checks:** Run `python scripts/ops/check_data_submission_integrity.py` from `Backoffice/` before applying submission-data migrations (duplicate rows, orphan parents, malformed disagg shapes).
+**Pre-migration integrity checks:** Run `python scripts/ops/check_data_submission_integrity.py` from `Backoffice/` before applying submission-data migrations (duplicate rows, orphan parents, malformed disagg shapes). Before deploying a candidate revision to production, run `python scripts/ops/check_deploy_readiness.py --from-prod --candidate origin/main`. That command dumps production read-only, migrates a local scratch copy, and exits 1 when submission rows change or the candidate app cannot open saved assignments. Agent reminder: `.cursor/rules/deploy-readiness.mdc`.
 
 ### Key Models Relationships
 - **User ↔ Country**: Many-to-many (user_countries table)

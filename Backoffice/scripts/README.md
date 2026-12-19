@@ -31,6 +31,10 @@ python scripts/ci/check_script_bootstrap.py
 python scripts/i18n/extract_update_translations.py --compile
 python scripts/ci/check_translations_current.py  # run after extract; blocking in Backoffice CI
 
+# Deploy readiness (scratch DB; never writes to production)
+python scripts/ops/check_deploy_readiness.py --from-prod --candidate origin/main
+python scripts/ops/check_deploy_readiness.py --quick --candidate origin/main
+
 # Data import (CLI)
 python scripts/imports/import_fdrs_form_data.py --fdrs-from-data-api --dry-run
 python scripts/dev/verify_fdrs_sync.py --years 2024

@@ -83,9 +83,12 @@ npm run build:css
 |-------|---------|
 | Staging tests passing | All smoke tests green |
 | Single migration head | `flask db heads` → 1 head |
+| Deploy rehearsal | `python scripts/ops/check_deploy_readiness.py --from-prod --candidate origin/main` prints `READY` or `READY WITH WARNINGS` |
 | CSS rebuilt and committed | `output.css` matches templates |
 | No open incident | No active production incident |
 | Change window agreed | Team notified if downtime expected |
+
+Run the rehearsal from `Backoffice/` before a production deploy that includes migrations or submission-path changes. It dumps production read-only, restores into local `hum_databank_deploy_check`, applies the candidate migrations, fails if `form_data` / repeat / dynamic rows change, then boots the candidate app and opens real assignments. `NOT READY` is a blocker. `--quick` only checks the candidate revision and the current local database. Reports land in `instance/deploy_readiness/<timestamp>/`.
 
 ### Deploy sequence
 

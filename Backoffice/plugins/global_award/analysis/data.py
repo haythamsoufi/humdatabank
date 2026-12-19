@@ -7,6 +7,7 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Sequence
 
+from flask import current_app
 from flask_babel import gettext as _
 from sqlalchemy.orm import joinedload
 
@@ -112,7 +113,11 @@ def _empty(reason: str, message: str) -> dict:
         "kpis": [],
         "filters": {"regions": [], "countries": [], "cycles": []},
         "charts": [],
-        "tables": {"countries": {"columns": [], "rows": []}, "indicators": {"columns": [], "rows": []}},
+        "tables": {
+            "countries": {"columns": [], "rows": []},
+            "indicators": {"columns": [], "rows": []},
+            "activations": {"columns": [], "rows": []},
+        },
         "countries": [],
         "indicators": [],
         "cycles": [],
@@ -256,6 +261,7 @@ def build_analysis(
         "tables": {
             "countries": _country_table(filtered_projects, filtered_reports, items, answers),
             "indicators": _indicator_table(indicator_rows),
+            "activations": _activation_table(filtered_projects, filtered_reports),
         },
         "countries": _country_summaries(filtered_projects, filtered_reports, items, answers),
         "indicators": indicator_rows,
@@ -1070,6 +1076,51 @@ def _country_table(
             for row in rows
         ],
     }
+
+
+def _activation_table(projects: List[dict], reports: List[dict]) -> dict:
+    """Cross-cutting figures split by activation, one row per report, indicator and slice.
+
+    The indicator tables use the overall figure. This table is where the split behind it
+    can be read: the overall, the non-activation activities and each named activation.
+    """
+    from plugins.global_award.activations import activation_breakdown_rows
+
+    columns = [
+        {"key": "country", "label": _("Country")},
+        {"key": "cycle", "label": _("Cycle")},
+        {"key": "indicator", "label": _("Indicator")},
+        {"key": "slice", "label": _("Slice")},
+        {"key": "figures", "label": _("Figures")},
+    ]
+    table = {"title": _("Activation breakdown"), "columns": columns, "rows": []}
+    if not reports:
+        return table
+    project_by_id = {row["id"]: row for row in projects}
+    report_by_aes = {row["aes_id"]: row for row in reports}
+    slice_labels = {"overall": _("Overall"), "non_activation": _("Non-activation related activities")}
+    try:
+        breakdown = activation_breakdown_rows(submission_ids=list(report_by_aes))
+    except Exception:  # noqa: BLE001 - the rest of the tab must still load
+        current_app.logger.warning("Global Award: activation breakdown unavailable", exc_info=True)
+        return table
+    for row in breakdown:
+        report = report_by_aes.get(row["submission_id"])
+        if report is None:
+            continue
+        project = project_by_id.get(report["project_id"]) or {}
+        values = row["values"]
+        figures = values.get("value") if list(values) == ["value"] else "; ".join(
+            f"{key}: {values[key]}" for key in sorted(values)
+        )
+        table["rows"].append({
+            "country": project.get("country") or "",
+            "cycle": report.get("slot") or "",
+            "indicator": row["indicator"],
+            "slice": slice_labels.get(row["slice"]) or row["activation_name"] or "",
+            "figures": figures if figures not in (None, "") else "—",
+        })
+    return table
 
 
 def _indicator_table(rows: List[dict]) -> dict:

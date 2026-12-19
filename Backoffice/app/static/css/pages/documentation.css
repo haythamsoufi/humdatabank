@@ -341,6 +341,51 @@
     margin: 2rem 0;
 }
 
+/* Markdown task lists: '- [ ]' / '- [x]' */
+.docs-prose ul.docs-task-list,
+.docs-prose ol.docs-task-list {
+    padding-inline-start: 0.15rem;
+}
+
+.docs-prose li.docs-task-list-item {
+    list-style: none;
+    position: relative;
+    padding-inline-start: 1.7rem;
+}
+
+.docs-prose li.docs-task-list-item::marker {
+    content: none;
+}
+
+.docs-prose .docs-task-checkbox {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0.28rem;
+    width: 1rem;
+    height: 1rem;
+    border: 1.5px solid #6366f1;
+    border-radius: 0.22rem;
+    background: #fff;
+    box-sizing: border-box;
+}
+
+.docs-prose li.docs-task-list-item.is-checked .docs-task-checkbox {
+    background: #6366f1;
+    border-color: #6366f1;
+}
+
+.docs-prose li.docs-task-list-item.is-checked .docs-task-checkbox::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0.28rem;
+    top: 0.08rem;
+    width: 0.28rem;
+    height: 0.52rem;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
 /* Improve nested lists */
 .docs-prose ul ul,
 .docs-prose ol ol,

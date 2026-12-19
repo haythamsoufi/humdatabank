@@ -10,8 +10,13 @@ A question is one of:
   months. The column header is that month of the cycle, with no planned column. Rows are
   Male, Female and Unknown when the question is also split by sex, otherwise a single
   Total row;
-* a **five_point** matrix for a household-survey scale (All, Most, Half, Some, None): one
-  percentage per response, which must add up to 100;
+* a **percent_scale** matrix for a household-survey scale: one percentage per answer
+  option, which must add up to 100. Basic needs uses All … None plus Do not wish to
+  respond; satisfaction uses Very satisfied … Very dissatisfied plus Do not know and
+  Do not wish to respond;
+* an **item_type** matrix for non-food items: the National Society adds one row per
+  item type, with the number distributed in each month and the actual cost per item
+  in USD;
 * a **survey_category** matrix for a household survey whose result is one category of
   several (Food Consumption Score: Poor, Borderline, Acceptable): the number of households
   in each category and the total surveyed, so the others are reported with the target one;
@@ -29,16 +34,24 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from plugins.global_award.constants import (
+    BASIC_NEEDS_ROWS,
+    BASIC_NEEDS_SCALE_CODES,
     CRITERIA_CHOICE_CODES,
     CRITERIA_CHOICE_ROWS,
     DEFAULT_SURVEY_CATEGORIES,
-    FIVE_POINT_SCALE_CODES,
+    NFI_ITEM_TYPE_CODES,
+    NFI_LOOKUP_DISPLAY_COLUMN,
+    SATISFACTION_POSITIVE_ROWS,
+    SATISFACTION_ROWS,
+    SATISFACTION_SCALE_CODES,
     SURVEY_CATEGORY_CODES,
     is_analysis_level,
 )
 
 KIND_MONTHLY = "monthly"
 KIND_FIVE_POINT = "five_point"
+KIND_PERCENT_SCALE = "percent_scale"
+KIND_ITEM_TYPE = "item_type"
 KIND_SURVEY_CATEGORY = "survey_category"
 KIND_MEAN_MEDIAN = "mean_median"
 KIND_YES_NO_CHOICE = "yes_no_choice"
@@ -49,14 +62,22 @@ MONTH_TOKEN_PREFIX = "assignment_month_"
 ACTUAL = "actual"
 SEX_ROWS = ("Male", "Female", "Unknown")
 TOTAL_ROW = "Total"
-FIVE_POINT_ROWS = ("All", "Most", "Half", "Some", "None")
+FIVE_POINT_ROWS = BASIC_NEEDS_ROWS
 PERCENT_COLUMN = "pct"
 PERCENT_TARGET = 100
+COST_COLUMN = "cost_usd"
 
-FIVE_POINT_HINT = (
-    "Enter the percentage of surveyed households for each response. The five percentages "
-    "must add up to 100. Half means about half; Some means less than half. The planned "
-    "percentage in the logframe is a country-planning benchmark, not the survey result."
+PERCENT_SCALE_HINT = (
+    "Enter the percentage of surveyed households for each answer option, including "
+    "Do not know and Do not wish to respond when those options are listed. Report every "
+    "option separately. The percentages must add up to 100. The planned percentage in "
+    "the logframe is a country-planning benchmark, not the survey result."
+)
+FIVE_POINT_HINT = PERCENT_SCALE_HINT
+ITEM_TYPE_HINT = (
+    "Add one row per item type distributed this quarter, such as blankets, kitchen sets "
+    "or tarpaulins. For each type, enter the number distributed in each month and the "
+    "actual cost per item in USD. Use the same item names every quarter."
 )
 
 HOUSEHOLDS_COLUMN = "households"
@@ -197,11 +218,25 @@ def criteria_choice_rows(indicator: Any, question: Any) -> List[Dict[str, Any]]:
     return []
 
 
+def _disaggregation(question: Any) -> str:
+    return (getattr(question, "disaggregation", "") or "").casefold()
+
+
+def percent_scale_rows(indicator: Any) -> tuple:
+    """Answer options for a perception-scale indicator, or empty when it is not one."""
+    code = (getattr(indicator, "display_code", "") or "").strip().upper()
+    if code in SATISFACTION_SCALE_CODES:
+        return SATISFACTION_ROWS
+    if code in BASIC_NEEDS_SCALE_CODES:
+        return BASIC_NEEDS_ROWS
+    return ()
+
+
 def entry_kind(indicator: Any, question: Any) -> Optional[str]:
     """Which matrix a question needs, or ``None`` for an ordinary single-value item."""
     code = (getattr(indicator, "display_code", "") or "").strip().upper()
-    if code in FIVE_POINT_SCALE_CODES and _is_percent_question(question):
-        return KIND_FIVE_POINT
+    if percent_scale_rows(indicator) and _is_percent_question(question):
+        return KIND_PERCENT_SCALE
     # A workbook without "Type of measurement" leaves it blank; that still counts.
     measure = _measure(question)
     if code in SURVEY_CATEGORY_CODES and (not measure or measure.startswith("percent")):
@@ -210,7 +245,12 @@ def entry_kind(indicator: Any, question: Any) -> Optional[str]:
         return KIND_YES_NO_CHOICE
     if _is_mean_median_question(question):
         return KIND_MEAN_MEDIAN
-    if "month" in (getattr(question, "disaggregation", "") or "").casefold():
+    # Item type before month: "Item type; month" is a table of item types, not a Total row.
+    if "item type" in _disaggregation(question) or (
+        code in NFI_ITEM_TYPE_CODES and measure.startswith(("number", "currency"))
+    ):
+        return KIND_ITEM_TYPE
+    if "month" in _disaggregation(question):
         return KIND_MONTHLY
     return None
 
@@ -247,7 +287,7 @@ def monthly_matrix_config(question: Any) -> Dict[str, Any]:
     }
 
 
-def five_point_matrix_config() -> Dict[str, Any]:
+def percent_scale_matrix_config(rows: Sequence[str]) -> Dict[str, Any]:
     return {
         "type": "matrix",
         "row_mode": "manual",
@@ -260,8 +300,60 @@ def five_point_matrix_config() -> Dict[str, Any]:
                 "total_must_equal": PERCENT_TARGET,
             }
         ],
-        "rows": [{"text": name} for name in FIVE_POINT_ROWS],
+        "rows": [{"text": name} for name in rows],
         "show_row_totals": False,
+        "show_column_totals": True,
+    }
+
+
+def five_point_matrix_config() -> Dict[str, Any]:
+    return percent_scale_matrix_config(BASIC_NEEDS_ROWS)
+
+
+def item_type_matrix_config(question: Any) -> Dict[str, Any]:
+    """Dynamic rows: one item type, monthly quantities, and cost per item in USD.
+
+    ``lookup_list_id`` is filled in at import, once the lookup list exists.
+    """
+    columns: List[Dict[str, Any]] = []
+    if "month" in _disaggregation(question):
+        for month in range(1, MONTHS_PER_ROUND + 1):
+            columns.append(
+                {
+                    "name": month_column(month),
+                    "type": "number_whole",
+                    "name_translations": {"en": f"[{MONTH_TOKEN_PREFIX}{month}]"},
+                }
+            )
+    else:
+        columns.append(
+            {
+                "name": "items",
+                "type": "number_whole",
+                "name_translations": {"en": "Number of items"},
+            }
+        )
+    columns.append(
+        {
+            "name": COST_COLUMN,
+            "type": "number_decimal",
+            "decimals": 2,
+            "name_translations": {"en": "Cost per item (USD)"},
+            # Unit cost is not a count: row totals stay the number of items, and
+            # activation slices repeat the cost instead of adding it up.
+            "activation_sum": False,
+            "include_in_row_total": False,
+        }
+    )
+    return {
+        "type": "matrix",
+        "row_mode": "list_library",
+        "allow_other": True,
+        "list_display_column": NFI_LOOKUP_DISPLAY_COLUMN,
+        "search_placeholder": "Search or type an item type…",
+        "columns": columns,
+        "rows": [],
+        "show_row_totals": "month" in _disaggregation(question),
         "show_column_totals": True,
     }
 
@@ -341,8 +433,20 @@ def yes_no_choice_matrix_config(rows: Sequence[Any] = CRITERIA_CHOICE_ROWS) -> D
 def build_entry(indicator: Any, question: Any) -> Optional[Dict[str, Any]]:
     """The matrix for a question: ``{kind, matrix_config, hint_text?, month_rule?}``, or ``None``."""
     kind = entry_kind(indicator, question)
-    if kind == KIND_FIVE_POINT:
-        return {"kind": kind, "matrix_config": five_point_matrix_config(), "hint_text": FIVE_POINT_HINT}
+    if kind in (KIND_FIVE_POINT, KIND_PERCENT_SCALE):
+        rows = percent_scale_rows(indicator) or BASIC_NEEDS_ROWS
+        return {
+            "kind": KIND_PERCENT_SCALE,
+            "matrix_config": percent_scale_matrix_config(rows),
+            "hint_text": PERCENT_SCALE_HINT,
+        }
+    if kind == KIND_ITEM_TYPE:
+        return {
+            "kind": kind,
+            "matrix_config": item_type_matrix_config(question),
+            "hint_text": ITEM_TYPE_HINT,
+            "month_rule": month_rule(getattr(indicator, "aggregation_rule", "")),
+        }
     if kind == KIND_SURVEY_CATEGORY:
         return {
             "kind": kind,
@@ -592,7 +696,15 @@ def survey_share(disagg_data: Any) -> Optional[float]:
 
 def is_ratio_entry(entry: Optional[dict]) -> bool:
     """True when the indicator's figure is a share (so countries are averaged, not added up)."""
-    return isinstance(entry, dict) and entry.get("kind") == KIND_SURVEY_CATEGORY
+    if not isinstance(entry, dict):
+        return False
+    if entry.get("kind") == KIND_SURVEY_CATEGORY:
+        return True
+    rows = [
+        row.get("text") if isinstance(row, dict) else row
+        for row in (entry.get("matrix_config") or {}).get("rows") or []
+    ]
+    return entry.get("kind") in (KIND_PERCENT_SCALE, KIND_FIVE_POINT) and tuple(rows) == SATISFACTION_ROWS
 
 
 def _ticked(disagg_data: dict, key: str) -> bool:
@@ -629,28 +741,23 @@ def _median_score(disagg_data: Any) -> Optional[float]:
     return _cell_number(disagg_data.get(f"{SCORE_ROW}_{MEDIAN_COLUMN}"))
 
 
-def reported_total(disagg_data: Any, entry: Optional[dict]) -> Optional[float]:
-    """The round's reported figure from a matrix, or ``None`` when nothing was entered.
+def satisfaction_share(disagg_data: Any) -> Optional[float]:
+    """Very satisfied plus Satisfied, as a fraction (0.8 = 80%).
 
-    A monthly matrix adds up each month's cells (every row), then combines the months by
-    the indicator's rule (sum, or the highest month). Cells saved under the old planned
-    columns are ignored. A survey-category matrix gives
-    the target category's share of the households surveyed (see :func:`survey_share`). A
-    mean-and-median matrix gives the median. A yes/no choice gives 1 when every row is
-    Yes and 0 when every row is answered but one is No. Other matrices have no single figure.
+    ``None`` until at least one of those two options is entered.
     """
-    if is_ratio_entry(entry):
-        return survey_share(disagg_data)
-    if is_score_entry(entry):
-        return _median_score(disagg_data)
-    if isinstance(entry, dict) and entry.get("kind") == KIND_YES_NO_CHOICE:
-        names = [
-            row.get("text") if isinstance(row, dict) else row
-            for row in (entry.get("matrix_config") or {}).get("rows") or []
-        ]
-        return criteria_met(disagg_data, [name for name in names if name] or CRITERIA_CHOICE_ROWS)
-    if not isinstance(disagg_data, dict) or not isinstance(entry, dict) or entry.get("kind") != KIND_MONTHLY:
+    if not isinstance(disagg_data, dict):
         return None
+    values = [
+        _cell_number(disagg_data.get(f"{row}_{PERCENT_COLUMN}"))
+        for row in SATISFACTION_POSITIVE_ROWS
+    ]
+    if all(value is None for value in values):
+        return None
+    return sum(value or 0.0 for value in values) / 100.0
+
+
+def _monthly_cells_total(disagg_data: dict, month_rule_name: str) -> Optional[float]:
     per_month: Dict[int, float] = {}
     for month in range(1, MONTHS_PER_ROUND + 1):
         suffix = f"_{month_column(month)}"
@@ -664,7 +771,43 @@ def reported_total(disagg_data: Any, entry: Optional[dict]) -> Optional[float]:
         if values:
             per_month[month] = sum(values)
     if not per_month:
-        return None
-    if entry.get("month_rule") == "max":
+        items = [
+            number
+            for key, raw in disagg_data.items()
+            if isinstance(key, str) and key.endswith("_items")
+            for number in (_cell_number(raw),)
+            if number is not None
+        ]
+        return sum(items) if items else None
+    if month_rule_name == "max":
         return max(per_month.values())
     return sum(per_month.values())
+
+
+def reported_total(disagg_data: Any, entry: Optional[dict]) -> Optional[float]:
+    """The round's reported figure from a matrix, or ``None`` when nothing was entered.
+
+    A monthly matrix adds up each month's cells (every row), then combines the months by
+    the indicator's rule (sum, or the highest month). Cells saved under the old planned
+    columns are ignored. A survey-category matrix gives
+    the target category's share of the households surveyed (see :func:`survey_share`). A
+    mean-and-median matrix gives the median. A yes/no choice gives 1 when every row is
+    Yes and 0 when every row is answered but one is No. Other matrices have no single figure.
+    """
+    if isinstance(entry, dict) and entry.get("kind") == KIND_SURVEY_CATEGORY:
+        return survey_share(disagg_data)
+    if is_ratio_entry(entry):
+        return satisfaction_share(disagg_data)
+    if is_score_entry(entry):
+        return _median_score(disagg_data)
+    if isinstance(entry, dict) and entry.get("kind") == KIND_YES_NO_CHOICE:
+        names = [
+            row.get("text") if isinstance(row, dict) else row
+            for row in (entry.get("matrix_config") or {}).get("rows") or []
+        ]
+        return criteria_met(disagg_data, [name for name in names if name] or CRITERIA_CHOICE_ROWS)
+    if not isinstance(disagg_data, dict) or not isinstance(entry, dict):
+        return None
+    if entry.get("kind") not in (KIND_MONTHLY, KIND_ITEM_TYPE):
+        return None
+    return _monthly_cells_total(disagg_data, str(entry.get("month_rule") or "sum"))

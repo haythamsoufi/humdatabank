@@ -670,6 +670,36 @@ class TestRenderMarkdownFile:
                 # H1 is removed to avoid duplication
                 assert "<h1>" not in html
 
+    def test_renders_markdown_task_lists_as_checkboxes(self, app):
+        with app.app_context():
+            from app.services.documentation.service import render_markdown_file
+            with tempfile.TemporaryDirectory() as tmpdir:
+                root = Path(tmpdir)
+                md_file = root / "checklist.md"
+                md_file.write_text(
+                    "# Checklist\n\n"
+                    "- [ ] All figures cover this quarter only\n"
+                    "- [x] Source documents are kept\n"
+                    "- Regular bullet stays a bullet\n",
+                    encoding="utf-8",
+                )
+                html = str(
+                    render_markdown_file(
+                        root=root,
+                        file_path=md_file,
+                        current_rel="checklist.md",
+                        doc_url_builder=lambda r: f"/docs/{r}",
+                        asset_url_builder=lambda r: f"/assets/{r}",
+                    )
+                )
+                assert "[ ]" not in html
+                assert "[x]" not in html
+                assert "docs-task-list" in html
+                assert html.count("docs-task-checkbox") == 2
+                assert "is-checked" in html
+                assert "All figures cover this quarter only" in html
+                assert "Regular bullet stays a bullet" in html
+
     def test_handles_read_error(self, app):
         with app.app_context():
             from app.services.documentation.service import render_markdown_file

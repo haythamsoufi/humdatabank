@@ -895,5 +895,22 @@
             {{ render_section(section, 0, 'h2') }}
         {% endfor %}
     {% endif %}
+
+    {# Tables plugins add for data they keep outside ordinary form items. #}
+    {% for block in plugin_export_blocks|default([]) %}
+        <section class="plugin-export-block">
+            <h2>{{ block.title }}</h2>
+            <table class="table">
+                {% if block.columns %}
+                <thead><tr>{% for column in block.columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+                {% endif %}
+                <tbody>
+                    {% for row in block.rows %}
+                    <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    {% endfor %}
 </body>
 </html>

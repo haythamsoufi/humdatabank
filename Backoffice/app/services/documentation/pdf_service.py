@@ -350,6 +350,27 @@ def _pdf_css(branding: Dict[str, object]) -> str:
         padding-{text_align_start}: 18pt;
     }}
     .docs-prose li {{ margin-bottom: 4pt; }}
+    .docs-prose ul.docs-task-list, .docs-prose ol.docs-task-list {{
+        padding-{text_align_start}: 2pt;
+    }}
+    .docs-prose li.docs-task-list-item {{
+        list-style: none;
+        position: relative;
+        padding-{text_align_start}: 16pt;
+    }}
+    .docs-prose .docs-task-checkbox {{
+        position: absolute;
+        {text_align_start}: 0;
+        top: 2pt;
+        width: 9pt;
+        height: 9pt;
+        border: 1pt solid #6366f1;
+        border-radius: 1.5pt;
+        background: #fff;
+    }}
+    .docs-prose li.docs-task-list-item.is-checked .docs-task-checkbox {{
+        background: #6366f1;
+    }}
 
     .docs-prose a {{
         color: #4338ca;

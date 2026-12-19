@@ -58,6 +58,7 @@ Flujos de trabajo paso a paso y tutoriales para usar el sistema de Backoffice de
 - [Data Guidance, Unified Planning and Reporting (UPR)](../data-reporting/data-guidance-upr.md)
 - [Data Guidance, Participating National Societies (UPR)](../data-reporting/data-guidance-upr-pns.md)
 - [Data Guidance, FDRS](../data-reporting/data-guidance-fdrs.md)
+- [Data Guidance, Global Award](../data-reporting/data-guidance-global-award.md)
 - [Supporting documents (Focal point)](../data-reporting/supporting-documents.md)
 - [Data handling and privacy](../data-reporting/data-handling-and-privacy.md)
 

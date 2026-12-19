@@ -1585,6 +1585,88 @@ class PluginManager:
                 return error
         return None
 
+    def after_entry_save(self, assignment_entity_status, form) -> None:
+        """Tell active plugins a form was saved. A failing plugin fails the save."""
+        for plugin_id, plugin in self._integrating_plugins().items():
+            hook = getattr(plugin, "after_entry_save", None)
+            if not callable(hook):
+                continue
+            try:
+                hook(assignment_entity_status, form)
+            except Exception:
+                self.logger.exception("after_entry_save failed for plugin %s", plugin_id)
+                raise
+
+    def export_hidden_item_ids(self, assignment_entity_status) -> set:
+        """Form item ids active plugins keep out of an assignment's exports."""
+        hidden: set = set()
+        for plugin_id, plugin in self._integrating_plugins().items():
+            hook = getattr(plugin, "get_export_hidden_item_ids", None)
+            if not callable(hook):
+                continue
+            try:
+                for item_id in hook(assignment_entity_status) or []:
+                    hidden.add(int(item_id))
+            except Exception as exc:
+                self.logger.warning("get_export_hidden_item_ids failed for plugin %s: %s", plugin_id, exc)
+        return hidden
+
+    def api_hidden_item_ids(self) -> set:
+        """Form item ids active plugins keep out of the data API."""
+        hidden: set = set()
+        for plugin_id, plugin in self._integrating_plugins().items():
+            hook = getattr(plugin, "get_api_hidden_item_ids", None)
+            if not callable(hook):
+                continue
+            try:
+                hidden.update(int(item_id) for item_id in hook() or [])
+            except Exception as exc:
+                self.logger.warning("get_api_hidden_item_ids failed for plugin %s: %s", plugin_id, exc)
+        return hidden
+
+    def api_data_tables(self, scope: dict) -> dict:
+        """Tables active plugins add to the data API, keyed by table name."""
+        tables: dict = {}
+        for plugin_id, plugin in self._integrating_plugins().items():
+            hook = getattr(plugin, "get_api_data_tables", None)
+            if not callable(hook):
+                continue
+            try:
+                contributed = hook(scope) or {}
+            except Exception as exc:
+                self.logger.warning("get_api_data_tables failed for plugin %s: %s", plugin_id, exc)
+                continue
+            if not isinstance(contributed, dict):
+                continue
+            for name, rows in contributed.items():
+                if isinstance(name, str) and name and isinstance(rows, list):
+                    tables[name] = [row for row in rows if isinstance(row, dict)]
+        return tables
+
+    def export_blocks(self, assignment_entity_status) -> list:
+        """Well-formed export tables active plugins add to an assignment's exports."""
+        blocks: list = []
+        for plugin_id, plugin in self._integrating_plugins().items():
+            hook = getattr(plugin, "get_export_blocks", None)
+            if not callable(hook):
+                continue
+            try:
+                contributed = hook(assignment_entity_status) or []
+            except Exception as exc:
+                self.logger.warning("get_export_blocks failed for plugin %s: %s", plugin_id, exc)
+                continue
+            for block in contributed:
+                if not isinstance(block, dict) or not isinstance(block.get("rows"), list):
+                    continue
+                columns = [str(column) for column in (block.get("columns") or [])]
+                rows = [
+                    ["" if cell is None else str(cell) for cell in row]
+                    for row in block["rows"]
+                    if isinstance(row, (list, tuple))
+                ]
+                blocks.append({"title": str(block.get("title") or ""), "columns": columns, "rows": rows})
+        return blocks
+
     def entry_form_header_html(self, assignment_entity_status) -> Markup:
         """Header buttons active plugins add to an assignment form. A failing plugin is skipped."""
         parts: list = []

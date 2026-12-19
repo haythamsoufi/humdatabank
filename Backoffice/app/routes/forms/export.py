@@ -447,6 +447,30 @@ def _load_existing_data_for_pdf_export(assignment_entity_status, form_template):
     return _convert_entry_data_to_export_format(entry_data)
 
 
+def _plugin_export_hidden_ids(assignment_entity_status) -> set:
+    """Form item ids active plugins keep out of this assignment's exports."""
+    manager = getattr(current_app, "plugin_manager", None)
+    return manager.export_hidden_item_ids(assignment_entity_status) if manager is not None else set()
+
+
+def _plugin_export_blocks(assignment_entity_status) -> list:
+    """Tables active plugins add at the end of this assignment's exports."""
+    manager = getattr(current_app, "plugin_manager", None)
+    return manager.export_blocks(assignment_entity_status) if manager is not None else []
+
+
+def _unique_sheet_name(workbook, wanted: str) -> str:
+    """An Excel sheet name from ``wanted`` that no sheet in ``workbook`` uses yet."""
+    base = re.sub(r"[\[\]:*?/\\]", "-", wanted).strip() or "Sheet"
+    base = base[:31]
+    name, counter = base, 2
+    while name in workbook.sheetnames:
+        suffix = f" ({counter})"
+        name = base[: 31 - len(suffix)] + suffix
+        counter += 1
+    return name
+
+
 def _make_assignment_pdf_download_name(entity_name, assignment_name):
     """Build `{entity} - {assignment}.pdf`, keeping names intact aside from unsafe path chars."""
     entity = (entity_name or '').strip()
@@ -1126,6 +1150,8 @@ def build_assignment_pdf_bytes(assignment_entity_status):
 
         temp_fields = []
         form_items = FormItem.query.filter_by(section_id=section_model.id, archived=False).order_by(FormItem.order).all()
+        hidden_item_ids = _plugin_export_hidden_ids(assignment_entity_status)
+        form_items = [item for item in form_items if item.id not in hidden_item_ids]
         if form_items:
             for form_item in form_items:
                 display_label = None
@@ -1428,9 +1454,11 @@ def build_assignment_pdf_bytes(assignment_entity_status):
                 )
 
     pages = list(form_template_for_export.pages) if form_template_for_export.is_paginated else [None]
+    plugin_export_blocks = _plugin_export_blocks(assignment_entity_status)
 
     html_content = render_template(
         'forms/entry_form/export_pdf.html',
+        plugin_export_blocks=plugin_export_blocks,
         assignment=assignment,
         assignment_display_name=assignment_display_name,
         country=country,
@@ -2140,6 +2168,8 @@ def _export_excel_impl(aes_id):
         temp_fields = []
 
         form_items = FormItem.query.filter_by(section_id=section_model.id, archived=False).order_by(FormItem.order).all()
+        hidden_item_ids = _plugin_export_hidden_ids(assignment_entity_status)
+        form_items = [item for item in form_items if item.id not in hidden_item_ids]
         if form_items:
             for form_item in form_items:
                 display_label = getattr(form_item, 'display_label', None) or form_item.label
@@ -2399,6 +2429,24 @@ def _export_excel_impl(aes_id):
         for col_idx in range(1, data_sheet.max_column + 1):
             if get_column_letter(col_idx) != 'C':
                 data_sheet.column_dimensions[get_column_letter(col_idx)].autosize = True
+
+    plugin_blocks = _plugin_export_blocks(assignment_entity_status)
+    if plugin_blocks:
+        block_sheet = workbook.create_sheet(_unique_sheet_name(workbook, plugin_blocks[0]["title"] or _("Details")))
+        block_row = 1
+        for block in plugin_blocks:
+            block_sheet.cell(row=block_row, column=1, value=block["title"]).font = section_title_font
+            block_row += 1
+            for column_index, column in enumerate(block["columns"], start=1):
+                header_cell = block_sheet.cell(row=block_row, column=column_index, value=column)
+                header_cell.font = header_font
+                header_cell.fill = header_fill
+            block_row += 1
+            for row in block["rows"]:
+                for column_index, cell in enumerate(row, start=1):
+                    block_sheet.cell(row=block_row, column=column_index, value=cell).font = normal_font
+                block_row += 1
+            block_row += 1
 
     output = io.BytesIO()
     from app.utils.files.export_safety import sanitize_workbook

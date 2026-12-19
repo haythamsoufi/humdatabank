@@ -37,6 +37,17 @@ def _filter_by_assignment_ids(query, assignment_ids: Optional[List[int]]):
     return query.filter(AssignedForm.id.in_(ids))
 
 
+def _plugin_hidden_item_ids() -> list:
+    """Form item ids active plugins keep out of the data API. Empty outside an app."""
+    try:
+        from flask import current_app
+
+        manager = getattr(current_app, "plugin_manager", None)
+        return sorted(manager.api_hidden_item_ids()) if manager is not None else []
+    except Exception:
+        return []
+
+
 def query_form_data(
     *,
     template_id: Optional[int] = None,
@@ -192,6 +203,12 @@ def query_form_data(
             public_only = form_item_privacy_is_public_expr()
             assigned_q = assigned_q.filter(FormData.form_item.has(public_only))
             public_q = public_q.filter(FormData.form_item.has(public_only))
+
+        # Items a plugin keeps as working state (see BasePlugin.get_api_hidden_item_ids).
+        hidden_item_ids = _plugin_hidden_item_ids()
+        if hidden_item_ids:
+            assigned_q = assigned_q.filter(FormData.form_item_id.notin_(hidden_item_ids))
+            public_q = public_q.filter(FormData.form_item_id.notin_(hidden_item_ids))
 
         # Respect submission_type if provided by caller
         return {

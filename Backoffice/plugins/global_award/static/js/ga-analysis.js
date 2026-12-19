@@ -273,6 +273,7 @@
         renderSection('countries', analysis);
         renderTable(byId('gai-country-table'), (analysis.tables || {}).countries);
         renderTable(byId('gai-indicator-table'), (analysis.tables || {}).indicators);
+        renderTable(byId('gai-activation-table'), (analysis.tables || {}).activations);
     }
 
     function query() {
@@ -318,7 +319,7 @@
             btn.setAttribute('aria-selected', on ? 'true' : 'false');
             if (global.AdminUnderlineTabs) global.AdminUnderlineTabs.setStripButtonActive(btn, on);
         });
-        ['overview', 'logframe', 'countries'].forEach(function (pane) {
+        ['overview', 'logframe', 'countries', 'activations'].forEach(function (pane) {
             var el = byId('gai-pane-' + pane);
             if (el) el.hidden = pane !== id;
         });

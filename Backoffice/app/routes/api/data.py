@@ -461,6 +461,16 @@ def _build_assignment_statuses_table(
     return _load_assignment_statuses_table(sorted(aes_ids))
 
 
+def response_keys_reserved() -> tuple:
+    """Top-level keys of a /data response that a plugin table may not replace."""
+    return (
+        'scope', 'arrays', 'total_items', 'total_pages', 'current_page', 'per_page', 'data',
+        'dynamic_data', 'repeat_data', 'dynamic_context', 'matrix_cells', 'form_items',
+        'countries', 'national_societies', 'indicator_bank', 'assignment_statuses',
+        'warning', 'partial', 'truncated',
+    )
+
+
 def _assemble_flat_data_payload(
     *,
     data_rows,
@@ -1161,6 +1171,9 @@ def _build_flat_data_response(
         array_catalog=array_catalog,
         truncated=truncated,
     )
+    for table_name, table_rows in (extra or {}).items():
+        if table_name not in response_keys_reserved() and table_name not in response_data:
+            response_data[table_name] = table_rows
     return json_response(response_data)
 
 
@@ -1203,6 +1216,9 @@ def _build_star_data_response(
         dynamic_context=dynamic_context,
         assignment_statuses=assignment_statuses,
     )
+    for table_name, table_rows in (extra or {}).items():
+        if table_name not in ('dynamic_data', 'repeat_data', 'dynamic_context') and table_name not in tables:
+            tables[table_name] = table_rows
     if not include_calculated_totals:
         tables['bridge_disagg_values'] = filter_calculated_totals(tables['bridge_disagg_values'])
         strip_calculated_totals_from_fact_rows(tables['fact_form_values'])
@@ -1280,6 +1296,9 @@ def get_all_data():
     Returns fact arrays (``data``, ``dynamic_data``, ``repeat_data``, ``dynamic_context``,
     ``matrix_cells``) plus dimension tables (``form_items``, ``countries``,
     ``national_societies``, ``indicator_bank``, ``assignment_statuses``).
+    Authenticated callers may also receive tables an active plugin adds for data it
+    keeps outside ordinary form items. Items a plugin marks as working state are
+    left out of ``data`` and ``form_items``. Public callers do not receive plugin tables.
 
     Authentication (one of):
       - Authorization: Bearer YOUR_API_KEY (full access, paginated response)
@@ -2057,6 +2076,10 @@ def get_all_data():
                     expected_items_q = expected_items_q.filter(FormItem.id == int(item_id))
 
                 expected_item_ids = [int(fid) for (fid,) in expected_items_q.with_entities(FormItem.id).all() if fid is not None]
+                plugin_manager = getattr(current_app, 'plugin_manager', None)
+                if plugin_manager is not None:
+                    hidden_ids = plugin_manager.api_hidden_item_ids()
+                    expected_item_ids = [fid for fid in expected_item_ids if fid not in hidden_ids]
                 if expected_item_ids:
                     # IMPORTANT: Avoid duplicates.
                     # If the DB has multiple AssignedForm rows that share the same period_name label,
@@ -2347,6 +2370,38 @@ def get_all_data():
                 extra_keys['dynamic_context'] = extended.get('dynamic_context', [])
             if include_repeat:
                 extra_keys['repeat_data'] = extended['repeat_data']
+
+            # Tables plugins add for data they keep outside ordinary form items.
+            # Public callers do not receive them.
+            plugin_manager = getattr(current_app, 'plugin_manager', None)
+            if plugin_manager is not None and not public_data_access:
+                if country_id:
+                    plugin_country_ids = [country_id]
+                elif aes_allowed_country_ids is not None:
+                    plugin_country_ids = list(aes_allowed_country_ids)
+                else:
+                    plugin_country_ids = None
+                plugin_scope = {
+                    'template_id': template_id,
+                    'submission_id': submission_id,
+                    'assignment_ids': assignment_ids,
+                    'country_ids': plugin_country_ids,
+                    'period_name': period_name,
+                    'item_id': item_id,
+                }
+                reserved = set(response_keys_reserved())
+                allowed_templates = (
+                    set(aes_allowed_template_ids) if aes_allowed_template_ids is not None else None
+                )
+                for table_name, table_rows in plugin_manager.api_data_tables(plugin_scope).items():
+                    if table_name in reserved or table_name in extra_keys:
+                        continue
+                    if allowed_templates is not None:
+                        table_rows = [
+                            row for row in table_rows
+                            if row.get('template_id') in allowed_templates
+                        ]
+                    extra_keys[table_name] = table_rows
 
             # Union of assigned submission_ids already seen while building data_rows /
             # dynamic_data / repeat_data above — collected inline, so this is a cheap

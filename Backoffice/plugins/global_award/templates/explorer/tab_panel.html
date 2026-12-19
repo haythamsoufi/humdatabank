@@ -52,6 +52,8 @@
                 aria-selected="false" aria-controls="gai-pane-logframe" data-gai-pane="logframe">{{ _('Logframe') }}</button>
         <button type="button" class="{{ admin_underline_tab_btn_classes(false) }}" id="gai-subtab-countries" role="tab"
                 aria-selected="false" aria-controls="gai-pane-countries" data-gai-pane="countries">{{ _('Countries') }}</button>
+        <button type="button" class="{{ admin_underline_tab_btn_classes(false) }}" id="gai-subtab-activations" role="tab"
+                aria-selected="false" aria-controls="gai-pane-activations" data-gai-pane="activations">{{ _('Activations') }}</button>
     {% endcall %}
 
     <div id="gai-loading" class="gai-state" hidden>
@@ -85,6 +87,10 @@
         <div id="gai-pane-countries" class="gai-pane" role="tabpanel" aria-labelledby="gai-subtab-countries" hidden>
             <div class="gai-grid" id="gai-grid-countries"></div>
             <div class="gai-table-wrap" id="gai-country-table"></div>
+        </div>
+        <div id="gai-pane-activations" class="gai-pane" role="tabpanel" aria-labelledby="gai-subtab-activations" hidden>
+            <p class="gai-footnote">{{ _('Figures behind each cross-cutting indicator that reports activations: the overall figure, the non-activation activities and each named activation. The logframe and country tables use the overall figure.') }}</p>
+            <div class="gai-table-wrap" id="gai-activation-table"></div>
         </div>
     </div>
 

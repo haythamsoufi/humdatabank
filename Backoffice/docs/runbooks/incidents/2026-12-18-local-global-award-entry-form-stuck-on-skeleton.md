@@ -1,6 +1,6 @@
 # Global Award entry form sits on the loading skeleton (local, 2026-12-18)
 
-**Status:** Root cause of the permanent hang found and fixed (section 0). The slow-but-loading case in sections 1 to 3 is a separate, still open load-time problem. Findings 4.1 and 4.2 are fixed.  
+**Status:** Closed. The permanent hang is fixed (section 0), the slow loads were measured and explained (section 0.1), and findings 4.1 and 4.2 are fixed.
 **Environment:** Local dev server (`python run.py`, `http://127.0.0.1:5000`, Flask dev server with the stat reloader on Windows), signed in with **Act as Admin**.  
 **Page:** `/assignment/4771` (GA-PAN, Global Award, Panama, Y1Q1).  
 **Reporter symptom:** `/assignment/4771` "gets stuck": the header card renders, the form body stays on grey skeleton bars.  
@@ -115,10 +115,10 @@ Fixed in `7929517f3` (`app/static/js/forms/modules/presence.js`): a 401, a CSRF 
 
 ## 6. Checklist
 
-- [ ] Reproduce with the reloader off and record first-byte time.
+- [x] Load time measured with nothing else running (section 0.1).
 - [x] Permanent hang on reload with saved repeat data (section 0).
 - [x] Focal point 403 on `/global-award/static/js/activations.js` (4.1): route is login-only.
 - [x] Stop the presence poll on a 401/CSRF 400 (4.2).
 - [x] Contract: entry-form asset routes are login-only for every plugin (`test_plugin_entry_form_asset_access.py`, plugin README rule 14).
 - [x] Slow load explained (see "Slow load, measured" below).
-- [ ] Close this report once 4.2 is done.
+- [x] Report closed.

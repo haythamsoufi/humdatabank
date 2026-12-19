@@ -465,6 +465,49 @@ class BasePlugin(ABC):
         """
         return None
 
+    def after_entry_save(self, assignment_entity_status: Any, form: Any) -> None:
+        """Runs after an assignment form was saved successfully, inside the same transaction.
+
+        ``save_entry_extras`` runs before the form processors, so it cannot see what was
+        saved. Use this to tidy data the plugin owns once the saved answers are final.
+        Raising rolls the save back.
+        """
+        return None
+
+    def get_export_hidden_item_ids(self, assignment_entity_status: Any) -> List[int]:
+        """Form item ids the PDF and Excel exports of this assignment leave out.
+
+        For items that hold a plugin's working state rather than an answer a reader
+        should see. Return an empty list when the assignment is not this plugin's.
+        """
+        return []
+
+    def get_export_blocks(self, assignment_entity_status: Any) -> List[Dict[str, Any]]:
+        """Tables a plugin adds at the end of the PDF and Excel exports of an assignment.
+
+        Each block is ``{"title": str, "columns": [str, ...], "rows": [[cell, ...], ...]}``.
+        Core renders them as they are and does not interpret the cells. Use it for data the
+        plugin stores outside ordinary form items, which the exports would otherwise miss.
+        """
+        return []
+
+    def get_api_hidden_item_ids(self) -> List[int]:
+        """Form item ids the data API (``/api/v1/data``) leaves out of ``data`` and ``form_items``.
+
+        For items that hold a plugin's working state rather than an answer.
+        """
+        return []
+
+    def get_api_data_tables(self, scope: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+        """Tables a plugin adds to the data API response.
+
+        ``scope`` holds the request's filters: ``template_id``, ``submission_id``,
+        ``assignment_ids``, ``country_ids``, ``period_name`` and ``item_id`` (each ``None``
+        when not given). Return ``{table_name: [row, ...]}``. Use names of your own, such as
+        ``<plugin>_...``; a name the API already uses is dropped. Not sent to public callers.
+        """
+        return {}
+
     def get_entry_form_header_html(self, assignment_entity_status: Any) -> str:
         """HTML this plugin adds to the action buttons in an assignment form header.
 

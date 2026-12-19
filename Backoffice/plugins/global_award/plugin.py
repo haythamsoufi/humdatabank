@@ -48,7 +48,7 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
 
     @property
     def version(self) -> str:
-        return "0.9.3"
+        return "0.10.0"
 
     @property
     def description(self) -> str:
@@ -144,13 +144,73 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
         return [
             {"kind": "stylesheet", "url": ga_static_url("css/activations.css")},
             {"kind": "script", "url": ga_static_url("js/activations.js")},
+            {"kind": "script", "url": ga_static_url("js/guidance.js")},
         ]
+
+    def get_entry_form_header_html(self, assignment_entity_status) -> str:
+        """Link to the core documentation page for this template only."""
+        form = getattr(assignment_entity_status, "assigned_form", None)
+        template_id = getattr(form, "template_id", None) if form is not None else None
+        if not _owns_template(template_id):
+            return ""
+        from markupsafe import escape
+        from flask import url_for
+        from flask_babel import gettext as _
+
+        from plugins.global_award.constants import GUIDANCE_DOC
+
+        href = url_for("help_docs.view_doc", doc_path=GUIDANCE_DOC)
+        label = escape(_("Open data guidance"))
+        return (
+            f'<span id="ga-guidance-url" data-url="{escape(href)}" hidden></span>'
+            f'<a href="{escape(href)}" class="professional-action-btn" target="_blank" '
+            f'rel="noopener noreferrer">{label}</a>'
+        )
 
     def save_entry_extras(self, assignment_entity_status, form):
         """Refuse a submit whose activation breakdown does not add up to the overall."""
         from plugins.global_award.activations import check_posted_form
 
         return check_posted_form(form)
+
+    def after_entry_save(self, assignment_entity_status, form) -> None:
+        """Drop the saved breakdown once the answer is no."""
+        from plugins.global_award.activations import clear_store_when_gate_is_no
+
+        clear_store_when_gate_is_no(assignment_entity_status)
+
+    def get_export_hidden_item_ids(self, assignment_entity_status) -> List[int]:
+        """The breakdown store is working state, not an answer. Exports leave it out."""
+        from plugins.global_award.activations import hidden_store_item_ids
+
+        return hidden_store_item_ids(assignment_entity_status)
+
+    def get_api_hidden_item_ids(self) -> List[int]:
+        """The data API leaves the breakdown store out. Its figures are in the plugin table."""
+        from plugins.global_award.activations import api_hidden_item_ids
+
+        return api_hidden_item_ids()
+
+    def get_api_data_tables(self, scope: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+        """``activation_breakdown``: one row per report, indicator and slice, for the data API."""
+        from plugins.global_award.activations import activation_breakdown_rows
+
+        rows = activation_breakdown_rows(
+            template_id=scope.get("template_id"),
+            submission_ids=[scope["submission_id"]] if scope.get("submission_id") else None,
+            assignment_ids=scope.get("assignment_ids"),
+            country_ids=scope.get("country_ids"),
+            period_name=scope.get("period_name"),
+            item_id=scope.get("item_id"),
+        )
+        return {"activation_breakdown": rows} if rows else {}
+
+    def get_export_blocks(self, assignment_entity_status) -> List[Dict[str, Any]]:
+        """The activation breakdown as a table, since its figures live outside the form items."""
+        from plugins.global_award.activations import activation_breakdown_block
+
+        block = activation_breakdown_block(assignment_entity_status)
+        return [block] if block else []
 
     def get_seed_permissions(self) -> List[SeedPermission]:
         return [

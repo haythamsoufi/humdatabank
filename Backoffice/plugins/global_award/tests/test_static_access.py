@@ -10,7 +10,7 @@ from plugins.global_award.routes import bp
 
 pytestmark = [pytest.mark.unit]
 
-ASSETS = ("js/activations.js", "css/activations.css")
+ASSETS = ("js/activations.js", "js/guidance.js", "css/activations.css")
 
 
 class _PlainUser(UserMixin):
@@ -50,3 +50,16 @@ def test_an_anonymous_visitor_cannot_load_the_assets(client, filename):
     response = client.get(f"/global-award/static/{filename}")
 
     assert response.status_code in (302, 401)
+
+
+def test_the_reporting_guidance_is_a_core_documentation_page():
+    from pathlib import Path
+
+    from plugins.global_award.constants import GUIDANCE_DOC
+
+    docs = Path(__file__).resolve().parents[3] / "docs" / f"{GUIDANCE_DOC}.md"
+    text = docs.read_text(encoding="utf-8")
+    assert docs.is_file()
+    assert text.startswith("# Data Guidance, Global Award")
+    assert "CC-SHL-01" in text
+    assert "Do not wish to respond" in text

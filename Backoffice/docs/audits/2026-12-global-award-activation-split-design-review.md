@@ -69,8 +69,14 @@ None of these is needed to run the form correctly today.
 | A core refactor could silently break the script | `tests/js/plugins/entry-form-contract.test.js` pins the names the script uses. |
 | Slow load | Measured at 1.3 s first byte and 3.8 s load with nothing else running; the slow runs coincided with test runs on the same database. |
 
+## What was done on 19 Dec
+
+- **Exports.** Three core hooks were added, all optional and generic: `get_export_hidden_item_ids()` (items an export leaves out), `get_export_blocks()` (tables a plugin adds at the end of the PDF and Excel export) and `after_entry_save()` (runs after a successful save, in the same transaction). The plugin hides the breakdown store item and adds an "Activation breakdown" table: per indicator, the overall, the non-activation figures and each saved activation's figures. Figures filed under an activation that is not a saved entry are left out.
+- **Stale figures.** When the saved answer is no, the store is emptied, by the browser on the page and by the server after the save.
+- **Translations.** The catalogues were regenerated. The new msgids have no translation yet, so other languages show the English text until they are translated.
+- **Data API and Data Explorer.** Two more generic hooks: `get_api_hidden_item_ids()` (items `/api/v1/data` leaves out of `data` and `form_items`) and `get_api_data_tables(scope)` (tables added to the authenticated response, filtered by the request's template, submission, assignment, country, period and item). The plugin hides the store item and adds `activation_breakdown`: one row per report, indicator and slice. Public callers do not receive it. The Explorer Activations subtab lists the same split. Logframe and country totals still use the overall figure.
+
 ## Still open
 
-- The breakdown is not in exports or reports (consequence 1).
-- Stale figures stay in the store if the answer is changed from yes to no. They are not read by anything today.
-- The translations for the new msgids are not yet generated.
+- The per-activation figures still live only inside the JSON store item. Field history records that item as one text answer, and completion rates still count it. Option C (or B) is still the way to make the figures ordinary data.
+- The translations for the new msgids are not yet written.

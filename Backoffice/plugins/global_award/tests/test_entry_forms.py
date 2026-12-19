@@ -8,9 +8,10 @@ import pytest
 from app.utils.forms.matrix_column_total import column_total_violations
 from plugins.global_award.entry_forms import (
     FIVE_POINT_ROWS,
-    KIND_FIVE_POINT,
+    KIND_ITEM_TYPE,
     KIND_MEAN_MEDIAN,
     KIND_MONTHLY,
+    KIND_PERCENT_SCALE,
     KIND_SURVEY_CATEGORY,
     KIND_YES_NO_CHOICE,
     build_entry,
@@ -28,7 +29,7 @@ from plugins.global_award.entry_forms import (
     shared_openings,
     skip_condition,
 )
-from plugins.global_award.importer.apply import _item_keys
+from plugins.global_award.importer.apply import _item_keys, _plan_questions
 from plugins.global_award.importer.workbook import MonitoringQuestion, parse_workbook
 
 pytestmark = pytest.mark.unit
@@ -128,34 +129,75 @@ def test_month_codes_are_unique_and_do_not_clash_with_reserved_names():
     assert not {"total", "_row_total"} & set(names)
 
 
-def test_o2_basic_needs_percentages_are_five_responses_that_must_total_100():
+def test_o2_basic_needs_percentages_are_every_response_that_must_total_100():
     entry = build_entry(
         _Indicator(code="O2-OC2.1-01", unit="Percent"), _q(3, measurement_type="Percentage", unit="% of surveyed households")
     )
 
-    assert entry["kind"] == KIND_FIVE_POINT
+    assert entry["kind"] == KIND_PERCENT_SCALE
     config = entry["matrix_config"]
-    assert [row["text"] for row in config["rows"]] == list(FIVE_POINT_ROWS) == ["All", "Most", "Half", "Some", "None"]
+    assert [row["text"] for row in config["rows"]] == list(FIVE_POINT_ROWS) == [
+        "All", "Most", "About half", "Some (less than half)", "None", "Do not wish to respond",
+    ]
     [column] = config["columns"]
     assert column["total_must_equal"] == 100
     assert "100" in entry["hint_text"]
 
-    good = {"All_pct": "40", "Most_pct": "30", "Half_pct": "20", "Some_pct": "10", "None_pct": "0"}
+    good = {
+        "All_pct": "40", "Most_pct": "30", "About half_pct": "10",
+        "Some (less than half)_pct": "10", "None_pct": "5", "Do not wish to respond_pct": "5",
+    }
     assert column_total_violations(good, config) == []
-    [violation] = column_total_violations(dict(good, Some_pct="5"), config)
+    [violation] = column_total_violations(dict(good, None_pct="0"), config)
     assert violation["total"] == 95.0 and violation["target"] == 100.0
 
 
-def test_five_point_applies_only_to_the_percentage_question_of_the_listed_codes():
+def test_satisfaction_percentages_include_do_not_know_and_must_total_100():
+    entry = build_entry(
+        _Indicator(code="O2-OC2.1-02", unit="Percentage"),
+        _q(3, measurement_type="Percentage", unit="% of surveyed households"),
+    )
+    assert entry["kind"] == KIND_PERCENT_SCALE
+    rows = [row["text"] for row in entry["matrix_config"]["rows"]]
+    assert rows == [
+        "Very satisfied", "Satisfied", "Neither satisfied nor dissatisfied",
+        "Dissatisfied", "Very dissatisfied", "Do not know", "Do not wish to respond",
+    ]
+    data = {"Very satisfied_pct": "50", "Satisfied_pct": "30"}
+    assert reported_total(data, entry) == 0.8
+    assert is_ratio_entry(entry)
+
+
+def test_percent_scale_applies_only_to_the_percentage_question_of_the_listed_codes():
     percentage = _q(3, measurement_type="Percentage")
     assert entry_kind(_Indicator(code="O2-OC2.1-01"), _q(1, measurement_type="Yes/No")) is None
     assert entry_kind(_Indicator(code="O2-OC2.1-01"), _q(2, measurement_type="Number")) is None
-    assert entry_kind(_Indicator(code="O3-OC3.2-01"), percentage) == KIND_FIVE_POINT
-    assert entry_kind(_Indicator(code="CC-CVA-03"), percentage) == KIND_FIVE_POINT
+    assert entry_kind(_Indicator(code="O3-OC3.2-01"), percentage) == KIND_PERCENT_SCALE
+    assert entry_kind(_Indicator(code="CC-CVA-03"), percentage) == KIND_PERCENT_SCALE
+    assert entry_kind(_Indicator(code="O2-OC2.1-02"), percentage) == KIND_PERCENT_SCALE
     assert entry_kind(_Indicator(code="CC-CVA-03"), _q(1, measurement_type="Yes/No")) is None
     # This annex has no "Type of measurement"; the percent unit is the only clue.
     untyped = _q(1, measurement_type="", unit="Percent (of beneficiary households)")
-    assert entry_kind(_Indicator(code="CC-CVA-03", unit=untyped.unit), untyped) == KIND_FIVE_POINT
+    assert entry_kind(_Indicator(code="CC-CVA-03", unit=untyped.unit), untyped) == KIND_PERCENT_SCALE
+
+
+def test_nfi_item_type_question_is_a_table_of_quantities_and_cost_per_item():
+    question = _q(1, measurement_type="Number", disaggregation="Item type; month", unit="Items")
+    entry = build_entry(_Indicator(code="CC-SHL-01", unit="Number (of NFIs)"), question)
+    assert entry["kind"] == KIND_ITEM_TYPE
+    config = entry["matrix_config"]
+    assert config["row_mode"] == "list_library"
+    assert config["allow_other"] is True
+    assert [column["name"] for column in config["columns"]] == [
+        "m1_actual", "m2_actual", "m3_actual", "cost_usd",
+    ]
+    assert config["columns"][-1]["activation_sum"] is False
+    assert config["columns"][-1]["include_in_row_total"] is False
+    data = {"Blankets_m1_actual": "10", "Blankets_m2_actual": "5", "Kitchen sets_m1_actual": "3",
+            "Blankets_cost_usd": "4.50"}
+    assert reported_total(data, entry) == 18.0
+    # A monthly question without item type stays a Total-row matrix.
+    assert entry_kind(_Indicator(code="CC-SHL-02"), _q(disaggregation="Month")) == KIND_MONTHLY
 
 
 class _Fcs(_Indicator):
@@ -389,7 +431,7 @@ def test_reported_total_is_none_when_only_planned_or_nothing_was_entered():
     assert reported_total({"Male_m1_planned": "5"}, entry) is None
     assert reported_total({}, entry) is None
     assert reported_total(None, entry) is None
-    assert reported_total({"All_pct": "100"}, {"kind": KIND_FIVE_POINT}) is None
+    assert reported_total({"All_pct": "100"}, {"kind": KIND_PERCENT_SCALE}) is None
 
 
 def _workbook(with_questions=True):
@@ -539,6 +581,19 @@ def test_the_shared_opening_stops_before_the_indicator_result():
     # The later indicator keeps its own result and drops the repeated gate.
     assert _item_keys(second, {"b": opening}) == {"b"}
     assert _item_keys(first, {"a": opening}) == {"a:q1", "a:q2", "a"}
+
+
+def test_nfi_cost_question_is_folded_into_the_item_type_table():
+    line = _Line(
+        "id:cc-shl-01",
+        "cross-cutting-shelter",
+        "CC-SHL-01",
+        [
+            MonitoringQuestion(1, "How many items?", "Number", "Items", "Item type; month", "", True),
+            MonitoringQuestion(2, "Cost per item?", "Currency USD", "USD per item", "Item type", "If question 1 > 0", True),
+        ],
+    )
+    assert [step["question"].number for step in _plan_questions(line)] == [1]
 
 
 def test_indicator_without_any_question_text_falls_back_to_its_own_wording():

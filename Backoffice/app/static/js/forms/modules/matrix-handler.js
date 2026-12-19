@@ -577,9 +577,11 @@ class MatrixHandler {
             }
         }, true);
 
-        // Close dropdown when clicking outside
+        // Close dropdown when clicking outside. The results panel sits outside
+        // the add-row input, so Other / Add / custom-name clicks must count as inside.
         document.addEventListener('mousedown', (e) => {
             if (!e.target.closest('.matrix-add-row-interface')
+                && !e.target.closest('[id^="matrix-search-results-"]')
                 && !e.target.closest('.matrix-search-option')
                 && !e.target.closest('.matrix-group-header')
                 && !e.target.closest('.matrix-group-items')) {

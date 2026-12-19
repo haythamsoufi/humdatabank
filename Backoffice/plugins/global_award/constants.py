@@ -37,9 +37,47 @@ def is_analysis_level(code: str) -> bool:
     """True when this logframe line is calculated for the award, not reported by a country."""
     return (code or "").strip().upper() in ANALYSIS_LEVEL_CODES
 
-# Household-survey lines reported as five percentages (All, Most, Half, Some, None) that add
-# up to 100. The ITT lists the same categories for each of these.
-FIVE_POINT_SCALE_CODES = frozenset({"O2-OC2.1-01", "O3-OC3.2-01", "CC-CVA-03"})
+# Household-survey lines reported as one percentage per answer option, adding up to 100.
+# Basic needs includes "Do not wish to respond"; satisfaction also includes "Do not know".
+BASIC_NEEDS_SCALE_CODES = frozenset({"O2-OC2.1-01", "O3-OC3.2-01", "CC-CVA-03"})
+SATISFACTION_SCALE_CODES = frozenset({"O2-OC2.1-02"})
+# Kept so older imports and tests that still name the five-point list keep working.
+FIVE_POINT_SCALE_CODES = BASIC_NEEDS_SCALE_CODES
+
+BASIC_NEEDS_ROWS = (
+    "All",
+    "Most",
+    "About half",
+    "Some (less than half)",
+    "None",
+    "Do not wish to respond",
+)
+SATISFACTION_ROWS = (
+    "Very satisfied",
+    "Satisfied",
+    "Neither satisfied nor dissatisfied",
+    "Dissatisfied",
+    "Very dissatisfied",
+    "Do not know",
+    "Do not wish to respond",
+)
+# Positive answers that make up the satisfaction indicator.
+SATISFACTION_POSITIVE_ROWS = ("Very satisfied", "Satisfied")
+
+# Non-food items (CC-SHL-01): one row per item type, months of quantity, cost per item.
+NFI_ITEM_TYPE_CODES = frozenset({"CC-SHL-01"})
+NFI_LOOKUP_LIST_NAME = "Global Award NFI item types"
+NFI_LOOKUP_DISPLAY_COLUMN = "Item type"
+NFI_LOOKUP_SEED_ROWS = (
+    "Blankets",
+    "Kitchen sets",
+    "Tarpaulins",
+    "Shelter tool kits",
+    "Sleeping mats",
+    "Jerry cans",
+    "Mosquito nets",
+    "Hygiene kits",
+)
 
 # Household-survey lines reported as households per response category (CC-FOOD-02 is FS01,
 # the Food Consumption Score: Poor, Borderline, Acceptable). The logframe target covers one
@@ -53,6 +91,9 @@ DEFAULT_SURVEY_CATEGORIES = ("Poor", "Borderline", "Acceptable")
 CRITERIA_CHOICE_CODES = frozenset({"CC-CVA-01"})
 CRITERIA_CHOICE_ROWS = ("Scalable", "Timely", "Accountable")
 ITT_SHEET_NAME = "ITT"
+
+# Core documentation page linked from the country entry form.
+GUIDANCE_DOC = "data-reporting/data-guidance-global-award"
 
 PLUGIN_DIR = Path(__file__).resolve().parent
 # Backoffice/plugins/global_award -> repository root

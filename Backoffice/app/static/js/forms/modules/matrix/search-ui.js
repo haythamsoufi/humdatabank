@@ -272,6 +272,15 @@ renderSearchResults(fieldId, options) {
     }
 
     if (options.length === 0) {
+        // allow_other lists still offer the typed name when nothing matches.
+        if (this._matrixAllowsOther(fieldId)) {
+            resultsContainer.replaceChildren();
+            this._appendOtherOption(fieldId, resultsContainer);
+            if (resultsContainer.childElementCount === 0) {
+                this.showDropdownMessage(fieldId, _t('No options found'));
+            }
+            return;
+        }
         this.showDropdownMessage(fieldId, _t('No options found'));
         return;
     }
@@ -389,39 +398,74 @@ renderSearchResults(fieldId, options) {
         options.forEach(option => resultsContainer.appendChild(createOptionEl(option)));
     }
 
-    // Append "Other (please specify)..." when allow_other is enabled
-    const matrixForOther = this.matrices.get(fieldId);
-    const searchInputForOther = this._findSearchInput(fieldId);
-    if (matrixForOther?.config?.allow_other || searchInputForOther?.dataset?.allowOther === 'true') {
+    this._appendOtherOption(fieldId, resultsContainer);
+},
+
+_matrixAllowsOther(fieldId) {
+    const matrix = this.matrices.get(fieldId);
+    const searchInput = this._findSearchInput(fieldId);
+    return !!(matrix?.config?.allow_other || searchInput?.dataset?.allowOther === 'true');
+},
+
+_typedSearchTerm(fieldId) {
+    return (this._findSearchInput(fieldId)?.value || '').trim();
+},
+
+_typedNameAlreadyListed(fieldId, typed) {
+    if (!typed) return false;
+    const needle = typed.toLowerCase();
+    const existing = typeof this.getExistingRows === 'function' ? this.getExistingRows(fieldId) : [];
+    return existing.some((row) => String(row || '').trim().toLowerCase() === needle);
+},
+
+_addCustomRowLabel(name) {
+    if (typeof window.tf === 'function') {
+        return window.tf('Add "%(name)s"', { name });
+    }
+    return `Add "${name}"`;
+},
+
+/**
+ * Offer a custom row when the matrix allows Other.
+ * A typed name with no matching list option is proposed as Add "name".
+ */
+_appendOtherOption(fieldId, resultsContainer) {
+    if (!resultsContainer || !this._matrixAllowsOther(fieldId)) return;
+
+    const typed = this._typedSearchTerm(fieldId);
+    if (this._typedNameAlreadyListed(fieldId, typed)) return;
+
+    const hasResults = resultsContainer.querySelector('.matrix-search-option, .matrix-group-header');
+    if (hasResults) {
         const separator = document.createElement('div');
         separator.className = 'border-t border-gray-200';
         resultsContainer.appendChild(separator);
-
-        const otherItem = document.createElement('div');
-        otherItem.className = 'p-3 hover:bg-blue-50 cursor-pointer matrix-other-option';
-        otherItem.dataset.fieldId = String(fieldId || '');
-
-        const title = document.createElement('div');
-        title.className = 'text-sm text-gray-500 italic flex items-center';
-        const icon = document.createElement('i');
-        icon.className = 'fas fa-plus-circle mr-2 text-gray-400';
-        title.appendChild(icon);
-        title.appendChild(document.createTextNode(_t('Other (please specify)...')));
-        otherItem.appendChild(title);
-        resultsContainer.appendChild(otherItem);
     }
+
+    const otherItem = document.createElement('div');
+    otherItem.className = 'p-3 hover:bg-blue-50 cursor-pointer matrix-other-option';
+    otherItem.dataset.fieldId = String(fieldId || '');
+    if (typed && !hasResults) {
+        otherItem.dataset.customLabel = typed;
+    }
+
+    const title = document.createElement('div');
+    title.className = 'text-sm text-gray-500 italic flex items-center';
+    const icon = document.createElement('i');
+    icon.className = 'fas fa-plus-circle mr-2 text-gray-400';
+    title.appendChild(icon);
+    title.appendChild(document.createTextNode(
+        typed && !hasResults ? this._addCustomRowLabel(typed) : _t('Other (please specify)...')
+    ));
+    otherItem.appendChild(title);
+    resultsContainer.appendChild(otherItem);
 },
 
 
 _escapeHtml(str) {
     if (str == null) return '';
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/**
- * Show message in dropdown
- */,
-
+},
 
 /**
  * Show message in dropdown
@@ -451,8 +495,14 @@ handleOtherRowOption(otherItem) {
     const container = document.querySelector(`.matrix-container[data-field-id="${fieldId}"]`);
     if (container && !this._canEditMatrix(container)) return;
 
+    const proposed = (otherItem.dataset.customLabel || '').trim();
+    if (proposed) {
+        this._commitCustomRow(fieldId, proposed);
+        return;
+    }
+
     const inputWrapper = document.createElement('div');
-    inputWrapper.className = 'p-3 border-t border-gray-200';
+    inputWrapper.className = 'p-3 border-t border-gray-200 matrix-other-custom-input';
 
     const inputRow = document.createElement('div');
     inputRow.className = 'flex items-center gap-2';
@@ -461,6 +511,7 @@ handleOtherRowOption(otherItem) {
     textInput.type = 'text';
     textInput.className = 'flex-1 px-2 py-1 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500';
     textInput.placeholder = _t('Enter custom row name...');
+    textInput.value = this._typedSearchTerm(fieldId);
 
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
@@ -468,18 +519,7 @@ handleOtherRowOption(otherItem) {
     addBtn.textContent = _t('Add');
 
     const addCustomRow = () => {
-        const label = textInput.value.trim();
-        if (!label) return;
-        this.addDynamicRow(fieldId, label, { _id: label, id: label }, label, false);
-        setTimeout(() => {
-            this.sortMatrixRows(fieldId);
-            this.applyManualRowHighlighting(fieldId);
-            this.updateLegendVisibility(fieldId);
-        }, 50);
-        const resultsContainer = this._findResultsContainer(fieldId);
-        const searchInput = this._findSearchInput(fieldId);
-        if (resultsContainer) resultsContainer.classList.add('hidden');
-        if (searchInput) searchInput.value = '';
+        this._commitCustomRow(fieldId, textInput.value.trim());
     };
 
     addBtn.addEventListener('click', (e) => {
@@ -504,6 +544,21 @@ handleOtherRowOption(otherItem) {
     inputWrapper.appendChild(inputRow);
     otherItem.replaceWith(inputWrapper);
     textInput.focus();
+    if (textInput.value) textInput.select();
+},
+
+_commitCustomRow(fieldId, label) {
+    if (!label) return;
+    this.addDynamicRow(fieldId, label, { _id: label, id: label }, label, false);
+    setTimeout(() => {
+        this.sortMatrixRows(fieldId);
+        this.applyManualRowHighlighting(fieldId);
+        this.updateLegendVisibility(fieldId);
+    }, 50);
+    const resultsContainer = this._findResultsContainer(fieldId);
+    const searchInput = this._findSearchInput(fieldId);
+    if (resultsContainer) resultsContainer.classList.add('hidden');
+    if (searchInput) searchInput.value = '';
 },
 
 /**

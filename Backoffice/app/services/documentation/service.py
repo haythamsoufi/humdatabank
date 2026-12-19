@@ -27,7 +27,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
 import markdown as md
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 from flask import abort, current_app, session
 from flask_babel import _
 from markupsafe import Markup
@@ -509,6 +509,7 @@ DATA_REPORTING_NAV_ORDER: Tuple[str, ...] = (
     "data-reporting/data-guidance-upr.md",
     "data-reporting/data-guidance-upr-pns.md",
     "data-reporting/data-guidance-fdrs.md",
+    "data-reporting/data-guidance-global-award.md",
     "data-reporting/supporting-documents.md",
     "data-reporting/data-handling-and-privacy.md",
 )
@@ -1028,6 +1029,70 @@ def resolve_doc_path(
     return p, base_rel
 
 
+_TASK_MARKER_RE = re.compile(r"^\[([ xX])\](?:\s+|$)")
+
+
+def _class_list(tag) -> List[str]:
+    classes = tag.get("class", [])
+    if isinstance(classes, str):
+        return classes.split()
+    return list(classes)
+
+
+def _first_task_text_node(li) -> Optional[NavigableString]:
+    """Return the first visible text node in a list item, including a wrapping <p>."""
+    for child in li.children:
+        if isinstance(child, NavigableString):
+            if str(child).strip():
+                return child
+            continue
+        if getattr(child, "name", None) == "p":
+            for inner in child.children:
+                if isinstance(inner, NavigableString) and str(inner).strip():
+                    return inner
+                if getattr(inner, "name", None):
+                    return None
+            return None
+        if getattr(child, "name", None):
+            return None
+    return None
+
+
+def _convert_markdown_task_lists(html: str) -> str:
+    """Turn GitHub-style '- [ ]' / '- [x]' items into styled checklist rows."""
+    soup = BeautifulSoup(html, "html.parser")
+    for li in soup.find_all("li"):
+        text_node = _first_task_text_node(li)
+        if text_node is None:
+            continue
+        raw = str(text_node)
+        match = _TASK_MARKER_RE.match(raw.lstrip())
+        if not match:
+            continue
+        checked = match.group(1).lower() == "x"
+        leading = len(raw) - len(raw.lstrip())
+        text_node.replace_with(raw[:leading] + raw.lstrip()[match.end():])
+
+        checkbox = soup.new_tag("span")
+        checkbox["class"] = "docs-task-checkbox"
+        li.insert(0, checkbox)
+
+        classes = _class_list(li)
+        if "docs-task-list-item" not in classes:
+            classes.append("docs-task-list-item")
+        if checked and "is-checked" not in classes:
+            classes.append("is-checked")
+        li["class"] = classes
+
+        parent = li.parent
+        if parent is not None and parent.name in ("ul", "ol"):
+            parent_classes = _class_list(parent)
+            if "docs-task-list" not in parent_classes:
+                parent_classes.append("docs-task-list")
+            parent["class"] = parent_classes
+    return str(soup)
+
+
 def _sanitize_html(html: str) -> str:
     """Sanitize HTML while preserving documentation structure."""
     soup = BeautifulSoup(html, "html.parser")
@@ -1317,6 +1382,7 @@ def render_markdown_file(
         },
         output_format="html5",
     )
+    html = _convert_markdown_task_lists(html)
     html = _sanitize_html(html)
 
     # Remove the first H1 element to avoid duplicate titles (page title is shown separately)

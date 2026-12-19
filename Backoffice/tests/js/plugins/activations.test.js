@@ -304,3 +304,23 @@ describe('activation labels follow the page language', () => {
             .toBe('[fr] List each activation. Every cross-cutting indicator is then entered for each one.');
     });
 });
+
+describe('answering no clears the breakdown', () => {
+    beforeAll(() => {
+        vi.useFakeTimers();
+        document.body.innerHTML = formHtml().replace('value="yes" checked', 'value="yes"');
+        document.getElementById('store').value = JSON.stringify({
+            names: [{ id: '2', name: 'Floods' }],
+            fields: { 1: { non_activation: { Total_m1_actual: 4 }, activations: { 2: { Total_m1_actual: 6 } } } },
+        });
+        window.eval(SCRIPT);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    it('empties the store so the next save does not keep figures the form no longer shows', () => {
+        expect(JSON.parse(document.getElementById('store').value)).toEqual({ names: [], fields: {} });
+    });
+});

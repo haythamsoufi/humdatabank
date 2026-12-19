@@ -188,6 +188,7 @@
             var kind = String(column.type || 'number').toLowerCase();
             var name = String(column.name || '');
             if (!name) return;
+            if (column.activation_sum === false) return;
             if (kind.indexOf('number') === 0 || kind === 'percentage' || kind === 'currency') names.push(name);
         });
         return names;
@@ -425,7 +426,14 @@
 
     function writeStore(activations) {
         var input = storeInput();
-        if (!input || !gateIsYes()) return;
+        if (!input) return;
+        if (!gateIsYes()) {
+            // The answer is no, so the breakdown no longer applies. Clear it here, or the
+            // next save keeps figures the form does not show. The server clears it too.
+            var empty = '{"names":[],"fields":{}}';
+            if (input.value && input.value !== empty) input.value = empty;
+            return;
+        }
         var previous = readStore();
         var fields = {};
         document.querySelectorAll('[data-entry-style="activation_split"], [data-entry-style="activation_split_repeat"]').forEach(function (block) {
@@ -542,7 +550,10 @@
     }
 
     function commit(state) {
-        if (!state.active) return;
+        if (!state.active) {
+            writeStore([]);
+            return;
+        }
         writeStore(state.activations);
         markSums();
     }

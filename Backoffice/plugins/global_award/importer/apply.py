@@ -15,6 +15,8 @@ from app.models import (
     FormTemplate,
     FormTemplateVersion,
     IndicatorBank,
+    LookupList,
+    LookupListRow,
     NationalSociety,
     Project,
 )
@@ -41,6 +43,9 @@ from plugins.global_award.activations import (
 )
 from plugins.global_award.constants import (
     FUND,
+    NFI_LOOKUP_DISPLAY_COLUMN,
+    NFI_LOOKUP_LIST_NAME,
+    NFI_LOOKUP_SEED_ROWS,
     PLUGIN_ID,
     PORTFOLIO,
     PROJECT_REFERENCE_PREFIX,
@@ -48,6 +53,7 @@ from plugins.global_award.constants import (
     is_analysis_level,
 )
 from plugins.global_award.entry_forms import (
+    KIND_ITEM_TYPE,
     SharedOpening,
     build_entry,
     condition_for_rule,
@@ -234,6 +240,7 @@ def _apply(parsed: ParsedLogframe) -> Dict[str, Any]:
     }
     sections = _upsert_sections(template, version, parsed, changes)
     pillar3 = _upsert_pillar3(template, version, parsed, sections, changes)
+    nfi_list_id = _ensure_nfi_lookup_list()
     linked, questions = _upsert_items(
         template,
         version,
@@ -244,6 +251,7 @@ def _apply(parsed: ParsedLogframe) -> Dict[str, Any]:
         changes,
         section_names_before,
         gates=pillar3,
+        nfi_list_id=nfi_list_id,
     )
     _bind_pillar3(parsed, sections, pillar3)
     _upsert_activations(template, version, parsed, sections, changes)
@@ -310,6 +318,37 @@ def _owner_id() -> Optional[int]:
 def _status_value(version: FormTemplateVersion) -> str:
     status = version.status
     return str(getattr(status, "value", status) or "")
+
+
+def _ensure_nfi_lookup_list() -> str:
+    """Lookup list of common NFI names. The form also lets the National Society type another name."""
+    row = LookupList.query.filter_by(name=NFI_LOOKUP_LIST_NAME).first()
+    if row is None:
+        row = LookupList(
+            name=NFI_LOOKUP_LIST_NAME,
+            description="Item types suggested for Global Award indicator CC-SHL-01.",
+            columns_config=[{"name": NFI_LOOKUP_DISPLAY_COLUMN, "type": "string"}],
+        )
+        db.session.add(row)
+        db.session.flush()
+    existing = {
+        str((item.data or {}).get(NFI_LOOKUP_DISPLAY_COLUMN) or "").strip()
+        for item in row.rows.all()
+    }
+    next_order = (row.rows.count() or 0)
+    for name in NFI_LOOKUP_SEED_ROWS:
+        if name in existing:
+            continue
+        db.session.add(
+            LookupListRow(
+                lookup_list_id=row.id,
+                data={NFI_LOOKUP_DISPLAY_COLUMN: name},
+                order=next_order,
+            )
+        )
+        next_order += 1
+    db.session.flush()
+    return str(row.id)
 
 
 def _ensure_template() -> tuple[FormTemplate, FormTemplateVersion]:
@@ -454,7 +493,13 @@ def _plan_questions(indicator: LogframeIndicator) -> List[dict]:
     keeps the indicator's key; ``indicator_value`` is true when its answer is the indicator's
     result (it is false when the result is calculated from several questions).
     """
-    questions = indicator.effective_questions()
+    questions = list(indicator.effective_questions())
+    # Cost per item sits on the same item-type table as the quantity, so the second
+    # CC-SHL-01 question is not asked again.
+    if (indicator.display_code or "").strip().upper() == "CC-SHL-01" and questions:
+        first = questions[0]
+        if "item type" in (first.disaggregation or "").casefold():
+            questions = [question for question in questions if question.number != 2]
     value_question = indicator_value_question(indicator, questions)
     representative = value_question if value_question is not None else questions[0]
     return [
@@ -692,6 +737,7 @@ def _upsert_items(
     changes: _Changes,
     section_names_before: Dict[int, str],
     gates: Optional[Dict[str, FormItem]] = None,
+    nfi_list_id: Optional[str] = None,
 ):
     from app.models.item_types import bank_link_compatible, canonical_field_type
 
@@ -768,6 +814,11 @@ def _upsert_items(
             iso3 = opening.iso3 if shared else own_iso3
             order += 1
             entry = build_entry(indicator, question)
+            if entry is not None and entry.get("kind") == KIND_ITEM_TYPE and nfi_list_id:
+                config_matrix = dict(entry["matrix_config"])
+                config_matrix["lookup_list_id"] = nfi_list_id
+                config_matrix["list_display_column"] = NFI_LOOKUP_DISPLAY_COLUMN
+                entry = dict(entry, matrix_config=config_matrix)
             fallback_type = question_type_for(question.unit or indicator.unit, question.text)
             question_type = question_item_type(question, fallback_type)
             # The bank row describes the indicator, so only the question that answers it links.
@@ -860,11 +911,21 @@ def _upsert_items(
                 item.type = None
                 # Only data fields carry a unit of their own; it is in the definition.
                 item.unit = None
+                matrix = entry.get("matrix_config") or {}
+                if matrix.get("row_mode") == "list_library" and matrix.get("lookup_list_id"):
+                    item.lookup_list_id = str(matrix["lookup_list_id"])
+                    item.list_display_column = matrix.get("list_display_column") or NFI_LOOKUP_DISPLAY_COLUMN
+                else:
+                    item.lookup_list_id = None
+                    item.list_display_column = None
+                    item.list_filters_json = None
             else:
                 item.item_type = canonical_field_type(question_type, fallback="text")
                 item.type = question_type
                 unit = question.unit if question.unit and question.unit.casefold() != "not applicable" else ""
                 item.unit = (unit or indicator.unit or "")[:50] or None
+                item.lookup_list_id = None
+                item.list_display_column = None
             item.options_json = None
             if item_bank is not None:
                 item.indicator_bank_id = item_bank.id
@@ -1199,6 +1260,8 @@ def _upsert_activations(template, version, parsed: ParsedLogframe, sections: Dic
         **_BASE_CONFIG,
         "is_required": False,
         "exclude_from_completion_rate": True,
+        # Working state the activation script reads and writes. Not an answer to show.
+        "internal": True,
         "entry_style": STYLE_STORE,
         "marc": {"key": STORE_KEY, "section": "cross-cutting", "code": ""},
     }

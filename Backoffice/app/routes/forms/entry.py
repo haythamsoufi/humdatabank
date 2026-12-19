@@ -851,6 +851,9 @@ def handle_assignment_form(aes_id):
                         redirect_url = url_for("assignments.view_assignment", aes_id=assignment_entity_status.id)
                         return redirect(redirect_url)
 
+                if plugin_manager is not None:
+                    plugin_manager.after_entry_save(assignment_entity_status, request.form)
+
                 field_changes_tracker = submission_result['field_changes']
 
                 def parse_field_value(value, data_not_available=None, not_applicable=None):

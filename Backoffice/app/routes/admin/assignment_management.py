@@ -19,7 +19,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from app.models import (
     FormTemplate, AssignedForm, Country, User, AssignmentEntityStatus,
-    AssignmentEntityStatusNote,
+    AssignmentEntityStatusNote, ScheduledAssignmentCreate,
     PublicSubmission, PublicSubmissionStatus,
     SubmittedDocument, NSBranch, NSSubBranch, NSLocalUnit, SecretariatDivision, SecretariatDepartment
 )
@@ -255,7 +255,7 @@ def _posted_allowed_role_ids() -> list:
     return [int(v) for v in request.form.getlist("allowed_role_ids") if str(v).strip().isdigit()]
 
 
-def _assignment_access_context(assignment=None) -> dict:
+def _assignment_access_context(assignment=None, selected_role_ids=None) -> dict:
     """Access-group picker data for manage_assignment.html.
 
     Only Access Groups (``RbacRole.kind == 'group'``, e.g. Finance, HR) are
@@ -267,6 +267,8 @@ def _assignment_access_context(assignment=None) -> dict:
 
     if request.method == "POST" and request.form.get("allowed_roles_submitted"):
         selected = set(_posted_allowed_role_ids())
+    elif selected_role_ids is not None:
+        selected = {int(role_id) for role_id in selected_role_ids if role_id is not None}
     else:
         selected = {int(r.id) for r in assignment.allowed_roles} if assignment is not None else set()
 
@@ -288,14 +290,14 @@ def _apply_assignment_access_from_form(assignment) -> bool:
     return set_assignment_allowed_roles(assignment, _posted_allowed_role_ids())
 
 
-def _manage_assignment_permission_context(*, is_create=False, assignment=None):
+def _manage_assignment_permission_context(*, is_create=False, assignment=None, selected_role_ids=None):
     """UI flags for manage_assignment.html. Create flow keeps full details/entity add."""
     if is_create:
         return {
             "can_edit_assignment_details": True,
             "can_manage_assignment_entities": True,
             "can_update_assignment_entity_status": False,
-            **_assignment_access_context(),
+            **_assignment_access_context(selected_role_ids=selected_role_ids),
         }
     return {
         "can_edit_assignment_details": _can_edit_assignment_details(),
@@ -673,6 +675,48 @@ def _queue_assignment_notification_job(aes_ids, notify_admins, source):
     return job_id
 
 
+def _start_assignment_notification_job_after_commit(job_id):
+    if not job_id:
+        return
+    from app.services.notification.assignment_notification_jobs import (
+        start_assignment_notification_job,
+    )
+
+    register_post_commit(start_assignment_notification_job, job_id)
+
+
+def _create_assignment_page_kwargs(
+    form,
+    *,
+    copy_source_groups,
+    enabled_entity_groups,
+    scheduled_create=None,
+    scheduled_prefill=None,
+):
+    selected_role_ids = None
+    if scheduled_prefill:
+        selected_role_ids = scheduled_prefill.get("allowed_role_ids") or []
+    title = "Create New Assignment"
+    if scheduled_create is not None:
+        title = "Edit Scheduled Assignment"
+    return dict(
+        form=form,
+        assignment=None,
+        assignment_entity_display={},
+        title=title,
+        get_localized_country_name=get_localized_country_name,
+        enabled_entity_types=enabled_entity_groups,
+        copy_source_groups=copy_source_groups,
+        submission_review_recipient_users=_submission_review_recipient_users_for_template(form),
+        scheduled_create=scheduled_create,
+        scheduled_prefill=scheduled_prefill,
+        **_manage_assignment_permission_context(
+            is_create=True, selected_role_ids=selected_role_ids
+        ),
+        **_manage_assignment_country_context(),
+    )
+
+
 # Define the form for editing overall assignment details
 class EditAssignmentDetailsForm(AssignmentSharedSettingsMixin, FlaskForm):
     template_id = SelectField("Form Template", coerce=int, validators=[DataRequired()])
@@ -839,10 +883,18 @@ def manage_assignments():
 
     from app.routes.admin.project_assignments import project_grid_rows
     from app.services.projects.access import can_manage_projects
+    from app.services.assignments.scheduled_create import list_visible_scheduled_creates
+    from app.utils.common.datetime_helpers import format_in_org_timezone
+
+    can_create_assignment = _has_assignment_perm("admin.assignments.create")
+    scheduled_creates = list_visible_scheduled_creates() if can_create_assignment else []
+    for row in scheduled_creates:
+        row.scheduled_for_display = format_in_org_timezone(row.scheduled_for)
 
     return render_template("admin/assignments/assignments.html",
                          assignments=assignments,
                          assignments_pagination=assignments_pagination,
+                         scheduled_creates=scheduled_creates,
                          project_rows=project_grid_rows(current_user),
                          can_manage_projects=can_manage_projects(current_user),
                          title="Assignments")
@@ -971,42 +1023,122 @@ def assignments_gantt():
                          total_unique_countries=total_unique_countries,
                          title="Assignments Timeline")
 
+def _flash_created_assignment(result):
+    new_assignment = result.assignment
+    if result.missing_data_owner:
+        flash(_("No data owner was set for this assignment. Consider assigning one for governance accountability."), "warning")
+    created_aes_list = result.created_aes_list
+    if created_aes_list:
+        if result.send_notifications:
+            if result.notification_job_id:
+                current_app.logger.info(
+                    "Creating assignment: queued notification job %s for %s entities",
+                    result.notification_job_id,
+                    len(created_aes_list),
+                )
+            elif result.notification_queue_failed:
+                flash(
+                    "The assignment was created, but its notifications could not be queued. "
+                    "No notifications were sent.",
+                    "warning",
+                )
+        else:
+            current_app.logger.info(
+                "Creating assignment: notifications skipped (send_notifications=False)"
+            )
+        total_entities = len(created_aes_list)
+        entity_parts = [
+            f"{count} {entity_type.replace('_', ' ')}"
+            for entity_type, count in result.entity_counts.items()
+        ]
+        success_msg = (
+            f"Assignment '{new_assignment.period_name}' created successfully with "
+            f"{total_entities} entities ({', '.join(entity_parts)})."
+        )
+        if new_assignment.has_public_url():
+            public_status = "active" if new_assignment.is_public_active else "inactive"
+            success_msg += f" Public URL generated and is {public_status}."
+        if result.send_notifications:
+            if result.notification_job_id:
+                success_msg += (
+                    " Notifications are being sent in the background; follow progress and "
+                    "any failures in Communication Center > Background jobs."
+                )
+        else:
+            success_msg += " No notifications were sent."
+        flash(success_msg, "success")
+    else:
+        success_msg = (
+            f"Assignment '{new_assignment.period_name}' created successfully. No entities assigned yet."
+        )
+        if new_assignment.has_public_url():
+            public_status = "active" if new_assignment.is_public_active else "inactive"
+            success_msg += f" Public URL generated and is {public_status}."
+        flash(success_msg, "success")
+
+
+def _redirect_after_assignment_create(assignment):
+    if not user_can_access_assigned_form(current_user, assignment.id):
+        flash(
+            _("This assignment is restricted to roles you do not hold, so it is hidden from your lists."),
+            "info",
+        )
+        return redirect(url_for("assignment_management.manage_assignments"))
+    return redirect(url_for("assignment_management.edit_assignment", assignment_id=assignment.id))
+
+
+def _posted_schedule_datetime(form):
+    from app.services.assignments.scheduled_create import parse_org_datetime_local
+
+    raw = (getattr(form, "scheduled_for", None) and form.scheduled_for.data) or request.form.get("scheduled_for")
+    return parse_org_datetime_local(raw), (str(raw).strip() if raw else "")
+
+
 @bp.route("/assignments/new", methods=["GET", "POST"])
 @permission_required('admin.assignments.create')
 def new_assignment():
+    from app.services.assignments.create_service import (
+        CampaignAssignmentCreateError,
+        create_campaign_assignment,
+    )
+    from app.services.assignments.scheduled_create import (
+        ScheduledAssignmentCreateError,
+        find_open_scheduled_create,
+        payload_from_create_form,
+        schedule_campaign_assignment_create,
+    )
+    from app.utils.common.datetime_helpers import format_in_org_timezone
+
     form = AssignedFormForm()
     enabled_entity_groups = get_enabled_entity_groups()
     copy_source_groups = _copy_source_assignment_groups()
+    page_kwargs = _create_assignment_page_kwargs(
+        form,
+        copy_source_groups=copy_source_groups,
+        enabled_entity_groups=enabled_entity_groups,
+    )
 
     if form.validate_on_submit():
         try:
-            # Server-side guard: ensure selected template has a published version
             selected_template = FormTemplate.query.get(form.template_id.data)
             if not selected_template or not selected_template.published_version_id:
                 flash("Cannot create assignment: selected template has no published version.", "warning")
-                return render_template("admin/assignments/manage_assignment.html",
-                                     form=form,
-                                     assignment=None,
-                                     assignment_entity_display={},
-                                     title="Create New Assignment",
-                                     get_localized_country_name=get_localized_country_name,
-                                     enabled_entity_types=enabled_entity_groups,
-                                     copy_source_groups=copy_source_groups,
-                                     submission_review_recipient_users=_submission_review_recipient_users_for_template(form),
-                                     **_manage_assignment_permission_context(is_create=True),
-                                     **_manage_assignment_country_context())
+                return render_template("admin/assignments/manage_assignment.html", **page_kwargs)
 
-            # Duplicate guard: never auto-reactivate. Require explicit confirmation to create a duplicate.
             period_name = (form.period_name.data or '').strip()
-            form.period_name.data = period_name  # normalize server-side
+            form.period_name.data = period_name
+            payload = payload_from_create_form(
+                form,
+                custom_name_translations=_parse_custom_name_translations_from_form(),
+            )
+            scheduled_for_utc, scheduled_raw = _posted_schedule_datetime(form)
+            confirm_duplicate = bool(payload.get("confirm_duplicate"))
+
             existing = AssignedForm.query.filter_by(
                 template_id=form.template_id.data,
                 period_name=period_name
             ).first() if period_name else None
-            confirm_duplicate = (request.form.get("confirm_duplicate") == "1")
             if existing and not confirm_duplicate:
-                # JS on the create page should preflight this and ask for confirmation without losing selections.
-                # This is a server-side safety net for non-JS/direct POSTs.
                 flash(
                     _("An assignment already exists for this template and period (ID %(id)s). Confirm to create a duplicate, or edit/reactivate the existing one instead.",
                       id=existing.id),
@@ -1014,197 +1146,191 @@ def new_assignment():
                 )
                 return redirect(url_for("assignment_management.new_assignment"))
 
-            custom_name_value = (form.custom_name.data or '').strip() or None
-
-            new_assignment = AssignedForm(
-                template_id=form.template_id.data,
-                period_name=period_name,
-                custom_name=custom_name_value,
-                custom_name_translations=_parse_custom_name_translations_from_form(),
-                expiry_date=form.expiry_date.data if form.expiry_date.data else None,
-                data_owner_id=form.data_owner_id.data or None,
-                requires_delegation_review=bool(form.requires_delegation_review.data),
-                enable_page_submission=bool(form.enable_page_submission.data),
-                enable_offline_download=bool(form.enable_offline_download.data),
-                enable_export_excel=bool(form.enable_export_excel.data),
-                enable_import_excel=bool(form.enable_import_excel.data),
-                enable_export_pdf=bool(form.enable_export_pdf.data),
-                email_attach_pdf=bool(form.email_attach_pdf.data),
-                email_attach_excel=bool(form.email_attach_excel.data),
-                activated_by_user_id=current_user.id,
-            )
-            _apply_submission_review_recipient_from_form(new_assignment, form)
-            sync_assignment_custom_excel_flags(new_assignment)
-            ensure_reporting_period_for_label(period_name)
-            sync_assigned_form_reporting_period(new_assignment)
-
-            # Warn if active and no data owner (soft enforcement)
-            if not new_assignment.data_owner_id:
-                flash(_("No data owner was set for this assignment. Consider assigning one for governance accountability."), "warning")
-
-            # Handle public URL generation if requested
-            if form.generate_public_url.data:
-                new_assignment.generate_public_url()
-                new_assignment.is_public_active = form.public_url_active.data
-
-            db.session.add(new_assignment)
-            db.session.flush()
-            _apply_assignment_access_from_form(new_assignment)
-
-            # Collect all entities to add to the assignment
-            created_aes_list = []
-            entity_counts = defaultdict(int)
-
-            # Process countries from form.countries.data
-            selected_country_ids = form.countries.data
-            if selected_country_ids:
-                valid_country_ids = {
-                    c.id for c in Country.query.filter(Country.id.in_(selected_country_ids)).all()
-                }
-                for country_id in selected_country_ids:
-                    if country_id in valid_country_ids:
-                        aes = AssignmentEntityStatus(
-                            assigned_form_id=new_assignment.id,
-                            entity_type=EntityType.country.value,
-                            entity_id=country_id,
-                            status='pending',
-                            due_date=form.due_date.data if form.due_date.data else None
-                        )
-                        db.session.add(aes)
-                        created_aes_list.append(aes)
-                        entity_counts[EntityType.country.value] += 1
-
-            # Process other entity types from entity_permissions (format: "entity_type:entity_id")
-            entity_permissions = request.form.getlist('entity_permissions')
-            current_app.logger.info(f"Creating assignment: Received {len(entity_permissions)} entity_permissions: {entity_permissions}")
-            if entity_permissions:
-                for entity_permission in entity_permissions:
-                    try:
-                        entity_type_str, entity_id_str = entity_permission.split(':', 1)
-                        entity_id = int(entity_id_str)
-
-                        # Validate entity type
-                        try:
-                            entity_type = EntityType(entity_type_str)
-                        except ValueError:
-                            current_app.logger.warning(f"Invalid entity type in entity_permissions: {entity_type_str}")
-                            continue
-
-                        # Skip countries as they're already processed above
-                        if entity_type == EntityType.country:
-                            continue
-
-                        # Validate entity exists
-                        entity = EntityService.get_entity(entity_type.value, entity_id)
-                        if not entity:
-                            current_app.logger.warning(f"Entity not found: {entity_type.value}:{entity_id}")
-                            continue
-
-                        # Check if already added (shouldn't happen, but safety check)
-                        existing = AssignmentEntityStatus.query.filter_by(
-                            assigned_form_id=new_assignment.id,
-                            entity_type=entity_type.value,
-                            entity_id=entity_id
-                        ).first()
-                        if existing:
-                            continue
-
-                        # Create AssignmentEntityStatus
-                        aes = AssignmentEntityStatus(
-                            assigned_form_id=new_assignment.id,
-                            entity_type=entity_type.value,
-                            entity_id=entity_id,
-                            status='pending',
-                            due_date=form.due_date.data if form.due_date.data else None
-                        )
-                        db.session.add(aes)
-                        created_aes_list.append(aes)
-                        entity_counts[entity_type.value] += 1
-                    except (ValueError, AttributeError) as e:
-                        current_app.logger.warning(f"Error processing entity_permission '{entity_permission}': {e}", exc_info=True)
-                        continue
-
-            # Commit all entities
-            current_app.logger.info(f"Creating assignment: Total entities to create: {len(created_aes_list)} (countries: {entity_counts.get(EntityType.country.value, 0)}, others: {sum(v for k, v in entity_counts.items() if k != EntityType.country.value)})")
-            if created_aes_list:
-                db.session.flush()
-
-                # Send notifications to focal points only if requested. Dispatched
-                # asynchronously (after commit) so a large country set can't hold this
-                # request open — see docs/runbooks/incidents/2026-08-12-prod-assignment-create-gateway-timeout.md.
-                send_notifications = getattr(form.send_notifications, 'data', False)
-                notify_admins = getattr(form.notify_admins, 'data', False) if send_notifications else False
-                notification_job_id = None
-                if send_notifications:
-                    aes_ids_for_notify = [aes.id for aes in created_aes_list]
-                    notification_job_id = _queue_assignment_notification_job(
-                        aes_ids_for_notify, notify_admins, "create"
-                    )
-                    if notification_job_id:
-                        current_app.logger.info(
-                            f"Creating assignment: queued notification job {notification_job_id} for "
-                            f"{len(aes_ids_for_notify)} entities"
-                        )
-                    else:
-                        flash(
-                            "The assignment was created, but its notifications could not be queued. "
-                            "No notifications were sent.",
-                            "warning",
-                        )
-                else:
-                    current_app.logger.info(
-                        "Creating assignment: notifications skipped (send_notifications=False)"
-                    )
-
-                # Create success message with entity counts
-                total_entities = len(created_aes_list)
-                entity_parts = []
-                for entity_type, count in entity_counts.items():
-                    entity_parts.append(f"{count} {entity_type.replace('_', ' ')}")
-
-                success_msg = f"Assignment '{new_assignment.period_name}' created successfully with {total_entities} entities ({', '.join(entity_parts)})."
-                if new_assignment.has_public_url():
-                    public_status = "active" if new_assignment.is_public_active else "inactive"
-                    success_msg += f" Public URL generated and is {public_status}."
-                if send_notifications:
-                    if notification_job_id:
-                        success_msg += (
-                            " Notifications are being sent in the background; follow progress and "
-                            "any failures in Communication Center > Background jobs."
-                        )
-                else:
-                    success_msg += " No notifications were sent."
-                flash(success_msg, "success")
-            else:
-                success_msg = f"Assignment '{new_assignment.period_name}' created successfully. No entities assigned yet."
-                if new_assignment.has_public_url():
-                    public_status = "active" if new_assignment.is_public_active else "inactive"
-                    success_msg += f" Public URL generated and is {public_status}."
-                flash(success_msg, "success")
-
-            if not user_can_access_assigned_form(current_user, new_assignment.id):
+            pending_schedule = find_open_scheduled_create(form.template_id.data, period_name)
+            if pending_schedule and not confirm_duplicate:
                 flash(
-                    _("This assignment is restricted to roles you do not hold, so it is hidden from your lists."),
-                    "info",
+                    _("A scheduled assignment already exists for this template and period. Confirm to continue, or edit the existing schedule instead."),
+                    "warning",
+                )
+                return redirect(url_for("assignment_management.new_assignment"))
+
+            if scheduled_raw:
+                if scheduled_for_utc is None:
+                    flash(_("Enter a valid schedule date and time."), "warning")
+                    return render_template("admin/assignments/manage_assignment.html", **page_kwargs)
+                row = schedule_campaign_assignment_create(
+                    payload,
+                    scheduled_for_utc,
+                    actor_user_id=current_user.id,
+                )
+                flash(
+                    _(
+                        "Assignment '%(period)s' is scheduled to be created at %(when)s.",
+                        period=row.period_name,
+                        when=format_in_org_timezone(row.scheduled_for),
+                    ),
+                    "success",
                 )
                 return redirect(url_for("assignment_management.manage_assignments"))
-            return redirect(url_for("assignment_management.edit_assignment", assignment_id=new_assignment.id))
+
+            if not _can_manage_assignment_access():
+                payload["allowed_roles_submitted"] = False
+            result = create_campaign_assignment(
+                payload,
+                actor_user_id=current_user.id,
+                notification_source="create",
+                apply_access=_can_manage_assignment_access(),
+            )
+            _start_assignment_notification_job_after_commit(result.notification_job_id)
+            _flash_created_assignment(result)
+            return _redirect_after_assignment_create(result.assignment)
+        except (CampaignAssignmentCreateError, ScheduledAssignmentCreateError) as exc:
+            request_transaction_rollback()
+            flash(exc.message, "warning")
+            return redirect(url_for("assignment_management.new_assignment"))
         except Exception as e:
             request_transaction_rollback()
             flash("Error creating assignment.", "danger")
             current_app.logger.error(f"Error creating assignment: {e}", exc_info=True)
 
-    return render_template("admin/assignments/manage_assignment.html",
-                         form=form,
-                         assignment=None,
-                         assignment_entity_display={},
-                         title="Create New Assignment",
-                         get_localized_country_name=get_localized_country_name,
-                         enabled_entity_types=enabled_entity_groups,
-                         copy_source_groups=copy_source_groups,
-                         submission_review_recipient_users=_submission_review_recipient_users_for_template(form),
-                         **_manage_assignment_permission_context(is_create=True),
-                         **_manage_assignment_country_context())
+    return render_template("admin/assignments/manage_assignment.html", **page_kwargs)
+
+
+def _scheduled_create_or_404(schedule_id):
+    row = ScheduledAssignmentCreate.query.get(schedule_id)
+    if not row:
+        abort(404)
+    return row
+
+
+@bp.route("/assignments/scheduled/<int:schedule_id>", methods=["GET", "POST"])
+@permission_required('admin.assignments.create')
+def edit_scheduled_assignment_create(schedule_id):
+    from app.services.assignments.scheduled_create import (
+        ScheduledAssignmentCreateError,
+        payload_from_create_form,
+        scheduled_create_prefill,
+        update_scheduled_assignment_create,
+    )
+    from app.utils.common.datetime_helpers import format_in_org_timezone
+
+    row = _scheduled_create_or_404(schedule_id)
+    if not row.is_editable:
+        flash(_("This scheduled assignment can no longer be edited."), "warning")
+        return redirect(url_for("assignment_management.manage_assignments"))
+
+    form = AssignedFormForm()
+    enabled_entity_groups = get_enabled_entity_groups()
+    copy_source_groups = _copy_source_assignment_groups()
+    prefill = scheduled_create_prefill(row)
+    if request.method == "GET":
+        form.scheduled_for.data = prefill.get("scheduled_for_local") or ""
+        form.period_name.data = prefill.get("period_name") or ""
+        form.custom_name.data = prefill.get("custom_name") or ""
+        form.template_id.data = prefill.get("template_id")
+    page_kwargs = _create_assignment_page_kwargs(
+        form,
+        copy_source_groups=copy_source_groups,
+        enabled_entity_groups=enabled_entity_groups,
+        scheduled_create=row,
+        scheduled_prefill=prefill,
+    )
+
+    if form.validate_on_submit():
+        try:
+            payload = payload_from_create_form(
+                form,
+                custom_name_translations=_parse_custom_name_translations_from_form(),
+            )
+            scheduled_for_utc, scheduled_raw = _posted_schedule_datetime(form)
+            if not scheduled_raw or scheduled_for_utc is None:
+                flash(_("Enter a valid schedule date and time."), "warning")
+                return render_template("admin/assignments/manage_assignment.html", **page_kwargs)
+            update_scheduled_assignment_create(row, payload, scheduled_for_utc)
+            flash(
+                _(
+                    "Scheduled assignment '%(period)s' updated. It will be created at %(when)s.",
+                    period=row.period_name,
+                    when=format_in_org_timezone(row.scheduled_for),
+                ),
+                "success",
+            )
+            return redirect(url_for("assignment_management.manage_assignments"))
+        except ScheduledAssignmentCreateError as exc:
+            request_transaction_rollback()
+            flash(exc.message, "warning")
+            return redirect(url_for("assignment_management.edit_scheduled_assignment_create", schedule_id=row.id))
+        except Exception as e:
+            request_transaction_rollback()
+            flash(_("Error updating the scheduled assignment."), "danger")
+            current_app.logger.error("Error updating scheduled assignment %s: %s", row.id, e, exc_info=True)
+
+    return render_template("admin/assignments/manage_assignment.html", **page_kwargs)
+
+
+@bp.route("/assignments/scheduled/<int:schedule_id>/cancel", methods=["POST"])
+@permission_required('admin.assignments.create')
+def cancel_scheduled_assignment_create_route(schedule_id):
+    from app.services.assignments.scheduled_create import (
+        ScheduledAssignmentCreateError,
+        cancel_scheduled_assignment_create,
+    )
+
+    row = _scheduled_create_or_404(schedule_id)
+    try:
+        cancel_scheduled_assignment_create(row)
+        flash(_("Scheduled assignment create cancelled."), "success")
+    except ScheduledAssignmentCreateError as exc:
+        flash(exc.message, "warning")
+    except Exception as e:
+        request_transaction_rollback()
+        flash(_("Error cancelling the scheduled assignment."), "danger")
+        current_app.logger.error("Error cancelling scheduled assignment %s: %s", schedule_id, e, exc_info=True)
+    return redirect(url_for("assignment_management.manage_assignments"))
+
+
+@bp.route("/assignments/scheduled/<int:schedule_id>/create-now", methods=["POST"])
+@permission_required('admin.assignments.create')
+def create_scheduled_assignment_now_route(schedule_id):
+    from app.models.assignments import SCHEDULED_ASSIGNMENT_CREATE_FAILED
+    from app.services.assignments.create_service import CampaignAssignmentCreateError
+    from app.services.assignments.scheduled_create import (
+        ScheduledAssignmentCreateError,
+        create_scheduled_assignment_now,
+    )
+    from app.utils.common.datetime_helpers import naive_utc, utcnow
+
+    row = _scheduled_create_or_404(schedule_id)
+    try:
+        create_scheduled_assignment_now(row, actor_user_id=current_user.id)
+        result = getattr(row, "_create_result", None)
+        if result is not None:
+            _flash_created_assignment(result)
+            return _redirect_after_assignment_create(result.assignment)
+        flash(_("Assignment created from the schedule."), "success")
+        return redirect(url_for("assignment_management.manage_assignments"))
+    except (ScheduledAssignmentCreateError, CampaignAssignmentCreateError) as exc:
+        # Roll back the partial assignment write, then persist the failed
+        # schedule. request_transaction_rollback() would skip the request commit.
+        db.session.rollback()
+        failed = ScheduledAssignmentCreate.query.get(schedule_id)
+        if failed:
+            failed.status = SCHEDULED_ASSIGNMENT_CREATE_FAILED
+            failed.last_error = str(exc.message)[:600]
+            failed.updated_at = naive_utc(utcnow())
+        flash(exc.message, "warning")
+        return redirect(url_for("assignment_management.manage_assignments"))
+    except Exception as e:
+        db.session.rollback()
+        failed = ScheduledAssignmentCreate.query.get(schedule_id)
+        if failed:
+            failed.status = SCHEDULED_ASSIGNMENT_CREATE_FAILED
+            failed.last_error = str(e)[:600]
+            failed.updated_at = naive_utc(utcnow())
+        flash(_("Error creating the scheduled assignment."), "danger")
+        current_app.logger.error("Error creating scheduled assignment %s: %s", schedule_id, e, exc_info=True)
+        return redirect(url_for("assignment_management.manage_assignments"))
+
 
 
 @bp.route("/assignments/<int:assignment_id>/copy-config", methods=["GET"])
@@ -1228,10 +1354,14 @@ def check_assignment_duplicate():
     """Duplicate checker for the create/edit-assignment UI (live warning and submit preflight).
 
     ``exclude_assignment_id`` skips the assignment being edited.
+    ``exclude_schedule_id`` skips the scheduled create being edited.
     """
+    from app.services.assignments.scheduled_create import find_open_scheduled_create
+
     template_id = request.args.get("template_id", type=int)
     period_name = (request.args.get("period_name") or "").strip()
     exclude_assignment_id = request.args.get("exclude_assignment_id", type=int)
+    exclude_schedule_id = request.args.get("exclude_schedule_id", type=int)
 
     if not template_id or not period_name:
         return json_ok(exists=False)
@@ -1241,6 +1371,17 @@ def check_assignment_duplicate():
         query = query.filter(AssignedForm.id != exclude_assignment_id)
     existing = query.first()
     if not existing:
+        pending = find_open_scheduled_create(
+            template_id, period_name, exclude_id=exclude_schedule_id
+        )
+        if pending:
+            return json_ok(exists=True, scheduled=True, assignment={
+                "id": pending.id,
+                "template_id": pending.template_id,
+                "template_name": pending.template.name if pending.template else None,
+                "period_name": pending.period_name,
+                "scheduled": True,
+            })
         return json_ok(exists=False)
 
     if not user_can_access_assigned_form(current_user, existing.id):

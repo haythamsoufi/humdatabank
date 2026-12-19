@@ -63,7 +63,8 @@ from .assignments import (
     AssignmentPageStatus,
     AssignmentEntityStatusNote,
     PublicSubmission,
-    ReportingPeriod
+    ReportingPeriod,
+    ScheduledAssignmentCreate,
 )
 
 from .indicator_bank import (
@@ -279,6 +280,7 @@ __all__ = [
     'AssignmentEntityStatusNote',
     'PublicSubmission',
     'ReportingPeriod',
+    'ScheduledAssignmentCreate',
 
     # Indicator Bank models
     'IndicatorBank',

@@ -142,9 +142,12 @@
     }
 
     function showWarning(assignment) {
-        var tpl = assignment && assignment.id != null
-            ? (cfg.t.templatePeriodTaken || '').replace('{id}', assignment.id)
-            : (cfg.t.templatePeriodTakenRestricted || '');
+        var scheduled = !!(assignment && assignment.scheduled);
+        var tpl = scheduled
+            ? (cfg.t.scheduledPeriodTaken || cfg.t.duplicateScheduledAssignment || '')
+            : (assignment && assignment.id != null
+                ? (cfg.t.templatePeriodTaken || '').replace('{id}', assignment.id)
+                : (cfg.t.templatePeriodTakenRestricted || ''));
         if (messageEl) messageEl.textContent = tpl;
         warningEl.classList.remove('hidden');
         blockedTitle = tpl;
@@ -168,6 +171,9 @@
             '&period_name=' + encodeURIComponent(periodName);
         if (cfg.assignmentId) {
             url += '&exclude_assignment_id=' + encodeURIComponent(cfg.assignmentId);
+        }
+        if (cfg.scheduledCreateId) {
+            url += '&exclude_schedule_id=' + encodeURIComponent(cfg.scheduledCreateId);
         }
         try {
             var resp = await hdFetch(url, {

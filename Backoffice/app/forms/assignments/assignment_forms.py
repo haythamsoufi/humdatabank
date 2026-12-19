@@ -177,6 +177,9 @@ class AssignedFormForm(BaseForm):
     # Duplicate confirmation (used by client/server guard when template+period already exists)
     confirm_duplicate = HiddenField(default="0")
 
+    # Optional Geneva datetime-local; empty means create immediately.
+    scheduled_for = StringField("Schedule create", validators=[Optional()])
+
     submit = SubmitField("Create Assignment")
 
     def __init__(self, *args, **kwargs):

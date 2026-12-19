@@ -387,6 +387,26 @@ def init_scheduler(app, is_reloader):
                         replace_existing=True
                     )
 
+                    def _process_scheduled_assignment_creates():
+                        from app.services.assignments.scheduled_create import (
+                            process_due_scheduled_assignment_creates,
+                        )
+                        processed = process_due_scheduled_assignment_creates()
+                        if processed > 0:
+                            app.logger.info("Created %d scheduled assignment(s)", processed)
+
+                    scheduler.add_job(
+                        func=lambda: _run_scheduled_job(
+                            app,
+                            'process_scheduled_assignment_creates',
+                            _process_scheduled_assignment_creates,
+                        ),
+                        trigger="interval", minutes=1,
+                        id='process_scheduled_assignment_creates',
+                        name='Create due scheduled assignments',
+                        replace_existing=True
+                    )
+
                     def _cleanup_background_jobs():
                         from app.services.platform.background_jobs.cleanup import cleanup_expired_jobs
                         cleanup_expired_jobs()

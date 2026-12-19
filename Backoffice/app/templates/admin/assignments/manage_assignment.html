@@ -4,6 +4,8 @@
 {% from "macros/translation_modal.html" import translation_modal %}
 
 {% set assignment_mode = assignment_mode if assignment_mode is defined else 'campaign' %}
+{% set scheduled_create = scheduled_create if scheduled_create is defined else none %}
+{% set scheduled_prefill = scheduled_prefill if scheduled_prefill is defined else none %}
 {% set can_edit_assignment_details = can_edit_assignment_details if can_edit_assignment_details is defined else (not assignment) %}
 {% set can_manage_assignment_entities = can_manage_assignment_entities if can_manage_assignment_entities is defined else (not assignment) %}
 {% set can_update_assignment_entity_status = can_update_assignment_entity_status if can_update_assignment_entity_status is defined else false %}
@@ -11,6 +13,8 @@
 {% set assignment_page_title = project.reference %}
 {% elif assignment %}
 {% set assignment_page_title = _('Edit Assignment: %(name)s', name=assignment.display_name) %}
+{% elif scheduled_create %}
+{% set assignment_page_title = _('Edit Scheduled Assignment') %}
 {% else %}
 {% set assignment_page_title = _('Create New Assignment') %}
 {% endif %}
@@ -33,6 +37,9 @@
 {% from "components/ag_grid_includes.html" import ag_grid_header_toolbar, ag_grid_body_wrap %}
 
 {% set save_label = form.submit.label.text if form.submit and form.submit.label else _('Save') %}
+{% if scheduled_create %}
+{% set save_label = _('Save schedule') %}
+{% endif %}
 {% set header_actions = namespace(items=[]) %}
 {% if can_edit_assignment_details %}
 {% set __ = header_actions.items.append({
@@ -139,7 +146,7 @@
         </div>
         {% endif %}
         <div id="assignment-details-panel" role="tabpanel" aria-labelledby="assignment-details-tab"{% if show_main_tabs and not details_tab_active %} class="hidden"{% endif %}>
-            <form id="manageAssignmentForm" method="POST" action="{{ url_for('assignment_management.edit_assignment', assignment_id=assignment.id) if assignment else url_for('assignment_management.new_assignment') }}">
+            <form id="manageAssignmentForm" method="POST" action="{{ url_for('assignment_management.edit_assignment', assignment_id=assignment.id) if assignment else (url_for('assignment_management.edit_scheduled_assignment_create', schedule_id=scheduled_create.id) if scheduled_create else url_for('assignment_management.new_assignment')) }}">
         {{ form.csrf_token }}
         {% if not assignment and form.confirm_duplicate is defined %}
             {{ form.confirm_duplicate(class="hidden", id="confirm_duplicate") }}
@@ -420,6 +427,27 @@
                             {{ form.public_url_active.label(class="text-sm text-gray-700") }}
                         </div>
                     </div>
+                </div>
+
+                <div class="border-t border-gray-200"></div>
+
+                {# Schedule create #}
+                <div class="space-y-2">
+                    <label for="scheduled_for" class="block text-sm font-medium text-gray-800">
+                        {{ _('Schedule create') }}
+                        <span class="ml-1 font-normal text-gray-400 text-xs">({{ _('optional') }}, {{ _('Geneva time') }})</span>
+                    </label>
+                    {{ form.scheduled_for(
+                        id="scheduled_for",
+                        type="datetime-local",
+                        class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md"
+                    ) }}
+                    <p class="mt-0.5 text-xs text-gray-500">
+                        {{ _('Leave this empty to create the assignment now. Enter a future Geneva time to store this configuration and create the assignment then, including notifications if they are ticked.') }}
+                    </p>
+                    {% for error in form.scheduled_for.errors %}
+                    <p class="text-sm text-red-600">{{ error }}</p>
+                    {% endfor %}
                 </div>
 
                 <div class="border-t border-gray-200"></div>
@@ -1363,6 +1391,8 @@ window.manageAssignmentConfig = {
         {%- endif -%}
     ],
     isNew: {{ 'true' if not assignment else 'false' }},
+    scheduledCreateId: {{ scheduled_create.id if scheduled_create else 'null' }},
+    scheduledPrefill: {{ (scheduled_prefill or none)|tojson }},
     periodName: {{ (assignment.period_name if assignment and assignment.period_name else none)|tojson }},
     hasPublicUrl: {{ (assignment.has_public_url() if assignment else false)|tojson }},
     assignmentCountryIds: [
@@ -1414,6 +1444,15 @@ window.manageAssignmentConfig = {
         continueBtn: {{ _('Continue')|tojson }},
         confirmNoNotifyTitle: {{ _('Create without notifications?')|tojson }},
         confirmNotifyTitle: {{ _('Send notifications now?')|tojson }},
+        confirmScheduleNoNotifyTitle: {{ _('Schedule without notifications?')|tojson }},
+        confirmScheduleNotifyTitle: {{ _('Schedule and notify when created?')|tojson }},
+        confirmScheduleNoNotifyBtn: {{ _('Schedule without notifying')|tojson }},
+        confirmScheduleNotifyBtn: {{ _('Schedule and notify')|tojson }},
+        scheduleNoNotifyAsk: {{ _('Schedule this assignment without contacting anyone when it is created?')|tojson }},
+        scheduleNotifyBody: {{ _('Emails and in-app notifications will be sent when this assignment is created at the scheduled time.')|tojson }},
+        scheduleAssignment: {{ _('Schedule assignment')|tojson }},
+        duplicateScheduledAssignment: {{ _('A scheduled assignment already exists for this template and period. Continue anyway?')|tojson }},
+        scheduledPeriodTaken: {{ _('A scheduled assignment already exists for this template and period. Edit that schedule or pick a different period.')|tojson }},
         confirmNotifyBlockedTitle: {{ _('Notifications will not be sent')|tojson }},
         confirmNotifyNoneTitle: {{ _('No one will be notified')|tojson }},
         confirmNoNotifyBtn: {{ _('Create without notifying')|tojson }},

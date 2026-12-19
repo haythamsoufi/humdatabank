@@ -72,6 +72,68 @@
 ) }}
 
     {% from "components/ag_grid_includes.html" import ag_grid_container %}
+    {% set scheduled_creates = scheduled_creates if scheduled_creates is defined else [] %}
+    {% if scheduled_creates %}
+    <div class="bg-white shadow-md border border-gray-200 mb-6">
+        <div class="px-4 sm:px-6 py-4 border-b border-gray-200">
+            <h2 class="text-sm font-semibold text-gray-800">{{ _('Scheduled assignment creates') }}</h2>
+            <p class="mt-0.5 text-xs text-gray-500">{{ _('These assignments will be created at the scheduled Geneva time, with the same entities, options, and notifications as an immediate create.') }}</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 text-sm">
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th class="px-4 py-2 text-left font-semibold text-gray-700">{{ _('Template') }}</th>
+                        <th class="px-4 py-2 text-left font-semibold text-gray-700">{{ _('Period') }}</th>
+                        <th class="px-4 py-2 text-left font-semibold text-gray-700">{{ _('Scheduled for') }}</th>
+                        <th class="px-4 py-2 text-left font-semibold text-gray-700">{{ _('Created by') }}</th>
+                        <th class="px-4 py-2 text-left font-semibold text-gray-700">{{ _('Status') }}</th>
+                        <th class="px-4 py-2 text-right font-semibold text-gray-700">{{ _('Actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    {% for row in scheduled_creates %}
+                    <tr>
+                        <td class="px-4 py-3 text-gray-800">{{ row.template.name if row.template else _('Template Missing') }}</td>
+                        <td class="px-4 py-3 text-gray-800">{{ row.period_name }}</td>
+                        <td class="px-4 py-3 text-gray-800 whitespace-nowrap">{{ row.scheduled_for_display }}</td>
+                        <td class="px-4 py-3 text-gray-800">{{ row.created_by_user.name if row.created_by_user else _('Unknown') }}</td>
+                        <td class="px-4 py-3">
+                            {% if row.status == 'failed' %}
+                            <span class="text-red-700 font-medium">{{ _('Failed') }}</span>
+                            {% if row.last_error %}
+                            <p class="mt-1 text-xs text-red-600">{{ row.last_error }}</p>
+                            {% endif %}
+                            {% elif row.status == 'running' %}
+                            <span class="text-blue-700 font-medium">{{ _('Creating') }}</span>
+                            {% else %}
+                            <span class="text-amber-700 font-medium">{{ _('Scheduled') }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            {% if row.status in ['pending', 'failed'] %}
+                            <a href="{{ url_for('assignment_management.edit_scheduled_assignment_create', schedule_id=row.id) }}"
+                               class="text-blue-600 hover:text-blue-900 mr-3">{{ _('Edit') }}</a>
+                            <form action="{{ url_for('assignment_management.create_scheduled_assignment_now_route', schedule_id=row.id) }}"
+                                  method="POST" class="inline-block mr-3">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="text-green-700 hover:text-green-900">{{ _('Create now') }}</button>
+                            </form>
+                            <form action="{{ url_for('assignment_management.cancel_scheduled_assignment_create_route', schedule_id=row.id) }}"
+                                  method="POST" class="inline-block"
+                                  data-confirm="{{ _('Cancel this scheduled assignment create?') }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="text-red-600 hover:text-red-900">{{ _('Cancel') }}</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
     <!-- Main Table Card -->
     <div class="bg-white shadow-md border border-gray-200 relative">
         <div class="p-4 sm:p-6">

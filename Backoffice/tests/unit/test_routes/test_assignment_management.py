@@ -2401,6 +2401,242 @@ class TestUnauthenticatedAccess:
         resp = client.get("/admin/assignments/new")
         assert resp.status_code in (302, 401, 403)
 
+
+def _future_geneva_local(days=2):
+    from datetime import timedelta
+    from app.utils.common.datetime_helpers import now_in_org_timezone
+
+    return (now_in_org_timezone() + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M")
+
+
+class TestScheduledAssignmentCreate:
+    def test_create_form_shows_schedule_field(self, logged_in_client, db_session):
+        resp = logged_in_client.get("/admin/assignments/new")
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+        assert 'name="scheduled_for"' in html
+        assert "Schedule create" in html
+
+    def test_post_with_schedule_does_not_create_assignment(self, logged_in_client, db_session, app):
+        from app.models.assignments import AssignedForm, ScheduledAssignmentCreate
+
+        with app.app_context():
+            template = create_test_template(db_session)
+            country = create_test_country(db_session)
+            template_id = template.id
+            country_id = country.id
+
+        resp = logged_in_client.post(
+            "/admin/assignments/new",
+            data={
+                "template_id": str(template_id),
+                "period_name": "ScheduledPeriod2028",
+                "countries": [str(country_id)],
+                "scheduled_for": _future_geneva_local(),
+                "submit": "1",
+            },
+            follow_redirects=False,
+        )
+        _assert_redirect(resp, "/admin/assignments")
+        with app.app_context():
+            assert AssignedForm.query.filter_by(
+                template_id=template_id, period_name="ScheduledPeriod2028"
+            ).first() is None
+            row = ScheduledAssignmentCreate.query.filter_by(
+                template_id=template_id, period_name="ScheduledPeriod2028"
+            ).one()
+            assert row.status == "pending"
+            assert row.payload["country_ids"] == [country_id]
+
+        list_resp = logged_in_client.get("/admin/assignments")
+        assert list_resp.status_code == 200
+        assert "ScheduledPeriod2028" in list_resp.get_data(as_text=True)
+        assert "Scheduled assignment creates" in list_resp.get_data(as_text=True)
+
+    def test_past_schedule_is_rejected(self, logged_in_client, db_session, app):
+        from app.models.assignments import AssignedForm, ScheduledAssignmentCreate
+
+        with app.app_context():
+            template = create_test_template(db_session)
+            template_id = template.id
+
+        resp = logged_in_client.post(
+            "/admin/assignments/new",
+            data={
+                "template_id": str(template_id),
+                "period_name": "PastSchedulePeriod",
+                "scheduled_for": "2020-01-01T09:00",
+                "submit": "1",
+            },
+            follow_redirects=True,
+        )
+        assert resp.status_code == 200
+        with app.app_context():
+            assert AssignedForm.query.filter_by(period_name="PastSchedulePeriod").first() is None
+            assert ScheduledAssignmentCreate.query.filter_by(period_name="PastSchedulePeriod").first() is None
+
+    def test_duplicate_pending_schedule_requires_confirm(self, logged_in_client, db_session, app):
+        from app.models.assignments import ScheduledAssignmentCreate
+
+        with app.app_context():
+            template = create_test_template(db_session)
+            template_id = template.id
+
+        first = logged_in_client.post(
+            "/admin/assignments/new",
+            data={
+                "template_id": str(template_id),
+                "period_name": "DupSchedulePeriod",
+                "scheduled_for": _future_geneva_local(),
+                "submit": "1",
+            },
+            follow_redirects=False,
+        )
+        _assert_redirect(first)
+        second = logged_in_client.post(
+            "/admin/assignments/new",
+            data={
+                "template_id": str(template_id),
+                "period_name": "DupSchedulePeriod",
+                "scheduled_for": _future_geneva_local(days=3),
+                "submit": "1",
+            },
+            follow_redirects=False,
+        )
+        _assert_redirect(second, "/admin/assignments/new")
+        with app.app_context():
+            assert ScheduledAssignmentCreate.query.filter_by(
+                period_name="DupSchedulePeriod"
+            ).count() == 1
+
+        check = logged_in_client.get(
+            "/admin/assignments/check_duplicate",
+            query_string={"template_id": template_id, "period_name": "DupSchedulePeriod"},
+        )
+        data = _get_json(check)
+        assert data["exists"] is True
+        assert data.get("scheduled") is True
+
+    def test_edit_cancel_and_create_now(self, logged_in_client, db_session, app):
+        from app.models.assignments import AssignedForm, AssignmentEntityStatus, ScheduledAssignmentCreate
+
+        with app.app_context():
+            template = create_test_template(db_session)
+            country = create_test_country(db_session)
+            template_id = template.id
+            country_id = country.id
+
+        logged_in_client.post(
+            "/admin/assignments/new",
+            data={
+                "template_id": str(template_id),
+                "period_name": "EditSchedulePeriod",
+                "countries": [str(country_id)],
+                "scheduled_for": _future_geneva_local(),
+                "submit": "1",
+            },
+        )
+        with app.app_context():
+            row = ScheduledAssignmentCreate.query.filter_by(period_name="EditSchedulePeriod").one()
+            schedule_id = row.id
+
+        edit_get = logged_in_client.get(f"/admin/assignments/scheduled/{schedule_id}")
+        assert edit_get.status_code == 200
+        assert "Edit Scheduled Assignment" in edit_get.get_data(as_text=True)
+
+        edit_post = logged_in_client.post(
+            f"/admin/assignments/scheduled/{schedule_id}",
+            data={
+                "template_id": str(template_id),
+                "period_name": "EditSchedulePeriod",
+                "countries": [str(country_id)],
+                "custom_name": "Updated schedule",
+                "scheduled_for": _future_geneva_local(days=4),
+                "submit": "1",
+            },
+            follow_redirects=False,
+        )
+        _assert_redirect(edit_post, "/admin/assignments")
+        with app.app_context():
+            row = ScheduledAssignmentCreate.query.get(schedule_id)
+            assert row.payload["custom_name"] == "Updated schedule"
+
+        create_now = logged_in_client.post(
+            f"/admin/assignments/scheduled/{schedule_id}/create-now",
+            follow_redirects=False,
+        )
+        _assert_redirect(create_now)
+        with app.app_context():
+            row = ScheduledAssignmentCreate.query.get(schedule_id)
+            assert row.status == "completed"
+            assignment = AssignedForm.query.filter_by(
+                template_id=template_id, period_name="EditSchedulePeriod"
+            ).one()
+            assert assignment.custom_name == "Updated schedule"
+            assert AssignmentEntityStatus.query.filter_by(
+                assigned_form_id=assignment.id, entity_id=country_id
+            ).count() == 1
+
+        logged_in_client.post(
+            "/admin/assignments/new",
+            data={
+                "template_id": str(template_id),
+                "period_name": "CancelSchedulePeriod",
+                "scheduled_for": _future_geneva_local(),
+                "submit": "1",
+            },
+        )
+        with app.app_context():
+            cancel_id = ScheduledAssignmentCreate.query.filter_by(
+                period_name="CancelSchedulePeriod"
+            ).one().id
+        cancel_resp = logged_in_client.post(
+            f"/admin/assignments/scheduled/{cancel_id}/cancel",
+            follow_redirects=False,
+        )
+        _assert_redirect(cancel_resp, "/admin/assignments")
+        with app.app_context():
+            cancelled = ScheduledAssignmentCreate.query.get(cancel_id)
+            assert cancelled.status == "cancelled"
+            assert AssignedForm.query.filter_by(period_name="CancelSchedulePeriod").first() is None
+
+    def test_create_now_marks_failed_when_template_unpublished(self, logged_in_client, db_session, app):
+        from app.models.assignments import AssignedForm, ScheduledAssignmentCreate
+        from app.models.forms import FormTemplate
+
+        with app.app_context():
+            template = create_test_template(db_session)
+            template_id = template.id
+
+        logged_in_client.post(
+            "/admin/assignments/new",
+            data={
+                "template_id": str(template_id),
+                "period_name": "CreateNowFailPeriod",
+                "scheduled_for": _future_geneva_local(),
+                "submit": "1",
+            },
+        )
+        with app.app_context():
+            row = ScheduledAssignmentCreate.query.filter_by(period_name="CreateNowFailPeriod").one()
+            schedule_id = row.id
+            tmpl = FormTemplate.query.get(template_id)
+            tmpl.published_version_id = None
+            db_session.commit()
+
+        resp = logged_in_client.post(
+            f"/admin/assignments/scheduled/{schedule_id}/create-now",
+            follow_redirects=False,
+        )
+        _assert_redirect(resp, "/admin/assignments")
+        with app.app_context():
+            failed = ScheduledAssignmentCreate.query.get(schedule_id)
+            assert failed.status == "failed"
+            assert failed.last_error
+            assert AssignedForm.query.filter_by(period_name="CreateNowFailPeriod").first() is None
+
+
+class TestGanttUnauthenticatedAccess:
     def test_gantt_requires_auth(self, client, db_session):
         resp = client.get("/admin/assignments/gantt")
         assert resp.status_code in (302, 401, 403)

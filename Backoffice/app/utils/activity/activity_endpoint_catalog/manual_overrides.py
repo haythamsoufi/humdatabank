@@ -137,6 +137,18 @@ MANUAL_ACTIVITY_OVERRIDES: dict[tuple[str, str], ActivityEndpointSpec] = {
         description="Created an assignment",
         activity_type="admin_assignments",
     ),
+    ("POST", "assignment_management.edit_scheduled_assignment_create"): ActivityEndpointSpec(
+        description="Updated a scheduled assignment create",
+        activity_type="admin_assignments",
+    ),
+    ("POST", "assignment_management.cancel_scheduled_assignment_create_route"): ActivityEndpointSpec(
+        description="Cancelled a scheduled assignment create",
+        activity_type="admin_assignments",
+    ),
+    ("POST", "assignment_management.create_scheduled_assignment_now_route"): ActivityEndpointSpec(
+        description="Created a scheduled assignment immediately",
+        activity_type="admin_assignments",
+    ),
     ("POST", "assignment_management.edit_assignment"): ActivityEndpointSpec(
         description="Updated an assignment",
         activity_type="admin_assignments",

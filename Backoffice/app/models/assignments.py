@@ -482,6 +482,82 @@ class AssignedForm(db.Model):
         return f'<AssignedForm {template_name} for {country_names} ({self.period_name}){public_status}>'
 
 
+SCHEDULED_ASSIGNMENT_CREATE_PENDING = 'pending'
+SCHEDULED_ASSIGNMENT_CREATE_RUNNING = 'running'
+SCHEDULED_ASSIGNMENT_CREATE_COMPLETED = 'completed'
+SCHEDULED_ASSIGNMENT_CREATE_FAILED = 'failed'
+SCHEDULED_ASSIGNMENT_CREATE_CANCELLED = 'cancelled'
+SCHEDULED_ASSIGNMENT_CREATE_STATUSES = frozenset({
+    SCHEDULED_ASSIGNMENT_CREATE_PENDING,
+    SCHEDULED_ASSIGNMENT_CREATE_RUNNING,
+    SCHEDULED_ASSIGNMENT_CREATE_COMPLETED,
+    SCHEDULED_ASSIGNMENT_CREATE_FAILED,
+    SCHEDULED_ASSIGNMENT_CREATE_CANCELLED,
+})
+SCHEDULED_ASSIGNMENT_CREATE_OPEN_STATUSES = frozenset({
+    SCHEDULED_ASSIGNMENT_CREATE_PENDING,
+    SCHEDULED_ASSIGNMENT_CREATE_RUNNING,
+    SCHEDULED_ASSIGNMENT_CREATE_FAILED,
+})
+SCHEDULED_ASSIGNMENT_CREATE_EDITABLE_STATUSES = frozenset({
+    SCHEDULED_ASSIGNMENT_CREATE_PENDING,
+    SCHEDULED_ASSIGNMENT_CREATE_FAILED,
+})
+
+
+class ScheduledAssignmentCreate(db.Model):
+    """A campaign assignment that will be created at ``scheduled_for``.
+
+    The assignment itself is not written until the scheduled time (or an admin
+    chooses Create now). ``payload`` stores the full create snapshot so the
+    later create can apply entities, access, public URL, and notifications.
+    """
+
+    __tablename__ = 'scheduled_assignment_create'
+
+    id = Column(Integer, primary_key=True)
+    created_by_user_id = Column(Integer, ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
+    scheduled_for = Column(DateTime, nullable=False)
+    status = Column(
+        String(20),
+        nullable=False,
+        default=SCHEDULED_ASSIGNMENT_CREATE_PENDING,
+        server_default=SCHEDULED_ASSIGNMENT_CREATE_PENDING,
+    )
+    payload = Column(JSON, nullable=False)
+    template_id = Column(Integer, ForeignKey('form_template.id', ondelete='SET NULL'), nullable=True)
+    period_name = Column(String(100), nullable=False)
+    created_assignment_id = Column(
+        Integer, ForeignKey('assigned_form.id', ondelete='SET NULL'), nullable=True
+    )
+    last_error = Column(String(600), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+
+    created_by_user = relationship('User', foreign_keys=[created_by_user_id])
+    template = relationship('FormTemplate', foreign_keys=[template_id])
+    created_assignment = relationship('AssignedForm', foreign_keys=[created_assignment_id])
+
+    __table_args__ = (
+        db.Index('ix_scheduled_assignment_create_status_for', 'status', 'scheduled_for'),
+        db.Index('ix_scheduled_assignment_create_template_period', 'template_id', 'period_name'),
+        db.Index('ix_scheduled_assignment_create_created_by', 'created_by_user_id'),
+        db.Index('ix_scheduled_assignment_create_assignment', 'created_assignment_id'),
+    )
+
+    @property
+    def is_editable(self) -> bool:
+        return self.status in SCHEDULED_ASSIGNMENT_CREATE_EDITABLE_STATUSES
+
+    def __repr__(self):
+        return (
+            f'<ScheduledAssignmentCreate {self.id} {self.period_name} '
+            f'{self.status} at {self.scheduled_for}>'
+        )
+
+
 class AssignmentEntityStatus(db.Model):
     """Track assignment status for any organizational entity (polymorphic).
 

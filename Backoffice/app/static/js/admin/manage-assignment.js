@@ -3325,7 +3325,7 @@
         (function initCopyAssignmentConfig() {
             const sourceSelect = document.getElementById('copy-config-source');
             const statusEl = document.getElementById('copy-config-status');
-            if (!sourceSelect || !cfg.isNew || !cfg.urls || !cfg.urls.copyConfig) return;
+            if (!cfg.isNew) return;
 
             const mainForm = document.getElementById('manageAssignmentForm');
             if (!mainForm) return;
@@ -3443,7 +3443,8 @@
                 return count;
             }
 
-            function applyCopiedConfig(config) {
+            function applyCopiedConfig(config, options) {
+                const silent = options && options.silent;
                 const notes = [];
                 const templateSelect = mainForm.querySelector('select[name="template_id"]');
                 const dataOwnerSelect = document.getElementById('data_owner_id_select');
@@ -3514,13 +3515,36 @@
                 );
 
                 const confirmField = document.getElementById('confirm_duplicate');
-                if (confirmField) confirmField.value = '0';
+                if (confirmField && Object.prototype.hasOwnProperty.call(config, 'confirm_duplicate')) {
+                    confirmField.value = config.confirm_duplicate ? '1' : '0';
+                } else if (confirmField && !silent) {
+                    confirmField.value = '0';
+                }
 
+                if (Object.prototype.hasOwnProperty.call(config, 'send_notifications')) {
+                    setNamedCheckbox('send_notifications', config.send_notifications);
+                }
+                if (Object.prototype.hasOwnProperty.call(config, 'notify_admins')) {
+                    setNamedCheckbox('notify_admins', config.notify_admins);
+                }
+
+                if (silent) return;
                 const lead = (cfg.t.copyConfigApplied || 'Copied from {name}.')
                     .replace('{name}', config.label || config.period_name || '');
                 appliedCopy = true;
                 setCopyStatus([lead].concat(notes.filter(Boolean)).join(' '), false);
             }
+
+            window.applyAssignmentCreatePrefill = applyCopiedConfig;
+            if (cfg.scheduledPrefill) {
+                applyCopiedConfig(cfg.scheduledPrefill, { silent: true });
+                const scheduleInput = document.getElementById('scheduled_for');
+                if (scheduleInput && cfg.scheduledPrefill.scheduled_for_local) {
+                    scheduleInput.value = cfg.scheduledPrefill.scheduled_for_local;
+                }
+            }
+
+            if (!sourceSelect || !cfg.urls || !cfg.urls.copyConfig) return;
 
             sourceSelect.addEventListener('change', function () {
                 const seq = ++requestSeq;
@@ -3808,7 +3832,10 @@
                 }
 
                 try {
-                    const url = `${DUPLICATE_CHECK_URL}?template_id=${encodeURIComponent(templateId)}&period_name=${encodeURIComponent(periodName)}`;
+                    let url = `${DUPLICATE_CHECK_URL}?template_id=${encodeURIComponent(templateId)}&period_name=${encodeURIComponent(periodName)}`;
+                    if (cfg.scheduledCreateId) {
+                        url += `&exclude_schedule_id=${encodeURIComponent(cfg.scheduledCreateId)}`;
+                    }
                     const resp = await hdFetch(url, { headers: { 'Accept': 'application/json' } });
                     const data = await resp.json();
                     if (!data || !data.success || !data.exists) {
@@ -3822,13 +3849,16 @@
                     if (a.is_active === false) statusBits.push('inactive');
                     const statusText = statusBits.length ? statusBits.join(', ') : 'active';
 
-                    const msg =
+                    const msg = data.scheduled
+                        ? (cfg.t.duplicateScheduledAssignment || 'A scheduled assignment already exists for this template and period. Continue anyway?')
+                        : (
                         `An assignment already exists for this template and period.\n\n` +
                         (a.id != null ? `Existing ID: ${a.id}\n` : '') +
                         `Template: ${a.template_name || ''}\n` +
                         `Period: ${a.period_name || ''}\n` +
                         `Status: ${statusText}\n\n` +
-                        `Create a NEW duplicate assignment anyway?`;
+                        `Create a NEW duplicate assignment anyway?`
+                    );
 
                     return new Promise(function(resolve) {
                         if (window.showConfirmation) {
@@ -4037,20 +4067,33 @@
                     return Array.prototype.slice.call(arguments).filter(Boolean).join('\n\n');
                 }
 
+                function isSchedulingCreate() {
+                    const scheduleInput = document.getElementById('scheduled_for');
+                    return !!(scheduleInput && (scheduleInput.value || '').trim());
+                }
+
                 function buildConfirmDialog(sendNotifications, preview, localCountryIds) {
+                    const scheduling = isSchedulingCreate();
                     if (!sendNotifications) {
                         return {
-                            title: cfg.t.confirmNoNotifyTitle,
-                            message: confirmLines(cfg.t.noNotifyLead, cfg.t.noNotifyBody, cfg.t.noNotifyAsk),
-                            confirmText: cfg.t.confirmNoNotifyBtn,
+                            title: scheduling ? (cfg.t.confirmScheduleNoNotifyTitle || cfg.t.confirmNoNotifyTitle) : cfg.t.confirmNoNotifyTitle,
+                            message: confirmLines(
+                                cfg.t.noNotifyLead,
+                                cfg.t.noNotifyBody,
+                                scheduling ? (cfg.t.scheduleNoNotifyAsk || cfg.t.noNotifyAsk) : cfg.t.noNotifyAsk
+                            ),
+                            confirmText: scheduling ? (cfg.t.confirmScheduleNoNotifyBtn || cfg.t.confirmNoNotifyBtn) : cfg.t.confirmNoNotifyBtn,
                         };
                     }
                     const notifyLead = cfg.t.notifyLead;
+                    const notifyBody = scheduling ? (cfg.t.scheduleNotifyBody || cfg.t.notifyBody) : cfg.t.notifyBody;
+                    const notifyTitle = scheduling ? (cfg.t.confirmScheduleNotifyTitle || cfg.t.confirmNotifyTitle) : cfg.t.confirmNotifyTitle;
+                    const notifyBtn = scheduling ? (cfg.t.confirmScheduleNotifyBtn || cfg.t.confirmNotifyBtn) : cfg.t.confirmNotifyBtn;
                     if (!preview) {
                         return {
-                            title: cfg.t.confirmNotifyTitle,
-                            message: confirmLines(notifyLead, cfg.t.notifyBody, cfg.t.notifyWho),
-                            confirmText: cfg.t.confirmNotifyBtn,
+                            title: notifyTitle,
+                            message: confirmLines(notifyLead, notifyBody, cfg.t.notifyWho),
+                            confirmText: notifyBtn,
                         };
                     }
                     // Admins are a separate audience bucket from focal points, so
@@ -4074,9 +4117,9 @@
                     const includeAdminCc = notifyAdminsCheckbox ? notifyAdminsCheckbox.checked : false;
                     const summary = _formatNotifSummary(preview, includeAdminCc, localCountryIds);
                     return {
-                        title: cfg.t.confirmNotifyTitle,
-                        message: confirmLines(notifyLead, cfg.t.notifyBody, cfg.t.notifyWho, summary),
-                        confirmText: cfg.t.confirmNotifyBtn,
+                        title: notifyTitle,
+                        message: confirmLines(notifyLead, notifyBody, cfg.t.notifyWho, summary),
+                        confirmText: notifyBtn,
                     };
                 }
 
@@ -4105,6 +4148,30 @@
             window.__clientWarn && window.__clientWarn('[DEBUG] Could not find main form element!');
         }
         }
+
+        (function syncScheduleSubmitLabel() {
+            if (!cfg.isNew || cfg.scheduledCreateId) return;
+            const scheduleInput = document.getElementById('scheduled_for');
+            const submitBtn = document.getElementById('manageAssignmentSubmitBtn');
+            if (!scheduleInput || !submitBtn) return;
+            const labelEl = submitBtn.querySelector('span');
+            const createLabel = ((labelEl && labelEl.textContent) || submitBtn.textContent || '').trim();
+            function refresh() {
+                const scheduling = !!(scheduleInput.value || '').trim();
+                const nextLabel = scheduling
+                    ? (cfg.t.scheduleAssignment || 'Schedule assignment')
+                    : createLabel;
+                const labelEl = submitBtn.querySelector('span');
+                if (labelEl) {
+                    labelEl.textContent = nextLabel;
+                } else {
+                    submitBtn.textContent = nextLabel;
+                }
+            }
+            scheduleInput.addEventListener('input', refresh);
+            scheduleInput.addEventListener('change', refresh);
+            refresh();
+        })();
 
         window.__clientLog && window.__clientLog('[SCRIPT] Document ready function completed - all initialization code executed');
         window.__clientLog && window.__clientLog('[SCRIPT] You can now call window.testLogging() or window.logColumnWidths() from console');

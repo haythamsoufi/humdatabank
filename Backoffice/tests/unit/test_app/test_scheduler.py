@@ -677,6 +677,27 @@ class TestScheduledJobInnerFunctions:
         ):
             fn()  # should be caught
 
+    def test_process_scheduled_assignment_creates_success(self, app):
+        jobs = self._run_init_and_capture_jobs(app)
+        fn = jobs.get("process_scheduled_assignment_creates")
+        assert fn is not None
+
+        with patch(
+            "app.services.assignments.scheduled_create.process_due_scheduled_assignment_creates",
+            return_value=2,
+        ):
+            fn()
+
+    def test_process_scheduled_assignment_creates_exception(self, app):
+        jobs = self._run_init_and_capture_jobs(app)
+        fn = jobs.get("process_scheduled_assignment_creates")
+
+        with patch(
+            "app.services.assignments.scheduled_create.process_due_scheduled_assignment_creates",
+            side_effect=Exception("create failed"),
+        ):
+            fn()  # should be caught
+
     def test_cleanup_stale_websockets_success_with_cleaned(self, app):
         jobs = self._run_init_and_capture_jobs(app)
         fn = jobs.get("cleanup_stale_websockets")

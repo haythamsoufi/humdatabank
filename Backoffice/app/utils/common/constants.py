@@ -30,6 +30,9 @@ DEFAULT_DIGEST_EMAIL_LOCK_ID = 702348
 # Prevents concurrent runs across instances (override via FDS_DIGEST_LOCK_ID app setting).
 DEFAULT_FDS_DIGEST_LOCK_ID = 702349
 
+# Default PostgreSQL advisory lock ID for due scheduled assignment creates.
+DEFAULT_SCHEDULED_ASSIGNMENT_CREATES_LOCK_ID = 702350
+
 # ---------------------------------------------------------------------------
 # IFRC API Appeals Type IDs (Unified Planning: Plan, Mid-Year Report, Annual Report)
 # ---------------------------------------------------------------------------

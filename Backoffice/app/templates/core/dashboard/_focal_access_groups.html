@@ -1,11 +1,10 @@
-{# Access-group chips for one focal-point (or FDS) contact. Hidden when the user is in none. #}
+{# Access-group badges for one focal-point (or FDS) contact. Hidden when the user is in none. #}
 {% set groups = focal_access_groups.get(contact_user_id, []) if focal_access_groups is defined else [] %}
 {% if groups %}
-    <p class="text-xs text-gray-500 mt-1">
-        {% if groups|length == 1 %}
-            {{ _('Access group') }}: {{ groups[0] }}
-        {% else %}
-            {{ _('Access groups') }}: {{ groups|join(', ') }}
-        {% endif %}
-    </p>
+    <div class="dashboard-access-groups"
+         aria-label="{{ _('Access groups') if groups|length > 1 else _('Access group') }}">
+        {% for group in groups %}
+            <span class="dashboard-access-group-badge" title="{{ _('Access group')|forceescape }}">{{ group }}</span>
+        {% endfor %}
+    </div>
 {% endif %}

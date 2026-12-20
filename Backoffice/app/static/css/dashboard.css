@@ -287,6 +287,65 @@
     border-inline-start: 2px solid #e5e7eb;
 }
 
+.dashboard-access-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.4rem;
+}
+
+.dashboard-access-group-badge {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 0.15rem 0.55rem;
+    overflow: hidden;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: #115e59;
+    background: #f0fdfa;
+    border: 1px solid #5eead4;
+    border-radius: 9999px;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Keep pill rounding; sharp-ui otherwise squares every descendant. */
+.sharp-ui .dashboard-access-group-badge {
+    border-radius: 9999px !important;
+}
+
+.ui-style-root[data-ui-style="ifrc"] .dashboard-access-group-badge,
+.ui-style-root[data-ui-style="ifrc"] .sharp-ui .dashboard-access-group-badge {
+    border-radius: 2px !important;
+    border-inline-start-width: 3px;
+    border-color: #99f6e4;
+    border-inline-start-color: #0f766e;
+    box-shadow: none;
+    letter-spacing: 0.01em;
+}
+
+.ui-style-root[data-ui-style="go"] .dashboard-access-group-badge,
+.ui-style-root[data-ui-style="go"] .sharp-ui .dashboard-access-group-badge {
+    border: 0 !important;
+    border-radius: 999px !important;
+    box-shadow: none;
+    background: #e6f4f1;
+    color: #0f5f59;
+    padding: 0.15rem 0.65rem;
+}
+
+.ui-style-root[data-ui-style="erp"] .dashboard-access-group-badge,
+.ui-style-root[data-ui-style="erp"] .sharp-ui .dashboard-access-group-badge {
+    border-radius: 2px !important;
+    box-shadow: none;
+    font-size: 0.6875rem;
+    letter-spacing: 0.02em;
+    padding: 0.0625rem 0.4rem;
+}
+
 .dashboard-activity-avatar {
     flex-shrink: 0;
 }

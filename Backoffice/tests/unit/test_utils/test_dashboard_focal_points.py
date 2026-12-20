@@ -53,9 +53,14 @@ def test_focal_access_groups_partial_renders_membership_only(app):
             focal_access_groups={},
         )
 
-    assert "Access group:" in one
-    assert "Access groups:" not in one
+    assert 'aria-label="Access group"' in one
+    assert 'aria-label="Access groups"' not in one
     assert "Finance" in one
-    assert "Access groups:" in many
-    assert "Finance, HR" in many
+    assert "dashboard-access-group-badge" in one
+    assert "fa-users" not in one
+    assert "Access group:" not in one
+    assert 'aria-label="Access groups"' in many
+    assert "Finance" in many
+    assert "HR" in many
+    assert "Finance, HR" not in many
     assert empty.strip() == ""

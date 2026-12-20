@@ -439,9 +439,19 @@ class AssignedForm(db.Model):
         Resolution order:
           1. custom_name_translations[current_locale]  (if set and non-English)
           2. custom_name                               (English / fallback)
-          3. "<template> – <period>"                  (default)
+          3. project name plus reporting months        (project-cycle reports)
+          4. "<template> – <period>"                  (default)
+
+        Cycle imports used to store ``<reference> · <slot>`` as custom_name.
+        That generated label is ignored so the title can follow the reporting period.
         """
-        if self.custom_name:
+        generated_cycle_name = False
+        if self.is_project_cycle:
+            from contextlib import suppress
+            with suppress(Exception):
+                from app.services.projects.service import cycle_custom_name_is_generated
+                generated_cycle_name = cycle_custom_name_is_generated(self)
+        if self.custom_name and not generated_cycle_name:
             from contextlib import suppress
             with suppress(Exception):
                 from app.utils.forms.form_localization import get_translation_key
@@ -451,6 +461,13 @@ class AssignedForm(db.Model):
                     if val and str(val).strip():
                         return str(val).strip()
             return self.custom_name
+        if self.is_project_cycle:
+            from contextlib import suppress
+            with suppress(Exception):
+                from app.services.projects.service import project_cycle_report_title
+                title = project_cycle_report_title(self)
+                if title:
+                    return title
         template_name = self.template.name if self.template else 'Template Missing'
         return f"{template_name} \u2013 {self.period_name}" if self.period_name else template_name
 

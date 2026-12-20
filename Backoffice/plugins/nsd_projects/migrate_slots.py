@@ -21,6 +21,7 @@ from app.models.enums import AssignmentScope
 from app.models.projects import Project
 from app.services.projects.service import (
     CYCLE_PERIOD_SEP,
+    clear_generated_cycle_custom_name,
     cycle_period_name,
     ensure_project_cycle_assignment,
     parse_cycle_slot,
@@ -137,7 +138,7 @@ def migrate_shared_slots_to_project_cycles(*, dry_run: bool = False) -> Dict[str
                     continue
                 af.scope = AssignmentScope.project_cycle.value
                 af.project_id = project.id
-                af.custom_name = af.custom_name or f'{project.reference}{CYCLE_PERIOD_SEP}{slot}'
+                clear_generated_cycle_custom_name(af)
                 stats['repointed'] += 1
                 continue
             stats['skipped_not_shared'] += 1

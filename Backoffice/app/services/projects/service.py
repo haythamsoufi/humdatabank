@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from app import db
@@ -115,8 +116,6 @@ def assignment_display_status(assignment_entity_status) -> str:
 
 def parse_cycle_slot(period_name: str) -> Optional[str]:
     """Return the slot label (Y1Q2 / Final) from a cycle or legacy shared period_name."""
-    import re
-
     raw = (period_name or "").strip()
     if not raw:
         return None
@@ -134,6 +133,160 @@ def parse_cycle_slot(period_name: str) -> Optional[str]:
         if tail == "Final" or re.match(r"^Y\d+Q\d+$", tail):
             return tail
     return None
+
+
+def generated_cycle_custom_name(reference: str, slot: str) -> str:
+    """Legacy display name written onto cycle assignments: ``<reference> · <slot>``."""
+    return f"{(reference or '').strip()}{CYCLE_PERIOD_SEP}{(slot or '').strip()}"
+
+
+def cycle_custom_name_is_generated(assigned_form) -> bool:
+    """True when custom_name is the auto-written ``<reference> · <slot>`` label."""
+    if assigned_form is None:
+        return False
+    custom = (getattr(assigned_form, "custom_name", None) or "").strip()
+    if not custom:
+        return False
+    period = (getattr(assigned_form, "period_name", None) or "").strip()
+    if custom == period:
+        return True
+    slot = parse_cycle_slot(period) or ""
+    if slot and custom == slot:
+        return True
+    project = getattr(assigned_form, "project", None)
+    reference = (getattr(project, "reference", None) or "").strip() if project is not None else ""
+    return bool(reference and slot and custom == generated_cycle_custom_name(reference, slot))
+
+
+_QUARTER_MAX_DAYS = 125
+_MONTH_SLOT = re.compile(r"^(\d{4})-(\d{2})$")
+_DAY_SLOT = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+
+
+def _cycle_month_label(day, with_year=False) -> str:
+    """Localized short month, optionally with the year."""
+    pattern = "MMM yyyy" if with_year else "MMM"
+    try:
+        from flask_babel import format_date
+
+        return format_date(day, pattern)
+    except Exception:
+        return day.strftime("%b %Y" if with_year else "%b")
+
+
+def cycle_period_display_label(assigned_form, slot: str = "") -> str:
+    """Reporting period shown on a project report.
+
+    A quarter reads as its last three calendar months (``Oct - Dec``).
+    A one-month or dated slot keeps a month or day label. ``Final`` stays
+    ``Final``. The stored slot is the fallback when dates are missing.
+    """
+    slot = (slot or "").strip()
+    start = getattr(assigned_form, "period_start", None) if assigned_form is not None else None
+    end = getattr(assigned_form, "period_end", None) if assigned_form is not None else None
+
+    if slot.lower() == "final":
+        return slot
+
+    month_match = _MONTH_SLOT.match(slot)
+    day_match = _DAY_SLOT.match(slot)
+    if month_match:
+        year, month = int(month_match.group(1)), int(month_match.group(2))
+        if 1 <= month <= 12:
+            return _cycle_month_label(dt.date(year, month, 1), with_year=True)
+    if day_match:
+        try:
+            day = dt.date(int(day_match.group(1)), int(day_match.group(2)), int(day_match.group(3)))
+        except ValueError:
+            day = None
+        if day is not None:
+            try:
+                from flask_babel import format_date
+
+                return format_date(day, "medium")
+            except Exception:
+                return day.strftime("%d %b %Y")
+
+    if end is not None:
+        end_month = dt.date(end.year, end.month, 1)
+        if start is not None and start.year == end.year and start.month == end.month:
+            return _cycle_month_label(end_month, with_year=True)
+        duration_days = (end - start).days if start is not None else 0
+        if start is None or duration_days <= _QUARTER_MAX_DAYS:
+            year, month_index = divmod(end.year * 12 + end.month - 1 - 2, 12)
+            start_month = dt.date(year, month_index + 1, 1)
+            if start_month.year == end_month.year:
+                return f"{_cycle_month_label(start_month)} - {_cycle_month_label(end_month)}"
+            return (
+                f"{_cycle_month_label(start_month, with_year=True)}"
+                f" - {_cycle_month_label(end_month, with_year=True)}"
+            )
+        if start is not None:
+            return (
+                f"{_cycle_month_label(dt.date(start.year, start.month, 1), with_year=True)}"
+                f" - {_cycle_month_label(end_month, with_year=True)}"
+            )
+
+    return slot
+
+
+def project_cycle_card_title(name, period="") -> str:
+    """Project name plus the reporting period."""
+    label = (name or "").strip()
+    cycle = (period or "").strip()
+    if label and cycle:
+        return f"{label} {cycle}"
+    return label or cycle
+
+
+def project_cycle_card_heading(portfolio, fund, reference, title) -> tuple[str, str]:
+    """Title and subtitle for one project report.
+
+    An Emergency Operations title is the fund, the appeal code, and the disaster name.
+    A portfolio still stored as DREF uses the same layout. Every other project uses
+    the project name as the title and leaves the subtitle empty.
+    """
+    ref = (reference or "").strip()
+    name = (title or "").strip()
+    portfolio_name = (portfolio or "").strip()
+    if portfolio_name in {"DREF", "Emergency Operations"}:
+        fallback = "DREF" if portfolio_name == "DREF" else "Emergency Operations"
+        label = (fund or "").strip() or fallback
+        heading = f"{label} {ref}".strip()
+        if name and name != ref:
+            heading = f"{heading} — {name}"
+        return heading, ""
+    return (name or ref), ""
+
+
+def project_cycle_report_title(assigned_form) -> str:
+    """Visible title for a project-cycle assignment: name plus months range."""
+    if assigned_form is None:
+        return ""
+    project = getattr(assigned_form, "project", None)
+    if project is None:
+        project_id = getattr(assigned_form, "project_id", None)
+        if project_id:
+            project = db.session.get(Project, int(project_id))
+    if project is None:
+        return ""
+    name, _subtitle = project_cycle_card_heading(
+        getattr(project, "portfolio", None),
+        getattr(project, "fund", None),
+        getattr(project, "reference", None),
+        getattr(project, "title", None),
+    )
+    slot = parse_cycle_slot(getattr(assigned_form, "period_name", "") or "") or ""
+    period = cycle_period_display_label(assigned_form, slot)
+    return project_cycle_card_title(name, period)
+
+
+def clear_generated_cycle_custom_name(assigned_form) -> bool:
+    """Drop an auto-written ``<reference> · <slot>`` custom name. Returns True if cleared."""
+    if not cycle_custom_name_is_generated(assigned_form):
+        return False
+    assigned_form.custom_name = None
+    return True
 
 
 def upsert_project(
@@ -248,10 +401,13 @@ def sync_cycle_names_for_project(project: Project) -> int:
         if not slot:
             continue
         new_period = cycle_period_name(project.reference, slot)
-        new_custom = f"{project.reference}{CYCLE_PERIOD_SEP}{slot}"
-        if af.period_name != new_period or af.custom_name != new_custom:
+        changed = False
+        if af.period_name != new_period:
             af.period_name = new_period
-            af.custom_name = new_custom
+            changed = True
+        if clear_generated_cycle_custom_name(af):
+            changed = True
+        if changed:
             touched += 1
     return touched
 
@@ -322,7 +478,7 @@ def ensure_project_cycle_assignment(
             period_name=period,
             scope=AssignmentScope.project_cycle.value,
             project_id=project.id,
-            custom_name=f"{project.reference}{CYCLE_PERIOD_SEP}{slot}",
+            custom_name=None,
             is_active=True if is_active is None else bool(is_active),
             is_closed=not project.is_open,
         )
@@ -331,7 +487,7 @@ def ensure_project_cycle_assignment(
     else:
         af.scope = AssignmentScope.project_cycle.value
         af.project_id = project.id
-        af.custom_name = af.custom_name or f"{project.reference}{CYCLE_PERIOD_SEP}{slot}"
+        clear_generated_cycle_custom_name(af)
         if is_active is not None:
             af.is_active = bool(is_active)
         # Closing the project closes all cycles; do not reopen admin-closed cycles on import.

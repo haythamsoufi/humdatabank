@@ -1602,6 +1602,8 @@ document.addEventListener('DOMContentLoaded', function() {
     document.addEventListener('click', function (event) {
         const toggle = event.target.closest('[data-project-cycle-nav-toggle]');
         if (toggle) {
+            event.preventDefault();
+            event.stopPropagation();
             const nav = toggle.closest('[data-project-cycle-nav]');
             const menu = nav.querySelector('.project-cycle-nav-menu');
             const willOpen = menu.classList.contains('hidden');

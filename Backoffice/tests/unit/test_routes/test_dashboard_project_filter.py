@@ -1,5 +1,6 @@
 """Country dashboards include that country's project reporting cycles."""
 
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +12,9 @@ from app.routes.api.users import _project_dashboard_fields
 from app.routes.main.helpers import (
     dashboard_assignment_entity_filter,
     dashboard_cycle_label,
+    dashboard_cycle_period_label,
     dashboard_project_card_heading,
+    dashboard_project_card_title,
 )
 from tests.factories import create_test_country
 
@@ -147,3 +150,32 @@ class TestDashboardCycleLabel:
 
     def test_a_period_without_the_code_prefix_is_unchanged(self):
         assert dashboard_cycle_label("2026 Annual", "GA-1") == "2026 Annual"
+
+
+class TestDashboardCyclePeriodLabel:
+    def test_quarter_uses_the_last_three_months(self, app):
+        form = SimpleNamespace(period_start=date(2026, 9, 17), period_end=date(2026, 12, 20))
+        with app.app_context():
+            assert dashboard_cycle_period_label(form, "Y1Q1") == "Oct - Dec"
+
+    def test_next_quarter_stays_in_the_end_year(self, app):
+        form = SimpleNamespace(period_start=date(2026, 12, 21), period_end=date(2027, 3, 20))
+        with app.app_context():
+            assert dashboard_cycle_period_label(form, "Y1Q2") == "Jan - Mar"
+
+    def test_final_keeps_the_slot_name(self, app):
+        form = SimpleNamespace(period_start=date(2026, 9, 17), period_end=date(2027, 9, 16))
+        with app.app_context():
+            assert dashboard_cycle_period_label(form, "Final") == "Final"
+
+    def test_month_slot_uses_the_month_name(self, app):
+        with app.app_context():
+            assert dashboard_cycle_period_label(None, "2026-01") == "Jan 2026"
+
+    def test_missing_dates_keep_the_slot(self):
+        assert dashboard_cycle_period_label(None, "Y2Q3") == "Y2Q3"
+
+
+class TestDashboardProjectCardTitle:
+    def test_title_joins_name_and_period(self):
+        assert dashboard_project_card_title("Global Award", "Oct - Dec") == "Global Award Oct - Dec"

@@ -2104,10 +2104,10 @@ def dashboard_assignment_entity_filter(entity_type: str, entity_id: int):
 
 
 def dashboard_cycle_label(period_name: str, reference: str = "") -> str:
-    """Cycle text on a project card.
+    """Cycle slot on a project card.
 
-    Stored period names are ``<project code> · <slot>``. The cycle line keeps
-    the slot only (``Y2Q3``, ``2026-01``).
+    Stored period names are ``<project code> · <slot>``. The slot is
+    ``Y2Q3``, ``2026-01``, or ``Final``.
     """
     raw = (period_name or "").strip()
     if not raw:
@@ -2118,6 +2118,89 @@ def dashboard_cycle_label(period_name: str, reference: str = "") -> str:
     if (reference or "").strip() and raw.startswith(prefix):
         return raw[len(prefix):].strip() or raw
     return raw
+
+
+_QUARTER_MAX_DAYS = 125
+_MONTH_SLOT = re.compile(r"^(\d{4})-(\d{2})$")
+_DAY_SLOT = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+
+
+def _dashboard_month_label(day, with_year=False) -> str:
+    """Localized short month, optionally with the year."""
+    pattern = "MMM yyyy" if with_year else "MMM"
+    try:
+        from flask_babel import format_date
+
+        return format_date(day, pattern)
+    except Exception:
+        return day.strftime("%b %Y" if with_year else "%b")
+
+
+def dashboard_cycle_period_label(assigned_form, slot: str = "") -> str:
+    """Reporting period shown in a project card title.
+
+    A quarter reads as its last three calendar months (``Oct - Dec``).
+    A one-month or dated slot keeps a month or day label. ``Final`` stays
+    ``Final``. The stored slot is the fallback when dates are missing.
+    """
+    import datetime as _dt
+
+    slot = (slot or "").strip()
+    start = getattr(assigned_form, "period_start", None) if assigned_form is not None else None
+    end = getattr(assigned_form, "period_end", None) if assigned_form is not None else None
+
+    if slot.lower() == "final":
+        return slot
+
+    month_match = _MONTH_SLOT.match(slot)
+    day_match = _DAY_SLOT.match(slot)
+    if month_match:
+        year, month = int(month_match.group(1)), int(month_match.group(2))
+        if 1 <= month <= 12:
+            return _dashboard_month_label(_dt.date(year, month, 1), with_year=True)
+    if day_match:
+        try:
+            day = _dt.date(int(day_match.group(1)), int(day_match.group(2)), int(day_match.group(3)))
+        except ValueError:
+            day = None
+        if day is not None:
+            try:
+                from flask_babel import format_date
+
+                return format_date(day, "medium")
+            except Exception:
+                return day.strftime("%d %b %Y")
+
+    if end is not None:
+        end_month = _dt.date(end.year, end.month, 1)
+        if start is not None and start.year == end.year and start.month == end.month:
+            return _dashboard_month_label(end_month, with_year=True)
+        duration_days = (end - start).days if start is not None else 0
+        if start is None or duration_days <= _QUARTER_MAX_DAYS:
+            year, month_index = divmod(end.year * 12 + end.month - 1 - 2, 12)
+            start_month = _dt.date(year, month_index + 1, 1)
+            if start_month.year == end_month.year:
+                return f"{_dashboard_month_label(start_month)} - {_dashboard_month_label(end_month)}"
+            return (
+                f"{_dashboard_month_label(start_month, with_year=True)}"
+                f" - {_dashboard_month_label(end_month, with_year=True)}"
+            )
+        if start is not None:
+            return (
+                f"{_dashboard_month_label(_dt.date(start.year, start.month, 1), with_year=True)}"
+                f" - {_dashboard_month_label(end_month, with_year=True)}"
+            )
+
+    return slot
+
+
+def dashboard_project_card_title(name, period="") -> str:
+    """Assignment title: project name plus the active reporting period."""
+    label = (name or "").strip()
+    cycle = (period or "").strip()
+    if label and cycle:
+        return f"{label} {cycle}"
+    return label or cycle
 
 
 def dashboard_project_card_heading(portfolio, fund, reference, title) -> tuple[str, str]:
@@ -2164,7 +2247,7 @@ def group_dashboard_project_assignments(items, current_date):
         reference = proj.reference if proj else f"#{pid}"
         title = (proj.title or "") if proj else ""
         portfolio = (proj.portfolio or "") if proj else ""
-        card_title, card_subtitle = dashboard_project_card_heading(
+        card_name, card_subtitle = dashboard_project_card_heading(
             portfolio,
             proj.fund if proj else "",
             reference,
@@ -2173,10 +2256,15 @@ def group_dashboard_project_assignments(items, current_date):
         for cycle in cycle_items:
             aes = cycle.get("item_object")
             form = getattr(aes, "assigned_form", None) if aes is not None else None
-            cycle["cycle_label"] = dashboard_cycle_label(
+            slot = dashboard_cycle_label(
                 form.period_name if form is not None else "",
                 reference,
             )
+            cycle["cycle_label"] = dashboard_cycle_period_label(form, slot)
+        active_period = ""
+        if cycle_items:
+            active_period = cycle_items[active].get("cycle_label") or ""
+        card_title = dashboard_project_card_title(card_name, active_period)
         groups[pid] = {
             "type": "project_group",
             "project_id": pid,

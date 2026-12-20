@@ -29,15 +29,14 @@
     flex: 1 1 auto;
     min-height: 0;
 }
-/* Keep the status pill clear of the reporting-cycle control. margin-top: auto
-   below collapses to 0 on short cards, so this floor always applies. */
-.dashboard-project-group-card .dashboard-project-card-body {
-    padding-top: 0.75rem;
+/* Title sits directly above status. Extra card height stays above Enter Data
+   so action buttons still line up across the row. */
+.dashboard-project-group-card .dashboard-project-card-main > p:first-child {
+    margin-bottom: 0.5rem;
 }
-/* Split spare card height so status, due date, and completion sit midway between the cycle button and Enter Data. */
-.dashboard-project-group-card .dashboard-project-card-body > div:not(.dashboard-assignment-contributors):not(.dashboard-card-actions),
 .dashboard-project-group-card .dashboard-card-actions {
     margin-top: auto;
+    padding-top: 1rem;
 }
 
 /* Card action row: Enter Data stays visible; overflow moves other actions to ⋮ menu */
@@ -412,11 +411,27 @@ html[dir="rtl"] .dashboard-assignment-contributors .contributor-avatar + .contri
     }
 }
 
-/* Project card cycle switcher: slim custom scrollbar */
+/* Project card cycle switcher: split onto the primary action, slim custom scrollbar */
 .project-cycle-nav {
     width: fit-content;
 }
-.project-cycle-nav-toggle[aria-expanded="true"] {
+.project-cycle-split {
+    display: inline-flex;
+    align-items: stretch;
+}
+.project-cycle-split > .btn + .btn {
+    border-inline-start: 1px solid rgba(255, 255, 255, 0.35);
+}
+.project-cycle-split > .btn-secondary + .btn-secondary {
+    border-inline-start-color: var(--btn-secondary-border, #d1d5db);
+}
+.project-cycle-split > a.btn + .project-cycle-nav-toggle {
+    padding-inline: 0.5rem;
+}
+.project-cycle-nav-toggle.btn-primary[aria-expanded="true"] {
+    filter: brightness(0.92);
+}
+.project-cycle-nav-toggle.btn-secondary[aria-expanded="true"] {
     background-color: #f3f4f6;
 }
 .project-cycle-nav-chevron {
@@ -435,6 +450,19 @@ html[dir="rtl"] .dashboard-assignment-contributors .contributor-avatar + .contri
     inset-inline-end: auto;
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
+}
+/* GO pills: keep the split as one capsule */
+.ui-style-root[data-ui-style="go"] .project-cycle-split > a.btn {
+    border-start-start-radius: 999px !important;
+    border-end-start-radius: 999px !important;
+    border-start-end-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+}
+.ui-style-root[data-ui-style="go"] .project-cycle-split > a.btn + .project-cycle-nav-toggle {
+    border-start-start-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+    border-start-end-radius: 999px !important;
+    border-end-end-radius: 999px !important;
 }
 .project-cycle-nav-menu::-webkit-scrollbar {
     width: 6px;

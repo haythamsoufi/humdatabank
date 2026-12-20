@@ -1,8 +1,6 @@
-{# One dashboard card per project: active cycle on the card; inline nav opens other rounds #}
+{# One dashboard card per project: active cycle on the card; Enter Data split opens other rounds #}
 {% set active_idx = item.active_cycle_index|int %}
 {% set active_cycle = item.cycles[active_idx] %}
-{% set active_af = active_cycle.item_object.assigned_form %}
-{% set active_period = active_cycle.cycle_label if active_cycle.cycle_label is defined else (active_af.period_name if active_af else '') %}
 {% set nav_cycles = item.cycles %}
 {% set nav_project_id = item.project_id %}
 {% set project_closed = item.project_closed|default(false) %}
@@ -21,16 +19,6 @@
         <p class="text-xs text-gray-500 mt-1 font-medium">{{ item.project_card_subtitle }}</p>
         {% elif item.project_card_title is not defined and item.project_title %}
         <p class="text-xs text-gray-500 mt-1 font-medium">{{ item.project_reference }}</p>
-        {% endif %}
-        {% if nav_cycles|length > 1 %}
-            {% with project_cycle_nav_cycles=nav_cycles, project_cycle_nav_id=nav_project_id, project_cycle_nav_active_idx=active_idx, project_cycle_label=active_period %}
-                {% include "core/dashboard/_project_cycle_nav_inline.html" %}
-            {% endwith %}
-        {% else %}
-        <p class="text-sm text-gray-700 mt-2">
-            <span class="text-gray-500">{{ _('Reporting cycle') }}:</span>
-            <span class="font-semibold text-gray-900">{{ active_period or '—' }}</span>
-        </p>
         {% endif %}
 
         <div class="dashboard-project-card-body">

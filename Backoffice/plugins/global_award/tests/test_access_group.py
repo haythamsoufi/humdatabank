@@ -42,7 +42,7 @@ def _award_project(db_session, template, *, iso3="TLD", name="Testland", extra_g
     project = Project(
         reference=f"GA-{iso3}",
         portfolio=PORTFOLIO,
-        title=f"Global Award — {name}",
+        title="Global Award",
         country_id=country.id,
         status="Open",
         plan_data={"source": "marc_logframe", "indicators": []},
@@ -126,7 +126,7 @@ def test_sectoral_import_restricts_existing_projects(db_session):
         project = Project(
             reference=f"GA-{country.iso3}",
             portfolio=PORTFOLIO,
-            title=f"Global Award — {country.name}",
+            title="Global Award",
             country_id=country.id,
             plan_data={"source": "marc_logframe", "indicators": []},
         )

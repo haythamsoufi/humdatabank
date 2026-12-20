@@ -1,4 +1,4 @@
-{# Reporting-cycle line opens the list of other rounds. #}
+{# Chevron + menu for switching reporting cycles. Parent provides [data-project-cycle-nav]. #}
 {% set _nav_active = project_cycle_nav_active_idx|default(0)|int %}
 {% set ns = namespace(overdue_count=0) %}
 {% for c in project_cycle_nav_cycles %}
@@ -7,23 +7,26 @@
         {% set ns.overdue_count = ns.overdue_count + 1 %}
     {% endif %}
 {% endfor %}
-<div class="project-cycle-nav relative mt-2" data-project-cycle-nav>
+{% set _toggle_variant = project_cycle_toggle_variant|default('primary') %}
+{% set _toggle_standalone = project_cycle_toggle_standalone|default(false) %}
     <button type="button"
-            class="project-cycle-nav-toggle btn btn-secondary btn-sm"
+            class="project-cycle-nav-toggle btn btn-{{ _toggle_variant }} btn-sm"
             data-project-cycle-nav-toggle
             aria-haspopup="true"
             aria-expanded="false"
             aria-controls="project-cycle-menu-{{ project_cycle_nav_id }}"
-            title="{{ _('Browse reporting cycles')|forceescape }}">
-        <span class="text-gray-500">{{ _('Reporting cycle') }}:</span>
-        <span class="font-semibold text-gray-900">{{ project_cycle_label or '—' }}</span>
+            title="{{ _('Browse reporting cycles')|forceescape }}"
+            aria-label="{{ _('Browse reporting cycles')|forceescape }}">
+        {% if _toggle_standalone %}
+        <span>{{ _('Reporting cycles') }}</span>
+        {% endif %}
         {% if ns.overdue_count %}
         <span class="inline-block w-2 h-2 rounded-full bg-red-500" title="{{ _('Overdue cycles')|forceescape }}: {{ ns.overdue_count }}"></span>
         {% endif %}
-        <i class="fas fa-chevron-down text-[10px] text-gray-400 project-cycle-nav-chevron" aria-hidden="true"></i>
+        <i class="fas fa-chevron-down text-[10px] project-cycle-nav-chevron" aria-hidden="true"></i>
     </button>
     <div id="project-cycle-menu-{{ project_cycle_nav_id }}"
-         class="project-cycle-nav-menu hidden absolute top-full mt-2 w-72 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-lg bg-white shadow-xl ring-1 ring-black/10 z-50 py-1"
+         class="project-cycle-nav-menu hidden absolute bottom-full mb-2 w-72 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-lg bg-white shadow-xl ring-1 ring-black/10 z-50 py-1"
          role="menu">
         <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{{ _('Reporting cycles') }}</p>
         {% for cycle in project_cycle_nav_cycles %}
@@ -56,4 +59,3 @@
         </a>
         {% endfor %}
     </div>
-</div>

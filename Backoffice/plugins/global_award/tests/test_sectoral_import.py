@@ -92,7 +92,7 @@ def test_import_updates_projects_with_the_regional_fallback_and_survives_a_logfr
             Project(
                 reference=f"GA-{country.iso3}",
                 portfolio="Global Award",
-                title=f"Global Award — {country.name}",
+                title="Global Award",
                 country_id=country.id,
                 plan_data={"source": "marc_logframe", "indicators": []},
             )

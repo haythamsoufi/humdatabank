@@ -1434,7 +1434,7 @@ def _upsert_projects(parsed: ParsedLogframe, countries: CountryIndex, changes: _
             unmatched.append(country_name)
             continue
         reference = _project_reference(country)
-        title = f"{TEMPLATE_NAME} — {country.name}"
+        title = TEMPLATE_NAME
         society = pick_national_society(
             NationalSociety.query.filter_by(country_id=country.id).all()
         )

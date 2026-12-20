@@ -222,6 +222,8 @@ def test_seed_fills_every_indicator_status_and_the_activation_table(award):
 
     analysis = build_analysis()
     assert analysis["ready"] is True
+    assert analysis["briefing"]["findings"]
+    assert analysis["briefing"]["reporting"]["slot"]
     people = next(row for row in analysis["kpis"] if row["id"] == "people")
     assert people["value"] not in {"—", "0", None}
     submitted = next(row for row in analysis["kpis"] if row["id"] == "reports")

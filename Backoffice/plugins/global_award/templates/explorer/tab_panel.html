@@ -102,7 +102,7 @@
                     <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
-            <p class="gai-dialog__note">{{ _('Choose what to include. The presentation and the report use the same charts as this tab.') }}</p>
+            <p class="gai-dialog__note">{{ _('Choose what to include. The presentation is a short briefing. The A4 report can also add the data tables.') }}</p>
             <fieldset class="gai-export__fields" id="gai-export-cycles-fields" hidden>
                 <legend class="gai-field__label">{{ _('Cycles to present') }}</legend>
                 <p class="gai-export__hint">{{ _('Active and past cycles are selected by default.') }}</p>
@@ -179,7 +179,31 @@ window.GaAnalysisConfig = {
         calendar: {{ _('Reporting calendar')|tojson }},
         due: {{ _('Country due')|tojson }},
         page: {{ _('Page')|tojson }},
-        of: {{ _('of')|tojson }}
+        of: {{ _('of')|tojson }},
+        findings: {{ _('What the figures show')|tojson }},
+        reporting_now: {{ _('Reporting this cycle')|tojson }},
+        reports_in: {{ _('Reports in')|tojson }},
+        approved: {{ _('Approved')|tojson }},
+        submitted: {{ _('Submitted')|tojson }},
+        in_progress: {{ _('In progress')|tojson }},
+        not_started: {{ _('Not started')|tojson }},
+        attention_title: {{ _('Countries that still need a report')|tojson }},
+        attention_hint: {{ _('Not started or still in progress on the latest open cycle.')|tojson }},
+        and_more: {{ _('and {n} more')|tojson }},
+        coverage_title: {{ _('Reporting coverage by outcome')|tojson }},
+        coverage_hint: {{ _('Share of logframe lines in each outcome that already have a reported value.')|tojson }},
+        coverage_lines: {{ _('Lines reported')|tojson }},
+        coverage_complete: {{ _('Outcomes complete')|tojson }},
+        progress_title: {{ _('Furthest from target')|tojson }},
+        progress_hint: {{ _('Reported figure as a share of the logframe target.')|tojson }},
+        scorecards: {{ _('Progress by outcome')|tojson }},
+        logframe_lead: {{ _('Coverage and progress against country targets.')|tojson }},
+        countries_lead: {{ _('Where the country projects sit, and how far reporting has got.')|tojson }},
+        country_status: {{ _('Latest country reports')|tojson }},
+        country_status_hint: {{ _('Status of each country’s latest open cycle.')|tojson }},
+        activation_summary: {{ _('Activation split')|tojson }},
+        activation_hint: {{ _('Countries that filed cross-cutting figures once per named activation, plus the overall figure.')|tojson }},
+        activation_countries: {{ _('Countries with a split')|tojson }}
     }
 };
 </script>

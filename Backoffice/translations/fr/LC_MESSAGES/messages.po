@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Humanitarian Databank 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 00:57+0100\n"
+"POT-Creation-Date: 2026-12-20 00:58+0100\n"
 "PO-Revision-Date: 2024-01-01 12:00+0000\n"
 "Last-Translator: \n"
 "Language: fr\n"
@@ -1710,8 +1710,12 @@ msgid "Activate the plugin to open settings"
 msgstr ""
 
 #: plugins/global_award/activations.py:509
-#: plugins/global_award/analysis/data.py:1812
+#: plugins/global_award/analysis/data.py:2142
 msgid "Activation breakdown"
+msgstr ""
+
+#: plugins/global_award/templates/explorer/tab_panel.html:204
+msgid "Activation split"
 msgstr ""
 
 #: plugins/global_award/templates/explorer/tab_panel.html:56
@@ -4032,7 +4036,8 @@ msgstr "Approuver officiel"
 #: app/templates/documents/_document_modal.html:241
 #: plugins/fdrs/templates/compliance/tab_panel.html:146
 #: plugins/fdrs/templates/compliance/tab_panel.html:237
-#: plugins/global_award/analysis/data.py:1424
+#: plugins/global_award/analysis/data.py:1552
+#: plugins/global_award/templates/explorer/tab_panel.html:186
 msgid "Approved"
 msgstr "Approuvé"
 
@@ -5310,7 +5315,7 @@ msgstr "Taux d'achèvement moyen (3 dernières périodes)"
 msgid "Average Submission Timeliness (Days Early/Late)"
 msgstr "Ponctualité moyenne des soumissions (Jours en avance/retard)"
 
-#: plugins/global_award/analysis/data.py:1154
+#: plugins/global_award/analysis/data.py:1177
 #, python-brace-format
 msgid "Average cost per item: {cost} USD"
 msgstr ""
@@ -6903,7 +6908,6 @@ msgstr ""
 msgid "Choose translation service"
 msgstr "Choisissez le service de traduction"
 
-#: plugins/global_award/templates/explorer/tab_panel.html:105
 #: plugins/upr/templates/upr/analysis_panel.html:233
 msgid ""
 "Choose what to include. The presentation and the report use the same "
@@ -6911,6 +6915,12 @@ msgid ""
 msgstr ""
 "Choisissez ce que vous voulez inclure. La présentation et le rapport "
 "utilisent les mêmes graphiques que cet onglet."
+
+#: plugins/global_award/templates/explorer/tab_panel.html:105
+msgid ""
+"Choose what to include. The presentation is a short briefing. The A4 "
+"report can also add the data tables."
+msgstr ""
 
 #: app/templates/admin/templates/new_template.html:536
 msgid "Choose which breakdowns to allow"
@@ -7526,7 +7536,7 @@ msgstr "utilisateurs"
 #: app/templates/admin/rbac/roles.html:46
 #: app/templates/admin/validation_dashboard.html:505
 #: app/templates/admin/validation_rules.html:220
-#: plugins/global_award/analysis/data.py:1851
+#: plugins/global_award/analysis/data.py:2199
 msgid "Code"
 msgstr "Commande"
 
@@ -9005,9 +9015,9 @@ msgstr ""
 #: app/templates/admin/validation_dashboard.html:108
 #: app/templates/admin/validation_dashboard.html:321
 #: app/templates/admin/validation_dashboard.html:459
-#: plugins/global_award/analysis/data.py:1302
-#: plugins/global_award/analysis/data.py:1408
-#: plugins/global_award/analysis/data.py:1854
+#: plugins/global_award/analysis/data.py:1325
+#: plugins/global_award/analysis/data.py:1536
+#: plugins/global_award/analysis/data.py:2202
 #: plugins/global_award/templates/explorer/tab_panel.html:54
 #: plugins/global_award/templates/explorer/tab_panel.html:176
 #: plugins/ifrc/templates/decisions/_i18n.html:83
@@ -9038,7 +9048,7 @@ msgstr ""
 msgid "Countries by prioritisation group"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1404
+#: plugins/global_award/analysis/data.py:1532
 msgid "Countries by region"
 msgstr ""
 
@@ -9079,8 +9089,18 @@ msgstr ""
 msgid "Countries submitting data"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1339
+#: plugins/global_award/analysis/data.py:1362
 msgid "Countries supported"
+msgstr ""
+
+#: plugins/global_award/templates/explorer/tab_panel.html:205
+msgid ""
+"Countries that filed cross-cutting figures once per named activation, "
+"plus the overall figure."
+msgstr ""
+
+#: plugins/global_award/templates/explorer/tab_panel.html:190
+msgid "Countries that still need a report"
 msgstr ""
 
 #: plugins/ifrc/templates/decisions/_i18n.html:124
@@ -9096,6 +9116,10 @@ msgstr "Pays dont vous gérerez les données"
 #: app/templates/admin/governance/dashboard.html:290
 msgid "Countries with a focal point"
 msgstr "Pays avec un point focal"
+
+#: plugins/global_award/templates/explorer/tab_panel.html:206
+msgid "Countries with a split"
+msgstr ""
 
 #: plugins/upr/templates/admin/_upr_excel_import_script.html:564
 msgid "Countries with data"
@@ -9159,8 +9183,8 @@ msgstr "Pays – Excel"
 #: app/templates/forms/entry_form/partials/_section_nav_list.html:10
 #: app/templates/public_submission_export_pdf.html:18
 #: plugins/fdrs/templates/compliance/tab_panel.html:315
-#: plugins/global_award/analysis/data.py:1711
-#: plugins/global_award/analysis/data.py:1806
+#: plugins/global_award/analysis/data.py:2040
+#: plugins/global_award/analysis/data.py:2135
 #: plugins/global_award/templates/explorer/tab_panel.html:23
 #: plugins/ifrc/templates/decisions/_i18n.html:10
 #: plugins/nsd_projects/templates/nsd_deadlines/panel.html:59
@@ -9272,7 +9296,7 @@ msgstr ""
 msgid "Country projects"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1709
+#: plugins/global_award/analysis/data.py:2038
 msgid "Country reporting"
 msgstr ""
 
@@ -9340,6 +9364,10 @@ msgstr ""
 #: plugins/ifrc/templates/decisions/_i18n.html:21
 msgid "Coverage"
 msgstr "Couverture"
+
+#: plugins/global_award/templates/explorer/tab_panel.html:200
+msgid "Coverage and progress against country targets."
+msgstr ""
 
 #: app/templates/admin/governance/dashboard.html:321
 #, python-format
@@ -9884,12 +9912,12 @@ msgstr ""
 
 #: app/templates/admin/projects/detail.html:360
 #: app/templates/core/dashboard/_project_cycle_nav_inline.html:31
-#: plugins/global_award/analysis/data.py:1807
+#: plugins/global_award/analysis/data.py:2136
 #: plugins/global_award/templates/explorer/tab_panel.html:29
 msgid "Cycle"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1717
+#: plugins/global_award/analysis/data.py:2046
 msgid "Cycles submitted"
 msgstr ""
 
@@ -15745,7 +15773,7 @@ msgid "Figure"
 msgstr ""
 
 #: plugins/global_award/activations.py:510
-#: plugins/global_award/analysis/data.py:1810
+#: plugins/global_award/analysis/data.py:2139
 msgid "Figures"
 msgstr ""
 
@@ -16716,7 +16744,7 @@ msgstr ""
 msgid "From the CBF final report (read-only)."
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1857
+#: plugins/global_award/analysis/data.py:2205
 msgid "From the monitoring questions"
 msgstr ""
 
@@ -16883,11 +16911,15 @@ msgstr ""
 msgid "Funds status saved."
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1328
+#: plugins/global_award/templates/explorer/tab_panel.html:197
+msgid "Furthest from target"
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:1351
 msgid "G-01 people reached across the selected cycles"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1341
+#: plugins/global_award/analysis/data.py:1364
 msgid "G-02 · countries with an award-funded intervention"
 msgstr ""
 
@@ -17145,7 +17177,7 @@ msgstr ""
 msgid "Global Award"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1405
+#: plugins/global_award/analysis/data.py:1533
 msgid "Global Award projects currently in the registry."
 msgstr ""
 
@@ -18588,7 +18620,7 @@ msgstr "Modèle d’importation"
 msgid "Import template structure from Excel file"
 msgstr "Export ou importation de la structure du modèle vers/depuis Excel"
 
-#: plugins/global_award/analysis/data.py:201
+#: plugins/global_award/analysis/data.py:202
 #: plugins/global_award/templates/explorer/tab_panel.html:69
 msgid ""
 "Import the MARC logframe on the Global Award settings page to open this "
@@ -18738,7 +18770,8 @@ msgstr ""
 #: app/templates/admin/projects/_monitoring_panel.html:251
 #: app/templates/admin/validation_dashboard.html:453
 #: app/templates/admin/validation_dashboard.html:464
-#: plugins/global_award/analysis/data.py:1422
+#: plugins/global_award/analysis/data.py:1550
+#: plugins/global_award/templates/explorer/tab_panel.html:188
 msgid "In progress"
 msgstr "En cours"
 
@@ -18804,7 +18837,7 @@ msgstr ""
 msgid "In-app summary"
 msgstr "Résumé intégré à l’application"
 
-#: plugins/global_award/analysis/data.py:1713
+#: plugins/global_award/analysis/data.py:2042
 msgid "In-scope lines"
 msgstr ""
 
@@ -18956,8 +18989,8 @@ msgstr ""
 #: app/templates/admin/validation_questions.html:237
 #: plugins/global_award/activations.py:304
 #: plugins/global_award/activations.py:510
-#: plugins/global_award/analysis/data.py:1808
-#: plugins/global_award/analysis/data.py:1852
+#: plugins/global_award/analysis/data.py:2137
+#: plugins/global_award/analysis/data.py:2200
 #: plugins/nsd_projects/templates/nsd_pm/project_overview.html:175
 msgid "Indicator"
 msgstr "Indicateur"
@@ -19092,7 +19125,7 @@ msgstr "Types d’indicateurs et unités"
 #: app/templates/admin/indicator_bank/indicator_bank.html:2332
 #: app/templates/admin/templates/new_template.html:455
 #: app/templates/admin/validation_dashboard.html:214
-#: plugins/global_award/analysis/data.py:1396
+#: plugins/global_award/analysis/data.py:1504
 msgid "Indicators"
 msgstr "Indicateurs"
 
@@ -20228,7 +20261,11 @@ msgstr "Dernière année de fermeture"
 msgid "Latest completed round: {round}."
 msgstr "Dernier tour complété : {round}."
 
-#: plugins/global_award/analysis/data.py:1715
+#: plugins/global_award/templates/explorer/tab_panel.html:202
+msgid "Latest country reports"
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:2044
 msgid "Latest cycle"
 msgstr ""
 
@@ -20493,6 +20530,10 @@ msgstr ""
 #: app/templates/admin/monitoring/system_monitoring.html:217
 msgid "Lines per Page"
 msgstr "Page suivante"
+
+#: plugins/global_award/templates/explorer/tab_panel.html:195
+msgid "Lines reported"
+msgstr ""
 
 #: app/templates/core/_js_i18n_strings.html:387
 msgid "Link a standard indicator"
@@ -21142,16 +21183,22 @@ msgstr "Connexion"
 msgid "Logframe"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1392
+#: plugins/global_award/analysis/data.py:1505
 msgid "Logframe by outcome"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1849
+#: plugins/global_award/analysis/data.py:2197
 msgid "Logframe indicators"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1308
+#: plugins/global_award/analysis/data.py:1331
 msgid "Logframe lines"
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:1514
+msgid ""
+"Logframe lines with at least one reported value, against the lines in "
+"that outcome."
 msgstr ""
 
 #: app/templates/admin/assignments/_project_registry_fields.html:109
@@ -21303,7 +21350,7 @@ msgstr "Pistes de faible qualité nécessitant un examen"
 msgid "Lower numbers appear first in the mobile app."
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1304
+#: plugins/global_award/analysis/data.py:1327
 msgid "MARC country projects"
 msgstr ""
 
@@ -21979,7 +22026,7 @@ msgstr ""
 msgid "Meaningful form and data actions in the selected window"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1393
+#: plugins/global_award/analysis/data.py:1506
 msgid "Measurable lines placed under each imported heading."
 msgstr ""
 
@@ -22610,7 +22657,7 @@ msgstr ""
 msgid "NS hierarchy sections"
 msgstr "Sections hiérarchiques de la Sécurité nationale"
 
-#: plugins/global_award/analysis/data.py:1858
+#: plugins/global_award/analysis/data.py:2206
 msgid "NS reported"
 msgstr ""
 
@@ -23326,7 +23373,7 @@ msgstr "Aucun chiffre de revenu FDRS n’a été trouvé."
 msgid "No FDRS indicator values were found for this analysis."
 msgstr "Aucune valeur d’indicateur FDRS n’a été trouvée pour cette analyse."
 
-#: plugins/global_award/analysis/data.py:211
+#: plugins/global_award/analysis/data.py:212
 msgid "No Global Award country projects yet. Import the logframe to create them."
 msgstr ""
 
@@ -24840,6 +24887,10 @@ msgstr ""
 msgid "No values found"
 msgstr "Aucune valeur trouvée"
 
+#: plugins/global_award/analysis/data.py:1511
+msgid "No values yet"
+msgstr ""
+
 #: app/templates/core/_js_i18n_strings.html:476
 msgid "No variables defined. Click \"Add Variable\" to create one."
 msgstr ""
@@ -24897,7 +24948,7 @@ msgstr ""
 
 #: app/templates/core/_js_i18n_strings.html:479
 #: plugins/global_award/activations.py:503
-#: plugins/global_award/analysis/data.py:1818
+#: plugins/global_award/analysis/data.py:2152
 msgid "Non-activation related activities"
 msgstr ""
 
@@ -25165,10 +25216,15 @@ msgstr "Not specified"
 #: app/templates/admin/projects/_monitoring_panel.html:246
 #: app/templates/admin/projects/_monitoring_panel.html:251
 #: app/templates/admin/validation_dashboard.html:452
-#: plugins/global_award/analysis/data.py:1421
+#: plugins/global_award/analysis/data.py:1549
+#: plugins/global_award/templates/explorer/tab_panel.html:189
 #: plugins/nsd_projects/templates/nsd_deadlines/panel.html:85
 msgid "Not started"
 msgstr "Pas encore commencé"
+
+#: plugins/global_award/templates/explorer/tab_panel.html:191
+msgid "Not started or still in progress on the latest open cycle."
+msgstr ""
 
 #: plugins/fdrs/templates/ecr/tab_panel.html:225
 msgid "Not stored"
@@ -25543,6 +25599,10 @@ msgstr "Oct"
 
 #: app/templates/admin/projects/_monitoring_panel.html:215
 msgid "Of reports already due"
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:1608
+msgid "Of target"
 msgstr ""
 
 #: app/templates/admin/translations/quality_dashboard.html:86
@@ -26470,6 +26530,10 @@ msgstr ""
 msgid "Outcomes & outputs indicators tracking table"
 msgstr ""
 
+#: plugins/global_award/templates/explorer/tab_panel.html:196
+msgid "Outcomes complete"
+msgstr ""
+
 #: app/templates/admin/ai/_trace_card.html:271
 msgid "Output Tokens"
 msgstr "Jetons de sortie"
@@ -26487,7 +26551,7 @@ msgstr ""
 #: app/templates/core/_js_i18n_strings.html:502
 #: app/templates/core/dashboard.html:175
 #: plugins/global_award/activations.py:503
-#: plugins/global_award/analysis/data.py:1818
+#: plugins/global_award/analysis/data.py:2152
 msgid "Overall"
 msgstr "Globalisation"
 
@@ -27267,7 +27331,7 @@ msgstr "Personnes"
 
 #: app/templates/core/_js_i18n_strings.html:510
 #: app/templates/core/dashboard.html:184
-#: plugins/global_award/analysis/data.py:1326
+#: plugins/global_award/analysis/data.py:1349
 #: plugins/upr/analysis/analysis_labels.py:51
 msgid "People reached"
 msgstr "Les gens ont atteint"
@@ -27276,6 +27340,11 @@ msgstr "Les gens ont atteint"
 msgid ""
 "People reached, programme highlights, and a country map, with a toggle to"
 " pillar indicators and activity narratives."
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:1913
+#, python-brace-format
+msgid "People reached: {actual} of {target} ({pct})."
 msgstr ""
 
 #: plugins/upr/analysis/analysis_labels.py:230
@@ -28702,8 +28771,16 @@ msgstr ""
 msgid "Programs"
 msgstr "Programmes"
 
+#: plugins/global_award/analysis/data.py:1600
+msgid "Progress against targets"
+msgstr ""
+
 #: app/templates/admin/projects/_monitoring_panel.html:121
 msgid "Progress and spending"
+msgstr ""
+
+#: plugins/global_award/templates/explorer/tab_panel.html:199
+msgid "Progress by outcome"
 msgstr ""
 
 #: app/templates/core/_js_i18n_strings.html:554
@@ -29828,7 +29905,7 @@ msgstr "URL générée"
 
 #: app/templates/admin/projects/_monitoring_panel.html:34
 #: app/templates/admin/validation_dashboard.html:395
-#: plugins/global_award/analysis/data.py:1712
+#: plugins/global_award/analysis/data.py:2041
 #: plugins/global_award/templates/explorer/tab_panel.html:17
 #: plugins/ifrc/templates/decisions/_i18n.html:8
 #: plugins/upr/analysis/analysis_labels.py:195
@@ -30474,13 +30551,12 @@ msgstr ""
 msgid "Report years updated."
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1501
-#: plugins/global_award/analysis/data.py:1856
+#: plugins/global_award/analysis/data.py:2204
 #: plugins/ifrc/templates/decisions/_i18n.html:94
 msgid "Reported"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1714
+#: plugins/global_award/analysis/data.py:2043
 msgid "Reported (latest)"
 msgstr ""
 
@@ -30497,6 +30573,16 @@ msgstr ""
 #: plugins/upr/analysis/analysis_labels.py:256
 msgid "Reported expenditure"
 msgstr "Dépenses déclarées"
+
+#: plugins/global_award/templates/explorer/tab_panel.html:198
+msgid "Reported figure as a share of the logframe target."
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:1601
+msgid ""
+"Reported figure as a share of the logframe target. Lines furthest from "
+"the target come first."
+msgstr ""
 
 #: plugins/upr/analysis/analysis_labels.py:255
 msgid "Reported funding"
@@ -30542,6 +30628,11 @@ msgstr ""
 
 #: plugins/global_award/templates/explorer/tab_panel.html:179
 msgid "Reporting calendar"
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:1513
+#: plugins/global_award/templates/explorer/tab_panel.html:193
+msgid "Reporting coverage by outcome"
 msgstr ""
 
 #: app/templates/core/dashboard/_project_cycle_nav_inline.html:18
@@ -30614,8 +30705,12 @@ msgstr ""
 msgid "Reporting state"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1444
+#: plugins/global_award/analysis/data.py:1572
 msgid "Reporting status by cycle"
+msgstr ""
+
+#: plugins/global_award/templates/explorer/tab_panel.html:184
+msgid "Reporting this cycle"
 msgstr ""
 
 #: app/templates/admin/projects/form.html:17
@@ -30653,6 +30748,10 @@ msgstr ""
 msgid "Reports due in the next {n} days"
 msgstr ""
 
+#: plugins/global_award/templates/explorer/tab_panel.html:185
+msgid "Reports in"
+msgstr ""
+
 #: app/templates/admin/projects/_monitoring_panel.html:238
 msgid ""
 "Reports past their due date, longest overdue first. Use Remind to email "
@@ -30660,7 +30759,7 @@ msgid ""
 msgstr ""
 
 #: app/templates/admin/analytics/dashboard.html:154
-#: plugins/global_award/analysis/data.py:1314
+#: plugins/global_award/analysis/data.py:1337
 #: plugins/upr/analysis/analysis_labels.py:250
 msgid "Reports submitted"
 msgstr "Rapports soumis"
@@ -32656,7 +32755,7 @@ msgstr "Structure du secrétariat"
 #: app/templates/forms/form_builder/partials/_question_modal.html:18
 #: app/templates/forms/form_builder/partials/_section_modal.html:7
 #: app/templates/public_submission_export_pdf.html:40
-#: plugins/global_award/analysis/data.py:1853
+#: plugins/global_award/analysis/data.py:2201
 #: plugins/ifrc/templates/pb_progress/manage.html:175
 msgid "Section"
 msgstr "Sections"
@@ -34186,6 +34285,12 @@ msgstr ""
 "Partage des chemins d’API en ligne qui apparaissent dans le registre des "
 "points de terminaison"
 
+#: plugins/global_award/templates/explorer/tab_panel.html:194
+msgid ""
+"Share of logframe lines in each outcome that already have a reported "
+"value."
+msgstr ""
+
 #: plugins/upr/analysis/analysis_labels.py:107
 msgid ""
 "Share of people to be reached in each thematic area, split by region. "
@@ -34836,7 +34941,7 @@ msgid "Skipped:"
 msgstr "Sauté :"
 
 #: plugins/global_award/activations.py:510
-#: plugins/global_award/analysis/data.py:1809
+#: plugins/global_award/analysis/data.py:2138
 msgid "Slice"
 msgstr ""
 
@@ -35278,12 +35383,12 @@ msgstr "Début"
 msgid "Started by __NAME__"
 msgstr "Lancé par __NAME__"
 
-#: plugins/global_award/analysis/data.py:1125
+#: plugins/global_award/analysis/data.py:1148
 #, python-brace-format
 msgid "Started: {started}"
 msgstr ""
 
-#: plugins/global_award/analysis/data.py:1127
+#: plugins/global_award/analysis/data.py:1150
 #, python-brace-format
 msgid "Started: {started} · Average days: {days}"
 msgstr ""
@@ -35414,7 +35519,7 @@ msgstr ""
 #: app/templates/macros/import_source_files.html:26
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:59
 #: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:72
-#: plugins/global_award/analysis/data.py:1716
+#: plugins/global_award/analysis/data.py:2045
 #: plugins/ifrc/templates/decisions/_i18n.html:50
 #: plugins/ifrc/templates/pb_progress/manage.html:177
 #: plugins/nsd_projects/templates/nsd_explorer/_projects_table.html:10
@@ -35441,6 +35546,10 @@ msgstr "Les comptes d’état correspondent aux filtres actuels."
 
 #: app/templates/admin/assignments/manage_assignment.html:1152
 msgid "Status notes"
+msgstr ""
+
+#: plugins/global_award/templates/explorer/tab_panel.html:203
+msgid "Status of each country’s latest open cycle."
 msgstr ""
 
 #: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:178
@@ -35813,7 +35922,8 @@ msgstr "Soumettez votre demande"
 #: app/templates/core/_js_i18n_strings.html:697
 #: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:195
 #: plugins/fdrs/templates/admin/_fdrs_sync_script.html:551
-#: plugins/global_award/analysis/data.py:1423
+#: plugins/global_award/analysis/data.py:1551
+#: plugins/global_award/templates/explorer/tab_panel.html:187
 #: plugins/ifrc/templates/decisions/_i18n.html:89
 #: plugins/nsd_projects/templates/nsd_deadlines/panel.html:85
 msgid "Submitted"
@@ -36022,12 +36132,6 @@ msgstr "Sessions"
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:394
 msgid "Sum"
 msgstr "Somme"
-
-#: plugins/global_award/analysis/data.py:1491
-msgid ""
-"Sum of country targets from the logframe against the latest numeric value"
-" per country."
-msgstr ""
 
 #: app/templates/admin/analytics/_user_detail_partial.html:107
 msgid ""
@@ -36452,8 +36556,7 @@ msgstr "Le robinet s’ouvre"
 #: app/templates/admin/assignments/_project_registry_fields.html:112
 #: app/templates/admin/projects/detail.html:297
 #: app/templates/admin/security/dashboard.html:251
-#: plugins/global_award/analysis/data.py:1496
-#: plugins/global_award/analysis/data.py:1855
+#: plugins/global_award/analysis/data.py:2203
 msgid "Target"
 msgstr "Cible"
 
@@ -36469,10 +36572,6 @@ msgstr "Un terme cible est requis"
 #: app/templates/forms/entry_form/entry_form.html:1756
 #: app/templates/forms/entry_form/entry_form.html:2453
 msgid "Target:"
-msgstr ""
-
-#: plugins/global_award/analysis/data.py:1490
-msgid "Targets vs latest reported"
 msgstr ""
 
 #: app/utils/forms/form_localization.py:142
@@ -40041,7 +40140,7 @@ msgstr "Non évalué"
 msgid "Unreviewed machine strings"
 msgstr "Chaînes de machines non évaluées"
 
-#: plugins/global_award/analysis/data.py:1387
+#: plugins/global_award/analysis/data.py:1501
 msgid "Unspecified"
 msgstr ""
 
@@ -41235,7 +41334,7 @@ msgstr ""
 "lignes. Les champs marqués [Multilingual] s’afficheront dans la langue "
 "choisie par l’utilisateur."
 
-#: plugins/global_award/analysis/data.py:1320
+#: plugins/global_award/analysis/data.py:1343
 msgid "Values reported"
 msgstr ""
 
@@ -41988,6 +42087,10 @@ msgstr ""
 msgid "What the decisions watch"
 msgstr ""
 
+#: plugins/global_award/templates/explorer/tab_panel.html:183
+msgid "What the figures show"
+msgstr ""
+
 #: app/templates/admin/api_keys/create_success.html:67
 msgid "What this key can do"
 msgstr "Ce que cette clé peut faire"
@@ -42166,6 +42269,10 @@ msgstr ""
 "Là où l’application navigue lorsque l’utilisateur appuie sur la "
 "notification push."
 
+#: plugins/global_award/templates/explorer/tab_panel.html:201
+msgid "Where the country projects sit, and how far reporting has got."
+msgstr ""
+
 #: plugins/ifrc/templates/decisions/_guidance.html:53
 msgid ""
 "Whether evidence is complete, validated and comparable before it is used "
@@ -42237,6 +42344,10 @@ msgstr ""
 msgid "With age breakdown"
 msgstr "Avec la répartition par âge"
 
+#: plugins/global_award/analysis/data.py:1510
+msgid "With reported values"
+msgstr ""
+
 #: app/templates/admin/templates/new_template.html:346
 msgid "Wizard steps"
 msgstr "Pas de magicien"
@@ -42302,7 +42413,7 @@ msgstr ""
 msgid "Workflow progress"
 msgstr "Progression du flux de travail"
 
-#: plugins/global_award/analysis/data.py:1445
+#: plugins/global_award/analysis/data.py:1573
 msgid "Workflow status of each country report on the DHR calendar."
 msgstr ""
 
@@ -43179,6 +43290,7 @@ msgstr ""
 msgid "and {count} more"
 msgstr "et {compte} plus"
 
+#: plugins/global_award/templates/explorer/tab_panel.html:192
 #: plugins/upr/analysis/analysis_labels.py:394
 #, python-brace-format
 msgid "and {n} more"
@@ -43935,6 +44047,10 @@ msgstr ""
 msgid "name"
 msgstr "Nom"
 
+#: plugins/global_award/analysis/data.py:1926
+msgid "named activations"
+msgstr ""
+
 #: app/templates/admin/organization/index.html:2923
 msgid "national societies"
 msgstr "Sociétés nationales"
@@ -44001,7 +44117,7 @@ msgstr "sur"
 msgid "of %(total)s in knowledge base"
 msgstr "de %(total)s dans la base de connaissances"
 
-#: plugins/global_award/analysis/data.py:1316
+#: plugins/global_award/analysis/data.py:1339
 msgid "of assigned cycles"
 msgstr ""
 
@@ -44259,7 +44375,7 @@ msgstr ""
 msgid "running"
 msgstr "Course"
 
-#: plugins/global_award/analysis/data.py:1322
+#: plugins/global_award/analysis/data.py:1345
 msgid "saved answers across cycles"
 msgstr ""
 
@@ -44663,7 +44779,7 @@ msgstr ""
 msgid "yet."
 msgstr "encore."
 
-#: plugins/global_award/analysis/data.py:1310
+#: plugins/global_award/analysis/data.py:1333
 #, python-brace-format
 msgid "{bank} bank · {questions} questions"
 msgstr ""
@@ -44683,6 +44799,16 @@ msgstr "{pays} pays et {autres} autres entités sélectionnées."
 msgid "{count} countries"
 msgstr "{count} pays"
 
+#: plugins/global_award/analysis/data.py:1905
+#, python-brace-format
+msgid "{count} countries have not started {slot}: {names}."
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:1928
+#, python-brace-format
+msgid "{count} countries split cross-cutting figures by activation ({names})."
+msgstr ""
+
 #: app/templates/admin/ai/knowledge_base.html:783
 #, python-brace-format
 msgid "{count} files selected"
@@ -44692,6 +44818,11 @@ msgstr "{count} fichiers sélectionnés"
 #, python-brace-format
 msgid "{count} indicators"
 msgstr "{compte} indicateurs"
+
+#: plugins/global_award/analysis/data.py:1922
+#, python-brace-format
+msgid "{count} logframe lines are below half of their target."
+msgstr ""
 
 #: app/templates/admin/translations/quality_dashboard.html:384
 #, python-brace-format
@@ -44709,6 +44840,13 @@ msgstr "{count} sélectionné"
 #: plugins/upr/analysis/analysis_labels.py:449
 #, python-brace-format
 msgid "{donor} supports {host}"
+msgstr ""
+
+#: plugins/global_award/analysis/data.py:1891
+#, python-brace-format
+msgid ""
+"{in_hand} of {total} {slot} reports are in ({approved} approved, "
+"{submitted} submitted)."
 msgstr ""
 
 #: plugins/upr/analysis/analysis_labels.py:443

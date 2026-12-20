@@ -222,3 +222,78 @@ def test_award_window_matches_dhr_calendar():
     assert AWARD_START == dt.date(2026, 9, 17)
     assert AWARD_END == dt.date(2027, 9, 16)
     assert [cycle.slot for cycle in official_cycles()] == ["Y1Q1", "Y1Q2", "Y1Q3", "Final"]
+
+
+def test_short_heading_keeps_the_outcome_number():
+    from plugins.global_award.analysis.data import display_heading, short_heading, short_indicator_label
+
+    assert short_heading("WASH") == "WASH"
+    shortened = short_heading("1.1. Enhanced preparedness, readiness and anticipatory action systems")
+    assert shortened.startswith("1.1 ")
+    assert len(shortened) < 40
+    assert short_indicator_label("G-01", "Total number of people reached with life-saving humanitarian assistance").startswith("G-01 · ")
+    assert display_heading(
+        "1.1. Enhanced preparedness, readiness and anticipatory action systems for effective humanitarian…",
+        "Outcome 1.1: Enhanced preparedness, readiness and anticipatory action systems for effective humanitarian response.",
+    ) == "1.1. Enhanced preparedness, readiness and anticipatory action systems for effective humanitarian response"
+    assert display_heading("WASH", "Health and MHPSS") == "WASH"
+
+
+def test_progress_ratio_skips_scores_and_missing_targets():
+    from plugins.global_award.analysis.data import progress_ratio
+
+    assert progress_ratio({"actual": 40, "target": 80}) == 0.5
+    assert progress_ratio({"actual": 8.9, "target": 15, "score": True}) is None
+    assert progress_ratio({"actual": 10, "target": None}) is None
+    assert progress_ratio({"actual": None, "target": 10}) is None
+
+
+def test_briefing_names_late_countries_and_people_reached():
+    from plugins.global_award.analysis.data import _briefing
+
+    briefing = _briefing(
+        projects=[{"id": 1}, {"id": 2}],
+        countries=[
+            {"country": "Kenya", "region": "Africa", "latest_status": "approved", "reported": 4, "in_scope": 4, "latest_slot": "Y1Q1"},
+            {"country": "Chad", "region": "Africa", "latest_status": "pending", "reported": 0, "in_scope": 4, "latest_slot": "Y1Q1"},
+        ],
+        indicators=[
+            {"code": "G-01", "label": "People reached", "section": "Goal", "unit": "People", "target": 1000, "actual": 250, "countries": 2, "countries_reported": 1},
+            {"code": "G-02", "label": "Countries supported", "section": "Goal", "unit": "Countries", "target": 2, "actual": 1, "countries": 2},
+        ],
+        sections=[{"name": "Goal", "indicators": 2, "with_data": 1}],
+        cycles=[{
+            "slot": "Y1Q1", "country_due": "2027-01-08", "phase": "active",
+            "approved": 1, "submitted": 0, "progress": 0, "pending": 1, "total": 2,
+        }],
+        activations={"countries": 1, "named": [{"name": "Floods", "countries": 1}]},
+    )
+    assert briefing["reporting"]["in_hand"] == 1
+    assert briefing["attention"][0]["country"] == "Chad"
+    assert briefing["goal"]["people_pct"] == 0.25
+    assert briefing["outcomes"][0]["coverage"] == 0.5
+    assert any("Chad" in text for text in briefing["findings"])
+    assert any("250" in text and "1,000" in text for text in briefing["findings"])
+
+
+def test_progress_chart_uses_percent_of_target_and_short_labels():
+    from plugins.global_award.analysis.data import _progress_charts, _structure_charts
+
+    charts = _progress_charts([
+        {"code": "G-01", "label": "People reached with assistance", "actual": 50, "target": 1000, "score": False},
+        {"code": "CC-FOOD-03", "label": "rCSI", "actual": 8, "target": 15, "score": True},
+    ])
+    assert charts[0]["percent"] is True
+    assert charts[0]["horizontal"] is True
+    assert charts[0]["series"][0]["data"] == [5.0]
+    assert charts[0]["categories"][0].startswith("G-01")
+
+    coverage = _structure_charts(
+        [{"id": 1, "section": "wash"}],
+        [{"key": "wash", "name": "WASH"}, {"key": "empty", "name": "Empty heading"}],
+        [],
+        latest_reported={1: {9}},
+    )
+    assert coverage[0]["categories"] == ["WASH"]
+    assert coverage[0]["series"][0]["data"] == [1]
+    assert coverage[0]["series"][1]["data"] == [0]

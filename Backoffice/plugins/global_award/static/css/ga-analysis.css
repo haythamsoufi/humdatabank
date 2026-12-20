@@ -202,6 +202,7 @@
     color: #6b7280;
 }
 .gai-chart { min-height: 18rem; }
+.gai-card--wide .gai-chart { min-height: 24rem; }
 
 .gai-table-wrap {
     margin-top: 1.25rem;

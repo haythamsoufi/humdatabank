@@ -54,6 +54,8 @@
             var stacked = kind === 'stacked_bar';
             var grouped = kind === 'grouped_bar';
             var donut = kind === 'donut';
+            var horizontal = !!spec.horizontal;
+            var percent = !!spec.percent;
             var palette = spec.colors || (spec.series || []).map(function (s) { return s.color; }).filter(Boolean);
             var chart = {
                 type: donut ? 'donut' : 'bar',
@@ -67,12 +69,17 @@
             var base = {
                 chart: chart,
                 legend: { position: donut ? 'bottom' : 'top', fontSize: '12px' },
-                dataLabels: { enabled: donut },
+                dataLabels: { enabled: donut || (horizontal && !stacked) },
                 plotOptions: {
-                    bar: { horizontal: false, columnWidth: stacked || grouped ? '55%' : '45%', borderRadius: 2 },
+                    bar: {
+                        horizontal: horizontal,
+                        columnWidth: stacked || grouped ? '55%' : '45%',
+                        barHeight: horizontal ? (stacked ? '68%' : '62%') : undefined,
+                        borderRadius: 2
+                    },
                     pie: { donut: { size: '62%' } }
                 },
-                grid: { strokeDashArray: 3, padding: { left: 8, right: 8 } },
+                grid: { strokeDashArray: 3, padding: { left: horizontal ? 12 : 8, right: 12 } },
                 noData: { text: '—' }
             };
             if (palette.length) base.colors = palette;
@@ -87,21 +94,41 @@
                     data: (s.data || []).map(function (value) { return value == null ? 0 : value; })
                 };
             });
-            base.xaxis = {
-                categories: categories.map(function (label) { return label == null ? '' : String(label); }),
-                labels: { rotate: categories.length > 8 ? -35 : 0, trim: true }
-            };
-            base.yaxis = {
-                labels: {
-                    formatter: function (value) {
-                        if (value == null) return '';
-                        if (Math.abs(value) >= 1000) return Math.round(value).toLocaleString();
-                        return String(value);
-                    }
-                }
-            };
+            var categoryLabels = categories.map(function (label) { return label == null ? '' : String(label); });
+            function formatNumber(value) {
+                if (value == null) return '';
+                if (percent) return Math.round(value) + '%';
+                if (Math.abs(value) >= 1000) return Math.round(value).toLocaleString();
+                return String(value);
+            }
+            if (horizontal) {
+                base.plotOptions.bar.dataLabels = { position: 'top' };
+                base.dataLabels = {
+                    enabled: !stacked,
+                    formatter: formatNumber,
+                    offsetX: 8,
+                    style: { fontSize: '11px', colors: ['#374151'] }
+                };
+                base.xaxis = {
+                    categories: categoryLabels,
+                    labels: { formatter: formatNumber }
+                };
+                base.yaxis = {
+                    labels: { maxWidth: 280, style: { fontSize: '12px' } }
+                };
+            } else {
+                base.xaxis = {
+                    categories: categoryLabels,
+                    labels: { rotate: categories.length > 8 ? -35 : 0, trim: true, hideOverlappingLabels: false }
+                };
+                base.yaxis = { labels: { formatter: formatNumber } };
+            }
             base.stroke = { show: grouped || stacked, width: grouped ? 2 : 0, colors: ['transparent'] };
-            base.tooltip = { shared: stacked || grouped, intersect: !(stacked || grouped) };
+            base.tooltip = {
+                shared: stacked || grouped,
+                intersect: !(stacked || grouped),
+                y: { formatter: formatNumber }
+            };
             return base;
         }
     };
@@ -110,7 +137,8 @@
     global.GaAnalysis.charts = GaCharts;
 
     function chartCard(spec) {
-        var card = node('article', 'gai-card' + (spec.kind === 'grouped_bar' || spec.kind === 'stacked_bar' ? ' gai-card--wide' : ''));
+        var wide = spec.kind === 'grouped_bar' || spec.kind === 'stacked_bar' || spec.horizontal;
+        var card = node('article', 'gai-card' + (wide ? ' gai-card--wide' : ''));
         card.setAttribute('data-gai-chart', spec.id || '');
         var head = node('div', 'gai-card__text');
         head.appendChild(node('h3', 'gai-card__title', spec.title || ''));

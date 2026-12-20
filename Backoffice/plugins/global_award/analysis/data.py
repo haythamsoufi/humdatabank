@@ -134,6 +134,7 @@ def _empty(reason: str, message: str) -> dict:
         "indicators": [],
         "cycles": [],
         "sections": [],
+        "briefing": {},
     }
 
 
@@ -218,6 +219,14 @@ def build_analysis(
         payload["tables"]["indicators"] = _indicator_table(
             _indicator_summaries(items, sections, set(), {}, {})
         )
+        payload["briefing"] = _briefing(
+            projects=[],
+            countries=[],
+            indicators=_indicator_summaries(items, sections, set(), {}, {}),
+            sections=payload.get("sections") or [],
+            cycles=[],
+            activations={"countries": 0, "named": []},
+        )
         return payload
 
     reports = _load_reports(version.template_id, [row["id"] for row in projects])
@@ -259,9 +268,14 @@ def build_analysis(
         ),
     )
 
-    charts = _structure_charts(items, sections, filtered_projects)
+    country_rows = _country_summaries(filtered_projects, filtered_reports, items, answers)
+    cycle_rows = _cycle_summaries(filtered_reports, slots=wanted)
+    section_rows = _section_summaries(items, sections, selected_iso3, latest_reported)
+    activation_table = _activation_table(filtered_projects, filtered_reports, questions)
+
+    charts = _structure_charts(items, sections, filtered_projects, latest_reported)
     charts.extend(_reporting_charts(filtered_reports, official_cycles(), slots=wanted))
-    charts.extend(_progress_charts(items, sections, selected_iso3, country_targets, latest_by_item))
+    charts.extend(_progress_charts(indicator_rows))
 
     return {
         "ready": True,
@@ -287,12 +301,20 @@ def build_analysis(
         "tables": {
             "countries": _country_table(filtered_projects, filtered_reports, items, answers),
             "indicators": _indicator_table(indicator_rows),
-            "activations": _activation_table(filtered_projects, filtered_reports, questions),
+            "activations": activation_table,
         },
-        "countries": _country_summaries(filtered_projects, filtered_reports, items, answers),
+        "countries": country_rows,
         "indicators": indicator_rows,
-        "cycles": _cycle_summaries(filtered_reports, slots=wanted),
-        "sections": _section_summaries(items, sections, selected_iso3, latest_reported),
+        "cycles": cycle_rows,
+        "sections": section_rows,
+        "briefing": _briefing(
+            projects=filtered_projects,
+            countries=country_rows,
+            indicators=indicator_rows,
+            sections=section_rows,
+            cycles=cycle_rows,
+            activations=activation_table.get("summary") or {"countries": 0, "named": []},
+        ),
     }
 
 
@@ -386,6 +408,7 @@ def _load_sections(version_id: int) -> List[dict]:
                 "id": section.id,
                 "key": marc.get("key") or f"section-{section.id}",
                 "name": section.name or "",
+                "display_name": display_heading(section.name, marc.get("statement") or ""),
                 "statement": marc.get("statement") or "",
                 "parent": marc.get("parent") or "",
                 "kind": marc.get("kind") or "",
@@ -1367,33 +1390,138 @@ def _format_figure(value: Any, row: dict) -> str:
     return _format_int(value)
 
 
-def _structure_charts(items: List[dict], sections: List[dict], projects: List[dict]) -> List[dict]:
-    by_section = defaultdict(int)
+_HEADING_NUM_RE = re.compile(r"^(\d+(?:\.\d+)*)\.\s+(.*)$")
+
+
+def _clip(text: str, limit: int) -> str:
+    clean = re.sub(r"\s+", " ", (text or "").strip())
+    if len(clean) <= limit:
+        return clean
+    cut = clean[: max(1, limit - 1)].rsplit(" ", 1)[0].rstrip(".,;:…")
+    return (cut or clean[: limit - 1]) + "…"
+
+
+_OUTCOME_STMT_RE = re.compile(r"^outcome\s+([\d.]+)\s*[:.]?\s*(.*)$", re.IGNORECASE)
+_OBJECTIVE_STMT_RE = re.compile(r"^objective\s+(\d+)\b(.*)$", re.IGNORECASE)
+
+
+def display_heading(name: Any, statement: Any = "") -> str:
+    """Full outcome title. Imported section names are clipped at 100 characters."""
+    text = re.sub(r"\s+", " ", str(name or "").strip())
+    stmt = re.sub(r"\s+", " ", str(statement or "").strip())
+    clipped = text.endswith("…") or text.endswith("...")
+    if text and not clipped:
+        return text
+    if not stmt:
+        return text
+    match = _OUTCOME_STMT_RE.match(stmt)
+    if match:
+        code = match.group(1).strip(".")
+        title = match.group(2).strip(" .")
+        return f"{code}. {title}" if title else (text or stmt)
+    match = _OBJECTIVE_STMT_RE.match(stmt)
+    if match:
+        number = match.group(1)
+        rest = re.sub(r"^\s*\([^)]*\)\s*", "", match.group(2) or "")
+        title = rest.split(":")[0].strip(" .")
+        return f"{number}. {title}" if title else (text or stmt)
+    return stmt if clipped else (text or stmt)
+
+
+def short_heading(name: Any, limit: int = 34) -> str:
+    """A heading that still fits a chart axis or a slide row."""
+    text = re.sub(r"\s+", " ", str(name or "").strip())
+    match = _HEADING_NUM_RE.match(text)
+    if match:
+        rest = _clip(match.group(2), max(12, limit - len(match.group(1)) - 1))
+        return f"{match.group(1)} {rest}"
+    return _clip(text, limit)
+
+
+def short_indicator_label(code: Any, label: Any, limit: int = 42) -> str:
+    code_text = str(code or "").strip()
+    short = _clip(str(label or ""), limit)
+    return f"{code_text} · {short}" if code_text else short
+
+
+def progress_ratio(row: dict) -> Optional[float]:
+    """Reported ÷ target. Scores stay off this scale: a lower rCSI is better."""
+    if row.get("score"):
+        return None
+    target = row.get("target")
+    actual = row.get("actual")
+    if target in (None, 0) or actual is None:
+        return None
+    try:
+        return float(actual) / float(target)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def _structure_charts(
+    items: List[dict],
+    sections: List[dict],
+    projects: List[dict],
+    latest_reported: Optional[Dict[int, set]] = None,
+) -> List[dict]:
+    by_section: Dict[str, dict] = defaultdict(lambda: {"indicators": 0, "with_data": 0})
     for item in items:
-        by_section[item["section"] or "goal"] += 1
-    section_names = {section["key"]: section["name"] for section in sections}
+        bucket = by_section[item["section"] or "goal"]
+        bucket["indicators"] += 1
+        if latest_reported and latest_reported.get(item["id"]):
+            bucket["with_data"] += 1
+    section_names = {
+        section["key"]: section.get("display_name") or display_heading(section.get("name"), section.get("statement"))
+        for section in sections
+    }
     categories = []
+    with_data = []
+    missing = []
     counts = []
     for section in sections:
-        categories.append(section["name"] or section["key"])
-        counts.append(by_section.get(section["key"], 0))
+        stats = by_section.get(section["key"], {"indicators": 0, "with_data": 0})
+        if not stats["indicators"]:
+            continue
+        categories.append(short_heading(section.get("display_name") or section["name"] or section["key"]))
+        counts.append(stats["indicators"])
+        with_data.append(stats["with_data"])
+        missing.append(max(0, stats["indicators"] - stats["with_data"]))
     leftover = [key for key in by_section if key not in section_names]
     for key in leftover:
-        categories.append(key)
-        counts.append(by_section[key])
+        stats = by_section[key]
+        if not stats["indicators"]:
+            continue
+        categories.append(short_heading(key))
+        counts.append(stats["indicators"])
+        with_data.append(stats["with_data"])
+        missing.append(max(0, stats["indicators"] - stats["with_data"]))
 
     region_counts: Dict[str, int] = defaultdict(int)
     for project in projects:
         region_counts[project["region"] or _("Unspecified")] += 1
     region_cats = list(region_counts.keys())
+    if latest_reported is None:
+        series = [{"name": _("Indicators"), "data": counts, "color": COLORS["navy"]}]
+        title = _("Logframe by outcome")
+        hint = _("Measurable lines placed under each imported heading.")
+        kind = "bar"
+    else:
+        series = [
+            {"name": _("With reported values"), "data": with_data, "color": COLORS["teal"]},
+            {"name": _("No values yet"), "data": missing, "color": COLORS["pending"]},
+        ]
+        title = _("Reporting coverage by outcome")
+        hint = _("Logframe lines with at least one reported value, against the lines in that outcome.")
+        kind = "stacked_bar"
     charts = [
         {
             "id": "logframe_sections",
-            "title": _("Logframe by outcome"),
-            "hint": _("Measurable lines placed under each imported heading."),
-            "kind": "bar",
+            "title": title,
+            "hint": hint,
+            "kind": kind,
+            "horizontal": True,
             "categories": categories,
-            "series": [{"name": _("Indicators"), "data": counts, "color": COLORS["navy"]}],
+            "series": series,
             "section": "logframe",
         }
     ]
@@ -1454,54 +1582,33 @@ def _reporting_charts(reports: List[dict], cycles, *, slots: Optional[set]) -> L
     ]
 
 
-def _progress_charts(
-    items: List[dict],
-    sections: List[dict],
-    selected_iso3: set,
-    country_targets: Dict[str, Dict[str, Any]],
-    latest_by_item: Dict[int, Dict[int, float]],
-) -> List[dict]:
+def _progress_charts(indicator_rows: List[dict]) -> List[dict]:
+    """Percent of target, so people-reached and warehouse counts can share one axis."""
     rows = []
-    for item in items:
-        # Shares and scores sit on a different scale from the counts this chart adds up.
-        if _is_ratio_item(item) or _is_score_item(item):
+    for row in indicator_rows:
+        pct = progress_ratio(row)
+        if pct is None:
             continue
-        in_scope = _in_scope_iso3(item, selected_iso3)
-        if selected_iso3 and not in_scope:
-            continue
-        target_sum = 0.0
-        has_target = False
-        for iso3 in in_scope:
-            number = parse_number((country_targets.get(iso3) or {}).get(item["key"]))
-            if number is not None:
-                target_sum += number
-                has_target = True
-        actual_sum = sum(latest_by_item.get(item["id"], {}).values())
-        if has_target or actual_sum:
-            rows.append((item, target_sum, actual_sum, has_target))
-    rows.sort(key=lambda row: row[2], reverse=True)
+        rows.append((row, pct))
+    rows.sort(key=lambda item: item[1])
     top = rows[:12]
     if not top:
         return []
-    categories = [(item["code"] or item["key"]) for item, *_ in top]
     return [
         {
             "id": "target_vs_actual",
-            "title": _("Targets vs latest reported"),
-            "hint": _("Sum of country targets from the logframe against the latest numeric value per country."),
-            "kind": "grouped_bar",
-            "categories": categories,
+            "title": _("Progress against targets"),
+            "hint": _("Reported figure as a share of the logframe target. Lines furthest from the target come first."),
+            "kind": "bar",
+            "horizontal": True,
+            "percent": True,
+            "categories": [short_indicator_label(row.get("code"), row.get("label")) for row, _ in top],
             "series": [
                 {
-                    "name": _("Target"),
-                    "data": [target if has_target else None for _, target, _, has_target in top],
+                    "name": _("Of target"),
+                    "data": [round(pct * 100, 1) for _, pct in top],
                     "color": COLORS["navy"],
-                },
-                {
-                    "name": _("Reported"),
-                    "data": [actual for _, _, actual, _ in top],
-                    "color": COLORS["red"],
-                },
+                }
             ],
             "section": "logframe",
         }
@@ -1593,7 +1700,10 @@ def _indicator_summaries(
     actuals: Optional[Dict[int, Optional[float]]] = None,
     details: Optional[Dict[int, str]] = None,
 ) -> List[dict]:
-    names = {section["key"]: section["name"] for section in sections}
+    names = {
+        section["key"]: section.get("display_name") or display_heading(section.get("name"), section.get("statement"))
+        for section in sections
+    }
     summaries = []
     for item in items:
         in_scope = _in_scope_iso3(item, selected_iso3)
@@ -1687,7 +1797,7 @@ def _section_summaries(
         summaries.append(
             {
                 "key": section["key"],
-                "name": section["name"],
+                "name": section.get("display_name") or display_heading(section.get("name"), section.get("statement")),
                 "statement": section["statement"],
                 "parent": section.get("parent") or "",
                 "kind": section.get("kind") or "",
@@ -1696,6 +1806,225 @@ def _section_summaries(
             }
         )
     return summaries
+
+
+def _focus_cycle(cycles: List[dict]) -> Optional[dict]:
+    started = [
+        row
+        for row in cycles
+        if (row.get("submitted") or 0) + (row.get("approved") or 0) + (row.get("progress") or 0)
+    ]
+    if started:
+        return started[-1]
+    quarters = [
+        row
+        for row in cycles
+        if row.get("phase") == "active" and str(row.get("slot") or "").casefold() != "final"
+    ]
+    pool = quarters or cycles
+    return pool[-1] if pool else None
+
+
+def _progress_rows(indicators: List[dict]) -> List[dict]:
+    rows = []
+    for row in indicators:
+        if row.get("actual") is None and row.get("target") is None:
+            continue
+        pct = progress_ratio(row)
+        rows.append(
+            {
+                "code": row.get("code") or "",
+                "label": row.get("label") or "",
+                "short": short_indicator_label(row.get("code"), row.get("label"), 56),
+                "section": row.get("section") or "",
+                "section_short": short_heading(row.get("section") or "", 40),
+                "unit": row.get("unit") or "",
+                "target": row.get("target"),
+                "actual": row.get("actual"),
+                "target_text": _format_figure(row.get("target"), row),
+                "actual_text": _format_figure(row.get("actual"), row),
+                "pct": None if pct is None else round(pct, 4),
+                "pct_text": "—" if pct is None else f"{pct * 100:.1f}".rstrip("0").rstrip(".") + "%",
+                "ratio": bool(row.get("ratio")),
+                "score": bool(row.get("score")),
+                "countries_reported": row.get("countries_reported"),
+                "countries": row.get("countries"),
+            }
+        )
+    return rows
+
+
+def _scorecards(progress: List[dict]) -> List[dict]:
+    grouped: Dict[str, List[dict]] = {}
+    order: List[str] = []
+    for row in progress:
+        key = row.get("section") or ""
+        if key not in grouped:
+            grouped[key] = []
+            order.append(key)
+        grouped[key].append(row)
+    cards = []
+    for key in order:
+        rows = grouped[key]
+        if not rows:
+            continue
+        cards.append(
+            {
+                "name": key,
+                "short": short_heading(key, 48),
+                "rows": rows[:6],
+            }
+        )
+    return cards
+
+
+def _briefing_findings(
+    reporting: Optional[dict],
+    attention: List[dict],
+    goal: dict,
+    activations: dict,
+    progress: List[dict],
+) -> List[str]:
+    findings = []
+    if reporting and reporting.get("total"):
+        findings.append(
+            _("{in_hand} of {total} {slot} reports are in ({approved} approved, {submitted} submitted).").format(
+                in_hand=reporting["in_hand"],
+                total=reporting["total"],
+                slot=reporting["slot"],
+                approved=reporting["approved"],
+                submitted=reporting["submitted"],
+            )
+        )
+    pending = [row["country"] for row in attention if row.get("bucket") == "pending"]
+    if pending:
+        names = ", ".join(pending[:6])
+        if len(pending) > 6:
+            names += "…"
+        findings.append(
+            _("{count} countries have not started {slot}: {names}.").format(
+                count=len(pending),
+                slot=(reporting or {}).get("slot") or "",
+                names=names,
+            )
+        )
+    if goal.get("people_actual") is not None and goal.get("people_target"):
+        findings.append(
+            _("People reached: {actual} of {target} ({pct}).").format(
+                actual=_format_int(goal["people_actual"]),
+                target=_format_int(goal["people_target"]),
+                pct=goal.get("people_pct_text") or "—",
+            )
+        )
+    behind = [row for row in progress if row.get("pct") is not None and row["pct"] < 0.5]
+    if behind:
+        findings.append(
+            _("{count} logframe lines are below half of their target.").format(count=len(behind))
+        )
+    named = activations.get("named") or []
+    if activations.get("countries"):
+        names = ", ".join(row["name"] for row in named[:4]) or _("named activations")
+        findings.append(
+            _("{count} countries split cross-cutting figures by activation ({names}).").format(
+                count=activations["countries"],
+                names=names,
+            )
+        )
+    return findings[:5]
+
+
+def _briefing(
+    *,
+    projects: List[dict],
+    countries: List[dict],
+    indicators: List[dict],
+    sections: List[dict],
+    cycles: List[dict],
+    activations: dict,
+) -> dict:
+    focus = _focus_cycle(cycles)
+    reporting = None
+    if focus:
+        in_hand = (focus.get("submitted") or 0) + (focus.get("approved") or 0)
+        total = focus.get("total") or 0
+        reporting = {
+            "slot": focus.get("slot") or "",
+            "due": focus.get("country_due") or "",
+            "phase": focus.get("phase") or "",
+            "approved": focus.get("approved") or 0,
+            "submitted": focus.get("submitted") or 0,
+            "progress": focus.get("progress") or 0,
+            "pending": focus.get("pending") or 0,
+            "total": total,
+            "in_hand": in_hand,
+            "share": (in_hand / total) if total else None,
+            "share_text": "—" if not total else f"{round(100 * in_hand / total)}%",
+        }
+    attention = []
+    for row in countries:
+        status = str(row.get("latest_status") or "pending")
+        bucket = status_bucket(status)
+        if bucket not in ("pending", "progress"):
+            continue
+        attention.append(
+            {
+                "country": row.get("country") or "",
+                "region": row.get("region") or "",
+                "status": status,
+                "bucket": bucket,
+                "reported": row.get("reported") or 0,
+                "in_scope": row.get("in_scope") or 0,
+                "latest_slot": row.get("latest_slot") or "",
+            }
+        )
+    attention.sort(key=lambda row: (0 if row["bucket"] == "pending" else 1, row["country"]))
+    outcomes = []
+    for section in sections:
+        if not section.get("indicators"):
+            continue
+        total = section.get("indicators") or 0
+        with_data = section.get("with_data") or 0
+        outcomes.append(
+            {
+                "name": display_heading(section.get("name"), section.get("statement")),
+                "short": short_heading(display_heading(section.get("name"), section.get("statement")), 42),
+                "indicators": total,
+                "with_data": with_data,
+                "coverage": (with_data / total) if total else None,
+                "coverage_text": "—" if not total else f"{round(100 * with_data / total)}%",
+            }
+        )
+    progress = _progress_rows(indicators)
+    people = next((row for row in indicators if (row.get("code") or "").upper() in PEOPLE_REACHED_CODES), None)
+    supported = next((row for row in indicators if (row.get("code") or "").upper() == "G-02"), None)
+    people_pct = progress_ratio(people) if people else None
+    goal = {
+        "people_actual": None if not people else people.get("actual"),
+        "people_target": None if not people else people.get("target"),
+        "people_pct": None if people_pct is None else round(people_pct, 4),
+        "people_pct_text": "—" if people_pct is None else f"{people_pct * 100:.1f}".rstrip("0").rstrip(".") + "%",
+        "people_actual_text": _format_figure(None if not people else people.get("actual"), people or {}),
+        "people_target_text": _format_figure(None if not people else people.get("target"), people or {}),
+        "countries_actual": None if not supported else supported.get("actual"),
+        "countries_target": None if not supported else supported.get("target"),
+        "countries_actual_text": _format_int(None if not supported else supported.get("actual")),
+        "countries_target_text": _format_int(None if not supported else supported.get("target")),
+        "country_count": len(projects),
+    }
+    activation_block = {
+        "countries": int((activations or {}).get("countries") or 0),
+        "named": list((activations or {}).get("named") or []),
+    }
+    return {
+        "reporting": reporting,
+        "attention": attention,
+        "outcomes": outcomes,
+        "progress": progress,
+        "scorecards": _scorecards(progress),
+        "goal": goal,
+        "activations": activation_block,
+        "findings": _briefing_findings(reporting, attention, goal, activation_block, progress),
+    }
 
 
 def _country_table(
@@ -1809,13 +2138,20 @@ def _activation_table(projects: List[dict], reports: List[dict], items: Optional
         {"key": "slice", "label": _("Slice")},
         {"key": "figures", "label": _("Figures")},
     ]
-    table = {"title": _("Activation breakdown"), "columns": columns, "rows": []}
+    table = {
+        "title": _("Activation breakdown"),
+        "columns": columns,
+        "rows": [],
+        "summary": {"countries": 0, "named": []},
+    }
     if not reports:
         return table
     project_by_id = {row["id"]: row for row in projects}
     report_by_aes = {row["aes_id"]: row for row in reports}
     item_by_id = {row["id"]: row for row in (items or [])}
     slice_labels = {"overall": _("Overall"), "non_activation": _("Non-activation related activities")}
+    split_countries = set()
+    named_countries: Dict[str, set] = defaultdict(set)
     try:
         breakdown = activation_breakdown_rows(submission_ids=list(report_by_aes))
     except Exception:  # noqa: BLE001 - the rest of the tab must still load
@@ -1832,15 +2168,27 @@ def _activation_table(projects: List[dict], reports: List[dict], items: Optional
             continue
         values = _label_list_library_rows(row["values"], item)
         figures = format_activation_figures(values)
+        country_name = project.get("country") or ""
+        if row.get("slice") == "overall" and country_name:
+            split_countries.add(country_name)
+        if row.get("slice") == "activation" and row.get("activation_name") and country_name:
+            named_countries[str(row["activation_name"])].add(country_name)
         if figures in (None, ""):
             continue
         table["rows"].append({
-            "country": project.get("country") or "",
+            "country": country_name,
             "cycle": report.get("slot") or "",
             "indicator": row["indicator"],
             "slice": slice_labels.get(row["slice"]) or row["activation_name"] or "",
             "figures": figures,
         })
+    table["summary"] = {
+        "countries": len(split_countries),
+        "named": [
+            {"name": name, "countries": len(countries)}
+            for name, countries in sorted(named_countries.items(), key=lambda item: (-len(item[1]), item[0]))
+        ],
+    }
     return table
 
 

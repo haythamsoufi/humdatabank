@@ -1985,6 +1985,14 @@
                 return;
             }
 
+            // Create starts on Assignment details even if another assignment page
+            // last stored Add Entities or Options.
+            if (cfg.isNew && document.getElementById('assignment-details-panel')) {
+                window.__clientLog && window.__clientLog('[DEBUG] initializeEntityTabs: New assignment, landing on details');
+                activateEntityTab('assignment-details-panel');
+                return;
+            }
+
             const storedMainTab = localStorage.getItem('selectedAssignmentSectionTab');
             window.__clientLog && window.__clientLog('[DEBUG] initializeEntityTabs: Stored tab from localStorage:', storedMainTab);
 
@@ -3320,11 +3328,16 @@
             }
         }
 
-        // Optional "copy configuration" dropdown on the create form.
+        // Optional "copy configuration" picker on the create form.
         // Loads another assignment's settings into the form; the user edits, then submits.
         (function initCopyAssignmentConfig() {
-            const sourceSelect = document.getElementById('copy-config-source');
+            const openBtn = document.getElementById('copy-config-open-btn');
+            const modalEl = document.getElementById('copy-config-modal');
+            const searchInput = document.getElementById('copy-config-search');
+            const listEl = document.getElementById('copy-config-list');
+            const emptyEl = document.getElementById('copy-config-empty');
             const statusEl = document.getElementById('copy-config-status');
+            const modalStatusEl = document.getElementById('copy-config-modal-status');
             if (!cfg.isNew) return;
 
             const mainForm = document.getElementById('manageAssignmentForm');
@@ -3332,18 +3345,32 @@
 
             let requestSeq = 0;
             let appliedCopy = false;
+            let selectedSourceId = '';
+            let copyInFlight = false;
 
-            function setCopyStatus(message, isError) {
-                if (!statusEl) return;
+            function setStatusMessage(el, message, isError) {
+                if (!el) return;
                 if (!message) {
-                    statusEl.textContent = '';
-                    statusEl.classList.add('hidden');
+                    el.textContent = '';
+                    el.classList.add('hidden');
                     return;
                 }
-                statusEl.textContent = message;
-                statusEl.classList.remove('hidden');
-                statusEl.classList.toggle('text-red-600', !!isError);
-                statusEl.classList.toggle('text-blue-800', !isError);
+                el.textContent = message;
+                el.classList.remove('hidden');
+                el.classList.toggle('text-red-600', !!isError);
+                el.classList.toggle('text-blue-800', !isError);
+                el.classList.toggle('border-red-200', !!isError);
+                el.classList.toggle('bg-red-50', !!isError);
+                el.classList.toggle('border-blue-200', !isError);
+                el.classList.toggle('bg-blue-50', !isError);
+            }
+
+            function setCopyStatus(message, isError) {
+                setStatusMessage(statusEl, message, isError);
+            }
+
+            function setModalStatus(message, isError) {
+                setStatusMessage(modalStatusEl, message, isError);
             }
 
             function setNamedCheckbox(name, checked) {
@@ -3541,21 +3568,114 @@
                 const scheduleInput = document.getElementById('scheduled_for');
                 if (scheduleInput && cfg.scheduledPrefill.scheduled_for_local) {
                     scheduleInput.value = cfg.scheduledPrefill.scheduled_for_local;
+                    if (typeof window.syncScheduleCreateToggle === 'function') {
+                        window.syncScheduleCreateToggle(true);
+                    }
                 }
             }
 
-            if (!sourceSelect || !cfg.urls || !cfg.urls.copyConfig) return;
+            if (!openBtn || !modalEl || !listEl || !cfg.urls || !cfg.urls.copyConfig) return;
 
-            sourceSelect.addEventListener('change', function () {
-                const seq = ++requestSeq;
-                const assignmentId = (sourceSelect.value || '').trim();
-                if (!assignmentId) {
-                    setCopyStatus(appliedCopy ? (cfg.t.copyConfigKept || '') : '', false);
-                    sourceSelect.disabled = false;
-                    return;
+            function syncOpenBtnExpanded() {
+                openBtn.setAttribute(
+                    'aria-expanded',
+                    modalEl.classList.contains('hidden') ? 'false' : 'true'
+                );
+            }
+
+            const modalController = (window.ModalUtils && window.ModalUtils.makeModal(modalEl, {
+                closeSelector: '.close-modal',
+                onOpen: function () {
+                    syncOpenBtnExpanded();
+                    setModalStatus('', false);
+                    if (searchInput) {
+                        searchInput.value = '';
+                        filterCopySources('');
+                        searchInput.focus();
+                    }
+                },
+                onClose: function () {
+                    syncOpenBtnExpanded();
                 }
-                sourceSelect.disabled = true;
-                setCopyStatus(cfg.t.copyConfigLoading || 'Loading configuration…', false);
+            })) || {
+                openModal: function () {
+                    modalEl.classList.remove('hidden');
+                    syncOpenBtnExpanded();
+                },
+                closeModal: function () {
+                    modalEl.classList.add('hidden');
+                    syncOpenBtnExpanded();
+                },
+                isOpen: function () {
+                    return !modalEl.classList.contains('hidden');
+                }
+            };
+
+            if (typeof MutationObserver === 'function') {
+                new MutationObserver(syncOpenBtnExpanded).observe(modalEl, {
+                    attributes: true,
+                    attributeFilter: ['class']
+                });
+            }
+
+            function optionButtons() {
+                return Array.from(listEl.querySelectorAll('.copy-config-option'));
+            }
+
+            function visibleOptionButtons() {
+                return optionButtons().filter(function (btn) {
+                    return !btn.classList.contains('hidden') && !btn.closest('[data-copy-config-group]').classList.contains('hidden');
+                });
+            }
+
+            function markSelectedSource(assignmentId) {
+                selectedSourceId = assignmentId ? String(assignmentId) : '';
+                optionButtons().forEach(function (btn) {
+                    const selected = btn.getAttribute('data-assignment-id') === selectedSourceId;
+                    btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+                    btn.classList.toggle('bg-blue-50', selected);
+                    const check = btn.querySelector('.copy-config-option-check');
+                    if (check) check.classList.toggle('hidden', !selected);
+                });
+            }
+
+            function normalizeCopySearch(text) {
+                return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            }
+
+            function filterCopySources(query) {
+                const tokens = normalizeCopySearch(query).split(/\s+/).filter(Boolean);
+                let visibleCount = 0;
+                listEl.querySelectorAll('[data-copy-config-group]').forEach(function (group) {
+                    let groupVisible = 0;
+                    group.querySelectorAll('.copy-config-option').forEach(function (btn) {
+                        const haystack = normalizeCopySearch(btn.getAttribute('data-copy-search') || btn.textContent);
+                        const match = tokens.every(function (token) {
+                            return haystack.indexOf(token) !== -1;
+                        });
+                        btn.classList.toggle('hidden', !match);
+                        if (match) groupVisible += 1;
+                    });
+                    group.classList.toggle('hidden', groupVisible === 0);
+                    visibleCount += groupVisible;
+                });
+                if (emptyEl) emptyEl.classList.toggle('hidden', visibleCount > 0);
+                listEl.classList.toggle('hidden', visibleCount === 0);
+            }
+
+            function setPickerBusy(busy) {
+                copyInFlight = !!busy;
+                optionButtons().forEach(function (btn) {
+                    btn.disabled = copyInFlight;
+                });
+                if (searchInput) searchInput.disabled = copyInFlight;
+            }
+
+            function loadCopiedConfig(assignmentId) {
+                const seq = ++requestSeq;
+                if (!assignmentId || copyInFlight) return;
+                setPickerBusy(true);
+                setModalStatus(cfg.t.copyConfigLoading || 'Loading configuration…', false);
                 const url = String(cfg.urls.copyConfig).replace('99999', assignmentId);
                 hdFetch(url, {
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -3570,23 +3690,79 @@
                     })
                     .then(function (result) {
                         if (seq !== requestSeq) return;
-                        sourceSelect.disabled = false;
+                        setPickerBusy(false);
                         const data = result && result.data;
                         if (!result.ok || !data || data.success === false || !data.config) {
-                            setCopyStatus(
+                            setModalStatus(
                                 (data && (data.message || data.error)) || cfg.t.copyConfigFailed || 'Could not load that assignment.',
                                 true
                             );
                             return;
                         }
                         applyCopiedConfig(data.config);
+                        markSelectedSource(assignmentId);
+                        modalController.closeModal();
+                        if (typeof activateEntityTab === 'function' && document.getElementById('assignment-details-panel')) {
+                            activateEntityTab('assignment-details-panel');
+                        }
+                        if (statusEl) statusEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
                     })
                     .catch(function () {
                         if (seq !== requestSeq) return;
-                        sourceSelect.disabled = false;
-                        setCopyStatus(cfg.t.copyConfigFailed || 'Could not load that assignment.', true);
+                        setPickerBusy(false);
+                        setModalStatus(cfg.t.copyConfigFailed || 'Could not load that assignment.', true);
                     });
+            }
+
+            openBtn.addEventListener('click', function () {
+                modalController.openModal();
             });
+
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    filterCopySources(searchInput.value);
+                });
+                searchInput.addEventListener('keydown', function (event) {
+                    if (event.key !== 'ArrowDown') return;
+                    const first = visibleOptionButtons()[0];
+                    if (!first) return;
+                    event.preventDefault();
+                    first.focus();
+                });
+            }
+
+            listEl.addEventListener('click', function (event) {
+                const btn = event.target.closest('.copy-config-option');
+                if (!btn || !listEl.contains(btn)) return;
+                loadCopiedConfig((btn.getAttribute('data-assignment-id') || '').trim());
+            });
+
+            listEl.addEventListener('keydown', function (event) {
+                const current = event.target.closest('.copy-config-option');
+                if (!current) return;
+                const options = visibleOptionButtons();
+                const index = options.indexOf(current);
+                if (index < 0) return;
+                if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    (options[index + 1] || options[0]).focus();
+                } else if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    if (index === 0 && searchInput) {
+                        searchInput.focus();
+                    } else {
+                        (options[index - 1] || options[options.length - 1]).focus();
+                    }
+                } else if (event.key === 'Home') {
+                    event.preventDefault();
+                    options[0].focus();
+                } else if (event.key === 'End') {
+                    event.preventDefault();
+                    options[options.length - 1].focus();
+                }
+            });
+
+            markSelectedSource(selectedSourceId);
         })();
 
         // Secretariat sub-tabs behavior
@@ -3671,6 +3847,25 @@
             }
         }
 
+        function validateScheduleCreate() {
+            const scheduleToggle = document.getElementById('schedule-create-toggle');
+            const scheduleInput = document.getElementById('scheduled_for');
+            if (!scheduleToggle || !scheduleToggle.checked) return true;
+            if (scheduleInput && (scheduleInput.value || '').trim()) return true;
+            if (typeof activateEntityTab === 'function' && document.getElementById('assignment-options-panel')) {
+                activateEntityTab('assignment-options-panel');
+            }
+            if (scheduleInput) {
+                scheduleInput.disabled = false;
+                scheduleInput.required = true;
+                scheduleInput.focus();
+            }
+            const message = cfg.t.scheduleCreateNeedDate || 'Enter a schedule date and time.';
+            if (window.showAlert) window.showAlert(message, 'warning');
+            else window.alert(message);
+            return false;
+        }
+
         // Intercept form submission to save entity changes first (for existing assignments)
         if (cfg.assignmentId && canEditDetails) {
         const mainForm = document.getElementById('manageAssignmentForm') ||
@@ -3723,6 +3918,9 @@
                     e.stopPropagation();
                     e.stopImmediatePropagation();
                     resetEditSubmitGuard();
+                    if (typeof activateEntityTab === 'function' && document.getElementById('assignment-details-panel')) {
+                        activateEntityTab('assignment-details-panel');
+                    }
                     return false;
                 }
 
@@ -3798,6 +3996,12 @@
 
                     // Validate period name first
                     if (!validatePeriodName(mainForm)) {
+                        if (typeof activateEntityTab === 'function' && document.getElementById('assignment-details-panel')) {
+                            activateEntityTab('assignment-details-panel');
+                        }
+                        return false;
+                    }
+                    if (!validateScheduleCreate()) {
                         return false;
                     }
 
@@ -3900,6 +4104,16 @@
             mainForm.addEventListener('submit', async function(e) {
                 // Validate period name first - prevent default immediately if validation fails
                 if (!validatePeriodName(mainForm)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                    resetSubmitGuard();
+                    if (typeof activateEntityTab === 'function' && document.getElementById('assignment-details-panel')) {
+                        activateEntityTab('assignment-details-panel');
+                    }
+                    return false;
+                }
+                if (!validateScheduleCreate()) {
                     e.preventDefault();
                     e.stopPropagation();
                     e.stopImmediatePropagation();
@@ -4068,7 +4282,9 @@
                 }
 
                 function isSchedulingCreate() {
+                    const scheduleToggle = document.getElementById('schedule-create-toggle');
                     const scheduleInput = document.getElementById('scheduled_for');
+                    if (scheduleToggle && !scheduleToggle.checked) return false;
                     return !!(scheduleInput && (scheduleInput.value || '').trim());
                 }
 
@@ -4149,27 +4365,59 @@
         }
         }
 
+        (function initScheduleCreateToggle() {
+            const toggle = document.getElementById('schedule-create-toggle');
+            const fields = document.getElementById('schedule-create-fields');
+            const scheduleInput = document.getElementById('scheduled_for');
+            if (!toggle || !fields || !scheduleInput) return;
+
+            function applyScheduleCreateState(enabled, options) {
+                const on = !!enabled;
+                toggle.checked = on;
+                fields.classList.toggle('hidden', !on);
+                scheduleInput.disabled = !on;
+                scheduleInput.required = on;
+                if (!on) {
+                    scheduleInput.value = '';
+                } else if (options && options.focus) {
+                    scheduleInput.focus();
+                }
+                scheduleInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+
+            window.syncScheduleCreateToggle = function (enabled) {
+                applyScheduleCreateState(!!enabled);
+            };
+
+            applyScheduleCreateState(toggle.checked || !!(scheduleInput.value || '').trim());
+            toggle.addEventListener('change', function () {
+                applyScheduleCreateState(toggle.checked, { focus: toggle.checked });
+            });
+        })();
+
         (function syncScheduleSubmitLabel() {
             if (!cfg.isNew || cfg.scheduledCreateId) return;
+            const scheduleToggle = document.getElementById('schedule-create-toggle');
             const scheduleInput = document.getElementById('scheduled_for');
             const submitBtn = document.getElementById('manageAssignmentSubmitBtn');
             if (!scheduleInput || !submitBtn) return;
             const labelEl = submitBtn.querySelector('span');
             const createLabel = ((labelEl && labelEl.textContent) || submitBtn.textContent || '').trim();
             function refresh() {
-                const scheduling = !!(scheduleInput.value || '').trim();
+                const scheduling = !(scheduleToggle && !scheduleToggle.checked) && !!(scheduleInput.value || '').trim();
                 const nextLabel = scheduling
                     ? (cfg.t.scheduleAssignment || 'Schedule assignment')
                     : createLabel;
-                const labelEl = submitBtn.querySelector('span');
-                if (labelEl) {
-                    labelEl.textContent = nextLabel;
+                const currentLabelEl = submitBtn.querySelector('span');
+                if (currentLabelEl) {
+                    currentLabelEl.textContent = nextLabel;
                 } else {
                     submitBtn.textContent = nextLabel;
                 }
             }
             scheduleInput.addEventListener('input', refresh);
             scheduleInput.addEventListener('change', refresh);
+            if (scheduleToggle) scheduleToggle.addEventListener('change', refresh);
             refresh();
         })();
 

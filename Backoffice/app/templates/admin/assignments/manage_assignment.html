@@ -41,6 +41,20 @@
 {% set save_label = _('Save schedule') %}
 {% endif %}
 {% set header_actions = namespace(items=[]) %}
+{% if not assignment and copy_source_groups %}
+{% set __ = header_actions.items.append({
+    'type': 'button',
+    'text': _('Copy configuration'),
+    'icon': 'fas fa-copy',
+    'classes': 'professional-action-btn',
+    'attributes': {
+        'id': 'copy-config-open-btn',
+        'aria-haspopup': 'dialog',
+        'aria-controls': 'copy-config-modal',
+        'aria-expanded': 'false'
+    }
+}) %}
+{% endif %}
 {% if can_edit_assignment_details %}
 {% set __ = header_actions.items.append({
     'type': 'submit',
@@ -73,9 +87,12 @@
 {% set __ = entity_tabs.order.append('add_entities') %}{% endif %}
 {% if (not assignment or can_manage_assignment_entities) and has_ns_structure %}{% set __ = entity_tabs.order.append('ns_structure') %}{% endif %}
 {% set show_status_overview = true if (assignment and assignment_overview) else false %}
-{# Validation errors live on Assignment details; land there so they stay visible. #}
-{% set details_tab_active = (not show_status_overview) or form.errors %}
-{% set show_main_tabs = show_status_overview or (entity_tabs.order|length > 0) %}
+{% set options_have_errors = form.scheduled_for is defined and form.scheduled_for.errors %}
+{# Validation errors live on Assignment details or Options; land there so they stay visible. #}
+{% set details_tab_active = ((not show_status_overview) or form.errors) and not options_have_errors %}
+{% set options_tab_active = options_have_errors %}
+{% set overview_tab_active = show_status_overview and not details_tab_active and not options_tab_active %}
+{% set show_main_tabs = true %}
 {% set default_add_entities_subtab = 'countries' if has_countries else 'secretariat' %}
 {# Determine if we should show sub-tabs within Add Entities: hide if only one sub-tab is available #}
 {% set sub_tabs_count = (1 if has_countries else 0) + (1 if has_secretariat else 0) %}
@@ -91,9 +108,9 @@
             <button type="button" role="tab"
                     id="assignment-status-overview-tab"
                     data-tabs-target="#assignment-status-overview-panel"
-                    class="{{ admin_underline_tab_btn_classes(not details_tab_active) }}"
+                    class="{{ admin_underline_tab_btn_classes(overview_tab_active) }}"
                     aria-controls="assignment-status-overview-panel"
-                    aria-selected="{{ 'false' if details_tab_active else 'true' }}">
+                    aria-selected="{{ 'true' if overview_tab_active else 'false' }}">
                 <i class="fas fa-chart-bar mr-1.5"></i>{{ _('Status overview') }}
             </button>
             {% endif %}
@@ -104,6 +121,14 @@
                     aria-controls="assignment-details-panel"
                     aria-selected="{{ 'true' if details_tab_active else 'false' }}">
                 <i class="fas fa-file-alt mr-1.5"></i>{{ _('Assignment details') }}
+            </button>
+            <button type="button" role="tab"
+                    id="assignment-options-tab"
+                    data-tabs-target="#assignment-options-panel"
+                    class="{{ admin_underline_tab_btn_classes(options_tab_active) }}"
+                    aria-controls="assignment-options-panel"
+                    aria-selected="{{ 'true' if options_tab_active else 'false' }}">
+                <i class="fas fa-sliders mr-1.5"></i>{{ _('Options') }}
             </button>
             {% if assignment and assignment_entities %}
             <button type="button" role="tab"
@@ -141,38 +166,20 @@
     <div class="p-6">
     <div id="assignment-main-tabs-content">
         {% if show_status_overview %}
-        <div id="assignment-status-overview-panel" role="tabpanel" aria-labelledby="assignment-status-overview-tab"{% if details_tab_active %} class="hidden"{% endif %}>
+        <div id="assignment-status-overview-panel" role="tabpanel" aria-labelledby="assignment-status-overview-tab"{% if not overview_tab_active %} class="hidden"{% endif %}>
             {% include "admin/assignments/_assignment_status_overview.html" %}
         </div>
         {% endif %}
-        <div id="assignment-details-panel" role="tabpanel" aria-labelledby="assignment-details-tab"{% if show_main_tabs and not details_tab_active %} class="hidden"{% endif %}>
             <form id="manageAssignmentForm" method="POST" action="{{ url_for('assignment_management.edit_assignment', assignment_id=assignment.id) if assignment else (url_for('assignment_management.edit_scheduled_assignment_create', schedule_id=scheduled_create.id) if scheduled_create else url_for('assignment_management.new_assignment')) }}">
         {{ form.csrf_token }}
         {% if not assignment and form.confirm_duplicate is defined %}
             {{ form.confirm_duplicate(class="hidden", id="confirm_duplicate") }}
         {% endif %}
         <fieldset {% if assignment and not can_edit_assignment_details %}disabled class="opacity-75"{% endif %}>
+        <div id="assignment-details-panel" role="tabpanel" aria-labelledby="assignment-details-tab"{% if not details_tab_active %} class="hidden"{% endif %}>
 
         {% if not assignment and copy_source_groups %}
-        <div class="mb-4 p-4 rounded-lg border border-blue-200 bg-blue-50">
-            <label for="copy-config-source" class="block text-gray-700 text-sm font-semibold mb-2">
-                <i class="fas fa-copy mr-1.5 text-blue-500" aria-hidden="true"></i>{{ _('Copy configuration from') }}
-                <span class="ml-1 font-normal text-gray-400 text-xs">({{ _('optional') }})</span>
-            </label>
-            <select id="copy-config-source"
-                    class="mt-1 block w-full py-2 px-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
-                <option value="">{{ _("Don't copy") }}</option>
-                {% for group in copy_source_groups %}
-                <optgroup label="{{ group.template_name }}">
-                    {% for item in group.assignments %}
-                    <option value="{{ item.id }}">{{ item.label }}</option>
-                    {% endfor %}
-                </optgroup>
-                {% endfor %}
-            </select>
-            <p class="mt-1 text-xs text-gray-600">{{ _('Fills this form with that assignment\'s template, period, options, and entities. Change anything you need, then create the assignment. Nothing is saved until you submit.') }}</p>
-            <p id="copy-config-status" class="mt-2 text-xs text-blue-800 hidden" role="status"></p>
-        </div>
+        <p id="copy-config-status" class="mb-4 hidden rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800" role="status"></p>
         {% endif %}
 
         {% set existing_trans = (assignment.custom_name_translations or {}) if assignment else {} %}
@@ -401,14 +408,22 @@
         </div>
         {% endif %}
 
+        <div class="flex flex-wrap items-center justify-end gap-4 mt-6">
+            <!-- Visible error message container for period name validation -->
+            <div id="period-name-error" class="hidden w-full sm:w-auto sm:ml-auto">
+                <p class="text-red-600 text-sm font-medium">
+                    <i class="fas fa-exclamation-circle mr-2"></i>
+                    {{ _('Please select a valid period (year or date range) before submitting.') }}
+                </p>
+            </div>
+        </div>
+        </div>
+
+        <div id="assignment-options-panel" role="tabpanel" aria-labelledby="assignment-options-tab"{% if not options_tab_active %} class="hidden"{% endif %}>
         {# Public URL & notification options - only show for new assignments #}
         {% if not assignment %}
-        <div class="mt-4 rounded-lg border border-gray-200 bg-gray-50 overflow-hidden">
-            <div class="px-4 py-3 border-b border-gray-200 bg-white">
-                <h3 class="text-sm font-semibold text-gray-800">{{ _('Options') }}</h3>
-                <p class="mt-0.5 text-xs text-gray-500">{{ _('Public access and notifications for this assignment.') }}</p>
-            </div>
-
+        <p class="mb-4 text-sm text-gray-600">{{ _('Public access and notifications for this assignment.') }}</p>
+        <div class="rounded-lg border border-gray-200 bg-gray-50 overflow-hidden">
             <div class="px-4 py-3 space-y-4">
                 {# Public URL #}
                 <div class="space-y-2">
@@ -432,22 +447,44 @@
                 <div class="border-t border-gray-200"></div>
 
                 {# Schedule create #}
+                {% set schedule_create_enabled = ((form.scheduled_for.data or '')|trim) or form.scheduled_for.errors %}
                 <div class="space-y-2">
-                    <label for="scheduled_for" class="block text-sm font-medium text-gray-800">
-                        {{ _('Schedule create') }}
-                        <span class="ml-1 font-normal text-gray-400 text-xs">({{ _('optional') }}, {{ _('Geneva time') }})</span>
-                    </label>
-                    {{ form.scheduled_for(
-                        id="scheduled_for",
-                        type="datetime-local",
-                        class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md"
-                    ) }}
-                    <p class="mt-0.5 text-xs text-gray-500">
-                        {{ _('Leave this empty to create the assignment now. Enter a future Geneva time to store this configuration and create the assignment then, including notifications if they are ticked.') }}
-                    </p>
-                    {% for error in form.scheduled_for.errors %}
-                    <p class="text-sm text-red-600">{{ error }}</p>
-                    {% endfor %}
+                    <div class="flex items-start gap-3">
+                        <div class="pt-0.5">
+                            <input type="checkbox"
+                                   id="schedule-create-toggle"
+                                   class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                                   {% if schedule_create_enabled %}checked{% endif %}>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <label for="schedule-create-toggle" class="text-sm font-medium text-gray-800">
+                                {{ _('Schedule create') }}
+                                <span class="ml-1 font-normal text-gray-400 text-xs">({{ _('optional') }})</span>
+                            </label>
+                            <p class="mt-0.5 text-xs text-gray-500">
+                                {{ _('Tick this to create the assignment later. Leave it unticked to create the assignment now.') }}
+                            </p>
+                        </div>
+                    </div>
+                    <div id="schedule-create-fields" class="{% if not schedule_create_enabled %}hidden {% endif %}pl-7 space-y-2">
+                        <label for="scheduled_for" class="block text-sm font-medium text-gray-800">
+                            {{ _('Date and time') }}
+                            <span class="ml-1 font-normal text-gray-400 text-xs">({{ _('Geneva time') }})</span>
+                        </label>
+                        {{ form.scheduled_for(
+                            id="scheduled_for",
+                            type="datetime-local",
+                            class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md",
+                            disabled=not schedule_create_enabled,
+                            required=schedule_create_enabled
+                        ) }}
+                        <p class="mt-0.5 text-xs text-gray-500">
+                            {{ _('Enter a future Geneva time to store this configuration and create the assignment then, including notifications if they are ticked.') }}
+                        </p>
+                        {% for error in form.scheduled_for.errors %}
+                        <p class="text-sm text-red-600">{{ error }}</p>
+                        {% endfor %}
+                    </div>
                 </div>
 
                 <div class="border-t border-gray-200"></div>
@@ -693,18 +730,9 @@
         </div>
         {% endif %}
 
-        <div class="flex flex-wrap items-center justify-end gap-4 mt-6">
-            <!-- Visible error message container for period name validation -->
-            <div id="period-name-error" class="hidden w-full sm:w-auto sm:ml-auto">
-                <p class="text-red-600 text-sm font-medium">
-                    <i class="fas fa-exclamation-circle mr-2"></i>
-                    {{ _('Please select a valid period (year or date range) before submitting.') }}
-                </p>
-            </div>
         </div>
         </fieldset>
             </form>
-        </div>
 
         {% if entity_tabs.order %}
         <div id="entity-assignments-content">
@@ -992,6 +1020,50 @@
 {% from "macros/modal_shell.html" import modal_shell %}
 
 {% if not assignment %}
+{% if copy_source_groups %}
+{% call modal_shell('copy-config-modal', _('Copy configuration'), max_width='max-w-lg', content_class='flex flex-col min-h-0') %}
+    <p class="text-sm text-gray-600 mb-3 leading-relaxed">{{ _('Fills this form with that assignment\'s template, period, options, and entities. Change anything you need, then create the assignment. Nothing is saved until you submit.') }}</p>
+    <label for="copy-config-search" class="sr-only">{{ _('Search...') }}</label>
+    <div class="relative mb-3">
+        <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400" aria-hidden="true">
+            <i class="fas fa-search"></i>
+        </span>
+        <input type="search"
+               id="copy-config-search"
+               class="block w-full py-2 pl-9 pr-3 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+               placeholder="{{ _('Search...')|forceescape }}"
+               autocomplete="off">
+    </div>
+    <p id="copy-config-modal-status" class="mb-3 hidden text-sm text-blue-800" role="status"></p>
+    <div id="copy-config-list"
+         class="max-h-[60vh] overflow-y-auto border border-gray-200 rounded-md bg-white"
+         role="listbox"
+         aria-label="{{ _('Copy configuration')|forceescape }}">
+        {% for group in copy_source_groups %}
+        <div class="copy-config-group" data-copy-config-group>
+            <div class="sticky top-0 z-10 bg-gray-50 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500 border-b border-gray-200">
+                {{ group.template_name }}
+            </div>
+            {% for item in group.assignments %}
+            <button type="button"
+                    class="copy-config-option flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-gray-800 hover:bg-gray-50 focus:bg-blue-50 focus:outline-none border-b border-gray-100"
+                    role="option"
+                    aria-selected="false"
+                    data-assignment-id="{{ item.id }}"
+                    data-copy-search="{{ (group.template_name ~ ' ' ~ item.label)|lower|e }}">
+                <span class="min-w-0 truncate">{{ item.label }}</span>
+                <i class="copy-config-option-check fas fa-check text-blue-600 hidden" aria-hidden="true"></i>
+            </button>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+    <p id="copy-config-empty" class="hidden px-3 py-6 text-center text-sm text-gray-500">{{ _('No results found.') }}</p>
+    <div class="mt-4 flex justify-end">
+        <button type="button" class="btn btn-secondary close-modal">{{ _('Cancel') }}</button>
+    </div>
+{% endcall %}
+{% endif %}
 {% call modal_shell('assignment-notif-email-preview-modal', _('Notification email preview'), max_width='max-w-5xl', content_class='flex flex-col min-h-0 max-h-[85vh] overflow-hidden') %}
     <p class="text-sm text-gray-500 mb-4 leading-relaxed">{{ _('Preview the grouped email for one assigned country. Recipients reflect current preferences (instant email enabled).') }}</p>
 
@@ -1377,7 +1449,7 @@ window.manageAssignmentConfig = {
 <script nonce="{{ csp_nonce() }}">
 window.manageAssignmentConfig = {
     assignmentId: {{ assignment.id if assignment else 'null' }},
-    forceLandingTab: {{ ('assignment-details-panel' if form.errors else none)|tojson }},
+    forceLandingTab: {{ ('assignment-options-panel' if form.scheduled_for is defined and form.scheduled_for.errors else ('assignment-details-panel' if form.errors else none))|tojson }},
     permissions: {
         canEditDetails: {{ can_edit_assignment_details|tojson }},
         canManageEntities: {{ can_manage_assignment_entities|tojson }},
@@ -1451,6 +1523,7 @@ window.manageAssignmentConfig = {
         scheduleNoNotifyAsk: {{ _('Schedule this assignment without contacting anyone when it is created?')|tojson }},
         scheduleNotifyBody: {{ _('Emails and in-app notifications will be sent when this assignment is created at the scheduled time.')|tojson }},
         scheduleAssignment: {{ _('Schedule assignment')|tojson }},
+        scheduleCreateNeedDate: {{ _('Enter a schedule date and time.')|tojson }},
         duplicateScheduledAssignment: {{ _('A scheduled assignment already exists for this template and period. Continue anyway?')|tojson }},
         scheduledPeriodTaken: {{ _('A scheduled assignment already exists for this template and period. Edit that schedule or pick a different period.')|tojson }},
         confirmNotifyBlockedTitle: {{ _('Notifications will not be sent')|tojson }},

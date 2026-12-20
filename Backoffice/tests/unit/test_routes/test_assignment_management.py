@@ -427,7 +427,9 @@ class TestAssignmentCopyConfig:
         resp = logged_in_client.get("/admin/assignments/new")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
-        assert 'id="copy-config-source"' in html
+        assert 'id="copy-config-open-btn"' in html
+        assert 'id="copy-config-modal"' in html
+        assert 'id="copy-config-list"' in html
         assert "Annual copy source" in html
         assert "Copy Source Template" in html
         assert 'name="enable_offline_download"' in html
@@ -2416,6 +2418,9 @@ class TestScheduledAssignmentCreate:
         html = resp.get_data(as_text=True)
         assert 'name="scheduled_for"' in html
         assert "Schedule create" in html
+        assert 'id="schedule-create-toggle"' in html
+        assert 'id="assignment-options-tab"' in html
+        assert 'id="assignment-options-panel"' in html
 
     def test_post_with_schedule_does_not_create_assignment(self, logged_in_client, db_session, app):
         from app.models.assignments import AssignedForm, ScheduledAssignmentCreate

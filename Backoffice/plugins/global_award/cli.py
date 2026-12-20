@@ -32,7 +32,8 @@ def register_cli(app):
             f"sections={report['sections']} linked={report['linked']} "
             f"questions={report['questions']} projects={report['projects_upserted']} "
             f"cycles={report.get('cycles_per_project') or 0} "
-            f"({report.get('award_start') or 'no start'} to {report.get('award_end') or 'no end'})"
+            f"({report.get('award_start') or 'no start'} to {report.get('award_end') or 'no end'}) "
+            f"access={report.get('access_group') or 'none'}"
         )
         if report["unmatched_countries"]:
             click.echo("unmatched countries: " + ", ".join(report["unmatched_countries"]))
@@ -72,7 +73,8 @@ def register_cli(app):
             f"projects_updated={report['projects_updated']} "
             f"users_created={len(users['created'])} users_existing={len(users['existing'])} "
             f"group={users['group_name']}{' (created)' if users['group_created'] else ''} "
-            f"country_access_added={users['country_access_added']}"
+            f"country_access_added={users['country_access_added']} "
+            f"projects_restricted={report.get('projects_restricted', 0)}"
         )
         for label, key in (
             ("PMER focal point from the region office", "pmer_regional"),

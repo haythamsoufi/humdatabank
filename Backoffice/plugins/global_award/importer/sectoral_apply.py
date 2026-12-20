@@ -161,6 +161,9 @@ def _apply(parsed: ParsedSectoral) -> Dict[str, Any]:
 
     users = sync_users(resolved.people, grant_country_ids=set(projects_by_country))
     _log_users(users, changes)
+    from plugins.global_award.importer.access import restrict_award_projects
+
+    access = restrict_award_projects()
 
     def named(source: str, field: str) -> List[str]:
         return [row.country.name for row in resolved.countries if getattr(row, field) == source]
@@ -199,6 +202,8 @@ def _apply(parsed: ParsedSectoral) -> Dict[str, Any]:
         "users_created": users["created"],
         "users_existing": users["existing"],
         "group_name": users["group_name"],
+        "projects_restricted": access["projects_restricted"],
+        "reports_restricted": access["reports_restricted"],
         "warnings": warnings,
         "changes": changes.rows,
         "change_tally": changes.tally,

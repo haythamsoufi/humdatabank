@@ -260,6 +260,9 @@ def _apply(parsed: ParsedLogframe) -> Dict[str, Any]:
     cycles = official_cycles()
     cycle_count = _ensure_cycles(projects, template, cycles)
     removed = _retire_replaced_cycles(projects, template, {cycle.slot for cycle in cycles})
+    from plugins.global_award.importer.access import restrict_award_projects
+
+    access = restrict_award_projects()
     db.session.flush()
     warnings = []
     if unmatched:
@@ -278,6 +281,9 @@ def _apply(parsed: ParsedLogframe) -> Dict[str, Any]:
         "award_start": AWARD_START.isoformat(),
         "award_end": AWARD_END.isoformat(),
         "cycles_removed": removed,
+        "access_group": access["group_name"],
+        "projects_restricted": access["projects_restricted"],
+        "reports_restricted": access["reports_restricted"],
         "timeframe_note": parsed.timeframe_note,
         "unmatched_countries": unmatched,
         "links": linked,

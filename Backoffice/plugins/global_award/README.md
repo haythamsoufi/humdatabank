@@ -41,6 +41,8 @@ Workbooks uploaded on the Import tab are kept with `plugin_storage("global_award
 
 **Users.** Everyone named in the two contact sheets, including HQ and region office staff, becomes a user: no password, no welcome email (they sign in through SSO, or an admin sends the welcome email from Manage Users), role `assignment_viewer`. Each user joins the `Global Award` Access Group (created if missing, code `group_global_award`) and gets access to the countries they are the resolved focal point for, when that country has a project. Users that already exist are not changed apart from the group and country access. They are listed after every run: in the CLI output, in a notice on the settings page, and in the change log.
 
+**Who can open a report.** Both imports create the Global Award Access Group if it is missing, tick it on each country project's **Who can access this assignment**, and copy that onto every report cycle. Other groups an admin already chose stay. A user who is not in the group cannot open the assignment, even with country access. System Managers stay unrestricted. Re-importing either workbook puts the group back if it was removed.
+
 CLI, from `Backoffice/` (`$env:FLASK_APP = "run.py"`):
 
 ```powershell
@@ -54,7 +56,7 @@ python -m flask global-award-seed-test-data              # invented Y1Q1 answers
 
 ## Project → settings → reports
 
-The import creates a core `Project` (portfolio `Global Award`) and report cycles through `ensure_project_cycle_assignment` (`Y1Q1`, `Y1Q2`, `Y1Q3`, `Final`). Those cycles stay `AssignedForm` rows with `scope=project_cycle`. PDF, Excel, review and access are edited once on the project row under Admin → Assignments and copied onto every report. This plugin supplies the official slots, dates and the published template through `BasePlugin.get_project_report_types`. It does not add an extra audience; access groups chosen on the project apply to every report.
+The import creates a core `Project` (portfolio `Global Award`) and report cycles through `ensure_project_cycle_assignment` (`Y1Q1`, `Y1Q2`, `Y1Q3`, `Final`). Those cycles stay `AssignedForm` rows with `scope=project_cycle`. PDF, Excel, review and access are edited once on the project row under Admin → Assignments and copied onto every report. This plugin supplies the official slots, dates and the published template through `BasePlugin.get_project_report_types`. `project_report_audience` also requires the Global Award Access Group on every report, on top of any other groups chosen on the project.
 
 `/admin/projects/` redirects to Admin → Assignments filtered to projects.
 

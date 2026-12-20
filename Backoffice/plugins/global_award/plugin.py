@@ -48,7 +48,7 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
 
     @property
     def version(self) -> str:
-        return "0.13.6"
+        return "0.13.7"
 
     @property
     def description(self) -> str:
@@ -123,6 +123,24 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
                 }
             )
         return types
+
+    def project_report_audience(self, project, slot: str):
+        """Every Global Award reporting cycle is limited to the Global Award access group."""
+        del slot
+        from plugins.global_award.constants import PORTFOLIO
+
+        if (getattr(project, "portfolio", None) or "").strip() != PORTFOLIO:
+            return []
+        try:
+            from plugins.global_award.importer.users import ensure_access_group
+
+            group, _created = ensure_access_group()
+        except Exception:
+            import logging
+
+            logging.getLogger(__name__).warning("Global Award access group lookup failed", exc_info=True)
+            return []
+        return [int(group.id)]
 
     def get_section_heading_html(self, section, *, surface: str) -> str:
         """Logframe level chip. The entry form shows none."""

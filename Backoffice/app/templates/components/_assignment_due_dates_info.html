@@ -1,0 +1,27 @@
+{# Info icon beside a due date. Shown only when a plugin supplies extra deadlines. #}
+{% macro assignment_due_dates_info(assignment_entity_status=none) %}
+    {% set calendar = none %}
+    {% if assignment_entity_status is not none and plugin_assignment_workflow_calendar is defined %}
+        {% set calendar = plugin_assignment_workflow_calendar(assignment_entity_status) %}
+    {% endif %}
+    {% set calendar_steps = calendar.steps if calendar and calendar.steps else [] %}
+    {% if calendar_steps %}
+    <span class="assignment-due-dates-info"
+          tabindex="0"
+          aria-label="{{ _('About these due dates')|forceescape }}">
+        <i class="fas fa-circle-info" aria-hidden="true"></i>
+        <span class="assignment-due-dates-info-tooltip" role="tooltip">
+            <span class="assignment-due-dates-info-title">{{ calendar.title or _('Reporting calendar') }}</span>
+            <span class="assignment-due-dates-info-lead">{{ _('The due date shown is the country deadline. Later review deadlines for this cycle:') }}</span>
+            <span class="assignment-due-dates-info-list">
+                {% for step in calendar_steps %}
+                <span class="assignment-due-dates-info-row">
+                    <span class="assignment-due-dates-info-label">{{ step.label }}</span>
+                    <span class="assignment-due-dates-info-date">{{ step.due|datetime_local('date') }}</span>
+                </span>
+                {% endfor %}
+            </span>
+        </span>
+    </span>
+    {% endif %}
+{% endmacro %}

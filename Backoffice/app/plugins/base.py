@@ -623,6 +623,16 @@ class BasePlugin(ABC):
         """
         return []
 
+    def get_assignment_workflow_calendar(self, assignment_entity_status: Any) -> Optional[Dict[str, Any]]:
+        """Deadline steps shown under Workflow progress for this assignment.
+
+        Return ``None`` when the assignment is not this plugin's. Otherwise return
+        ``{"title": str, "steps": [{"key", "label", "due", "description"}, ...]}``.
+        ``due`` is a date, datetime, or ISO date string. Core formats the date and
+        marks which step is current.
+        """
+        return None
+
     def get_project_admin_summary(self, project: Any) -> Optional[Dict[str, Any]]:
         """Extra fields for the project assignment page (expenditure, outcomes, overview).
 

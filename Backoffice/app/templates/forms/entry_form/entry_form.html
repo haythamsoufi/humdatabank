@@ -6,6 +6,7 @@
 {% from "components/_floating_progress_banner.html" import floating_progress_banner %}
 {% from "components/_form_helpers.html" import format_number_value %}
 {% from "components/_assignment_status_pipeline.html" import assignment_status_pipeline_badge %}
+{% from "components/_assignment_due_dates_info.html" import assignment_due_dates_info %}
 {% from "components/_status_label.html" import status_label, status_label_for_assignment, status_label_for_data_flag %}
 {% set page_import_map = true %}
 {% set scoped_locked_statuses = ['submitted', 'sent_for_review', 'approved', 'cancelled'] %}
@@ -180,11 +181,11 @@
                             </p>
                             {% endif %}
                             <div class="text-sm text-gray-600 mt-2 inline-flex flex-wrap items-center gap-x-0">
-                                <span class="font-medium mr-1">{{ _('Due Date:') }}</span>{{ assignment_status.due_date|datetime_local('date') if assignment_status.due_date else _('N/A') }}
+                                <span class="font-medium mr-1">{{ _('Due Date:') }}</span>{{ assignment_status.due_date|datetime_local('date') if assignment_status.due_date else _('N/A') }}{{ assignment_due_dates_info(assignment_status) }}
                                 <span class="mx-2">•</span>
                                 <span class="font-medium mr-1">{{ _('Status:') }}</span>
                                 {% set aes_status = assignment_display_status(assignment_status) %}
-                                {{ assignment_status_pipeline_badge(aes_status, assignment_is_round_closed_for_entity(assignment_status), translation_key if translation_key is defined else 'en', assignment_status if aes_status != 'upcoming' else none, status_history=assignment_status_history if assignment_status_history is defined and aes_status != 'upcoming' else none) }}
+                                {{ assignment_status_pipeline_badge(aes_status, assignment_is_round_closed_for_entity(assignment_status), translation_key if translation_key is defined else 'en', assignment_status, status_history=assignment_status_history if assignment_status_history is defined and aes_status != 'upcoming' else none) }}
                                 {% if enable_page_submission and pages_total_count %}
                                 <span class="mx-2">•</span>
                                 <span id="pages-submitted-chip" class="inline-flex items-center gap-1 text-sm text-gray-700" data-submitted="{{ pages_submitted_count }}" data-total="{{ pages_total_count }}">

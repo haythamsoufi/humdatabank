@@ -945,7 +945,7 @@ button.entity-status-chip.status-label,
     display: none;
     left: 0;
     min-width: 17.5rem;
-    max-width: min(30rem, calc(100vw - 1.5rem));
+    max-width: min(32rem, calc(100vw - 1.5rem));
     margin-top: 0.375rem;
     padding: 0.5rem 0.625rem 0.5625rem;
     z-index: 200;
@@ -1103,6 +1103,43 @@ button.entity-status-chip.status-label,
     transition: color 0.12s ease;
 }
 
+.assignment-status-pipeline-calendar {
+    display: block;
+    margin-top: 0.5rem;
+    padding-top: 0.4375rem;
+    border-top: 1px solid #e8edf2;
+}
+
+.assignment-status-pipeline-calendar-title {
+    display: block;
+    margin-bottom: 0.3125rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #64748b;
+    line-height: 1.2;
+}
+
+.assignment-status-pipeline--calendar .assignment-status-pipeline-step {
+    max-width: 5.25rem;
+}
+
+.assignment-status-pipeline-due {
+    margin-top: 0.125rem;
+    font-size: 0.5rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    color: #64748b;
+}
+
+.assignment-status-pipeline-step.is-current .assignment-status-pipeline-due,
+.assignment-status-pipeline-step.is-complete .assignment-status-pipeline-due,
+.assignment-status-pipeline-step.is-passed .assignment-status-pipeline-due {
+    color: #334155;
+}
+
 /* Pending / in-progress are waypoints, not milestones — use a light-green arrow when reached */
 .assignment-status-pipeline-step.is-passed .assignment-status-pipeline-check {
     display: none;
@@ -1255,6 +1292,90 @@ button.entity-status-chip.status-label,
     font-size: 0.625rem;
     color: #64748b;
     line-height: 1.35;
+}
+
+.assignment-due-dates-info {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-left: 0.25rem;
+    color: #9ca3af;
+    cursor: help;
+    vertical-align: middle;
+}
+
+.assignment-due-dates-info:hover,
+.assignment-due-dates-info:focus-visible {
+    color: #4b5563;
+    outline: none;
+}
+
+.assignment-due-dates-info .fas {
+    font-size: 0.75rem;
+}
+
+.assignment-due-dates-info-tooltip {
+    display: none;
+    position: absolute;
+    top: calc(100% + 0.375rem);
+    left: 0;
+    z-index: 210;
+    min-width: 14.5rem;
+    max-width: min(18rem, calc(100vw - 1.5rem));
+    padding: 0.5rem 0.625rem 0.5625rem;
+    background: #ffffff;
+    border: 1px solid #e1e5e9;
+    border-radius: 2px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    color: #1f2937;
+    text-align: left;
+    font-weight: 400;
+}
+
+.assignment-due-dates-info:hover > .assignment-due-dates-info-tooltip,
+.assignment-due-dates-info:focus-within > .assignment-due-dates-info-tooltip {
+    display: block;
+}
+
+.assignment-due-dates-info-title {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #64748b;
+    line-height: 1.2;
+}
+
+.assignment-due-dates-info-lead {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.6875rem;
+    color: #4b5563;
+    line-height: 1.35;
+}
+
+.assignment-due-dates-info-list {
+    display: block;
+}
+
+.assignment-due-dates-info-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.6875rem;
+    line-height: 1.45;
+}
+
+.assignment-due-dates-info-label {
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.assignment-due-dates-info-date {
+    color: #475569;
+    white-space: nowrap;
 }
 
 .assignment-status-pipeline-description-label:empty,

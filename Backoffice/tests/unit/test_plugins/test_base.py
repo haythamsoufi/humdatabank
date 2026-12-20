@@ -232,6 +232,9 @@ class TestBasePluginDefaults:
     def test_get_national_society_columns_empty(self):
         assert self.plugin.get_national_society_columns() == []
 
+    def test_get_assignment_workflow_calendar_none(self):
+        assert self.plugin.get_assignment_workflow_calendar(object()) is None
+
     def test_get_documentation_source_none(self):
         assert self.plugin.get_documentation_source() is None
 

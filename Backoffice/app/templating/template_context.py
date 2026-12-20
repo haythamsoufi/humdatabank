@@ -167,6 +167,22 @@ def register_template_context(app, config_class):
     except Exception as e:
         app.logger.error(f"Failed to expose assignment readonly notice helpers to Jinja: {e}")
 
+    def plugin_assignment_workflow_calendar(assignment_entity_status=None):
+        """Deadline steps a plugin adds under Workflow progress, or None."""
+        if assignment_entity_status is None:
+            return None
+        manager = getattr(app, "plugin_manager", None)
+        getter = getattr(manager, "assignment_workflow_calendar", None) if manager is not None else None
+        if not callable(getter):
+            return None
+        try:
+            return getter(assignment_entity_status)
+        except Exception:
+            app.logger.warning("assignment workflow calendar lookup failed", exc_info=True)
+            return None
+
+    app.jinja_env.globals['plugin_assignment_workflow_calendar'] = plugin_assignment_workflow_calendar
+
     app.jinja_env.globals['SUPPORTED_LANGUAGES'] = app.config.get('SUPPORTED_LANGUAGES')
     app.jinja_env.globals['LANGUAGE_DISPLAY_NAMES'] = getattr(Config, 'LANGUAGE_DISPLAY_NAMES', {})
     app.jinja_env.globals['ALL_LANGUAGES_DISPLAY_NAMES'] = getattr(Config, 'ALL_LANGUAGES_DISPLAY_NAMES', {})

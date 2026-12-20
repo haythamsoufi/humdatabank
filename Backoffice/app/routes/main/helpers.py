@@ -1769,6 +1769,24 @@ def assignment_status_workflow_steps(assignment_entity_status=None):
 
 
 @bp.app_template_global()
+def plugin_assignment_workflow_calendar(assignment_entity_status=None):
+    """Deadline steps a plugin adds under Workflow progress, or None."""
+    if assignment_entity_status is None:
+        return None
+    manager = getattr(current_app, "plugin_manager", None)
+    if manager is None:
+        return None
+    getter = getattr(manager, "assignment_workflow_calendar", None)
+    if not callable(getter):
+        return None
+    try:
+        return getter(assignment_entity_status)
+    except Exception:
+        current_app.logger.warning("assignment workflow calendar lookup failed", exc_info=True)
+        return None
+
+
+@bp.app_template_global()
 def assignment_status_step_description(status):
     """Jinja helper: short explanation of each assignment workflow step for the pipeline tooltip."""
     if not status:

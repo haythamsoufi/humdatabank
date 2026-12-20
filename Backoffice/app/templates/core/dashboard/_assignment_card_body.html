@@ -1,3 +1,4 @@
+{% from "components/_assignment_due_dates_info.html" import assignment_due_dates_info %}
                                 {# NEW: Delete button for self-reported assignments #}
                                 {% if item.type == 'assigned' and item.item_object.assigned_form.period_name == 'Self-Reported' %}
                                     <form action="{{ url_for('forms.delete_self_report_assignment', aes_id=item.item_object.id) }}" method="POST" class="absolute top-2 right-2 delete-self-report-form">
@@ -53,7 +54,7 @@
                                                 _card_status,
                                                 item.item_object.is_round_closed_for_entity(),
                                                 _ui_language,
-                                                item.item_object if _card_status != 'upcoming' else none
+                                                item.item_object
                                             ) }}
                                             {# Inline: "by: <user> at: <time>" for the current status actor #}
                                             {% if item.status == 'approved' and item.approved_by_user is defined and item.approved_by_user %}
@@ -92,7 +93,7 @@
                                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline-block mr-1 align-middle {% if is_overdue %}text-red-500{% else %}text-gray-500{% endif %}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                                   <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                                 </svg>
-                                                {{ _('Due Date') }}: <span class="font-medium">{{ item.date_info|format_date_localized('medium') }}</span>
+                                                {{ _('Due Date') }}: <span class="font-medium">{{ item.date_info|format_date_localized('medium') }}</span>{% if item.type == 'assigned' %}{{ assignment_due_dates_info(item.item_object) }}{% endif %}
                                                 {% if is_overdue %}
                                                     {{ status_label(_('Overdue'), 'danger', 'ml-1') }}
                                                 {% endif %}

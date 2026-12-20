@@ -92,7 +92,7 @@
         const descLabel = tooltip.querySelector('.assignment-status-pipeline-description-label');
         const descText = tooltip.querySelector('.assignment-status-pipeline-description-text');
         const steps = Array.from(tooltip.querySelectorAll('.assignment-status-pipeline-step'));
-        const pipeline = tooltip.querySelector('.assignment-status-pipeline');
+        const pipelines = Array.from(tooltip.querySelectorAll('.assignment-status-pipeline'));
         const historyList = tooltip.querySelector('.assignment-status-history-list[data-status-history-aes-id]');
 
         if (historyList) {
@@ -130,9 +130,9 @@
             step.addEventListener('focus', () => setActiveStep(idx));
         });
 
-        if (pipeline) {
+        pipelines.forEach((pipeline) => {
             pipeline.addEventListener('mouseleave', resetToDefault);
-        }
+        });
 
         tooltip.addEventListener('focusout', (event) => {
             if (tooltip.contains(event.relatedTarget)) return;

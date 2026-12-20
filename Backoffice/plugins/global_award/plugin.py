@@ -48,7 +48,7 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
 
     @property
     def version(self) -> str:
-        return "0.13.8"
+        return "0.13.9"
 
     @property
     def description(self) -> str:
@@ -86,6 +86,12 @@ class GlobalAwardPlugin(FirstPartyPluginMetadata, BasePlugin):
                 manage_requires_system_manager=False,
             ),
         ]
+
+    def get_assignment_workflow_calendar(self, assignment_entity_status):
+        """Country, region, Geneva and DHR due dates for Workflow progress."""
+        from plugins.global_award.workflow_calendar import assignment_workflow_calendar
+
+        return assignment_workflow_calendar(assignment_entity_status)
 
     def get_project_report_types(self, project):
         from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME

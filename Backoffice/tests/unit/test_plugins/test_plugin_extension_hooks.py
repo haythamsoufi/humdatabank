@@ -54,6 +54,41 @@ class TestManagerHooks:
         _load(pm)
         assert pm.materialize_document(object()) == (False, None)
 
+    def test_assignment_workflow_calendar_uses_the_first_claiming_plugin(self, tmp_path):
+        import datetime as dt
+        from types import SimpleNamespace
+
+        pm, d = _make_manager(tmp_path)
+        _write_plugin(d, "a_plugin")
+        _write_plugin(d, "b_plugin")
+        _load(pm)
+        pm.active_plugins.update({"a_plugin", "b_plugin"})
+        pm.plugins["a_plugin"].get_assignment_workflow_calendar = lambda aes: None
+        pm.plugins["b_plugin"].get_assignment_workflow_calendar = lambda aes: {
+            "title": "Reporting calendar",
+            "steps": [
+                {"key": "country", "label": "Country", "due": dt.date(2027, 1, 8), "description": "Country due"},
+                {"key": "region", "label": "Region", "due": dt.date(2027, 1, 15), "description": "Region due"},
+            ],
+        }
+        calendar = pm.assignment_workflow_calendar(SimpleNamespace(status="pending"))
+        assert [step["key"] for step in calendar["steps"]] == ["country", "region"]
+        assert calendar["steps"][0]["due"] == dt.date(2027, 1, 8)
+
+    def test_assignment_workflow_calendar_skips_a_failing_plugin(self, tmp_path):
+        from types import SimpleNamespace
+
+        pm, d = _make_manager(tmp_path)
+        _write_plugin(d, "a_plugin")
+        _load(pm)
+        pm.active_plugins.add("a_plugin")
+
+        def boom(_aes):
+            raise RuntimeError("nope")
+
+        pm.plugins["a_plugin"].get_assignment_workflow_calendar = boom
+        assert pm.assignment_workflow_calendar(SimpleNamespace(status="pending")) is None
+
     def test_ai_tool_sets_collect_and_skip_broken_plugins(self, tmp_path):
         pm, d = _make_manager(tmp_path)
         _write_plugin(d, "a_plugin")

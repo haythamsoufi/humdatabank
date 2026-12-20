@@ -9,16 +9,25 @@
     {% set aes_id = assignment_entity_status.id if assignment_entity_status is not none and assignment_entity_status.id is defined else none %}
     {% set history_events = status_history.events if status_history and status_history.events is defined else none %}
     {% set history_has_more = status_history.has_more if status_history and status_history.has_more is defined else false %}
+    {% set calendar = none %}
+    {% if assignment_entity_status is not none and plugin_assignment_workflow_calendar is defined %}
+        {% set calendar = plugin_assignment_workflow_calendar(assignment_entity_status) %}
+    {% endif %}
+    {% set calendar_steps = calendar.steps if calendar and calendar.steps else [] %}
+    {% set show_status_pipeline = status_key != 'cancelled' and status_key != 'upcoming' %}
 
-    {% if status_key == 'cancelled' or status_key == 'upcoming' %}
+    {% if not show_status_pipeline and not calendar_steps %}
         <span class="inline-block align-middle shrink-0" title="{{ assignment_status_step_description(status_key) }}">
             {{ status_label(status_text, status_variant) }}
         </span>
     {% else %}
-    {% set steps = assignment_status_workflow_steps(assignment_entity_status) %}
+    {% set steps = assignment_status_workflow_steps(assignment_entity_status) if show_status_pipeline else [] %}
     {% set cur_idx = steps.index(status_key) if status_key in steps else -1 %}
-    {% set default_step_idx = cur_idx if cur_idx >= 0 else 0 %}
-    {% set default_step = steps[default_step_idx] if steps and default_step_idx < (steps|length) else none %}
+    {% set status_default_idx = cur_idx if cur_idx >= 0 else 0 %}
+    {% set calendar_default_idx = calendar.current_index if calendar and calendar.current_index is defined else 0 %}
+    {% set default_step_idx = status_default_idx if show_status_pipeline else ((steps|length) + calendar_default_idx) %}
+    {% set default_step = steps[status_default_idx] if show_status_pipeline and steps and status_default_idx < (steps|length) else none %}
+    {% set default_calendar_step = calendar_steps[calendar_default_idx] if (not show_status_pipeline) and calendar_steps and calendar_default_idx < (calendar_steps|length) else none %}
 
     <span class="assignment-status-pipeline-container relative inline-block align-middle shrink-0">
         <span tabindex="0"
@@ -34,6 +43,7 @@
                 <span class="assignment-status-pipeline-tooltip-hint">{{ _('Hover a step for details') }}</span>
             </span>
 
+            {% if show_status_pipeline %}
             <span class="assignment-status-pipeline" role="list" aria-label="{{ _('Assignment status workflow')|forceescape }}">
                     {% for step in steps %}
                         {% set step_idx = loop.index0 %}
@@ -63,10 +73,57 @@
                         {% endif %}
                     {% endfor %}
             </span>
+            {% endif %}
+
+            {% if calendar_steps %}
+            <span class="assignment-status-pipeline-calendar">
+                {% if calendar.title %}
+                <span class="assignment-status-pipeline-calendar-title">{{ calendar.title }}</span>
+                {% endif %}
+                <span class="assignment-status-pipeline assignment-status-pipeline--calendar" role="list" aria-label="{{ (calendar.title or _('Reporting calendar'))|forceescape }}">
+                    {% for step in calendar_steps %}
+                        {% set calendar_idx = (steps|length) + loop.index0 %}
+                        {% set calendar_state = step.state or 'upcoming' %}
+                        <span class="assignment-status-pipeline-step
+                            {% if calendar_state == 'complete' %}is-complete
+                            {% elif calendar_state == 'passed' %}is-passed
+                            {% elif calendar_state == 'current' %}is-current
+                            {% else %}is-upcoming{% endif %}"
+                              role="listitem"
+                              tabindex="0"
+                              data-step-index="{{ calendar_idx }}"
+                              data-step-key="{{ step.key }}"
+                              data-step-label="{{ step.label }} · {{ step.due|datetime_local('date') }}"
+                              data-step-description="{{ step.description }}"
+                              aria-label="{{ step.label }} {{ step.due|datetime_local('date') }}">
+                            <span class="assignment-status-pipeline-marker" aria-hidden="true">
+                                <span class="assignment-status-pipeline-dot"></span>
+                                <i class="fas fa-check assignment-status-pipeline-check" aria-hidden="true"></i>
+                                <i class="fas fa-arrow-right assignment-status-pipeline-arrow" aria-hidden="true"></i>
+                            </span>
+                            <span class="assignment-status-pipeline-label">{{ step.label }}</span>
+                            <span class="assignment-status-pipeline-due">{{ step.due|datetime_local('date') }}</span>
+                        </span>
+                        {% if not loop.last %}
+                            <span class="assignment-status-pipeline-connector{% if calendar_state == 'complete' or calendar_state == 'passed' %} is-filled{% endif %}"
+                                  aria-hidden="true"></span>
+                        {% endif %}
+                    {% endfor %}
+                </span>
+            </span>
+            {% endif %}
 
             <div class="assignment-status-pipeline-description" role="status" aria-live="polite">
-                <span class="assignment-status-pipeline-description-label">{{ localize_status(default_step) if default_step else '' }}</span>
-                <span class="assignment-status-pipeline-description-text">{{ assignment_status_step_description(default_step) if default_step else '' }}</span>
+                {% if default_step %}
+                <span class="assignment-status-pipeline-description-label">{{ localize_status(default_step) }}</span>
+                <span class="assignment-status-pipeline-description-text">{{ assignment_status_step_description(default_step) }}</span>
+                {% elif default_calendar_step %}
+                <span class="assignment-status-pipeline-description-label">{{ default_calendar_step.label }} · {{ default_calendar_step.due|datetime_local('date') }}</span>
+                <span class="assignment-status-pipeline-description-text">{{ default_calendar_step.description }}</span>
+                {% else %}
+                <span class="assignment-status-pipeline-description-label"></span>
+                <span class="assignment-status-pipeline-description-text"></span>
+                {% endif %}
             </div>
 
             {% if is_closed %}

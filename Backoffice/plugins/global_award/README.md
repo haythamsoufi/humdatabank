@@ -58,6 +58,8 @@ python -m flask global-award-seed-test-data              # invented Y1Q1 answers
 
 The import creates a core `Project` (portfolio `Global Award`) and report cycles through `ensure_project_cycle_assignment` (`Y1Q1`, `Y1Q2`, `Y1Q3`, `Final`). Those cycles stay `AssignedForm` rows with `scope=project_cycle`. PDF, Excel, review and access are edited once on the project row under Admin → Assignments and copied onto every report. This plugin supplies the official slots, dates and the published template through `BasePlugin.get_project_report_types`. `project_report_audience` also requires the Global Award Access Group on every report, on top of any other groups chosen on the project.
 
+Hovering the status badge on a Global Award report opens **Workflow progress**. Under the assignment statuses, **Reporting calendar** lists the four DHR deadlines for that cycle: Country, Region, Geneva and DHR. The assignment due date remains the country deadline. An info icon beside that due date lists the same four deadlines.
+
 `/admin/projects/` redirects to Admin → Assignments filtered to projects.
 
 ## How to test

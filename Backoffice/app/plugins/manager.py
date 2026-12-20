@@ -8,6 +8,7 @@ import importlib.util
 import inspect
 import logging
 from pathlib import Path
+from datetime import date, datetime
 from typing import Any, Callable, Dict, List, Optional, Set
 from flask import Flask
 from markupsafe import Markup
@@ -46,6 +47,87 @@ def _national_society_column_value(society: Any, column: NationalSocietyGridColu
             return None
     text = str(raw).strip()
     return text or None
+
+
+_COUNTRY_DONE_STATUSES = frozenset({"submitted", "approved"})
+
+
+def _as_calendar_date(value: Any) -> Optional[date]:
+    """Turn a plugin due value into a calendar date."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def _assignment_status_token(assignment_entity_status: Any) -> str:
+    status = getattr(assignment_entity_status, "status", None)
+    return str(getattr(status, "value", status) or "").strip().casefold()
+
+
+def _annotate_workflow_calendar(calendar: Any, assignment_entity_status: Any) -> Optional[dict]:
+    """Keep a plugin calendar only when it has labelled steps with due dates."""
+    if not isinstance(calendar, dict):
+        return None
+    raw_steps = calendar.get("steps") or []
+    if not isinstance(raw_steps, (list, tuple)):
+        return None
+    today = utcnow().date()
+    country_done = _assignment_status_token(assignment_entity_status) in _COUNTRY_DONE_STATUSES
+    steps = []
+    for raw in raw_steps:
+        if not isinstance(raw, dict):
+            continue
+        due = _as_calendar_date(raw.get("due"))
+        label = str(raw.get("label") or "").strip()
+        key = str(raw.get("key") or "").strip()
+        if not due or not label or not key:
+            continue
+        steps.append(
+            {
+                "key": key,
+                "label": label,
+                "due": due,
+                "description": str(raw.get("description") or "").strip(),
+                "state": "upcoming",
+            }
+        )
+    if not steps:
+        return None
+
+    current_index = None
+    for index, step in enumerate(steps):
+        if step["key"] == "country" and country_done:
+            step["state"] = "complete"
+            continue
+        if step["due"] < today:
+            if step["key"] == "country" and not country_done:
+                step["state"] = "current"
+                if current_index is None:
+                    current_index = index
+            else:
+                step["state"] = "passed"
+            continue
+        if current_index is None:
+            step["state"] = "current"
+            current_index = index
+        else:
+            step["state"] = "upcoming"
+    if current_index is None:
+        steps[-1]["state"] = "complete"
+        current_index = len(steps) - 1
+
+    title = str(calendar.get("title") or "").strip()
+    return {"title": title, "steps": steps, "current_index": current_index}
 
 
 _PLUGIN_ID_RE = re.compile(r'^[a-z0-9][a-z0-9_]{0,63}$')
@@ -2076,6 +2158,26 @@ class PluginManager:
                 seen.add(slot)
                 merged.append(item)
         return merged
+
+    def assignment_workflow_calendar(self, assignment_entity_status) -> Optional[dict]:
+        """Deadline steps the first claiming plugin adds to Workflow progress. A failing plugin is skipped."""
+        if assignment_entity_status is None:
+            return None
+        for plugin_id, plugin in self._integrating_plugins().items():
+            contribute = getattr(plugin, "get_assignment_workflow_calendar", None)
+            if not callable(contribute):
+                continue
+            try:
+                calendar = contribute(assignment_entity_status)
+            except Exception as exc:
+                self.logger.warning(
+                    "get_assignment_workflow_calendar failed for plugin %s: %s", plugin_id, exc
+                )
+                continue
+            annotated = _annotate_workflow_calendar(calendar, assignment_entity_status)
+            if annotated:
+                return annotated
+        return None
 
     def project_report_audience_ids(self, project, slot: str) -> list:
         """Access Group ids plugins require for this project report, in plugin order, without duplicates."""

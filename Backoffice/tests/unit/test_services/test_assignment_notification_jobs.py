@@ -57,10 +57,14 @@ class TestCreateJob:
         assert job.meta["notify_admins"] is True
         assert [i.entity_id for i in job.items] == sorted(aes_ids)
 
-    def test_requires_acting_user_and_entities(self, app, db_session):
+    def test_requires_entities_and_allows_missing_actor(self, app, db_session):
         aes_ids = _make_aes_rows(db_session, 1)
         with app.app_context():
-            assert jobs.create_assignment_notification_job(aes_ids, False, None) is None
+            job_id = jobs.create_assignment_notification_job(aes_ids, False, None)
+            assert job_id
+            db_session.commit()
+            job = AIJob.query.get(job_id)
+            assert job.user_id is None
             assert jobs.create_assignment_notification_job([], False, 1) is None
 
 

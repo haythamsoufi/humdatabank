@@ -91,3 +91,18 @@ class TestAdminCommunicationRoutes:
         assert 'panel-insights' in html
         assert 'data-tab="insights"' in html
         assert 'comms-insights-daily-chart' in html
+
+    def test_communication_center_shows_allowlist_notice_in_development(self, logged_in_client, app):
+        old_flask = app.config.get("FLASK_CONFIG")
+        old_allow = app.config.get("ALLOWED_EMAIL_RECIPIENTS_DEV")
+        app.config["FLASK_CONFIG"] = "development"
+        app.config["ALLOWED_EMAIL_RECIPIENTS_DEV"] = ["dev@example.com"]
+        try:
+            resp = logged_in_client.get("/admin/communication/center")
+            assert resp.status_code == 200
+            html = resp.get_data(as_text=True)
+            assert 'id="delivery-restriction-notice"' in html
+            assert "allow list" in html
+        finally:
+            app.config["FLASK_CONFIG"] = old_flask
+            app.config["ALLOWED_EMAIL_RECIPIENTS_DEV"] = old_allow

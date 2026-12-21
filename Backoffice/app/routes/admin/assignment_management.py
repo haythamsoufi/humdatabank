@@ -36,6 +36,7 @@ from app.utils.common.error_handling import handle_json_view_exception
 from app.routes.admin.shared import admin_required, permission_required, permission_required_any
 from app.utils.http.request_utils import is_json_request
 from app.utils.http.pagination_params import clamp_int
+from app.services.email.protection import delivery_restriction_summary
 from app.services.imports.assignment_excel_access import (
     assignment_uses_unified_country_plan_excel,
     assignment_uses_upr_country_reporting_excel,
@@ -710,6 +711,7 @@ def _create_assignment_page_kwargs(
         submission_review_recipient_users=_submission_review_recipient_users_for_template(form),
         scheduled_create=scheduled_create,
         scheduled_prefill=scheduled_prefill,
+        delivery_restriction=delivery_restriction_summary(),
         **_manage_assignment_permission_context(
             is_create=True, selected_role_ids=selected_role_ids
         ),

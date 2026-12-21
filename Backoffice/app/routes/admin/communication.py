@@ -35,6 +35,7 @@ from app.services.email.delivery import (
     mark_email_sent,
     mark_email_failed,
 )
+from app.services.email.protection import delivery_restriction_summary
 from app.services.organization.authorization_service import AuthorizationService
 from app.services.platform.app_settings_service import get_email_template
 from app.services.communication.campaign_email_templates_service import (
@@ -219,6 +220,7 @@ def communication_center():
         comms_has_more=comms_has_more,
         campaigns=campaigns_data,
         failed_email_delivery_count=failed_email_delivery_count,
+        delivery_restriction=delivery_restriction_summary(),
         campaign_compose_templates=campaign_compose_templates,
         campaign_email_templates=campaign_email_templates,
         communications_insights=communications_insights,

@@ -11,7 +11,12 @@ from app.services.communication.campaign_email_templates_service import (
     normalize_campaign_email_template_key,
 )
 from app.services.email.client import send_email
-from app.services.email.delivery import log_email_attempt, mark_email_failed_or_unknown, mark_email_sent
+from app.services.email.delivery import (
+    log_email_attempt,
+    mark_email_failed_or_unknown,
+    mark_email_send_outcome,
+    mark_email_sent,
+)
 from app.services.email.rendering import render_admin_email_template
 from app.services.notification.core import IN_APP_ONLY_NOTIFICATION_TYPES
 from app.utils.organization.organization_helpers import get_org_copyright_year, get_org_name
@@ -250,6 +255,7 @@ def send_campaign_broadcast_notification_email(
             mark_email_sent(log.id)
             return True
         if filtered_out:
+            mark_email_send_outcome(log.id, False, filtered_out=filtered_out, failure_info=_failure_info)
             return False
         mark_email_failed_or_unknown(log.id, "Email send returned False", _failure_info[-1] if _failure_info else None)
     except Exception as exc:

@@ -92,6 +92,8 @@
         const tr = t();
         if (source === 'add_countries') return tr.jobSourceAddCountries || 'Countries added';
         if (source === 'add_entity') return tr.jobSourceAddEntity || 'Entity added';
+        if (source === 'scheduled_create') return tr.jobSourceScheduled || 'Scheduled assignment';
+        if (source === 'scheduled_create_now') return tr.jobSourceScheduledNow || 'Scheduled assignment (create now)';
         return tr.jobSourceCreate || 'New assignment';
     }
 
@@ -105,6 +107,9 @@
         }
         if (item.email_status === 'sent') {
             parts.push(tr.jobResultEmailSent || 'email sent');
+        }
+        if (item.email_status === 'skipped') {
+            parts.push(item.email_detail || tr.jobResultEmailSkipped || 'email skipped');
         }
         if (!parts.length) {
             return item.email_detail || tr.jobResultNoRecipients || 'no recipients to notify';
@@ -190,6 +195,8 @@
         const summary = [fill(tr.jobProgressLine || '__DONE__ of __TOTAL__ entities processed', { DONE: c.processed || 0, TOTAL: c.total || 0 })];
         if (c.notified) summary.push(fill(tr.jobNotified || '__COUNT__ notified', { COUNT: c.notified }));
         if (c.emails_sent) summary.push(fill(tr.jobEmailsSent || '__COUNT__ email(s) sent', { COUNT: c.emails_sent }));
+        if (c.emails_skipped) summary.push(fill(tr.jobEmailsSkipped || '__COUNT__ email(s) skipped', { COUNT: c.emails_skipped }));
+        if (c.skipped_recipients) summary.push(fill(tr.jobSkippedRecipients || '__COUNT__ recipient(s) skipped by the allow list', { COUNT: c.skipped_recipients }));
         if (c.no_recipients) summary.push(fill(tr.jobNoRecipients || '__COUNT__ without recipients', { COUNT: c.no_recipients }));
         if (c.failed) summary.push(fill(tr.jobFailedCount || '__COUNT__ failed', { COUNT: c.failed }));
         card.appendChild(el('div', 'mt-2 text-sm text-gray-700', summary.join(' · ')));

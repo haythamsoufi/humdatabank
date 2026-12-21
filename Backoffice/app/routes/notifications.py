@@ -1372,76 +1372,15 @@ def api_admin_send_push():
             flash_if_html(error_message, 'danger')
             return json_bad_request(error_message, success=False, flash_message=error_message, flash_category='danger')
 
-        # Email protection (dev/staging): fail fast if any selected user email is not in allowlist.
-        # This keeps JS/backend behavior consistent: we only return success if email sending is actually permitted.
-        if send_email:
-            from app.services.email.protection import check_email_recipients_allowed
-            users = User.query.filter(User.id.in_(valid_user_ids)).all()
-            requested_emails = [u.email for u in users if getattr(u, 'email', None)]
-            protection = check_email_recipients_allowed(requested_emails)
+        # Dev/staging: skip recipients who are not on the allow list, and keep going
+        # for the rest. Skipped rows appear in Communication Center as Skipped.
+        from app.services.email.protection import apply_delivery_allowlist
 
-            if protection.enabled and (not protection.allowed or protection.blocked_requested):
-                # Build a concise, user-facing message
-                blocked_preview = ", ".join(protection.blocked_requested[:5])
-                extra = ""
-                if len(protection.blocked_requested) > 5:
-                    extra = f" (+{len(protection.blocked_requested) - 5} more)"
-                if not protection.allowed:
-                    error_message = protection.reason or (
-                        f"Email sending is restricted in {protection.environment} and no allowlist is configured."
-                    )
-                else:
-                    error_message = (
-                        (protection.reason or f"Email sending is restricted in {protection.environment}.")
-                        + (f" Blocked recipient(s): {blocked_preview}{extra}" if blocked_preview else "")
-                    )
-
-                # Record a failed campaign attempt (immediate send) with explanation
-                try:
-                    campaign_name = f"Immediate Send: {title[:50]}"
-                    campaign = NotificationCampaign(
-                        name=campaign_name,
-                        description=f"Immediate notification send (blocked) - {format_in_org_timezone(utcnow(), '%Y-%m-%d %H:%M:%S')}",
-                        title=title,
-                        message=message,
-                        priority=priority,
-                        category=category,
-                        tags=tags if isinstance(tags, list) else (tags.split(',') if isinstance(tags, str) else None),
-                        send_email=send_email,
-                        send_push=send_push,
-                        override_preferences=override_preferences,
-                        redirect_type=redirect_url and (redirect_url.startswith('/') and 'app' or 'custom') or None,
-                        redirect_url=redirect_url or None,
-                        scheduled_for=None,
-                        status='failed',
-                        user_selection_type='manual',
-                        user_ids=valid_user_ids,
-                        user_filters=None,
-                        created_by=current_user.id,
-                        sent_at=utcnow(),
-                        sent_count=0,
-                        failed_count=len(valid_user_ids),
-                        error_message=error_message[:2000],
-                    )
-                    db.session.add(campaign)
-                    db.session.flush()
-                except Exception as commit_error:
-                    current_app.logger.error(
-                        f"Error committing failed campaign record for blocked immediate send: {str(commit_error)}",
-                        exc_info=True
-                    )
-                    request_transaction_rollback()
-                    campaign = None
-
-                flash_if_html(error_message, 'danger')
-                return json_bad_request(
-                    error_message,
-                    success=False,
-                    error=error_message,
-                    flash_message=error_message,
-                    flash_category='danger',
-                    campaign_id=campaign.id if campaign else None
-                )
+        allowed_user_ids, skipped_user_ids = apply_delivery_allowlist(
+            valid_user_ids, subject=title or "Notification"
+        )
+        skipped_count = len(skipped_user_ids)
+        valid_user_ids = allowed_user_ids
 
         # Create notification records in the database
         # Use respect_preferences=False to ensure all selected users get the notification
@@ -1478,6 +1417,19 @@ def api_admin_send_push():
                 message=message,
                 override_preferences=override_preferences,
                 template_html_override=email_template_html,
+            )
+
+        if not notifications and skipped_count and not valid_user_ids:
+            warning = (
+                f"No notifications were delivered. {skipped_count} recipient(s) were skipped "
+                "because this environment only contacts the allow list."
+            )
+            flash_if_html(warning, 'warning')
+            return json_ok(
+                success=True,
+                skipped_count=skipped_count,
+                flash_message=warning,
+                flash_category='warning',
             )
 
         if not notifications:
@@ -1521,6 +1473,8 @@ def api_admin_send_push():
             push_payload = notification_data
 
         # Determine flash message category and message based on delivery methods
+        flash_message = f"Notification created for {len(valid_user_ids)} user(s)."
+        flash_category = 'success'
         if send_email and send_push:
             flash_message = f"Notification created. Email delivery initiated. Push notification queued for {len(valid_user_ids)} user(s); delivery continues in the background."
             flash_category = 'success'
@@ -1531,6 +1485,12 @@ def api_admin_send_push():
         elif send_push:
             flash_message = f"Notification created for {len(valid_user_ids)} user(s). Push notification queued; delivery continues in the background."
             flash_category = 'success'
+        if skipped_count:
+            flash_message = (
+                f"{flash_message} {skipped_count} recipient(s) were skipped because "
+                "this environment only contacts the allow list."
+            )
+            flash_category = 'warning' if flash_category == 'success' else flash_category
 
         # Set flash message in session (for traditional page loads)
         flash_if_html(flash_message, flash_category)
@@ -2922,56 +2882,14 @@ def api_send_campaign(campaign_id):
                 return json_forbidden('You do not have permission to override user notification preferences.', success=False)
             audit_preference_override('campaign_send', len(user_ids), campaign_id=campaign.id)
 
-        # Email protection (dev/staging): fail fast if any target recipient is not allowlisted.
-        if campaign.send_email:
-            from app.models import User
-            from app.services.email.protection import check_email_recipients_allowed
+        # Dev/staging: skip recipients who are not on the allow list.
+        from app.services.email.protection import apply_delivery_allowlist
 
-            users = User.query.filter(User.id.in_(user_ids)).all()
-            requested_emails = [u.email for u in users if getattr(u, 'email', None)]
-            protection = check_email_recipients_allowed(requested_emails)
-
-            if protection.enabled and (not protection.allowed or protection.blocked_requested):
-                blocked_preview = ", ".join(protection.blocked_requested[:5])
-                extra = ""
-                if len(protection.blocked_requested) > 5:
-                    extra = f" (+{len(protection.blocked_requested) - 5} more)"
-
-                if not protection.allowed:
-                    error_message = protection.reason or (
-                        f"Email sending is restricted in {protection.environment} and no allowlist is configured."
-                    )
-                else:
-                    error_message = (
-                        (protection.reason or f"Email sending is restricted in {protection.environment}.")
-                        + (f" Blocked recipient(s): {blocked_preview}{extra}" if blocked_preview else "")
-                    )
-
-                # Persist failed status + reason
-                try:
-                    campaign.status = 'failed'
-                    campaign.sent_at = utcnow()
-                    campaign.sent_count = 0
-                    campaign.failed_count = len(user_ids)
-                    campaign.error_message = error_message[:2000]
-                    db.session.flush()
-                except Exception as commit_error:
-                    current_app.logger.error(
-                        f"Error committing campaign failed status due to email protection: {str(commit_error)}",
-                        exc_info=True
-                    )
-                    request_transaction_rollback()
-
-                flash(error_message, 'danger')
-
-                return json_bad_request(
-                    error_message,
-                    success=False,
-                    error=error_message,
-                    flash_message=error_message,
-                    flash_category='danger',
-                    campaign_id=campaign.id,
-                )
+        allowed_user_ids, skipped_user_ids = apply_delivery_allowlist(
+            user_ids, subject=campaign.title or campaign.name or "Campaign"
+        )
+        skipped_count = len(skipped_user_ids)
+        user_ids = allowed_user_ids
 
         # Send notifications using existing admin send endpoint logic
         from app.services.communication.campaign_email_templates_service import (
@@ -3013,7 +2931,7 @@ def api_send_campaign(campaign_id):
             )
 
         # Send push notifications in the background (FCM blocks once per device)
-        if campaign.send_push:
+        if campaign.send_push and user_ids:
             from app.services.notification.push_jobs import enqueue_bulk_push
             enqueue_bulk_push(
                 current_app._get_current_object(),
@@ -3038,12 +2956,21 @@ def api_send_campaign(campaign_id):
             flash(GENERIC_ERROR_MESSAGE, 'danger')
             return json_server_error(GENERIC_ERROR_MESSAGE, success=False)
 
-        flash(f"Campaign '{campaign.name}' sent successfully.", 'success')
+        flash_message = f"Campaign sent successfully! {len(notifications)} notification(s) created."
+        flash_category = 'success'
+        if skipped_count:
+            flash_message = (
+                f"{flash_message} {skipped_count} recipient(s) were skipped because "
+                "this environment only contacts the allow list."
+            )
+            flash_category = 'warning'
+        flash(flash_message, flash_category)
         return json_ok(
             success=True,
             sent_count=len(notifications),
-            flash_message=f"Campaign sent successfully! {len(notifications)} notification(s) created.",
-            flash_category='success',
+            skipped_count=skipped_count,
+            flash_message=flash_message,
+            flash_category=flash_category,
         )
 
     except Exception as e:

@@ -13,6 +13,8 @@ from unittest.mock import patch
 
 from app.services.email.protection import (
     check_email_recipients_allowed,
+    email_address_allowed,
+    outbound_delivery_restricted,
     _normalize_emails,
     EmailProtectionResult,
 )
@@ -211,3 +213,32 @@ class TestCheckEmailRecipientsAllowed:
         with prot_app.app_context():
             result = check_email_recipients_allowed(["A@B.COM", "C@D.ORG"])
         assert result.requested == ["a@b.com", "c@d.org"]
+
+
+class TestOutboundDeliveryRestricted:
+    def test_production_is_unrestricted(self, prot_app):
+        prot_app.config["FLASK_CONFIG"] = "production"
+        with prot_app.app_context():
+            assert outbound_delivery_restricted() is False
+            assert email_address_allowed("anyone@example.com") is True
+
+    def test_staging_restricts_even_without_allowlist(self, prot_app):
+        prot_app.config["FLASK_CONFIG"] = "staging"
+        prot_app.config["ALLOWED_EMAIL_RECIPIENTS_DEV"] = []
+        with prot_app.app_context():
+            assert outbound_delivery_restricted() is True
+            assert email_address_allowed("anyone@example.com") is False
+
+    def test_development_allows_only_listed_addresses(self, prot_app):
+        prot_app.config["FLASK_CONFIG"] = "development"
+        prot_app.config["ALLOWED_EMAIL_RECIPIENTS_DEV"] = ["dev@example.com"]
+        with prot_app.app_context():
+            assert email_address_allowed("dev@example.com") is True
+            assert email_address_allowed("other@example.com") is False
+
+    def test_testing_is_unrestricted(self, prot_app):
+        prot_app.config["FLASK_CONFIG"] = "testing"
+        prot_app.config["ALLOWED_EMAIL_RECIPIENTS_DEV"] = ["dev@example.com"]
+        with prot_app.app_context():
+            assert outbound_delivery_restricted() is False
+            assert email_address_allowed("other@example.com") is True

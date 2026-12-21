@@ -18,6 +18,7 @@ from app.services.email.delivery import (
     mark_email_sent,
     mark_email_failed,
     mark_email_failed_or_unknown,
+    mark_email_send_outcome,
     classify_orphan_email_log,
 )
 from app.models import Notification, NotificationPreferences, User, EmailDeliveryLog
@@ -201,8 +202,11 @@ def _retry_instant_notification_email_log(user, log, notification) -> bool:
             mark_email_sent(log.id)
             return True
 
-        mark_email_failed_or_unknown(
-            log.id, "Retry failed: Email send returned False", _failure_info[-1] if _failure_info else None
+        mark_email_send_outcome(
+            log.id,
+            False,
+            failure_info=_failure_info,
+            failure_message="Retry failed: Email send returned False",
         )
         return False
     except Exception as e:
@@ -789,10 +793,12 @@ def send_daily_digest(user, preferences, retry_count=0, max_retries=3, existing_
             mark_email_sent(log.id)
             current_app.logger.info(f"Daily digest sent to {user.email} (retry {retry_count})")
             return True
-        else:
-            mark_email_failed_or_unknown(log.id, "Email send returned False", _failure_info[-1] if _failure_info else None)
+        mark_email_send_outcome(
+            log.id, False, failure_info=_failure_info, failure_message="Email send returned False"
+        )
+        if not (_failure_info and _failure_info[-1].get("code") == "recipient_allowlist"):
             current_app.logger.error(f"Failed to send daily digest to {user.email}")
-            return False
+        return False
 
     except Exception as e:
         mark_email_failed_or_unknown(log.id, str(e), _failure_info[-1] if _failure_info else None)
@@ -888,10 +894,12 @@ def send_weekly_digest(user, preferences, retry_count=0, max_retries=3, existing
             mark_email_sent(log.id)
             current_app.logger.info(f"Weekly digest sent to {user.email} (retry {retry_count})")
             return True
-        else:
-            mark_email_failed_or_unknown(log.id, "Email send returned False", _failure_info[-1] if _failure_info else None)
+        mark_email_send_outcome(
+            log.id, False, failure_info=_failure_info, failure_message="Email send returned False"
+        )
+        if not (_failure_info and _failure_info[-1].get("code") == "recipient_allowlist"):
             current_app.logger.error(f"Failed to send weekly digest to {user.email}")
-            return False
+        return False
 
     except Exception as e:
         mark_email_failed_or_unknown(log.id, str(e), _failure_info[-1] if _failure_info else None)
@@ -1079,6 +1087,7 @@ def send_assignment_submitted_team_email(
     _failure_info: list = []
     try:
         filtered_out = []
+        filtered_recipients = []
         success = send_email(
             subject=subject,
             recipients=recipient_emails,
@@ -1086,6 +1095,7 @@ def send_assignment_submitted_team_email(
             sender=current_app.config.get('MAIL_NOREPLY_SENDER', current_app.config['MAIL_DEFAULT_SENDER']),
             expose_recipients_in_to=True,
             _filtered_out=filtered_out,
+            _filtered_recipients=filtered_recipients,
             _failure_info=_failure_info,
             **_assignment_snapshot_send_kwargs(attachments),
         )
@@ -1095,6 +1105,7 @@ def send_assignment_submitted_team_email(
                 len(recipient_emails),
             )
 
+        blocked = {str(e).strip().lower() for e in filtered_recipients if e}
         for user in users:
             if not user.email:
                 continue
@@ -1105,10 +1116,10 @@ def send_assignment_submitted_team_email(
                 user.email,
                 subject,
             )
-            if success:
+            if str(user.email).strip().lower() in blocked or (filtered_out and not success):
+                mark_email_send_outcome(log.id, False, filtered_out=True)
+            elif success:
                 mark_email_sent(log.id)
-            elif filtered_out:
-                pass
             else:
                 mark_email_failed_or_unknown(
                     log.id, "Team email send returned False", _failure_info[-1] if _failure_info else None
@@ -1210,7 +1221,7 @@ def send_instant_notification_email(user, notification, override_preferences=Fal
         if success:
             mark_email_sent(log.id)
         elif filtered_out:
-            pass  # Recipient filtered (e.g. ALLOWED_EMAIL_RECIPIENTS_DEV) - not a failure
+            mark_email_send_outcome(log.id, False, filtered_out=filtered_out, failure_info=_failure_info)
         else:
             mark_email_failed_or_unknown(
                 log.id, "Email send returned False", _failure_info[-1] if _failure_info else None
@@ -1519,6 +1530,7 @@ def send_grouped_entity_email(
     _failure_info: list = []
     try:
         filtered_out = []
+        filtered_recipients = []
         success = send_email(
             subject=subject,
             recipients=to_emails,
@@ -1528,6 +1540,7 @@ def send_grouped_entity_email(
             importance=importance,
             expose_recipients_in_to=True,
             _filtered_out=filtered_out,
+            _filtered_recipients=filtered_recipients,
             _failure_info=_failure_info,
             **_assignment_snapshot_send_kwargs(attachments),
         )
@@ -1550,10 +1563,11 @@ def send_grouped_entity_email(
             if notification_id is None:
                 notification_id = getattr(sample_notification, 'id', None)
             log = log_email_attempt(notification_id, user.id, user.email, subject)
-            if success:
+            blocked = {str(e).strip().lower() for e in filtered_recipients if e}
+            if str(user.email).strip().lower() in blocked or (filtered_out and not success):
+                mark_email_send_outcome(log.id, False, filtered_out=True)
+            elif success:
                 mark_email_sent(log.id)
-            elif filtered_out:
-                pass
             else:
                 mark_email_failed_or_unknown(
                     log.id,
@@ -1561,7 +1575,12 @@ def send_grouped_entity_email(
                     _failure_info[-1] if _failure_info else None,
                 )
 
-        if success:
+        if success and filtered_recipients:
+            _set_outcome(
+                'sent',
+                'Some recipients were skipped because they are not on the non-production allow list.',
+            )
+        elif success:
             _set_outcome('sent')
         elif filtered_out:
             _set_outcome('skipped', 'All recipients were filtered out by the email safety filter.')

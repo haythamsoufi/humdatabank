@@ -510,6 +510,26 @@ def notify_assignment_created(
 
     # One grouped email per entity (focal points in To, optional admins in CC).
     cc_admin_ids = admin_only if notify_admins else []
+    skipped_delivery_ids: list[int] = []
+    from app.services.email.protection import (
+        outbound_delivery_restricted,
+        partition_user_ids_for_delivery,
+    )
+
+    if outbound_delivery_restricted():
+        focal_user_ids, focal_skipped = partition_user_ids_for_delivery(focal_user_ids)
+        cc_admin_ids, admin_skipped = partition_user_ids_for_delivery(cc_admin_ids)
+        skipped_delivery_ids = list(dict.fromkeys(list(focal_skipped) + list(admin_skipped)))
+        if skipped_delivery_ids:
+            from app.models import User
+            from app.services.email.delivery import record_allowlist_skipped_deliveries
+
+            skipped_users = User.query.filter(User.id.in_(skipped_delivery_ids)).all()
+            skip_subject = (
+                f"Assignment created: {message_params.get('assignment_title') or template_name}"
+            )
+            record_allowlist_skipped_deliveries(skipped_users, subject=skip_subject)
+
     if focal_user_ids or cc_admin_ids:
         sample = _build_assignment_email_sample(
             aes,
@@ -542,10 +562,25 @@ def notify_assignment_created(
             )
         if outcome is not None:
             outcome['email_status'] = email_outcome.get('status') or 'skipped'
-            outcome['email_detail'] = email_outcome.get('detail') or ''
+            detail = email_outcome.get('detail') or ''
+            if skipped_delivery_ids:
+                skip_note = (
+                    f"{len(skipped_delivery_ids)} recipient(s) skipped by the "
+                    "non-production allow list."
+                )
+                detail = f"{detail} {skip_note}".strip()
+            outcome['email_detail'] = detail
+            outcome['skipped_recipients'] = len(skipped_delivery_ids)
     elif outcome is not None:
         outcome['email_status'] = 'skipped'
-        outcome['email_detail'] = 'No recipients for this entity.'
+        if skipped_delivery_ids:
+            outcome['email_detail'] = (
+                f"{len(skipped_delivery_ids)} recipient(s) skipped by the "
+                "non-production allow list."
+            )
+        else:
+            outcome['email_detail'] = 'No recipients for this entity.'
+        outcome['skipped_recipients'] = len(skipped_delivery_ids)
 
     return list(notifications) + list(admin_notifications)
 

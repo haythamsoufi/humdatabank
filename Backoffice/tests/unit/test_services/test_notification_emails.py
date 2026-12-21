@@ -877,7 +877,7 @@ class TestSendInstantNotificationEmail:
             mock_log = MagicMock()
             mock_log.id = 1
 
-            def send_email_with_filter(subject, recipients, html, sender, importance=None, _filtered_out=None):
+            def send_email_with_filter(subject, recipients, html, sender, importance=None, _filtered_out=None, **kwargs):
                 if _filtered_out is not None:
                     _filtered_out.append('test@example.com')
                 return False
@@ -885,12 +885,14 @@ class TestSendInstantNotificationEmail:
             with patch('app.services.notification.emails.log_email_attempt', return_value=mock_log):
                 with patch('app.services.notification.emails.send_email', side_effect=send_email_with_filter):
                     with patch('app.services.notification.emails.mark_email_failed') as mock_failed:
-                        with patch('app.services.notification.emails.render_instant_email', return_value='<html>'):
-                            send_instant_notification_email(
-                                self._make_user(), self._make_notification(),
-                                override_preferences=True
-                            )
-                        mock_failed.assert_not_called()
+                        with patch('app.services.notification.emails.mark_email_send_outcome') as mock_outcome:
+                            with patch('app.services.notification.emails.render_instant_email', return_value='<html>'):
+                                send_instant_notification_email(
+                                    self._make_user(), self._make_notification(),
+                                    override_preferences=True
+                                )
+                            mock_failed.assert_not_called()
+                            mock_outcome.assert_called_once()
 
 
 # ---------------------------------------------------------------------------

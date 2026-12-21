@@ -6,6 +6,7 @@
 {% set assignment_mode = assignment_mode if assignment_mode is defined else 'campaign' %}
 {% set scheduled_create = scheduled_create if scheduled_create is defined else none %}
 {% set scheduled_prefill = scheduled_prefill if scheduled_prefill is defined else none %}
+{% set delivery_restriction = delivery_restriction if delivery_restriction is defined else none %}
 {% set can_edit_assignment_details = can_edit_assignment_details if can_edit_assignment_details is defined else (not assignment) %}
 {% set can_manage_assignment_entities = can_manage_assignment_entities if can_manage_assignment_entities is defined else (not assignment) %}
 {% set can_update_assignment_entity_status = can_update_assignment_entity_status if can_update_assignment_entity_status is defined else false %}
@@ -498,6 +499,15 @@
                         <div class="min-w-0 flex-1">
                             {{ form.send_notifications.label(class="text-sm font-medium text-gray-800") }}
                             <p class="mt-0.5 text-xs text-gray-500">{{ _('Leave this unticked to create the assignment without emailing or notifying anyone. Tick it only if focal points should be notified as soon as the assignment is created. You will confirm this before the assignment is created.') }}</p>
+                            {% if delivery_restriction and delivery_restriction.restricted %}
+                            <p class="mt-1 text-xs text-amber-800">
+                                {% if delivery_restriction.allowlist_configured %}
+                                    {{ _('In this environment, notifications and emails are sent only to the allow list. Everyone else is skipped.') }}
+                                {% else %}
+                                    {{ _('In this environment, notifications and emails are skipped because ALLOWED_EMAIL_RECIPIENTS_DEV is not configured.') }}
+                                {% endif %}
+                            </p>
+                            {% endif %}
                         </div>
                     </div>
 

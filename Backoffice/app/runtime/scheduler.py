@@ -204,6 +204,54 @@ def _run_scheduled_job(app, label: str, fn, plugin_id: str | None = None) -> Non
             app.logger.debug("[SCHED_JOB] pid=%s '%s' took %.2fs", os.getpid(), label, elapsed)
 
 
+_DEV_SCHEDULED_ASSIGNMENT_INTERVAL_SECONDS = 60
+
+
+def _run_scheduled_assignment_creates(app) -> None:
+    """Create due scheduled assignments and log how many were created."""
+
+    def _body():
+        from app.services.assignments.scheduled_create import (
+            process_due_scheduled_assignment_creates,
+        )
+        processed = process_due_scheduled_assignment_creates()
+        if processed > 0:
+            app.logger.info("Created %d scheduled assignment(s)", processed)
+
+    _run_scheduled_job(app, 'process_scheduled_assignment_creates', _body)
+
+
+def start_dev_scheduled_assignment_runner(app) -> None:
+    """Fire due scheduled assignment creates while the full dev scheduler is off.
+
+    Development leaves APScheduler disabled so digest and cleanup jobs stay
+    quiet. Scheduled assignment creates still need a local clock; otherwise a
+    pending row stays pending after its Geneva time.
+    """
+    if getattr(app, '_scheduled_assignment_runner_started', False):
+        return
+    app._scheduled_assignment_runner_started = True
+    stop = threading.Event()
+    app._scheduled_assignment_runner_stop = stop
+
+    def _loop():
+        while True:
+            _run_scheduled_assignment_creates(app)
+            if stop.wait(_DEV_SCHEDULED_ASSIGNMENT_INTERVAL_SECONDS):
+                return
+
+    thread = threading.Thread(
+        target=_loop,
+        name='scheduled-assignment-creates',
+        daemon=True,
+    )
+    thread.start()
+    app.logger.info(
+        "Local scheduled assignment creates are running every minute "
+        "(the full background scheduler stays off unless SCHEDULER_ENABLED=true)"
+    )
+
+
 def init_scheduler(app, is_reloader):
     """Initialize the APScheduler background scheduler for periodic tasks."""
     from app.utils.common.constants import SESSION_INACTIVITY_SECONDS
@@ -217,7 +265,10 @@ def init_scheduler(app, is_reloader):
         if not app.config.get('SCHEDULER_ENABLED', True):
             # Disabled in development by default (DevelopmentConfig.SCHEDULER_ENABLED=False).
             # Set SCHEDULER_ENABLED=true in .env to opt in locally.
+            # Due scheduled assignment creates still run, so a local schedule
+            # fires at its Geneva time without starting digest and cleanup jobs.
             app.logger.debug('Scheduler disabled in development (SCHEDULER_ENABLED=false)')
+            start_dev_scheduled_assignment_runner(app)
             return
 
     lock_result = _evaluate_scheduler_worker(app)
@@ -387,20 +438,8 @@ def init_scheduler(app, is_reloader):
                         replace_existing=True
                     )
 
-                    def _process_scheduled_assignment_creates():
-                        from app.services.assignments.scheduled_create import (
-                            process_due_scheduled_assignment_creates,
-                        )
-                        processed = process_due_scheduled_assignment_creates()
-                        if processed > 0:
-                            app.logger.info("Created %d scheduled assignment(s)", processed)
-
                     scheduler.add_job(
-                        func=lambda: _run_scheduled_job(
-                            app,
-                            'process_scheduled_assignment_creates',
-                            _process_scheduled_assignment_creates,
-                        ),
+                        func=lambda: _run_scheduled_assignment_creates(app),
                         trigger="interval", minutes=1,
                         id='process_scheduled_assignment_creates',
                         name='Create due scheduled assignments',

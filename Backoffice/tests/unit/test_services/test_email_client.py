@@ -557,6 +557,22 @@ class TestFilterRecipientsForEnvironment:
             r, cc, bcc = _filter_recipients_for_environment(["a@x.com"], [], [])
         assert "a@x.com" in r
 
+    def test_staging_without_allowlist_blocks_all(self, email_app):
+        email_app.config["FLASK_CONFIG"] = "staging"
+        email_app.config["ALLOWED_EMAIL_RECIPIENTS_DEV"] = []
+        with email_app.app_context():
+            r, cc, bcc = _filter_recipients_for_environment(["a@x.com"], ["b@x.com"], [])
+        assert r == []
+        assert cc == []
+        assert bcc == []
+
+    def test_development_without_allowlist_blocks_all(self, email_app):
+        email_app.config["FLASK_CONFIG"] = "development"
+        email_app.config["ALLOWED_EMAIL_RECIPIENTS_DEV"] = []
+        with email_app.app_context():
+            r, cc, bcc = _filter_recipients_for_environment(["a@x.com"], [], [])
+        assert r == []
+
 
 # ---------------------------------------------------------------------------
 # send_email

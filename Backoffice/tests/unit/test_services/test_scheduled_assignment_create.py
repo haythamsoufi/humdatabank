@@ -92,6 +92,31 @@ class TestProcessDueScheduledAssignmentCreates:
         db_session.refresh(row)
         assert row.status == "completed"
 
+    def test_queues_notifications_without_creator(self, app, db_session):
+        admin = create_test_admin(db_session)
+        template = create_test_template(db_session)
+        country = create_test_country(db_session)
+        row = _schedule_due(
+            db_session,
+            admin,
+            template,
+            country,
+            "DueNoCreatorPeriod",
+            send_notifications=True,
+        )
+        row.created_by_user_id = None
+        db_session.commit()
+
+        with patch(
+            "app.services.assignments.scheduled_create.start_assignment_notification_job"
+        ) as start_job:
+            processed = process_due_scheduled_assignment_creates()
+
+        assert processed == 1
+        start_job.assert_called_once()
+        db_session.refresh(row)
+        assert row.status == "completed"
+
     def test_marks_failed_when_template_unpublished(self, app, db_session):
         admin = create_test_admin(db_session)
         template = create_test_template(db_session)

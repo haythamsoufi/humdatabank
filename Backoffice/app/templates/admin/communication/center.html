@@ -75,6 +75,21 @@
             </div>
         </div>
 
+        {% if delivery_restriction and delivery_restriction.restricted %}
+        <div id="delivery-restriction-notice"
+             class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg"
+             role="status">
+            <div class="text-sm text-amber-900">
+                <i class="fas fa-shield-alt mr-2" aria-hidden="true"></i>
+                {% if delivery_restriction.allowlist_configured %}
+                    {{ _('This %(environment)s environment only delivers notifications and emails to the allow list. Other recipients are skipped and listed as Skipped.', environment=delivery_restriction.environment) }}
+                {% else %}
+                    {{ _('This %(environment)s environment skips notifications and emails because ALLOWED_EMAIL_RECIPIENTS_DEV is not configured.', environment=delivery_restriction.environment) }}
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
         <div id="failed-email-notice"
              class="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3{% if not (failed_email_delivery_count and failed_email_delivery_count > 0) %} hidden{% endif %}"
              role="alert"
@@ -1584,9 +1599,14 @@
             jobItemCancelled: {{ _('Not sent (cancelled)')|tojson }},
             jobResultNotifications: {{ _('__COUNT__ in-app notification(s)')|tojson }},
             jobResultEmailSent: {{ _('email sent')|tojson }},
+            jobResultEmailSkipped: {{ _('email skipped')|tojson }},
+            jobEmailsSkipped: {{ _('__COUNT__ email(s) skipped')|tojson }},
+            jobSkippedRecipients: {{ _('__COUNT__ recipient(s) skipped by the allow list')|tojson }},
             jobResultNoRecipients: {{ _('no recipients to notify')|tojson }},
             jobActionFailed: {{ _('That action could not be completed.')|tojson }},
             jobSourceCreate: {{ _('New assignment')|tojson }},
+            jobSourceScheduled: {{ _('Scheduled assignment')|tojson }},
+            jobSourceScheduledNow: {{ _('Scheduled assignment (create now)')|tojson }},
             jobSourceAddCountries: {{ _('Countries added')|tojson }},
             jobSourceAddEntity: {{ _('Entity added')|tojson }},
             jobUnnamed: {{ _('Assignment')|tojson }},

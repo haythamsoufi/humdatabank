@@ -573,6 +573,18 @@ def create_notification(
             if not user_ids:
                 return []
 
+        from app.services.email.protection import partition_user_ids_for_delivery
+
+        allowed_user_ids, skipped_user_ids = partition_user_ids_for_delivery(user_ids)
+        if skipped_user_ids:
+            current_app.logger.info(
+                "Skipped %s user(s) for notification delivery in this environment (allow list)",
+                len(skipped_user_ids),
+            )
+        user_ids = allowed_user_ids
+        if not user_ids:
+            return []
+
         # Default icon based on notification type
         if not icon:
             icon = get_default_icon_for_notification_type(notification_type)

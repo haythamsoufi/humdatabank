@@ -47,6 +47,65 @@ def mark_email_skipped(log_id: int, reason: str) -> Optional[EmailDeliveryLog]:
     return log
 
 
+def email_send_was_allowlist_skip(failure_info=None, filtered_out=None) -> bool:
+    """True when ``send_email`` refused delivery because of the non-production allow list."""
+    if filtered_out:
+        return True
+    if failure_info:
+        last = failure_info[-1] if isinstance(failure_info, list) and failure_info else failure_info
+        if isinstance(last, dict) and last.get("code") == "recipient_allowlist":
+            return True
+    return False
+
+
+def mark_email_send_outcome(
+    log_id: int,
+    success: bool,
+    *,
+    failure_info=None,
+    filtered_out=None,
+    failure_message: str = "Email send returned False",
+) -> Optional[EmailDeliveryLog]:
+    """Mark a delivery log sent, skipped (allow list), or failed."""
+    if success:
+        return mark_email_sent(log_id)
+    if email_send_was_allowlist_skip(failure_info, filtered_out):
+        from app.services.email.protection import allowlist_skip_reason
+
+        return mark_email_skipped(log_id, allowlist_skip_reason())
+    return mark_email_failed_or_unknown(
+        log_id, failure_message, failure_info[-1] if failure_info else None
+    )
+
+
+def record_allowlist_skipped_deliveries(
+    users,
+    *,
+    subject: str,
+    notification_by_user_id=None,
+    reason: Optional[str] = None,
+) -> int:
+    """Write skipped delivery logs so Communication Center can show who was not contacted."""
+    from app.services.email.protection import allowlist_skip_reason
+
+    skip_reason = reason or allowlist_skip_reason()
+    notification_by_user_id = notification_by_user_id or {}
+    recorded = 0
+    for user in users or []:
+        email = getattr(user, "email", None)
+        user_id = getattr(user, "id", None)
+        if not email or not user_id:
+            continue
+        linked = notification_by_user_id.get(user_id)
+        notification_id = getattr(linked, "id", None) if linked is not None else None
+        if notification_id is None and isinstance(linked, int):
+            notification_id = linked
+        log = log_email_attempt(notification_id, user_id, email, subject)
+        mark_email_skipped(log.id, skip_reason)
+        recorded += 1
+    return recorded
+
+
 def log_email_attempt(notification_id: Optional[int], user_id: int, email_address: str, subject: str) -> EmailDeliveryLog:
     """Create a log entry for an email attempt."""
     log = EmailDeliveryLog(

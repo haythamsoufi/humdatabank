@@ -726,3 +726,63 @@ class TestScheduledJobInnerFunctions:
             side_effect=Exception("ws module not loaded"),
         ):
             fn()  # should be caught
+
+
+class TestDevScheduledAssignmentRunner:
+    """Due scheduled assignment creates still run when the dev scheduler is off."""
+
+    def test_starts_runner_when_dev_scheduler_is_disabled(self, app):
+        from app.runtime.scheduler import init_scheduler
+
+        original_testing = app.config.get("TESTING")
+        original_debug = app.config.get("DEBUG")
+        original_enabled = app.config.get("SCHEDULER_ENABLED")
+        try:
+            app.config["TESTING"] = False
+            app.config["DEBUG"] = True
+            app.config["SCHEDULER_ENABLED"] = False
+            os.environ.pop("RUNNING_MIGRATION", None)
+            if hasattr(app, "_scheduled_assignment_runner_started"):
+                del app._scheduled_assignment_runner_started
+            with patch("app.runtime.scheduler.threading.Thread") as mock_thread:
+                mock_thread.return_value = MagicMock()
+                init_scheduler(app, is_reloader=True)
+            mock_thread.assert_called_once()
+            assert mock_thread.call_args.kwargs["name"] == "scheduled-assignment-creates"
+            mock_thread.return_value.start.assert_called_once()
+            assert app._scheduled_assignment_runner_started is True
+        finally:
+            app.config["TESTING"] = original_testing
+            app.config["DEBUG"] = original_debug
+            app.config["SCHEDULER_ENABLED"] = original_enabled
+            if hasattr(app, "_scheduled_assignment_runner_started"):
+                del app._scheduled_assignment_runner_started
+
+    def test_parent_watcher_does_not_start_runner(self, app):
+        from app.runtime.scheduler import init_scheduler
+
+        original_testing = app.config.get("TESTING")
+        original_debug = app.config.get("DEBUG")
+        original_enabled = app.config.get("SCHEDULER_ENABLED")
+        try:
+            app.config["TESTING"] = False
+            app.config["DEBUG"] = True
+            app.config["SCHEDULER_ENABLED"] = False
+            os.environ.pop("RUNNING_MIGRATION", None)
+            with patch("app.runtime.scheduler.threading.Thread") as mock_thread:
+                init_scheduler(app, is_reloader=False)
+            mock_thread.assert_not_called()
+        finally:
+            app.config["TESTING"] = original_testing
+            app.config["DEBUG"] = original_debug
+            app.config["SCHEDULER_ENABLED"] = original_enabled
+
+    def test_runner_creates_due_assignments(self, app):
+        from app.runtime.scheduler import _run_scheduled_assignment_creates
+
+        with patch(
+            "app.services.assignments.scheduled_create.process_due_scheduled_assignment_creates",
+            return_value=2,
+        ) as process_due:
+            _run_scheduled_assignment_creates(app)
+        process_due.assert_called_once()

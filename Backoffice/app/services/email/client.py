@@ -278,17 +278,25 @@ def _filter_recipients_for_environment(recipients: List[str], cc: List[str], bcc
     """
     Filter email recipients based on ALLOWED_EMAIL_RECIPIENTS_DEV.
 
-    When the allowlist is non-empty, only those addresses receive mail. Intended for
-    local development and staging; **never applied in production** (``FLASK_CONFIG=production``)
-    so a mis-set env var cannot block real recipients.
+    In development and staging only allow-listed addresses receive mail. An empty
+    allow list blocks every recipient so a misconfigured host cannot email real
+    users. Testing still filters when an allow list is set. Production never filters.
     """
+    from app.services.email.protection import (
+        _allowed_recipients_dev,
+        _is_production_flask_config,
+        _resolve_flask_config,
+        outbound_delivery_restricted,
+    )
+
     if _is_production_flask_config():
         return recipients, cc, bcc
-    allowed = current_app.config.get("ALLOWED_EMAIL_RECIPIENTS_DEV") or []
-    if not allowed:
+    allowed_set = set(_allowed_recipients_dev())
+    env = _resolve_flask_config()
+    if env == "testing" and not allowed_set:
         return recipients, cc, bcc
-
-    allowed_set = {e.strip().lower() for e in allowed if e and str(e).strip()}
+    if outbound_delivery_restricted() and not allowed_set:
+        return [], [], []
     if not allowed_set:
         return recipients, cc, bcc
 
@@ -379,6 +387,7 @@ def send_email(
     attachments: Optional[List[Tuple[str, bytes, str]]] = None,
     expose_recipients_in_to: bool = False,
     _filtered_out: Optional[list] = None,
+    _filtered_recipients: Optional[list] = None,
     _failure_info: Optional[List[dict]] = None,
     _suppress_email_failure_security_event: bool = False,
 ) -> bool:
@@ -449,7 +458,19 @@ def send_email(
         return False
 
     # Apply recipient filtering (ALLOWED_EMAIL_RECIPIENTS_DEV, disabled in production)
+    original_recipients = list(recipients_list) + list(cc_list) + list(bcc_list)
     recipients_list, cc_list, bcc_list = _filter_recipients_for_environment(recipients_list, cc_list, bcc_list)
+    remaining = {
+        str(e).strip().lower()
+        for e in (list(recipients_list) + list(cc_list) + list(bcc_list))
+        if e
+    }
+    blocked = [
+        e for e in original_recipients
+        if str(e).strip() and str(e).strip().lower() not in remaining
+    ]
+    if blocked and _filtered_recipients is not None:
+        _filtered_recipients.extend(blocked)
 
     # If all recipients were filtered out, skip send and signal to caller
     if not recipients_list and not cc_list and not bcc_list:

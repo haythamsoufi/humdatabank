@@ -1616,7 +1616,8 @@ class DevelopmentConfig(Config):
 
     # Background scheduler is off by default in dev — it fires notification/email jobs
     # that block worker threads and pollute the terminal. Set SCHEDULER_ENABLED=true in
-    # .env to test scheduling behaviour locally.
+    # .env to test the full set of background jobs locally. Due scheduled assignment
+    # creates still run every minute while this is off.
     SCHEDULER_ENABLED = _parse_bool(os.environ.get('SCHEDULER_ENABLED'), default=False)
 
     # Disable AI caches locally so prompt/tool changes apply on every request.

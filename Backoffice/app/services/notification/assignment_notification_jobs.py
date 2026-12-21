@@ -97,8 +97,10 @@ def create_assignment_notification_job(
     if not ids:
         return None
     if not actor_user_id:
-        logger.error("Cannot queue assignment notification job without an acting user")
-        return None
+        logger.warning(
+            "Queueing assignment notification job without an acting user "
+            "(scheduled create whose author is missing)"
+        )
 
     try:
         with db.session.begin_nested():
@@ -119,7 +121,7 @@ def create_assignment_notification_job(
             job = AIJob(
                 id=str(uuid.uuid4()),
                 job_type=JOB_TYPE,
-                user_id=int(actor_user_id),
+                user_id=int(actor_user_id) if actor_user_id else None,
                 status="queued",
                 total_items=len(rows),
                 meta={
@@ -273,6 +275,7 @@ def _notify_one_entity(job_id: str, item_id: int) -> None:
         "notifications": len(results),
         "email_status": outcome.get("email_status") or "skipped",
         "email_detail": _short(outcome.get("email_detail")),
+        "skipped_recipients": int(outcome.get("skipped_recipients") or 0),
     }
     payload["result"] = result
     if result["email_status"] == "failed":
@@ -368,14 +371,21 @@ def serialize_job(job, *, include_items: bool = False) -> Dict[str, Any]:
     notified = 0
     no_recipients = 0
     emails_sent = 0
+    emails_skipped = 0
+    skipped_recipients = 0
     for it, status in zip(items, statuses):
         if status != "completed":
             continue
         result = _item_result(it)
         if result.get("email_status") == "sent":
             emails_sent += 1
+        if result.get("email_status") == "skipped":
+            emails_skipped += 1
+        skipped_recipients += int(result.get("skipped_recipients") or 0)
         if int(result.get("notifications") or 0) > 0 or result.get("email_status") == "sent":
             notified += 1
+        elif result.get("email_status") == "skipped" and int(result.get("skipped_recipients") or 0) > 0:
+            continue
         else:
             no_recipients += 1
 
@@ -421,6 +431,8 @@ def serialize_job(job, *, include_items: bool = False) -> Dict[str, Any]:
             "notified": notified,
             "no_recipients": no_recipients,
             "emails_sent": emails_sent,
+            "emails_skipped": emails_skipped,
+            "skipped_recipients": skipped_recipients,
         },
         "percent": round(100.0 * processed / total, 1) if total else 100.0,
         "failures": failures[:50],
@@ -437,6 +449,7 @@ def serialize_job(job, *, include_items: bool = False) -> Dict[str, Any]:
                 "notifications": int(_item_result(it).get("notifications") or 0),
                 "email_status": _item_result(it).get("email_status") or "",
                 "email_detail": _item_result(it).get("email_detail") or "",
+                "skipped_recipients": int(_item_result(it).get("skipped_recipients") or 0),
                 "updated_at": _iso(it.updated_at),
             }
             for it, st in zip(items, statuses)

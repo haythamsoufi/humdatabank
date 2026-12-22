@@ -426,6 +426,20 @@ describe('evaluateConditions', () => {
     });
   });
 
+  describe('contains', () => {
+    it('is true when a multiple-choice answer includes the option', async () => {
+      document.body.innerHTML = `
+        <div class="form-item-block" data-item-id="20">
+          <input type="checkbox" name="field_value[20]" value="cash">
+          <input type="checkbox" name="field_value[20]" value="vouchers" checked>
+        </div>`;
+      const { evaluateConditions } = await loadConditions();
+      expect(evaluateConditions(payload([cond(20, 'contains', 'vouchers')]))).toBe(true);
+      expect(evaluateConditions(payload([cond(20, 'contains', 'cash')]))).toBe(false);
+      expect(evaluateConditions(payload([cond(20, 'not_contains', 'cash')]))).toBe(true);
+    });
+  });
+
   describe('country membership', () => {
     it('country ISO is in the listed codes', async () => {
       window.metadataContext = { country_iso: 'BGD' };

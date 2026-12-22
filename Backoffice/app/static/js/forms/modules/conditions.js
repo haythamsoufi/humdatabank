@@ -49,6 +49,56 @@ function readCurrentFieldValue(fieldId) {
     return value;
 }
 
+function repeatScope(element) {
+    return element && typeof element.closest === 'function' ? element.closest('.repeat-entry') : null;
+}
+
+function fieldBlockFor(fieldId, scopeElement) {
+    const id = String(fieldId ?? '');
+    if (!id) return null;
+    const scope = repeatScope(scopeElement);
+    if (scope) {
+        const local = scope.querySelector(`.form-item-block[data-item-id="${id}"]`);
+        if (local) return local;
+    }
+    return document.querySelector(`.form-item-block[data-item-id="${id}"]`);
+}
+
+function readBlockValue(block, conditionType) {
+    if (!block) return null;
+    const boxes = Array.from(block.querySelectorAll('input[type="checkbox"]'));
+    const wantsList = conditionType === 'contains' || conditionType === 'not_contains';
+    if (boxes.length) {
+        const yesNo = boxes.filter((box) => box.value === 'yes' || box.value === 'no');
+        if (yesNo.length && !wantsList) {
+            const checked = yesNo.find((box) => box.checked);
+            return checked ? checked.value : null;
+        }
+        const selected = boxes.filter((box) => box.checked).map((box) => box.value);
+        if (wantsList || boxes.length > 2) return selected;
+        return selected[0] || null;
+    }
+    const input = block.querySelector('input:not([type="checkbox"]):not([type="radio"]), select, textarea');
+    if (!input) return null;
+    if (input.dataset && input.dataset.numeric === 'true') {
+        if (input.value === '') return null;
+        const unformatted = typeof window.__numericUnformat === 'function'
+            ? window.__numericUnformat(input.value)
+            : String(input.value).replace(/,/g, '').replace(/'/g, '');
+        const numValue = parseFloat(unformatted);
+        return isNaN(numValue) ? null : numValue;
+    }
+    return input.value || null;
+}
+
+function readConditionFieldValue(fieldId, scopeElement, conditionType) {
+    const block = fieldBlockFor(fieldId, scopeElement);
+    if (block && (repeatScope(scopeElement) || conditionType === 'contains' || conditionType === 'not_contains')) {
+        return readBlockValue(block, conditionType);
+    }
+    return readCurrentFieldValue(fieldId);
+}
+
 function invalidateFieldValueCache() {
     if (__passCache) __passCache.fieldValues.clear();
 }
@@ -647,7 +697,7 @@ function hideFieldsWithConditionsImmediately() {
             }
 
             const conditionData = JSON.parse(condition);
-            const shouldBeHidden = !evaluateConditionsQuietly(conditionData);
+            const shouldBeHidden = !evaluateConditionsQuietly(conditionData, element);
 
             if (shouldBeHidden) {
                 element.classList.add('relevance-hidden');
@@ -683,7 +733,7 @@ function hideFieldsWithConditionsImmediately() {
     debugLog(MODULE_NAME, '⚡ Immediate field and section hiding complete');
 }
 
-function evaluateConditionsQuietly(conditionData) {
+function evaluateConditionsQuietly(conditionData, scopeElement) {
     // Parse JSON if it's a string, otherwise use as-is
     let parsedData;
     try {
@@ -702,7 +752,7 @@ function evaluateConditionsQuietly(conditionData) {
     }
 
     const results = conditions.map(condition => {
-        return evaluateSingleConditionQuietly(condition);
+        return evaluateSingleConditionQuietly(condition, scopeElement);
     });
 
     // Apply logic (AND/OR)
@@ -711,7 +761,7 @@ function evaluateConditionsQuietly(conditionData) {
         : results.every(result => result === true);
 }
 
-function evaluateSingleConditionQuietly(condition) {
+function evaluateSingleConditionQuietly(condition, scopeElement) {
     const { condition_type, item_id, value: expectedValue } = condition;
 
     // Handle plugin measures - extract the base field ID
@@ -726,7 +776,7 @@ function evaluateSingleConditionQuietly(condition) {
     // Get the actual value from the field (prefer live value quietly).
     // If item_id is a variable token like "[SOME_VAR]" or "var:SOME_VAR", treat it as a plugin variable.
     const varKey = normalizeVariableToken(item_id);
-    const actualValue = varKey ? getPluginVariable(varKey) : readCurrentFieldValue(fieldId);
+    const actualValue = varKey ? getPluginVariable(varKey) : readConditionFieldValue(fieldId, scopeElement, condition_type);
     const resolvedExpectedValue = resolveVariablePlaceholders(expectedValue);
 
     // Debug plugin measures even in quiet mode
@@ -914,6 +964,10 @@ function setupGlobalFieldListener() {
             if (idMatch) {
                 fieldId = idMatch[1];
             }
+        }
+        if (!fieldId) {
+            const block = element.closest('.form-item-block[data-item-id]');
+            if (block) fieldId = block.getAttribute('data-item-id');
         }
 
         if (!fieldId) return;
@@ -1113,7 +1167,7 @@ export function checkAllRelevanceConditions(meta = {}) {
             if (sectionId) {
                 checkSectionRelevance(sectionId);
             } else if (fieldId) {
-                checkFieldRelevance(fieldId);
+                applyFieldRelevance(element);
             }
         });
     } finally {
@@ -1143,12 +1197,17 @@ export function checkAllRelevanceConditions(meta = {}) {
 }
 
 function checkFieldRelevance(fieldId) {
-    const field = document.querySelector(`[data-item-id="${fieldId}"]`);
-    if (!field) {
+    const fields = document.querySelectorAll(`[data-item-id="${fieldId}"]`);
+    if (!fields.length) {
         debugWarn(MODULE_NAME, `❌ Field ${fieldId} not found in DOM`);
         return;
     }
+    fields.forEach((field) => applyFieldRelevance(field));
+}
 
+function applyFieldRelevance(field) {
+    if (!field) return;
+    const fieldId = field.getAttribute('data-item-id');
     const relevanceCondition = field.getAttribute('data-relevance-condition');
     if (!relevanceCondition) {
         debugLog(MODULE_NAME, `Field ${fieldId} has no relevance condition`);
@@ -1169,7 +1228,7 @@ function checkFieldRelevance(fieldId) {
             });
         }
 
-        const shouldShow = evaluateConditions(conditionData);
+        const shouldShow = evaluateConditions(conditionData, field);
         debugLog(MODULE_NAME, `🎯 Evaluation result: ${shouldShow ? 'SHOW' : 'HIDE'}`);
 
         const alreadyHidden = field.classList.contains('relevance-hidden');
@@ -1407,7 +1466,7 @@ function updateSectionNavigation(sectionId, isVisible) {
     }
 }
 
-export function evaluateConditions(conditionData) {
+export function evaluateConditions(conditionData, scopeElement) {
     debugLog(MODULE_NAME, `🔍 evaluateConditions called with:`, conditionData);
     debugLog(MODULE_NAME, `   Type: ${typeof conditionData}`);
 
@@ -1435,7 +1494,7 @@ export function evaluateConditions(conditionData) {
 
     const results = conditions.map((condition, index) => {
         debugLog(MODULE_NAME, `  🔍 Evaluating condition ${index + 1}: ${condition.condition_type} on ${condition.item_id} with value "${condition.value}"`);
-        const result = evaluateSingleCondition(condition);
+        const result = evaluateSingleCondition(condition, scopeElement);
         debugLog(MODULE_NAME, `  ✅ Condition ${index + 1}: ${condition.condition_type} on ${condition.item_id} = ${result}`);
         return result;
     });
@@ -1449,7 +1508,7 @@ export function evaluateConditions(conditionData) {
     return finalResult;
 }
 
-function evaluateSingleCondition(condition) {
+function evaluateSingleCondition(condition, scopeElement) {
     const { condition_type, item_id, value: expectedValue, value_field_id } = condition;
 
     // Handle plugin measures - extract the base field ID
@@ -1487,7 +1546,7 @@ function evaluateSingleCondition(condition) {
     // Get the actual value from the field (prefer current DOM over existingData).
     // If item_id is a variable token like "[SOME_VAR]" or "var:SOME_VAR", treat it as a plugin variable.
     const varKey = normalizeVariableToken(item_id);
-    const actualValue = varKey ? getPluginVariable(varKey) : readCurrentFieldValue(fieldId);
+    const actualValue = varKey ? getPluginVariable(varKey) : readConditionFieldValue(fieldId, scopeElement, condition_type);
     debugLog(MODULE_NAME, `    📊 Getting value for ${item_id} (fieldId: ${fieldId}): "${actualValue}" (type: ${typeof actualValue})`);
 
     // Debug plugin fields only when there are issues

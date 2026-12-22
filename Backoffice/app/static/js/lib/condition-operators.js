@@ -3,9 +3,11 @@
  * (evaluation). The builder offers a catalog per field type. Evaluation also
  * accepts the legacy aliases ``equals`` / ``not_equals``.
  *
- * Text operators that only appear in the builder catalog (contains, starts
- * with, ends with) are listed for the picker. Evaluation of those ids stays
- * with the entry-form caller until a product rule defines them.
+ * Text operators that only appear in the builder catalog (starts with, ends
+ * with) are listed for the picker. Evaluation of those ids stays with the
+ * entry-form caller until a product rule defines them. ``contains`` and
+ * ``not_contains`` are evaluated here: a multiple-choice answer contains an
+ * option when that option is selected, and a text answer contains a substring.
  */
 
 export const conditionTypesMap = {
@@ -109,6 +111,18 @@ function parseComparableNumber(value) {
     return parseFloat(unformatted);
 }
 
+function valueContains(actualValue, expectedValue) {
+    const expected = comparableConditionValue(expectedValue).toLowerCase();
+    if (!expected) return false;
+    const parts = Array.isArray(actualValue)
+        ? actualValue
+        : String(actualValue ?? '').split(',');
+    const tokens = parts.map((item) => comparableConditionValue(item).toLowerCase()).filter(Boolean);
+    if (tokens.some((token) => token === expected)) return true;
+    if (Array.isArray(actualValue)) return false;
+    return comparableConditionValue(actualValue).toLowerCase().includes(expected);
+}
+
 function isValueEmpty(value) {
     if (value === null || value === undefined) {
         return true;
@@ -172,6 +186,10 @@ export function compareCondition(conditionType, actualValue, expectedValue) {
             const expectedNum = parseComparableNumber(expectedValue);
             return !isNaN(actualNum) && !isNaN(expectedNum) && actualNum <= expectedNum;
         }
+        case 'contains':
+            return valueContains(actualValue, expectedValue);
+        case 'not_contains':
+            return !valueContains(actualValue, expectedValue);
         default:
             return undefined;
     }

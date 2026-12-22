@@ -88,7 +88,7 @@
             {% endif %}
 
             {% for field in section.fields_ordered %}
-                {% set item_key = 'form_item_' ~ field.id %}
+                {% set item_key = field.export_value_key or ('form_item_' ~ field.id) %}
                 {% set value = existing_data.get(item_key) %}
                 {% set field_is_prefilled = existing_data.get(item_key ~ '_is_prefilled', false) %}
                 {% set field_is_imputed = existing_data.get(item_key ~ '_is_imputed', false) %}

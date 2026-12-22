@@ -7,6 +7,8 @@ from contextlib import suppress
 from typing import Any, Dict, List, Tuple
 
 import openpyxl
+from flask import current_app
+from flask_babel import gettext
 from openpyxl.styles import Alignment, Font, PatternFill
 
 from app.services import get_formdata_map
@@ -14,9 +16,13 @@ from app.services.forms.data_service import FormDataService
 from app.services.forms.variable_resolution_service import VariableResolutionService
 from app.utils.http.route_helpers import get_unified_form_item_id
 from app.utils.files.safe_workbook import UnsafeWorkbookError, load_workbook_safe
+from app.utils.forms.repeat_export import load_repeat_export_data
 from app.models.forms import FormData
 from app.models.assignments import PublicSubmission
 from app import db
+
+
+_REPORT_SHEET_MARKER = "Databank: export-only report"
 
 
 class ExcelService:
@@ -68,6 +74,10 @@ class ExcelService:
         form_data_entries = FormData.query.filter_by(
             assignment_entity_status_id=aes.id
         ).all()
+        repeat_data = None
+        repeat_sections = {}
+        manager = getattr(current_app, "plugin_manager", None)
+        hidden_items = manager.export_hidden_item_ids(aes) if manager is not None else set()
 
         # Create a map of form_item_id -> FormData entry for quick lookup
         entries_map = {entry.form_item_id: entry for entry in form_data_entries}
@@ -105,15 +115,21 @@ class ExcelService:
                 current_row = 1
 
             page_sections = (
-                template.sections.filter_by(page_id=page.id).order_by("order").all()
-                if page else template.sections.filter_by(page_id=None).order_by("order").all()
+                template.sections.filter_by(page_id=page.id, archived=False).order_by("order").all()
+                if page else template.sections.filter_by(page_id=None, archived=False).order_by("order").all()
             )
 
             for section in page_sections:
+                if section.section_type == "repeat":
+                    if repeat_data is None:
+                        repeat_data = load_repeat_export_data(aes.id)
+                    if section.id in repeat_data:
+                        repeat_sections[section.id] = section
+                        continue
                 current_row = cls._write_section(ws, section, entries_map, value_fill, section_fill,
                                                  section_font, label_font, value_font, disagg_label_font,
                                                  disagg_value_fill, left_align, current_row,
-                                                 resolved_variables, variable_configs)
+                                                 resolved_variables, variable_configs, hidden_items)
 
             # Hide item_id column
             ws.column_dimensions["A"].hidden = True
@@ -128,6 +144,11 @@ class ExcelService:
             # Set row heights for better spacing
             for row in range(1, ws.max_row + 1):
                 ws.row_dimensions[row].height = 20
+
+        cls.add_repeat_worksheet(workbook, repeat_sections, repeat_data or {}, hidden_items)
+        if manager is not None:
+            for block in manager.export_blocks(aes):
+                cls._add_report_sheet(workbook, block["title"], block["columns"], block["rows"])
 
         output = io.BytesIO()
         from app.utils.files.export_safety import sanitize_workbook
@@ -178,7 +199,8 @@ class ExcelService:
     @staticmethod
     def _write_section(ws, section, entries_map, value_fill, section_fill, section_font,
                       label_font, value_font, disagg_label_font, disagg_value_fill,
-                      left_align, start_row, resolved_variables=None, variable_configs=None):
+                      left_align, start_row, resolved_variables=None, variable_configs=None,
+                      hidden_item_ids=()):
         """Write a section in form-like format with spacing between items."""
         # Resolve variables in section name
         section_name = getattr(section, 'display_name', None) or section.name
@@ -212,8 +234,12 @@ class ExcelService:
         # Add spacing after section header
         current_row += 1
 
-        for item in section.form_items.order_by("order").all():
-            if item.is_document_field:
+        section_items = [
+            item for item in section.form_items.order_by("order").all()
+            if getattr(item, "archived", False) is not True
+        ]
+        for item in section_items:
+            if item.is_document_field or item.id in hidden_item_ids:
                 continue
             item_id = get_unified_form_item_id(item)
             if not item_id:
@@ -339,6 +365,51 @@ class ExcelService:
 
         return current_row
 
+    @staticmethod
+    def _add_report_sheet(workbook, title, columns, rows):
+        """Report tabs have no import IDs, and the importer ignores their marker."""
+        name = "".join("-" if char in r"[]:*?/\\" else char for char in title)
+        sheet = workbook.create_sheet(name.strip()[:31] or "Report")
+        sheet.append([_REPORT_SHEET_MARKER, gettext("For reference only. Changes on this sheet are not imported.")])
+        sheet.column_dimensions["A"].hidden = True
+        sheet.append([None, *columns])
+        for cell in sheet[2][1:]:
+            cell.font = Font(bold=True)
+            sheet.column_dimensions[cell.column_letter].width = 28
+        for row in rows:
+            sheet.append([None, *row])
+        sheet.freeze_panes = "B3"
+
+    @classmethod
+    def add_repeat_worksheet(cls, workbook, sections, repeat_data, hidden_item_ids=()):
+        """Include saved repeats without pretending that one item ID identifies an instance."""
+        rows = []
+        for section_id, section in sections.items():
+            section_name = getattr(section, "display_name", None) or section.name
+            for entry in repeat_data.get(section_id, ()):
+                for answer in sorted(entry.answers.values(), key=lambda row: (
+                    row.form_item.order is None, row.form_item.order or 0, row.form_item_id
+                )):
+                    item = answer.form_item
+                    if item.id in hidden_item_ids or item.is_document_field:
+                        continue
+                    if answer.data_not_available:
+                        value = gettext("Data not available")
+                    elif answer.not_applicable:
+                        value = gettext("Not applicable")
+                    elif answer.disagg_data is not None:
+                        value = json.dumps(answer.disagg_data, ensure_ascii=False)
+                    else:
+                        value = answer.value
+                    label = getattr(item, "display_label", None) or item.label
+                    rows.append((section_name, entry.number, entry.label, label, value))
+        if rows:
+            cls._add_report_sheet(
+                workbook, gettext("Repeat entries"),
+                [gettext("Section"), gettext("Entry number"), gettext("Entry"), gettext("Field"), gettext("Saved answer")],
+                rows,
+            )
+
     @classmethod
     def extract_field_values(cls, workbook) -> Dict[int, Dict[str, Any]]:
         """Extract field values from an uploaded workbook.
@@ -365,6 +436,8 @@ class ExcelService:
                 # Try to detect format by checking first row
                 first_row = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), None)
                 if not first_row or _row_is_blank(first_row):
+                    continue
+                if first_row[0] == _REPORT_SHEET_MARKER:
                     continue
 
                 # Check if it's old table format (has headers) or new form format

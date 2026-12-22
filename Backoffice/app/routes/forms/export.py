@@ -38,6 +38,7 @@ from app.utils.forms.form_localization import (
     get_localized_template_name,
     get_translation_key,
 )
+from app.utils.forms.repeat_export import expand_export_fields, load_repeat_export_data, repeat_value_key
 from app.utils.database.transactions import request_transaction_rollback
 from app.utils.files.file_scanning import check_upload_safe
 from config import Config
@@ -445,6 +446,28 @@ def _load_existing_data_for_pdf_export(assignment_entity_status, form_template):
             )
 
     return _convert_entry_data_to_export_format(entry_data)
+
+
+def _repeat_pdf_values(repeat_data, assignment_entity_status):
+    """Apply the same value and availability formatting as ordinary PDF answers."""
+    if not repeat_data:
+        return {}
+    from app.routes.forms.helpers import _process_form_data_entry, assignment_shows_suggested_values
+
+    include_prefilled = assignment_shows_suggested_values(assignment_entity_status)
+    values = {}
+    for entries in repeat_data.values():
+        for instance in entries:
+            for item_id, answer in instance.answers.items():
+                base_key = f"form_item_{item_id}"
+                target_key = repeat_value_key(item_id, instance.number)
+                answer_data = _process_form_data_entry(
+                    answer, answer.form_item, include_prefilled=include_prefilled
+                )
+                for key, value in _convert_entry_data_to_export_format(answer_data).items():
+                    if key == base_key or key.startswith(base_key + "_"):
+                        values[target_key + key[len(base_key):]] = value
+    return values
 
 
 def _plugin_export_hidden_ids(assignment_entity_status) -> set:
@@ -1012,7 +1035,7 @@ def _enrich_matrix_export_data(section_node, existing_data, template_version, as
     for field_dict in section_node.get('fields_ordered') or []:
         if not isinstance(field_dict, dict) or field_dict.get('kind') != 'matrix':
             continue
-        item_key = f"form_item_{field_dict.get('id')}"
+        item_key = field_dict.get("export_value_key") or f"form_item_{field_dict.get('id')}"
         raw = existing_data.get(item_key)
         if raw is None:
             raw = {}
@@ -1116,8 +1139,12 @@ def build_assignment_pdf_bytes(assignment_entity_status):
 
     section_nodes_by_id = {}
     ordered_section_ids = []
+    repeat_data = None
+    hidden_item_ids = _plugin_export_hidden_ids(assignment_entity_status)
 
     for section_model in form_template_for_export.sections.order_by(FormSection.order).all():
+        if getattr(section_model, 'archived', False) is True:
+            continue
         section_display_name = None
         with suppress(Exception):
             section_display_name = get_localized_section_name(section_model)
@@ -1150,7 +1177,6 @@ def build_assignment_pdf_bytes(assignment_entity_status):
 
         temp_fields = []
         form_items = FormItem.query.filter_by(section_id=section_model.id, archived=False).order_by(FormItem.order).all()
-        hidden_item_ids = _plugin_export_hidden_ids(assignment_entity_status)
         form_items = [item for item in form_items if item.id not in hidden_item_ids]
         if form_items:
             for form_item in form_items:
@@ -1299,7 +1325,20 @@ def build_assignment_pdf_bytes(assignment_entity_status):
                 assignment_entity_status_id=assignment_entity_status.id,
                 section_id=section_model.id,
             ).order_by(DynamicIndicatorData.order).all()
+            visible_entries = None
             for dyn in dynamic_assignments:
+                entry = None
+                instance_number = getattr(dyn, "repeat_instance_number", None)
+                if isinstance(instance_number, int) and section_model.parent_section_id is not None:
+                    if visible_entries is None:
+                        if repeat_data is None:
+                            repeat_data = load_repeat_export_data(assignment_entity_status.id)
+                        visible_entries = {
+                            entry.number: entry for entry in repeat_data.get(section_model.parent_section_id, ())
+                        }
+                    entry = visible_entries.get(instance_number)
+                    if entry is None:
+                        continue
                 display_label = dyn.custom_label
                 if not (display_label and str(display_label).strip()):
                     with suppress(Exception):
@@ -1313,6 +1352,8 @@ def build_assignment_pdf_bytes(assignment_entity_status):
                         )
                     except Exception as e:
                         current_app.logger.debug("replace_variables for display_label failed: %s", e)
+                if entry is not None:
+                    display_label = f"{display_label} — {entry.label}"
                 temp_fields.append({
                     'id': f'dynamic_{dyn.id}',
                     'order': dyn.order,
@@ -1326,6 +1367,10 @@ def build_assignment_pdf_bytes(assignment_entity_status):
                 })
 
         temp_fields.sort(key=lambda x: (x.get('order') is None, x.get('order')))
+        if section_type == 'repeat':
+            if repeat_data is None:
+                repeat_data = load_repeat_export_data(assignment_entity_status.id)
+            temp_fields = expand_export_fields(temp_fields, repeat_data.get(section_model.id, []))
         section_data_for_export['fields_ordered'] = temp_fields
 
         section_nodes_by_id[section_model.id] = section_data_for_export
@@ -1352,6 +1397,7 @@ def build_assignment_pdf_bytes(assignment_entity_status):
         assignment_entity_status,
         form_template_for_export,
     )
+    existing_data_processed_for_export.update(_repeat_pdf_values(repeat_data, assignment_entity_status))
 
     def _parse_hidden_ids_arg(arg_name):
         raw = (request.args.get(arg_name) or '').strip()
@@ -1423,7 +1469,7 @@ def build_assignment_pdf_bytes(assignment_entity_status):
         if isinstance(fields, list):
             for f in fields:
                 if isinstance(f, dict) and f.get('kind') == 'matrix':
-                    item_key = f"form_item_{f.get('id')}"
+                    item_key = f.get("export_value_key") or f"form_item_{f.get('id')}"
                     try:
                         apply_matrix_rows_for_pdf_export(
                             f,
@@ -2144,8 +2190,19 @@ def _export_excel_impl(aes_id):
 
     sections_by_page = {}
     default_page_id = 0
+    repeat_data = None
+    repeat_sections = {}
+    hidden_item_ids = _plugin_export_hidden_ids(assignment_entity_status)
 
     for section_model in form_template_for_export.sections.order_by(FormSection.order).all():
+        if getattr(section_model, 'archived', False) is True:
+            continue
+        if section_model.section_type == 'repeat':
+            if repeat_data is None:
+                repeat_data = load_repeat_export_data(assignment_entity_status.id)
+            if section_model.id in repeat_data:
+                repeat_sections[section_model.id] = section_model
+                continue
         page_id = section_model.page_id if section_model.page_id is not None else default_page_id
         if page_id not in sections_by_page:
             sections_by_page[page_id] = []
@@ -2168,7 +2225,6 @@ def _export_excel_impl(aes_id):
         temp_fields = []
 
         form_items = FormItem.query.filter_by(section_id=section_model.id, archived=False).order_by(FormItem.order).all()
-        hidden_item_ids = _plugin_export_hidden_ids(assignment_entity_status)
         form_items = [item for item in form_items if item.id not in hidden_item_ids]
         if form_items:
             for form_item in form_items:
@@ -2204,6 +2260,12 @@ def _export_excel_impl(aes_id):
                         'type': 'DOCUMENT', 'order': form_item.order, 'is_required': form_item.is_required,
                         'description': form_item.description, 'is_document': True, 'is_form_item': True, 'item_model': form_item
                     })
+                elif getattr(form_item, 'item_type', None) == 'matrix' or getattr(form_item, 'is_matrix', False):
+                    temp_fields.append({
+                        'id': form_item.id, 'legacy_id': None, 'label': display_label,
+                        'type': 'matrix', 'order': form_item.order,
+                        'is_matrix': True, 'is_form_item': True, 'item_model': form_item
+                    })
 
         temp_fields.sort(key=lambda x: x['order'])
         section_data_for_export['fields_ordered'] = temp_fields
@@ -2216,8 +2278,10 @@ def _export_excel_impl(aes_id):
     for entry in existing_data_entries_for_export:
         if entry.form_item_id:
             item_key_suffix = f"form_item_{entry.form_item_id}"
-            existing_data_processed_for_export[item_key_suffix] = entry.value
-
+            if entry.disagg_data:
+                existing_data_processed_for_export[item_key_suffix] = entry.disagg_data
+            else:
+                existing_data_processed_for_export[item_key_suffix] = entry.value
     workbook = openpyxl.Workbook()
 
     IFRC_RED = "FFED1B2E"
@@ -2296,11 +2360,12 @@ def _export_excel_impl(aes_id):
                 data_sheet.cell(row=current_row, column=2).font = item_label_font
                 current_row += 1
                 col_offset = 3
+                item_key = f"form_item_{field_data['id']}"
 
                 if field_data.get('is_indicator'):
                     indicator = field_model
-                    item_key = f"form_item_{field_data['id']}"
                     entry_data = existing_data_processed_for_export.get(item_key, {})
+                    current_values = entry_data.get('values', {}) if isinstance(entry_data, dict) else {'value': entry_data}
 
                     allowed_modes = indicator.allowed_disaggregation_options if indicator.supports_disaggregation else ['total']
 
@@ -2314,10 +2379,8 @@ def _export_excel_impl(aes_id):
                             mode_cell.alignment = center_align
                             current_row += 1
 
-                            current_values = entry_data.get('values', {}) if isinstance(entry_data, dict) else {'value': entry_data if entry_data is not None else ''}
-
                             if mode == 'total':
-                                val_cell = data_sheet.cell(row=current_row, column=col_offset, value=current_values.get('total', ''))
+                                val_cell = data_sheet.cell(row=current_row, column=col_offset, value=current_values.get('total', current_values.get('value', '')))
                                 val_cell.fill = data_entry_fill
                                 val_cell.border = disagg_border
                                 val_cell.number_format = '0'
@@ -2397,8 +2460,9 @@ def _export_excel_impl(aes_id):
 
                 elif field_data.get('is_question'):
                     question = field_model
-                    item_key = f"form_item_{question.id}"
                     q_value = existing_data_processed_for_export.get(item_key, '')
+                    if isinstance(q_value, (dict, list)):
+                        q_value = json.dumps(q_value, ensure_ascii=False)
                     val_cell = data_sheet.cell(row=current_row, column=col_offset, value=q_value)
                     val_cell.fill = data_entry_fill
                     val_cell.border = no_border
@@ -2423,6 +2487,15 @@ def _export_excel_impl(aes_id):
                     data_sheet.cell(row=current_row, column=col_offset, value="(Manage in Web Form)")
                     current_row += 2
 
+                elif field_data.get('is_matrix'):
+                    matrix_value = existing_data_processed_for_export.get(item_key, '')
+                    if isinstance(matrix_value, (dict, list)):
+                        matrix_value = json.dumps(matrix_value, ensure_ascii=False)
+                    val_cell = data_sheet.cell(row=current_row, column=col_offset, value=matrix_value or '')
+                    val_cell.fill = data_entry_fill
+                    val_cell.border = no_border
+                    current_row += 2
+
                 current_row += 1
 
         data_sheet.column_dimensions['C'].width = 20
@@ -2430,6 +2503,7 @@ def _export_excel_impl(aes_id):
             if get_column_letter(col_idx) != 'C':
                 data_sheet.column_dimensions[get_column_letter(col_idx)].autosize = True
 
+    ExcelService.add_repeat_worksheet(workbook, repeat_sections, repeat_data or {}, hidden_item_ids)
     plugin_blocks = _plugin_export_blocks(assignment_entity_status)
     if plugin_blocks:
         block_sheet = workbook.create_sheet(_unique_sheet_name(workbook, plugin_blocks[0]["title"] or _("Details")))

@@ -2159,24 +2159,34 @@ def dashboard_project_card_heading(portfolio, fund, reference, title) -> tuple[s
     return project_cycle_card_heading(portfolio, fund, reference, title)
 
 
+def _dashboard_project_group_key(item) -> tuple:
+    """One dashboard card per project and form template."""
+    aes = item.get("item_object")
+    form = getattr(aes, "assigned_form", None) if aes is not None else None
+    template_id = getattr(form, "template_id", None) if form is not None else None
+    return (getattr(aes, "entity_id", None), template_id)
+
+
 def group_dashboard_project_assignments(items, current_date):
-    """Collapse project entity AES rows into one dashboard card with cycle dropdown."""
+    """Collapse project entity AES rows into one dashboard card per project and template."""
     from collections import defaultdict
 
     from app.models.projects import Project
 
-    by_project = defaultdict(list)
+    by_group = defaultdict(list)
     for item in items or []:
         if _dashboard_item_is_project_assignment(item):
-            by_project[item["item_object"].entity_id].append(item)
-    if not by_project:
+            by_group[_dashboard_project_group_key(item)].append(item)
+    if not by_group:
         return items
 
+    project_ids = {pid for pid, _template_id in by_group}
     projects = {
-        p.id: p for p in Project.query.filter(Project.id.in_(list(by_project.keys()))).all()
+        p.id: p for p in Project.query.filter(Project.id.in_(list(project_ids))).all()
     }
     groups = {}
-    for pid, cycle_items in by_project.items():
+    for key, cycle_items in by_group.items():
+        pid, template_id = key
         cycle_items.sort(key=_dashboard_cycle_sort_key)
         proj = projects.get(pid)
         active = _pick_project_dashboard_cycle_index(cycle_items, current_date)
@@ -2189,6 +2199,13 @@ def group_dashboard_project_assignments(items, current_date):
             reference,
             title,
         )
+        template_name = ""
+        if cycle_items:
+            form = getattr(cycle_items[0].get("item_object"), "assigned_form", None)
+            template = getattr(form, "template", None) if form is not None else None
+            template_name = (getattr(template, "name", None) or "").strip()
+        if template_name and template_name != card_name:
+            card_name = template_name
         for cycle in cycle_items:
             aes = cycle.get("item_object")
             form = getattr(aes, "assigned_form", None) if aes is not None else None
@@ -2201,9 +2218,11 @@ def group_dashboard_project_assignments(items, current_date):
         if cycle_items:
             active_period = cycle_items[active].get("cycle_label") or ""
         card_title = dashboard_project_card_title(card_name, active_period)
-        groups[pid] = {
+        groups[key] = {
             "type": "project_group",
             "project_id": pid,
+            "project_template_id": template_id,
+            "project_cycle_nav_id": f"{pid}-{template_id or 0}",
             "project_reference": reference,
             "project_title": title,
             "project_card_title": card_title,
@@ -2221,11 +2240,11 @@ def group_dashboard_project_assignments(items, current_date):
     grouped = []
     for item in items:
         if _dashboard_item_is_project_assignment(item):
-            pid = item["item_object"].entity_id
-            if pid in seen:
+            key = _dashboard_project_group_key(item)
+            if key in seen:
                 continue
-            seen.add(pid)
-            grouped.append(groups[pid])
+            seen.add(key)
+            grouped.append(groups[key])
         else:
             grouped.append(item)
     return grouped

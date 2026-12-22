@@ -2,7 +2,7 @@
 {% set active_idx = item.active_cycle_index|int %}
 {% set active_cycle = item.cycles[active_idx] %}
 {% set nav_cycles = item.cycles %}
-{% set nav_project_id = item.project_id %}
+{% set nav_project_id = item.project_cycle_nav_id or item.project_id %}
 {% set project_closed = item.project_closed|default(false) %}
 {% set is_overdue = not project_closed and active_cycle.type == 'assigned' and active_cycle.date_info and active_cycle.date_info.date() < current_date
     and active_cycle.status not in ['submitted', 'approved', 'requires_revision', 'sent_for_review', 'cancelled'] %}

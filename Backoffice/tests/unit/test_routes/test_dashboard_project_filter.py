@@ -15,6 +15,7 @@ from app.routes.main.helpers import (
     dashboard_cycle_period_label,
     dashboard_project_card_heading,
     dashboard_project_card_title,
+    group_dashboard_project_assignments,
 )
 from tests.factories import create_test_country
 
@@ -153,15 +154,22 @@ class TestDashboardCycleLabel:
 
 
 class TestDashboardCyclePeriodLabel:
-    def test_quarter_uses_the_last_three_months(self, app):
+    def test_first_quarter_includes_september(self, app):
         form = SimpleNamespace(period_start=date(2026, 9, 17), period_end=date(2026, 12, 20))
         with app.app_context():
-            assert dashboard_cycle_period_label(form, "Y1Q1") == "Oct - Dec"
+            assert dashboard_cycle_period_label(form, "Y1Q1") == "Sep - Dec"
 
     def test_next_quarter_stays_in_the_end_year(self, app):
         form = SimpleNamespace(period_start=date(2026, 12, 21), period_end=date(2027, 3, 20))
         with app.app_context():
             assert dashboard_cycle_period_label(form, "Y1Q2") == "Jan - Mar"
+
+    def test_later_quarters_keep_the_last_three_months(self, app):
+        q3 = SimpleNamespace(period_start=date(2027, 3, 21), period_end=date(2027, 6, 20))
+        q4 = SimpleNamespace(period_start=date(2027, 6, 21), period_end=date(2027, 9, 16))
+        with app.app_context():
+            assert dashboard_cycle_period_label(q3, "Y1Q3") == "Apr - Jun"
+            assert dashboard_cycle_period_label(q4, "Y1Q4") == "Jul - Sep"
 
     def test_final_keeps_the_slot_name(self, app):
         form = SimpleNamespace(period_start=date(2026, 9, 17), period_end=date(2027, 9, 16))
@@ -178,4 +186,64 @@ class TestDashboardCyclePeriodLabel:
 
 class TestDashboardProjectCardTitle:
     def test_title_joins_name_and_period(self):
-        assert dashboard_project_card_title("Global Award", "Oct - Dec") == "Global Award Oct - Dec"
+        assert dashboard_project_card_title("Global Award", "Sep - Dec") == "Global Award Sep - Dec"
+
+
+def _project_cycle_item(aes_id, project_id, template_id, template_name, slot, start, end, due):
+    form = SimpleNamespace(
+        template_id=template_id,
+        template=SimpleNamespace(name=template_name),
+        period_name=f"GA-BGD · {slot}",
+        period_start=start,
+        period_end=end,
+    )
+    aes = SimpleNamespace(
+        id=aes_id,
+        entity_id=project_id,
+        entity_type=EntityType.project.value,
+        assigned_form=form,
+    )
+    return {"type": "assigned", "item_object": aes, "status": "pending", "date_info": due}
+
+
+class TestDashboardProjectTemplateCards:
+    def test_two_templates_on_one_project_get_separate_cards(self, db_session, app):
+        country = create_test_country(db_session)
+        project = Project(
+            reference="GA-BGD",
+            title="Global Award",
+            country_id=country.id,
+            status="Open",
+            portfolio="Global Award",
+            fund="CBF",
+        )
+        db_session.add(project)
+        db_session.commit()
+        items = [
+            _project_cycle_item(
+                1, project.id, 49, "Global Award", "Y1Q1", date(2026, 9, 17), date(2026, 12, 20), date(2027, 1, 8)
+            ),
+            _project_cycle_item(
+                2,
+                project.id,
+                50,
+                "Global Award — activation slots",
+                "Y1Q1",
+                date(2026, 9, 17),
+                date(2026, 12, 20),
+                date(2027, 1, 8),
+            ),
+            _project_cycle_item(
+                3, project.id, 49, "Global Award", "Y1Q2", date(2026, 12, 21), date(2027, 3, 20), date(2027, 4, 8)
+            ),
+        ]
+        with app.app_context():
+            grouped = group_dashboard_project_assignments(items, date(2026, 12, 22))
+        cards = [row for row in grouped if row.get("type") == "project_group"]
+        assert len(cards) == 2
+        by_template = {card["project_template_id"]: card for card in cards}
+        assert by_template[49]["project_card_title"] == "Global Award Sep - Dec"
+        assert by_template[50]["project_card_title"] == "Global Award — activation slots Sep - Dec"
+        assert len(by_template[49]["cycles"]) == 2
+        assert len(by_template[50]["cycles"]) == 1
+        assert by_template[49]["project_cycle_nav_id"] != by_template[50]["project_cycle_nav_id"]

@@ -714,10 +714,9 @@ class TestDataHelpers:
         assert cells[0]['matrix']['row']['label'] == 'Kenya'
         assert cells[0]['matrix']['entity']['iso2'] == 'KE'
 
-    def test_build_matrix_cells_from_data_rows_respects_include_totals_in_api_flag(self, app):
-        """A matrix item can show totals on-screen (show_row_totals/show_column_totals)
-        while excluding calculated totals from matrix_cells[] via the decoupled
-        include_calculated_totals_in_api flag."""
+    def test_build_matrix_cells_from_data_rows_includes_totals_when_form_totals_enabled(self, app):
+        """When Show Row Totals / Show Column Totals are on, matrix_cells[] includes
+        calculated totals even if a leftover include_calculated_totals_in_api flag is false."""
         from app.utils.api.api_serialization import build_matrix_cells_from_data_rows
 
         form_items = [{
@@ -740,8 +739,9 @@ class TestDataHelpers:
             },
         }]
         cells = build_matrix_cells_from_data_rows(data_rows, form_items)
-        assert len(cells) == 2
-        assert not any(c.get('is_calculated_total') for c in cells)
+        raw = [c for c in cells if not c.get('is_calculated_total')]
+        assert len(raw) == 2
+        assert any(c.get('is_calculated_total') for c in cells)
 
     def test_strip_matrix_values_from_data_rows(self, app):
         from app.utils.api.api_serialization import strip_matrix_values_from_data_rows

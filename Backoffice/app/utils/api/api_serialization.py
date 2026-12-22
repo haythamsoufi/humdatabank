@@ -203,14 +203,12 @@ def resolve_matrix_join_metadata(matrix_config):
     # Preserve totals-visibility flags so downstream total computation (matrix_cells[]
     # calculated totals, star-layout disaggregation_data, bridge_disagg_values) matches
     # what the form author actually configured, instead of silently defaulting to "on".
-    # include_calculated_totals_in_api is a separate, API-only gate layered on top:
-    # it lets a form author keep totals visible on-screen (show_row_totals/
-    # show_column_totals) while still excluding them from API/export output.
+    # When row or column totals are enabled on the form, the API includes those
+    # calculated totals as well.
     for flag in (
         'show_row_totals',
         'show_column_totals',
         'row_total_manual_enabled',
-        'include_calculated_totals_in_api',
     ):
         if flag in matrix_config:
             meta[flag] = matrix_config[flag]
@@ -746,12 +744,9 @@ def _compute_matrix_calculated_total_rows(values, matrix_config, formula_by_row=
     if not isinstance(values, dict) or not values:
         return []
     matrix_config = matrix_config or {}
-    # Decoupled from show_row_totals/show_column_totals: a form author may want
-    # totals visible to people filling in the form but excluded from API/export
-    # output (e.g. to avoid integrators double-counting aggregates). Defaults to
-    # True so existing matrices keep exposing totals via the API unchanged.
-    if not _matrix_config_flag(matrix_config, 'include_calculated_totals_in_api', True):
-        return []
+    # API totals follow the form: emit calculated row/column/grand totals whenever
+    # the matching on-screen totals are enabled. Defaults stay True so existing
+    # matrices keep exposing totals via the API unchanged.
     show_row_totals = _matrix_config_flag(matrix_config, 'show_row_totals', True)
     show_column_totals = _matrix_config_flag(matrix_config, 'show_column_totals', True)
     if not show_row_totals and not show_column_totals:

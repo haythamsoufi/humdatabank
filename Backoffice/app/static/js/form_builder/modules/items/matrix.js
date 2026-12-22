@@ -226,7 +226,6 @@ export const MatrixItem = {
         const searchPlaceholderTranslationsInput = modalElement.querySelector('#matrix-search-placeholder-translations');
         const rowTotalsCheckbox = modalElement.querySelector('#matrix-show-row-totals');
         const columnTotalsCheckbox = modalElement.querySelector('#matrix-show-column-totals');
-        const includeTotalsInApiCheckbox = modalElement.querySelector('#matrix-include-totals-in-api');
         const autoLoadCheckbox = modalElement.querySelector('#matrix-auto-load-entities');
         const highlightManualRowsCheckbox = modalElement.querySelector('#matrix-highlight-manual-rows');
         const legendTextInput = modalElement.querySelector('#matrix-legend-text');
@@ -266,13 +265,11 @@ export const MatrixItem = {
         if (searchPlaceholderTranslationsInput) searchPlaceholderTranslationsInput.value = '{}';
         if (rowTotalsCheckbox) rowTotalsCheckbox.checked = true;
         if (columnTotalsCheckbox) columnTotalsCheckbox.checked = true;
-        if (includeTotalsInApiCheckbox) includeTotalsInApiCheckbox.checked = true;
         const rowTotalManualCheckbox = modalElement.querySelector('#matrix-row-total-manual-enabled');
         const rowTotalValidationSelect = modalElement.querySelector('#matrix-row-total-validation');
         if (rowTotalManualCheckbox) rowTotalManualCheckbox.checked = false;
         if (rowTotalValidationSelect) rowTotalValidationSelect.value = 'none';
         this.updateRowTotalOptionsVisibility(modalElement);
-        this.updateIncludeTotalsInApiVisibility(modalElement);
         if (autoLoadCheckbox) autoLoadCheckbox.checked = false;
         const includeOwnRowsCheckbox = modalElement.querySelector('#matrix-include-own-rows');
         const includeOwnRowsWrapper = modalElement.querySelector('#matrix-include-own-rows-wrapper');
@@ -389,6 +386,7 @@ export const MatrixItem = {
                     const columnDiv = e.target.closest('.matrix-column');
                     this.updateColumnDecimalsVisibility(columnDiv);
                     this.updateColumnCalculationVisibility(columnDiv);
+                    this.updateColumnRuntimeFlagsVisibility(columnDiv);
                 }
                 if (e.target.classList.contains('column-text')) {
                     const cleaned = e.target.value.replace(/\s+/g, '');
@@ -829,6 +827,33 @@ export const MatrixItem = {
         decimalsLabel.style.display = (typeSelect?.value === 'number_decimal') ? 'flex' : 'none';
     },
 
+    updateColumnRuntimeFlagsVisibility(columnDiv) {
+        if (!columnDiv) return;
+        const type = columnDiv.querySelector('.column-type')?.value;
+        const exclusive = columnDiv.querySelector('.column-exclusive-group-label');
+        const includeTotal = columnDiv.querySelector('.column-include-in-row-total-label');
+        const mustEqual = columnDiv.querySelector('.column-total-must-equal-label');
+        exclusive?.classList.toggle('hidden', type !== 'tick');
+        const numeric = type === 'number_whole' || type === 'number_decimal' || type === 'calculated';
+        includeTotal?.classList.toggle('hidden', !numeric);
+        mustEqual?.classList.toggle('hidden', !(type === 'number_whole' || type === 'number_decimal'));
+    },
+
+    _applyColumnRuntimeFlags(columnDiv, colData) {
+        if (!columnDiv || !colData || typeof colData !== 'object') return;
+        const exclusive = columnDiv.querySelector('.column-exclusive-group');
+        if (exclusive) exclusive.value = colData.exclusive_group || '';
+        const includeTotal = columnDiv.querySelector('.column-include-in-row-total');
+        if (includeTotal) includeTotal.checked = colData.include_in_row_total !== false;
+        const mustEqual = columnDiv.querySelector('.column-total-must-equal');
+        if (mustEqual) {
+            mustEqual.value = (colData.total_must_equal === 0 || colData.total_must_equal)
+                ? String(colData.total_must_equal)
+                : '';
+        }
+        this.updateColumnRuntimeFlagsVisibility(columnDiv);
+    },
+
     /**
      * Read-only variable columns cannot persist a user-edited value; disable Save value when checked.
      */
@@ -1243,6 +1268,7 @@ export const MatrixItem = {
             decimalsInput.value = String((Number.isFinite(parsedDecimals) && parsedDecimals >= 0) ? parsedDecimals : 2);
         }
         this.updateColumnDecimalsVisibility(columnDiv);
+        this.updateColumnRuntimeFlagsVisibility(columnDiv);
 
         // Check if template has variables defined
         const templateVariables = window.templateVariables || {};
@@ -1368,6 +1394,7 @@ export const MatrixItem = {
         }
         appendTarget.appendChild(clone);
         this._applyCalculationConfig(columnDiv, calculation, calculationOptions);
+        this.updateColumnRuntimeFlagsVisibility(columnDiv);
         this.refreshCalculationSourceLists(modalElement);
         // Bind custom tooltips on newly added column (e.g. Save value ?)
         if (typeof window.initTooltips === 'function') {
@@ -1728,6 +1755,7 @@ export const MatrixItem = {
             { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold }
         );
         const columnDiv = targetContainer?.lastElementChild;
+        this._applyColumnRuntimeFlags(columnDiv, colData);
         // The copy is a new column: it was never saved under this code, so it is not a rename.
         const input = columnDiv?.querySelector('.column-text');
         if (input) input.dataset.originalName = '';
@@ -1980,6 +2008,22 @@ export const MatrixItem = {
         if (columnType === 'number_decimal') {
             const parsedDecimals = parseInt(decimalsInput?.value, 10);
             columnConfig.decimals = (Number.isFinite(parsedDecimals) && parsedDecimals >= 0) ? parsedDecimals : 2;
+        }
+
+        const exclusiveGroup = columnDiv.querySelector('.column-exclusive-group')?.value?.trim();
+        if (columnType === 'tick' && exclusiveGroup) {
+            columnConfig.exclusive_group = exclusiveGroup;
+        }
+        const includeInRowTotal = columnDiv.querySelector('.column-include-in-row-total');
+        if (includeInRowTotal && includeInRowTotal.checked === false) {
+            columnConfig.include_in_row_total = false;
+        }
+        const totalMustEqualRaw = columnDiv.querySelector('.column-total-must-equal')?.value;
+        if (totalMustEqualRaw !== undefined && String(totalMustEqualRaw).trim() !== '') {
+            const parsedTotal = Number(totalMustEqualRaw);
+            if (Number.isFinite(parsedTotal)) {
+                columnConfig.total_must_equal = parsedTotal;
+            }
         }
 
         if (translationsInput && translationsInput.value) {
@@ -2548,7 +2592,6 @@ export const MatrixItem = {
     setupDisplayOptions(modalElement) {
         const rowTotalsCheckbox = Utils.getElementById('matrix-show-row-totals');
         const columnTotalsCheckbox = Utils.getElementById('matrix-show-column-totals');
-        const includeTotalsInApiCheckbox = Utils.getElementById('matrix-include-totals-in-api');
         const rowTotalManualCheckbox = Utils.getElementById('matrix-row-total-manual-enabled');
         const rowTotalValidationSelect = Utils.getElementById('matrix-row-total-validation');
         const autoLoadCheckbox = Utils.getElementById('matrix-auto-load-entities');
@@ -2574,7 +2617,6 @@ export const MatrixItem = {
                         columnsContainer.querySelectorAll('.matrix-row-total-column').forEach(el => el.remove());
                     }
                     this.updateRowTotalOptionsVisibility(modalElement);
-                    this.updateIncludeTotalsInApiVisibility(modalElement);
                     this.updateConfig(modalElement);
                 });
                 rowTotalsCheckbox._matrixConfigListenerAdded = true;
@@ -2598,16 +2640,9 @@ export const MatrixItem = {
         if (columnTotalsCheckbox) {
             if (!columnTotalsCheckbox._matrixConfigListenerAdded) {
                 columnTotalsCheckbox.addEventListener('change', () => {
-                    this.updateIncludeTotalsInApiVisibility(modalElement);
                     this.updateConfig(modalElement);
                 });
                 columnTotalsCheckbox._matrixConfigListenerAdded = true;
-            }
-        }
-        if (includeTotalsInApiCheckbox) {
-            if (!includeTotalsInApiCheckbox._matrixConfigListenerAdded) {
-                includeTotalsInApiCheckbox.addEventListener('change', () => this.updateConfig(modalElement));
-                includeTotalsInApiCheckbox._matrixConfigListenerAdded = true;
             }
         }
         if (autoLoadCheckbox) {
@@ -2694,7 +2729,6 @@ export const MatrixItem = {
 
         this._applyLegendShownState();
         this.updateRowTotalOptionsVisibility(modalElement);
-        this.updateIncludeTotalsInApiVisibility(modalElement);
     },
 
     /**
@@ -2722,26 +2756,6 @@ export const MatrixItem = {
             } else {
                 validationWrapper.classList.add('hidden');
             }
-        }
-    },
-
-    /**
-     * Hide the "Include Calculated Totals in API" toggle when neither Show Row Totals
-     * nor Show Column Totals is enabled — with no totals shown at all, there is
-     * nothing for the API-inclusion flag to control.
-     */
-    updateIncludeTotalsInApiVisibility(modalElement) {
-        const rowTotalsCheckbox = Utils.getElementById('matrix-show-row-totals');
-        const columnTotalsCheckbox = Utils.getElementById('matrix-show-column-totals');
-        const wrapper = Utils.getElementById('matrix-include-totals-in-api-wrapper');
-        if (!wrapper) return;
-        const showRowTotals = rowTotalsCheckbox ? rowTotalsCheckbox.checked : true;
-        const showColumnTotals = columnTotalsCheckbox ? columnTotalsCheckbox.checked : true;
-
-        if (showRowTotals || showColumnTotals) {
-            wrapper.classList.remove('hidden');
-        } else {
-            wrapper.classList.add('hidden');
         }
     },
 
@@ -3613,7 +3627,6 @@ export const MatrixItem = {
         });
         const showRowTotals = Utils.getElementById('matrix-show-row-totals')?.checked !== false;
         const showColumnTotals = Utils.getElementById('matrix-show-column-totals')?.checked !== false;
-        const includeTotalsInApi = Utils.getElementById('matrix-include-totals-in-api')?.checked !== false;
         const rowTotalManualEnabled = Utils.getElementById('matrix-row-total-manual-enabled')?.checked === true;
         const rowTotalValidation = Utils.getElementById('matrix-row-total-validation')?.value || 'none';
         const autoLoadEntities = Utils.getElementById('matrix-auto-load-entities')?.checked === true;
@@ -3628,7 +3641,6 @@ export const MatrixItem = {
             columns: columns,
             show_row_totals: showRowTotals,
             show_column_totals: showColumnTotals,
-            include_calculated_totals_in_api: includeTotalsInApi,
             row_mode: selectedMode,
             highlight_manual_rows: highlightManualRows
         };
@@ -4003,6 +4015,7 @@ export const MatrixItem = {
                                 lastSubgroupLabel = subgroupLabel;
                                 const isVariable = colData.is_variable || colData.type === 'variable';
                                 this.addColumn(modalElement, colData.name || '', colData.type, isVariable, colData.variable || colData.variable_name || '', colData.variable_save_value !== false, colData.variable_readonly !== false, colData.name_translations || {}, targetColumns, colData.decimals, colData.header_type ? colData : null, colData.calculation || null, { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold });
+                                this._applyColumnRuntimeFlags(targetColumns?.lastElementChild, colData);
                             });
                         } else {
                             const colData = item.data;
@@ -4011,13 +4024,14 @@ export const MatrixItem = {
                             } else if (colData && typeof colData === 'object' && (colData.name || colData.is_variable || colData.type === 'variable')) {
                                 const isVariable = colData.is_variable || colData.type === 'variable';
                                 this.addColumn(modalElement, colData.name || '', colData.type, isVariable, colData.variable || colData.variable_name || '', colData.variable_save_value !== false, colData.variable_readonly !== false, colData.name_translations || {}, null, colData.decimals, colData.header_type ? colData : null, colData.calculation || null, { readonly: colData.calculation_readonly, saveValue: colData.calculation_save_value, bold: colData.calculation_bold });
+                                const columnsContainerAfter = Utils.getElementById('matrix-columns-container');
+                                this._applyColumnRuntimeFlags(columnsContainerAfter?.lastElementChild, colData);
                             }
                         }
                     });
                 }
                 const rowTotalsCheckbox = Utils.getElementById('matrix-show-row-totals');
                 const columnTotalsCheckbox = Utils.getElementById('matrix-show-column-totals');
-                const includeTotalsInApiCheckbox = Utils.getElementById('matrix-include-totals-in-api');
                 const autoLoadCheckbox = Utils.getElementById('matrix-auto-load-entities');
                 const highlightManualRowsCheckbox = Utils.getElementById('matrix-highlight-manual-rows');
                 const legendTextInput = Utils.getElementById('matrix-legend-text');
@@ -4034,8 +4048,6 @@ export const MatrixItem = {
                 }
                 this.updateRowTotalOptionsVisibility(modalElement);
                 if (columnTotalsCheckbox) columnTotalsCheckbox.checked = matrixConfig.show_column_totals !== false;
-                if (includeTotalsInApiCheckbox) includeTotalsInApiCheckbox.checked = matrixConfig.include_calculated_totals_in_api !== false;
-                this.updateIncludeTotalsInApiVisibility(modalElement);
                 if (autoLoadCheckbox) autoLoadCheckbox.checked = matrixConfig.auto_load_entities === true;
                 this._restoreIncludeOwnMatrixRows(modalElement, matrixConfig.include_own_matrix_rows);
                 if (highlightManualRowsCheckbox) highlightManualRowsCheckbox.checked = matrixConfig.highlight_manual_rows === true;

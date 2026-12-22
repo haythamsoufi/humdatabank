@@ -1553,27 +1553,12 @@ class TestResolveMatrixJoinMetadataTotalsFlags:
         })
         assert meta['row_total_position'] == 1
 
-    def test_preserves_include_calculated_totals_in_api_flag(self):
-        """The API-only decoupling flag must survive the same trimming pass as its
-        show_row_totals/show_column_totals siblings, since it's this trimmed-down
-        meta dict (not the raw matrix_config) that flows into form_items[] and is
-        later read by _compute_matrix_calculated_total_rows."""
-        meta = resolve_matrix_join_metadata({
-            'row_mode': 'manual',
-            'columns': [{'name': 'c1'}],
-            'show_row_totals': True,
-            'show_column_totals': True,
-            'include_calculated_totals_in_api': False,
-        })
-        assert meta['include_calculated_totals_in_api'] is False
-
     def test_omits_flags_when_not_configured(self):
         """No flags in the source config means downstream total computation uses its own defaults."""
         meta = resolve_matrix_join_metadata({'row_mode': 'manual', 'columns': [{'name': 'c1'}]})
         assert 'show_row_totals' not in meta
         assert 'show_column_totals' not in meta
         assert 'row_total_manual_enabled' not in meta
-        assert 'include_calculated_totals_in_api' not in meta
 
     def test_existing_country_map_assertions_unaffected(self):
         meta = resolve_matrix_join_metadata({
@@ -1748,9 +1733,9 @@ class TestFormatBridgeDisaggRows:
         )
         assert not any(r.get('is_calculated_total') for r in rows)
 
-    def test_matrix_mode_include_calculated_totals_in_api_false_suppresses_totals(self):
-        """Decoupled API-exposure flag: totals stay on for the form (show_row_totals/
-        show_column_totals both True) but are excluded from this API-facing array."""
+    def test_matrix_mode_includes_totals_when_form_totals_are_enabled(self):
+        """API totals follow the form: a leftover include_calculated_totals_in_api
+        flag is ignored, and enabled row/column totals are emitted."""
         form_items_index = {
             9: {'matrix_config': {
                 'columns': [{'name': 'SP2'}],
@@ -1763,26 +1748,10 @@ class TestFormatBridgeDisaggRows:
         rows = format_bridge_disagg_rows(
             1, payload, form_item_id=9, form_items_index=form_items_index,
         )
-        assert not any(r.get('is_calculated_total') for r in rows)
+        assert any(r.get('is_calculated_total') for r in rows)
         raw = [r for r in rows if not r.get('is_calculated_total')]
         assert len(raw) == 1
         assert raw[0]['value'] == 100
-
-    def test_matrix_mode_include_calculated_totals_in_api_true_keeps_totals(self):
-        """Explicit True behaves the same as the (default) absent case."""
-        form_items_index = {
-            9: {'matrix_config': {
-                'columns': [{'name': 'SP2'}],
-                'show_row_totals': True,
-                'show_column_totals': True,
-                'include_calculated_totals_in_api': True,
-            }},
-        }
-        payload = {'mode': 'matrix', 'values': {'10_SP2': 100}}
-        rows = format_bridge_disagg_rows(
-            1, payload, form_item_id=9, form_items_index=form_items_index,
-        )
-        assert any(r.get('is_calculated_total') for r in rows)
 
 
 # ---------------------------------------------------------------------------

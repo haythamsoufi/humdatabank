@@ -563,6 +563,9 @@ def _create_matrix_form_item(template, section, form_data, default_order):
             'columns': []
         }
 
+    if isinstance(matrix_config, dict):
+        matrix_config.pop('include_calculated_totals_in_api', None)
+
     config = build_create_config_base(form_data)
     config.update({
         'matrix_config': matrix_config,

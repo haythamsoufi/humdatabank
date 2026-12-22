@@ -215,14 +215,13 @@ _DATA_ARRAY_CATALOG = {
         'description': (
             'Normalized matrix disaggregation rows parsed from data[]. One row per cell. '
             'Matrix-specific fields are grouped under matrix (row, column, entity). '
-            'Includes calculated row/column/grand totals alongside raw cells — check the '
+            'Includes calculated row/column/grand totals alongside raw cells when those '
+            'totals are enabled on the matrix — check the '
             'top-level is_calculated_total flag (and total_kind: row|column|grand) before '
             'summing value, or totals will be double- (or quadruple-) counted. Pass '
             'include_calculated_totals=false to omit these rows entirely and receive '
-            'only raw reported/prefilled/imputed cells. Some matrix items are configured '
-            'in the Form Builder to never expose calculated totals via the API even when '
-            'include_calculated_totals is left at its default — such items simply never '
-            'emit is_calculated_total rows.'
+            'only raw reported/prefilled/imputed cells. Matrices with both Show Row Totals '
+            'and Show Column Totals off never emit is_calculated_total rows.'
         ),
         'grain': 'form_data × matrix row entity × column × source',
         'key_fields': [
@@ -1329,10 +1328,8 @@ def get_all_data():
         - include_calculated_totals: default true; pass ``false`` to drop calculated
           row/column/grand totals from matrix_cells[] / bridge_disagg_values[] /
           fact_form_values[].disaggregation_data, keeping only raw reported cells.
-          Individual matrix items can also be configured (matrix_config.
-          include_calculated_totals_in_api) to always exclude calculated totals
-          from the API regardless of this flag — this only ever removes totals,
-          never forces totals back in for an item configured to omit them
+          When this is left at the default, a matrix emits calculated totals whenever
+          Show Row Totals or Show Column Totals is enabled on that item
         - include_non_reported, analysis, indicator_bank_ids: see data explorer / BI use cases
     """
     try:

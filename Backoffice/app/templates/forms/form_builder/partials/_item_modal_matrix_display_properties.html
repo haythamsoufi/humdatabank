@@ -27,13 +27,6 @@
             <input type="checkbox" id="matrix-show-column-totals" class="form-checkbox h-4 w-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500" checked>
             <span class="ml-2 text-sm text-gray-700">{{ _('Show Column Totals') }}</span>
         </label>
-        <div id="matrix-include-totals-in-api-wrapper">
-            <label class="inline-flex items-center">
-                <input type="checkbox" id="matrix-include-totals-in-api" class="form-checkbox h-4 w-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500" checked>
-                <span class="ml-2 text-sm text-gray-700">{{ _('Include Calculated Totals in API') }}</span>
-                {{ field_help(_('Controls only the API/export output, independent of the on-screen totals above. Disable this to let users see totals while filling in the form but keep row/column/grand totals out of API responses, data exports, and BI feeds for this item — raw cell values are always included either way.')) }}
-            </label>
-        </div>
         <div>
             <label class="inline-flex items-center hidden" id="matrix-auto-load-entities-wrapper">
                 <input type="checkbox" id="matrix-auto-load-entities" class="form-checkbox h-4 w-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500">
@@ -82,7 +75,7 @@
             <div id="matrix-legend-details" class="flex items-center gap-2">
                 <input type="text" id="matrix-legend-text" class="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-md text-sm" placeholder="{{ _('Manually added row')|forceescape }}" value="{{ _('Manually added row') }}">
                 {{ field_help(_('Text to display in the legend when manually added rows are highlighted')) }}
-                <button type="button" id="matrix-legend-text-translations-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
+                <button type="button" id="matrix-legend-text-translations-btn" class="btn btn-icon btn-icon-plain btn-sm shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
                     <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                 </button>
             </div>

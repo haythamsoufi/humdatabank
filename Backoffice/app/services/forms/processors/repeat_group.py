@@ -792,6 +792,26 @@ class RepeatGroupProcessorMixin:
         # This would be handled by the file upload processing, not the repeat group processing
         return None
 
+    @staticmethod
+    def _repeat_matrix_payload(field_values, field_index):
+        """Return the repeat-matrix hidden JSON, wherever the input index landed."""
+        preferred_key = f'field_{field_index}_1'
+        ordered_keys = [preferred_key]
+        ordered_keys.extend(
+            key for key in field_values
+            if key != preferred_key and (
+                key == f'field_{field_index}' or str(key).startswith(f'field_{field_index}_')
+            )
+        )
+        for key in ordered_keys:
+            raw = field_values.get(key, '')
+            if isinstance(raw, list):
+                raw = raw[0] if raw else ''
+            text = str(raw or '').strip()
+            if text.startswith('b64:') or text.startswith('{'):
+                return key, raw if not isinstance(field_values.get(key), list) else text
+        return preferred_key, field_values.get(preferred_key, '')
+
     @classmethod
     def _process_repeat_matrix_data_comprehensive(cls, field, field_values, field_index):
         """Process repeat matrix data with comprehensive handling"""
@@ -799,11 +819,12 @@ class RepeatGroupProcessorMixin:
 
         cls._log_verbose(f"Processing repeat matrix {field.id} with field_values: {field_values}")
 
-        # Matrix data is stored in the hidden field: field_{field_index}_1
-        # The first input (index 0) is the search input, the second (index 1) is the hidden field
-        matrix_data_key = f'field_{field_index}_1'
+        # Hidden JSON used to sit at field_{index}_1 (search input, then hidden).
+        # Current matrix markup posts one input per cell, so the hidden payload
+        # is the last numbered field and is the value that looks like JSON/b64.
+        matrix_data_key, matrix_payload = cls._repeat_matrix_payload(field_values, field_index)
         try:
-            matrix_data_json = decode_b64_matrix_json(field_values.get(matrix_data_key, ''))
+            matrix_data_json = decode_b64_matrix_json(matrix_payload)
         except MatrixJsonDecodeError as e:
             # Returning None here is safe (not a silent wipe): the caller only
             # updates/creates a RepeatGroupData row when has_meaningful_data is

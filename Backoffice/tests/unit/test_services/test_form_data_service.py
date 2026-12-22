@@ -1950,6 +1950,18 @@ class TestProcessRepeatMatrixDataB64Safety:
             result = FormDataService._process_repeat_matrix_data_comprehensive(field, field_values, 0)
         assert result == {"row1_col": 3}
 
+    def test_hidden_json_is_read_when_cell_inputs_shift_the_index(self, app):
+        from app.services.forms.data_service import FormDataService
+        field = self._make_field()
+        field_values = {
+            'field_1_0': '6',
+            'field_1_1': '6',
+            'field_1_9': self._b64('{"Male_m1_actual": 6}'),
+        }
+        with app.app_context():
+            result = FormDataService._process_repeat_matrix_data_comprehensive(field, field_values, 1)
+        assert result == {"Male_m1_actual": 6}
+
     def test_corrupted_b64_returns_none_instead_of_raising(self, app):
         from app.services.forms.data_service import FormDataService
         field = self._make_field()

@@ -95,6 +95,21 @@ def _write_meta(file_id: str, filename: str, size: int) -> None:
     })
 
 
+def delete_stored_file(file_id: str) -> bool:
+    """Remove an uploaded master workbook and its name record from plugin storage."""
+    if not file_id or not _FILE_ID.match(file_id):
+        return False
+    store = _store()
+    workbook_rel = _file_rel(file_id)
+    meta_rel = _meta_rel(file_id)
+    existed = store.exists(workbook_rel) or store.exists(meta_rel)
+    if not existed:
+        return False
+    store.delete(workbook_rel)
+    store.delete(meta_rel)
+    return True
+
+
 def _display_name(file_id: str) -> str:
     name = str(_read_meta(file_id).get('filename') or '').strip()
     # Older uploads were stored as a random id only. Don't show that id as the file name.
@@ -244,6 +259,24 @@ def check_stored(file_id):
         return json_bad_request('Uploaded file not found. Please upload it again.')
     set_audit_details(filename=_display_name(file_id), file_id=file_id)
     return json_ok(**_preview_payload(file_id, _display_name(file_id)))
+
+
+@bp.route('/stored/<file_id>/delete', methods=['POST'])
+@admin_permission_required(PLUGIN_MANAGE_PERMISSION)
+@system_manager_required
+def delete_stored(file_id):
+    """Remove a workbook from Files on disk. Imported project data is left as it is."""
+    from plugins.nsd_projects.importer.lock import import_running
+
+    if jobs.any_running() or import_running():
+        return json_bad_request('Another NSD import is still running.')
+    if not file_id or not _FILE_ID.match(file_id):
+        return json_bad_request('Uploaded file not found. Please upload it again.')
+    name = _display_name(file_id)
+    if not delete_stored_file(file_id):
+        return json_bad_request('Uploaded file not found. Please upload it again.')
+    set_audit_details(filename=name, file_id=file_id)
+    return json_ok(success=True, deleted=file_id, filename=name)
 
 
 @bp.route('/run', methods=['POST'])

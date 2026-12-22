@@ -53,6 +53,23 @@ def test_list_disk_files_hides_the_storage_id_when_the_name_was_not_kept(storage
     assert rows[0]["size_label"] == "2 B"
 
 
+def test_delete_stored_file_removes_the_workbook_and_its_name(storage):
+    file_id = "e" * 32
+    storage.upload(CATEGORY, f"import_uploads/{file_id}.xlsx", b"PK")
+    storage.upload(
+        CATEGORY,
+        f"import_uploads/{file_id}.meta.json",
+        json.dumps({"filename": "Old master.xlsx", "size": 2}).encode("utf-8"),
+    )
+
+    assert routes.delete_stored_file(file_id) is True
+    assert routes.list_disk_files() == []
+    assert routes._stored_id(file_id) is None
+    assert routes.delete_stored_file(file_id) is False
+    assert routes.delete_stored_file("../" + file_id) is False
+    assert routes.delete_stored_file("") is False
+
+
 def test_only_stored_workbooks_with_a_valid_id_resolve(storage):
     file_id = "c" * 32
     storage.upload(CATEGORY, f"import_uploads/{file_id}.xlsx", b"PK")

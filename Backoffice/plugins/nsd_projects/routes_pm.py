@@ -94,8 +94,6 @@ def project_detail(reference):
     from app.models.enums import AssignmentScope, EntityType
     from app.services.assignments.access_service import apply_assignment_access
     from app.services.projects.access import can_see_project
-    from app.services.projects.dashboard_cards import project_report_progress
-    from app.utils.common.datetime_helpers import utcnow
 
     project = Project.query.filter_by(reference=reference.strip()).first()
     if project is None:
@@ -104,8 +102,13 @@ def project_detail(reference):
     if not can_see_project(current_user, project):
         abort(404)
 
-    detail = data.project_detail(project.reference) or {}
-    today = utcnow().date()
+    detail = data.project_detail(project.reference) or {
+        "ns": project.organization_name or "",
+        "categories_list": [c.strip() for c in (project.categories or "").replace(";", ",").split(",") if c.strip()],
+        "expenditure": None,
+        "reports": [],
+        "outcomes": [],
+    }
     rows = (
         apply_assignment_access(
             AssignmentEntityStatus.query.join(AssignedForm, AssignedForm.id == AssignmentEntityStatus.assigned_form_id),

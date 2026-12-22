@@ -32,7 +32,7 @@ plugin supplies the overall/activities assessment and spending to date of the qu
 
 **CBF and NSIA master import** (automates projects + scheduled cycles):  
 Settings → Master import. **System Managers only.** An NSD admin, and a non-System-Manager who holds plugin management, are refused.  
-The tab uses the standard Excel dropzone. Uploaded workbooks stay on disk (name, size, upload time). Upload, file check, cancel and the run are all written to the audit trail.  
+The tab uses the standard Excel dropzone. Uploaded workbooks stay on disk (name, size, upload time). Each row on Files on disk has Check this file and Delete. Delete removes the stored workbook only; projects already imported stay. Upload, file check, delete, cancel and the run are all written to the audit trail.  
 Missing published templates are created on the first import and then left alone: an existing template is never changed by the import (edit it in the Form Builder).  
 Focal and PM emails on the Projects sheet are project information only. Accounts, access groups and country access change only for rows on the optional **Users** sheet. Country access is the country of each project that names that email as NS focal person or IFRC PM. A new account created elsewhere (Manage Users or a first sign-in) still receives country access when their email is already a project contact (`access_on_create.py`); that path never assigns an access group.  
 There is no scheduled import.

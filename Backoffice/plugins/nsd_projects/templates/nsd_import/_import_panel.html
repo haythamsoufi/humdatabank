@@ -5,6 +5,7 @@
      class="space-y-6"
      data-upload-url="{{ url_for('nsd_import.upload') }}"
      data-check-url="{{ url_for('nsd_import.check_stored', file_id='__FILE__') }}"
+     data-delete-url="{{ url_for('nsd_import.delete_stored', file_id='__FILE__') }}"
      data-run-url="{{ url_for('nsd_import.run_import') }}"
      data-status-url-prefix="{{ url_for('nsd_import.status', job_id='__JOB__') }}"
      data-cancel-url-prefix="{{ url_for('nsd_import.cancel', job_id='__JOB__') }}">
@@ -14,9 +15,14 @@
       empty_message='No workbook has been uploaded yet. A file you drop below is kept on disk with its name, size, and upload time.'
   ) %}
     {% if file.file_id %}
-    <button type="button" class="btn btn-secondary btn-sm" data-disk-check="{{ file.file_id }}">
-      Check this file
-    </button>
+    <div class="inline-flex items-center justify-end gap-2">
+      <button type="button" class="btn btn-secondary btn-sm" data-disk-check="{{ file.file_id }}">
+        Check this file
+      </button>
+      <button type="button" class="btn btn-danger btn-sm" data-disk-delete="{{ file.file_id }}" data-disk-name="{{ file.name }}">
+        Delete
+      </button>
+    </div>
     {% endif %}
   {% endcall %}
 
@@ -71,7 +77,7 @@
       </span>
     </label>
     <div class="flex flex-wrap items-center gap-3">
-      <button type="button" class="btn btn-primary" id="nsdi-run">Run import</button>
+      <button type="button" class="btn btn-success" id="nsdi-run">Run import</button>
       <button type="button" class="btn btn-secondary hidden" id="nsdi-cancel">Cancel</button>
     </div>
     <div class="h-2 bg-gray-200 rounded-full overflow-hidden hidden" id="nsdi-bar">
@@ -218,7 +224,35 @@
     });
   }
 
+  function deleteDiskFile(id, name) {
+    var label = name || 'this workbook';
+    var run = function () {
+      $('nsdi-uploading').textContent = 'Deleting workbook…';
+      post(root.dataset.deleteUrl.replace('__FILE__', encodeURIComponent(id)), {}).then(function (j) {
+        if (!j.success) {
+          $('nsdi-uploading').textContent = j.message || j.error || 'Could not delete that file.';
+          return;
+        }
+        window.location.reload();
+      }).catch(function () {
+        $('nsdi-uploading').textContent = 'Could not delete that file.';
+      });
+    };
+    var msg = 'Delete ' + label + ' from Files on disk? You can upload it again later.';
+    if (window.showDangerConfirmation) {
+      window.showDangerConfirmation(msg, run, null, 'Delete', 'Cancel', 'Delete file?');
+    } else {
+      run();
+    }
+  }
+
   root.addEventListener('click', function (event) {
+    var del = event.target.closest('[data-disk-delete]');
+    if (del && root.contains(del)) {
+      var deleteId = del.getAttribute('data-disk-delete');
+      if (deleteId) deleteDiskFile(deleteId, del.getAttribute('data-disk-name') || '');
+      return;
+    }
     var btn = event.target.closest('[data-disk-check]');
     if (!btn || !root.contains(btn)) return;
     var id = btn.getAttribute('data-disk-check');

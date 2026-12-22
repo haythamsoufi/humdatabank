@@ -30,3 +30,5 @@ def test_plugin_manager_who_is_not_a_system_manager_is_refused(nsd_active, logge
         content_type="application/json",
     )
     assert upload.status_code == 403
+    delete = logged_in_client.post("/admin/nsd-import/stored/" + ("a" * 32) + "/delete")
+    assert delete.status_code in (302, 403)

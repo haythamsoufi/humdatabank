@@ -24,18 +24,21 @@
 {% block content %}
 
 {% set can_use_ai_assistant = user_has_ai_beta_access(current_user) %}
+{% set _fb_header_preview = show_new_ui_style|default(false) %}
 {% set actions = [
     {
         'type': 'link',
         'text': _('Preview'),
+        'text_short': _('Preview') if _fb_header_preview else none,
         'icon': 'fas fa-eye',
         'url': url_for('forms.preview_template', template_id=template.id) + '?version_id=' + (active_version_id | string),
-        'classes': 'professional-action-btn professional-action-btn-blue',
+        'classes': 'professional-action-btn professional-action-btn-blue header-action--preview',
         'attributes': {'title': _('Preview Template'), 'target': '_blank'}
     },
     {
         'type': 'link',
         'text': _('Audit Trail'),
+        'text_short': _('Audit') if _fb_header_preview else none,
         'icon': 'fas fa-history',
         'url': url_for('analytics.audit_trail') + '?description=' + (template.name | urlencode) + '&endpoint=form_builder',
         'classes': 'professional-action-btn professional-action-btn-purple',
@@ -44,6 +47,7 @@
     {
         'type': 'button',
         'text': _('Excel Import/Export'),
+        'text_short': _('Excel') if _fb_header_preview else none,
         'icon': 'fas fa-file-excel',
         'classes': 'professional-action-btn professional-action-btn-green',
         'attributes': {'id': 'excel-options-btn', 'data-excel-io-open': 'excel-options-modal', 'title': _('Export or import template structure to/from Excel')}
@@ -51,6 +55,7 @@
     {
         'type': 'button',
         'text': _('Auto Translate All'),
+        'text_short': _('Translate') if _fb_header_preview else none,
         'icon': 'fas fa-magic',
         'classes': 'professional-action-btn professional-action-btn-orange',
         'attributes': {'id': 'auto-translate-all-btn', 'title': _('Auto-translate all blank template names, section names, questions, document fields, and page names to all languages')}
@@ -60,6 +65,7 @@
 {% set actions = actions + [{
     'type': 'button',
     'text': _('AI Assistant'),
+    'text_short': _('AI') if _fb_header_preview else none,
     'icon': 'fas fa-wand-magic-sparkles',
     'classes': 'professional-action-btn professional-action-btn-purple',
     'attributes': {'id': 'ai-assistant-btn', 'title': _('Create or edit this template with the AI assistant (changes go to a draft)')}
@@ -71,6 +77,7 @@
     {% set version_btn_html %}
         <button type="button" id="versions-modal-btn" class="btn btn-secondary btn-sm inline-flex items-center ml-3" title="{{ _('Manage template versions')|forceescape }}">
             <i class="fas fa-code-branch w-3 h-3 mr-1.5"></i>{{ _('Version') }} {{ active_version_number }}
+            <i class="fas fa-chevron-down fb-version-chevron" aria-hidden="true"></i>
         </button>
     {% endset %}
     {% set title_with_version = title ~ ' ' ~ version_btn_html %}
@@ -78,15 +85,19 @@
     {% set title_with_version = title %}
 {% endif %}
 
+{% set _fb_header_breadcrumbs = [
+    {'name': _('Admin'), 'url': url_for('admin.admin_dashboard')},
+    {'name': _('Templates'), 'url': url_for('form_builder.manage_templates')},
+    {'name': _('Edit Template')}
+] %}
 {{ page_header(
     title=title_with_version|e,
     icon='fas fa-pen',
-    breadcrumbs=[
-        {'name': _('Admin'), 'url': url_for('admin.admin_dashboard')},
-        {'name': _('Templates'), 'url': url_for('form_builder.manage_templates')},
-        {'name': _('Edit Template')}
-    ],
-    actions=actions
+    breadcrumbs=_fb_header_breadcrumbs,
+    actions=actions,
+    toolbar_title_prefix=_('Edit Form Template'),
+    toolbar_title_name=template.name,
+    toolbar_has_version=active_version_number is not none
 ) }}
 
 {% if can_use_ai_assistant %}

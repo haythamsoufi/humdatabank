@@ -664,7 +664,7 @@ function initPagination() {
         const prevBtn = document.createElement('button');
         prevBtn.id = 'prev-page-btn';
         prevBtn.type = 'button';
-        prevBtn.className = 'bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium';
+        prevBtn.className = 'btn btn-primary';
         prevBtn.textContent = PAGINATION_LABELS.previous;
 
         const pageIndicator = document.createElement('span');
@@ -674,7 +674,7 @@ function initPagination() {
         const nextBtn = document.createElement('button');
         nextBtn.id = 'next-page-btn';
         nextBtn.type = 'button';
-        nextBtn.className = 'bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium';
+        nextBtn.className = 'btn btn-primary';
         nextBtn.textContent = PAGINATION_LABELS.next;
 
         wrapper.appendChild(prevBtn);

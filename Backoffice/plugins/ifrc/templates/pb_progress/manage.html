@@ -54,8 +54,8 @@
                 {% endcall %}
                 </div>
                 <div class="inline-flex rounded-lg border border-gray-300 overflow-hidden shrink-0" role="group" aria-label="{{ _('Data source') }}">
-                    <button type="button" id="pb-progress-source-excel" data-source="excel" class="px-3 py-1.5 text-sm font-medium {{ 'bg-blue-600 text-white' if pb_initial_data_source == 'excel' else 'bg-white text-gray-700' }}">{{ _('Excel upload') }}</button>
-                    <button type="button" id="pb-progress-source-system" data-source="system" class="px-3 py-1.5 text-sm font-medium border-l border-gray-300 {{ 'bg-blue-600 text-white' if pb_initial_data_source == 'system' else 'bg-white text-gray-700' }}">{{ _('System (DB)') }}</button>
+                    <button type="button" id="pb-progress-source-excel" data-source="excel" class="btn btn-sm {{ 'btn-primary' if pb_initial_data_source == 'excel' else 'btn-secondary' }}">{{ _('Excel upload') }}</button>
+                    <button type="button" id="pb-progress-source-system" data-source="system" class="btn btn-sm {{ 'btn-primary' if pb_initial_data_source == 'system' else 'btn-secondary' }}">{{ _('System (DB)') }}</button>
                 </div>
             </div>
         </div>
@@ -162,7 +162,7 @@
                         <button type="button" id="pb-progress-import-config-btn" class="btn btn-secondary btn-sm hidden">
                             <i class="fas fa-file-import mr-1"></i>{{ _('Import workbook') }}
                         </button>
-                        <button type="button" id="pb-progress-save-mapping-btn" class="btn btn-primary btn-sm">
+                        <button type="button" id="pb-progress-save-mapping-btn" class="btn btn-success btn-sm">
                             <i class="fas fa-save mr-1"></i>{{ _('Save') }}
                         </button>
                     </div>

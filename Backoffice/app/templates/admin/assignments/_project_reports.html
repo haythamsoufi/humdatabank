@@ -34,7 +34,7 @@
             <label for="report-due" class="block text-xs font-semibold text-gray-500 uppercase">{{ _('Due date') }}</label>
             <input id="report-due" type="date" name="due_date" class="mt-1 border border-gray-300 rounded-sm text-sm px-2 py-1.5">
         </div>
-        <button type="submit" class="px-3 py-1.5 bg-blue-600 text-white rounded-sm text-sm font-medium">{{ _('Add') }}</button>
+        <button type="submit" class="btn btn-success btn-sm">{{ _('Add') }}</button>
     </form>
     {% elif can_edit %}
     <p class="text-sm text-gray-500">{{ _('Every report offered for this project is already on the list.') }}</p>
@@ -73,7 +73,7 @@
                         <input type="date" name="period_start" value="{{ report.start.isoformat() if report.start else '' }}" class="border border-gray-300 rounded-sm text-xs px-1 py-1" aria-label="{{ _('Period start')|forceescape }}">
                         <input type="date" name="period_end" value="{{ report.end.isoformat() if report.end else '' }}" class="border border-gray-300 rounded-sm text-xs px-1 py-1" aria-label="{{ _('Period end')|forceescape }}">
                         <input type="date" name="due_date" value="{{ report.due.strftime('%Y-%m-%d') if report.due else '' }}" class="border border-gray-300 rounded-sm text-xs px-1 py-1" aria-label="{{ _('Due date')|forceescape }}">
-                        <button type="submit" class="text-xs font-semibold text-blue-700 hover:underline">{{ _('Save') }}</button>
+                        <button type="submit" class="btn btn-success btn-sm">{{ _('Save') }}</button>
                     </form>
                     {% else %}
                     {{ report.start.isoformat() if report.start else '—' }} – {{ report.end.isoformat() if report.end else '—' }}
@@ -87,12 +87,12 @@
                     {% if report.closed %}
                     <form method="post" action="{{ url_for('project_assignments.project_report_reopen', project_id=project.id, assignment_id=report.assignment_id) }}" class="inline">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="text-xs font-semibold text-blue-700 hover:underline">{{ _('Reopen') }}</button>
+                        <button type="submit" class="btn btn-primary btn-sm">{{ _('Reopen') }}</button>
                     </form>
                     {% else %}
                     <form method="post" action="{{ url_for('project_assignments.project_report_close', project_id=project.id, assignment_id=report.assignment_id) }}" class="inline">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="text-xs font-semibold text-amber-700 hover:underline">{{ _('Close') }}</button>
+                        <button type="submit" class="btn btn-warning btn-sm">{{ _('Close') }}</button>
                     </form>
                     {% endif %}
                 </td>

@@ -1678,7 +1678,7 @@ export class InteractiveMapField {
         const actionButtons = this.canEdit ? `
             <div class="flex gap-2 mt-2 pt-2 border-t border-gray-200">
                 <button type="button"
-                        class="tooltip-edit-btn px-2 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
+                        class="tooltip-edit-btn btn btn-primary btn-sm"
                         data-action="map:edit-marker"
                         data-field-id="${this.fieldId}"
                         data-marker-id="${markerId}"
@@ -1686,7 +1686,7 @@ export class InteractiveMapField {
                     <i class="fas fa-pen"></i> Edit
                 </button>
                 <button type="button"
-                        class="tooltip-delete-btn px-2 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
+                        class="tooltip-delete-btn btn btn-danger btn-sm"
                         data-action="map:remove-marker"
                         data-field-id="${this.fieldId}"
                         data-marker-id="${markerId}"
@@ -2387,8 +2387,8 @@ export class InteractiveMapField {
                             </div>
                         </div>
                         <div class="flex justify-end space-x-3">
-                            <button type="button" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded-lg shadow-sm text-sm" data-action="map:hide-modal" data-field-id="${this.fieldId}">Cancel</button>
-                            <button type="button" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm text-sm" data-action="map:save-marker-edit" data-field-id="${this.fieldId}">
+                            <button type="button" class="btn btn-secondary" data-action="map:hide-modal" data-field-id="${this.fieldId}">Cancel</button>
+                            <button type="button" class="btn btn-success" data-action="map:save-marker-edit" data-field-id="${this.fieldId}">
                                 <i class="fas fa-save mr-1"></i> Save Changes
                             </button>
                         </div>

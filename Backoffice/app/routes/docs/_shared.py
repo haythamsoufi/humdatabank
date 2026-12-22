@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 from flask import Blueprint, abort, make_response, render_template, send_from_directory, url_for
 from flask_login import current_user
@@ -47,8 +47,6 @@ def register_docs_routes(
     *,
     visible_top_level_dirs: Iterable[str],
     page_title: str,
-    breadcrumbs: Union[list[dict[str, Any]], Callable[[], list[dict[str, Any]]]],
-    header_title: str | None = None,
     prefer_user_landing: bool = False,
     asset_cache_max_age: int | None = None,
     help_eligible_plugin_docs_only: bool = False,
@@ -125,10 +123,7 @@ def register_docs_routes(
             "current_rel": current_rel,
             "content_html": content_html,
             "workflow_id": workflow_id,
-            "breadcrumbs": breadcrumbs() if callable(breadcrumbs) else breadcrumbs,
         }
-        if header_title is not None:
-            template_kwargs["header_title"] = header_title
         return render_template("admin/docs/documentation.html", **template_kwargs)
 
     @bp.route("/export.pdf", methods=["GET"])

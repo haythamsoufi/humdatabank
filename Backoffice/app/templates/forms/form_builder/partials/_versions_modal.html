@@ -3,8 +3,22 @@
 {% from "components/_status_label.html" import status_label_for_generic_status %}
 {% set versions_title = '<i class="fas fa-code-branch w-6 h-6 mr-2 text-blue-600"></i> ' ~ _('Template Versions') %}
 {% call modal_shell('versions-modal', versions_title, aria_label=_('Template Versions'), max_width='max-w-4xl', title_safe=true) %}
+        <div id="versions-modal-meta"
+             hidden
+             data-version-title-prefix="{{ _('Version')|forceescape }}"
+             data-current-version-label="{{ _('Current version')|forceescape }}"
+             data-label-edited="{{ _('Last Edited')|forceescape }}"
+             data-label-edited-by="{{ _('Last Edited By')|forceescape }}"
+             data-label-migration="{{ _('Deploy migration')|forceescape }}"
+             data-label-note="{{ _('Version note')|forceescape }}"></div>
+        <div class="version-modal-editor" hidden>
+            <div class="version-modal__layout">
+                <div class="version-modal__sidebar" role="listbox" aria-label="{{ _('Template Versions')|forceescape }}"></div>
+                <div class="version-modal__details"></div>
+            </div>
+        </div>
 {# Versions Table #}
-        <div class="overflow-x-auto border rounded-md mb-4">
+        <div class="version-modal-current overflow-x-auto border rounded-md mb-4">
             <table class="min-w-full divide-y divide-gray-200">
                 <thead class="bg-gray-50">
                     <tr>
@@ -20,7 +34,11 @@
                     {% for v in versions_for_ui %}
                     {% set is_active = v.id == active_version_id %}
                     {% set is_published = v.is_published %}
-                    <tr class="{% if is_active %}bg-blue-50{% endif %} hover:bg-gray-50 transition-colors">
+                    <tr class="{% if is_active %}bg-blue-50{% endif %} hover:bg-gray-50 transition-colors"
+                        data-version-id="{{ v.id }}"
+                        data-version-number="{{ v.version_number or 'N/A' }}"
+                        data-version-status="{{ (v.status.value if v.status is not none and v.status.value is defined else v.status)|forceescape }}"
+                        data-version-active="{{ '1' if is_active else '0' }}">
                         <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-900">
                             <div class="font-semibold text-gray-800 inline-flex items-center gap-2">
                                 <span class="leading-none">V{{ v.version_number or 'N/A' }}</span>
@@ -120,13 +138,13 @@
             </table>
         </div>
 
-        <p class="text-xs text-gray-600 mb-4">
+        <p class="version-modal-current-help text-xs text-gray-600 mb-4">
             <i class="fas fa-info-circle text-blue-500 mr-1" aria-hidden="true"></i>
             {{ _('Deploying a version publishes it and carries submitted data over to it. Data of removed fields is kept on the archived version, and you can roll back by deploying an archived version.') }}
             <a href="{{ url_for('admin_docs.view_doc', doc_path='user-guides/admin/template-versions') }}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline hover:text-blue-800">{{ _('How template versions work') }}</a>
         </p>
 
-        <div class="flex justify-end space-x-3">
+        <div class="version-modal-footer flex justify-end space-x-3">
             <form id="create-version-form" method="POST" action="{{ url_for('form_builder.create_draft_version', template_id=template.id) }}" class="inline-block">
                 <input type="hidden" name="csrf_token" value="{{ section_form.csrf_token.current_token }}">
                 <input type="hidden" name="source_version_id" id="create-version-source-id" value="{{ active_version_id }}">

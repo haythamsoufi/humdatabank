@@ -5,6 +5,21 @@
   flex-shrink: 0;
 }
 
+/* Toolbar header uses gray action text; keep Excel/PDF file-type colours on the icons. */
+.fb-toolbar-header .fa-file-excel.text-green-600 {
+  color: #16a34a;
+}
+
+.fb-toolbar-header .fa-file-pdf.text-red-600 {
+  color: #dc2626;
+}
+
+/* Filled legacy header buttons keep inherited icon colour. */
+.executive-page-header .professional-action-btn .fa-file-excel.text-green-600,
+.executive-page-header .professional-action-btn .fa-file-pdf.text-red-600 {
+  color: inherit;
+}
+
 /* Disabled state */
 button[disabled] #export-pdf-btn svg { opacity: 0.5; }
 
@@ -254,19 +269,23 @@ select.calculated-select--stale-saved {
 
 /* Section/sub-section disclosure toggles — chrome, not CTAs (do not use .btn-secondary). */
 .collapse-toggle.btn {
-  background-color: var(--btn-secondary-bg, #ffffff);
-  color: var(--btn-secondary-color, #374151);
-  border: 1px solid var(--btn-secondary-border, #d1d5db);
+  background-color: transparent;
+  color: #6b7280;
+  border: none;
+  box-shadow: none;
 }
 .collapse-toggle.btn:hover {
-  background-color: var(--btn-secondary-bg-hover, #f9fafb);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
+  background-color: transparent;
+  color: #111827;
+  box-shadow: none;
 }
 .collapse-toggle.btn:active {
-  background-color: #f3f4f6;
+  background-color: transparent;
 }
 .collapse-toggle.btn:focus-visible {
-  box-shadow: 0 0 0 3px rgba(107, 114, 128, 0.2);
+  outline: 2px solid var(--btn-primary);
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 /* Full-width repeat-section "Add Entry" call-to-action */

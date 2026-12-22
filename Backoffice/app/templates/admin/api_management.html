@@ -303,7 +303,7 @@
                         <i class="fas fa-sitemap text-blue-500 shrink-0"></i>
                         {{ _('Endpoint Registry') }}
                     </h2>
-                    <button type="button" id="epExportBtn" class="btn btn-secondary btn-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    <button type="button" id="epExportBtn" class="btn btn-success btn-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
                             title="{{ _('Export report as Markdown (issues, overlaps, full table)')|forceescape }}">
                         <i class="fas fa-file-export"></i>
                         {{ _('Export Report') }}
@@ -614,7 +614,7 @@
             <div class="relative top-20 mx-auto p-5 border w-11/12 md:w-3/4 lg:w-2/3 shadow-lg rounded-md bg-white max-h-[80vh] overflow-y-auto">
                 <div class="flex justify-between items-center mb-4">
                     <h3 id="docsModalTitle" class="text-2xl font-bold text-gray-800">{{ _('API Documentation') }}</h3>
-                    <button id="closeDocsBtn" type="button" class="text-gray-400 hover:text-gray-600" aria-label="{{ _('Close')|forceescape }}">
+                    <button id="closeDocsBtn" type="button" class="btn btn-close-icon" aria-label="{{ _('Close')|forceescape }}">
                         <i class="fas fa-times text-2xl" aria-hidden="true"></i>
                     </button>
                 </div>
@@ -767,7 +767,7 @@
                     <input type="text" id="generatedUrl" readonly
                            class="w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2.5 pr-32 font-mono">
                     <div class="absolute right-2 top-1/2 transform -translate-y-1/2 flex space-x-2">
-                        <button id="openUrl" class="btn btn-success btn-sm">
+                        <button id="openUrl" class="btn btn-primary btn-sm">
                             {{ _('Open') }}
                         </button>
                         <button id="copyUrl" class="btn btn-primary btn-sm">

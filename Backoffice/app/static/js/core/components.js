@@ -430,7 +430,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.setAttribute('data-notification-id', String(id));
-        btn.className = 'mark-notification-read-btn group ml-2 text-gray-300 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100';
+        btn.className = 'mark-notification-read-btn group ml-2 text-gray-300 hover:text-gray-600 p-1';
         btn.setAttribute('title', _t('Mark as read'));
         const icon = document.createElement('i');
         icon.className = 'far fa-envelope-open text-xs text-gray-300 group-hover:text-gray-600';
@@ -444,7 +444,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.setAttribute('data-notification-id', String(id));
-        btn.className = 'mark-notification-unread-btn group ml-2 text-gray-300 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100';
+        btn.className = 'mark-notification-unread-btn group ml-2 text-gray-300 hover:text-gray-600 p-1';
         btn.setAttribute('title', _t('Mark as unread'));
         const icon = document.createElement('i');
         icon.className = 'far fa-envelope text-xs text-gray-300 group-hover:text-gray-600';

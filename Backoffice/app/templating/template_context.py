@@ -144,6 +144,22 @@ def register_template_context(app, config_class):
     # Globals
     app.jinja_env.globals['hasattr'] = hasattr
     app.jinja_env.globals['isinstance'] = isinstance
+    try:
+        from app.utils.branding.ui_style_preview import (
+            shipped_ui_style,
+            show_new_ui_style,
+            show_ui_style_preview,
+        )
+
+        # Callable so imported macros (page_header) can read the gate without `with context`.
+        app.jinja_env.globals['ui_style_preview_enabled'] = show_ui_style_preview
+        app.jinja_env.globals['new_ui_style_enabled'] = show_new_ui_style
+        app.jinja_env.globals['shipped_ui_style_name'] = shipped_ui_style
+    except Exception as e:
+        app.logger.debug("Failed to register ui_style_preview_enabled: %s", e)
+        app.jinja_env.globals['ui_style_preview_enabled'] = lambda: False
+        app.jinja_env.globals['new_ui_style_enabled'] = lambda: False
+        app.jinja_env.globals['shipped_ui_style_name'] = lambda: "legacy"
     from app.i18n import get_locale as current_ui_language
     app.jinja_env.globals['current_ui_language'] = current_ui_language
     try:
@@ -261,14 +277,26 @@ def register_template_context(app, config_class):
 
     @app.context_processor
     def inject_ui_style_preview():
-        """Dev-only IFRC/Legacy style switcher (loopback + DEBUG)."""
+        """Dev tools preview gate, plus the shipped New theme default."""
         try:
-            from app.utils.branding.ui_style_preview import show_ui_style_preview
+            from app.utils.branding.ui_style_preview import (
+                shipped_ui_style,
+                show_new_ui_style,
+                show_ui_style_preview,
+            )
 
-            return {"show_ui_style_preview": show_ui_style_preview()}
+            return {
+                "show_ui_style_preview": show_ui_style_preview(),
+                "show_new_ui_style": show_new_ui_style(),
+                "shipped_ui_style": shipped_ui_style(),
+            }
         except Exception as e:
             current_app.logger.debug("inject_ui_style_preview failed: %s", e)
-            return {"show_ui_style_preview": False}
+            return {
+                "show_ui_style_preview": False,
+                "show_new_ui_style": False,
+                "shipped_ui_style": "legacy",
+            }
 
     @app.context_processor
     def inject_mobile_webview_embed():

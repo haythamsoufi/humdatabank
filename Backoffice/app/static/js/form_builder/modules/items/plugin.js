@@ -185,7 +185,7 @@ export const PluginItem = {
                                             <input type="checkbox" class="item-show-description-toggle form-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
                                             <span class="item-show-description-label text-sm font-medium text-gray-700">Description</span>
                                         </label>
-                                        <button type="button" class="item-description-translations-btn hidden inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title=window.t("Add translations") aria-label=window.t("Add translations")>
+                                        <button type="button" class="item-description-translations-btn hidden btn btn-icon btn-icon-plain btn-sm shrink-0" title=window.t("Add translations") aria-label=window.t("Add translations")>
                                             <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                         </button>
                                     </div>

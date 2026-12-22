@@ -783,18 +783,18 @@ export const BlankTranslationEditor = {
         const toolbar = document.createElement('div');
         toolbar.className = 'flex flex-wrap items-center gap-1 mb-3 px-1.5 py-1 border border-gray-200 rounded-md bg-gray-50';
         toolbar.innerHTML = `
-<button type="button" class="blank-trans-fmt-btn body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none text-sm font-bold text-gray-700" data-cmd="bold" title="Bold">B</button>
-<button type="button" class="blank-trans-fmt-btn body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none italic text-sm text-gray-700" data-cmd="italic" title="Italic"><i>I</i></button>
+<button type="button" class="blank-trans-fmt-btn body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:text-gray-900 focus:outline-none text-sm font-bold text-gray-700" data-cmd="bold" title="Bold">B</button>
+<button type="button" class="blank-trans-fmt-btn body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:text-gray-900 focus:outline-none italic text-sm text-gray-700" data-cmd="italic" title="Italic"><i>I</i></button>
 <span class="h-4 border-l border-gray-300 mx-0.5" aria-hidden="true"></span>
 <div class="relative flex rounded overflow-visible" id="blank-trans-color-wrapper">
   <button type="button" id="blank-trans-color-apply"
-          class="body-fmt-btn flex flex-col items-center justify-center px-1.5 h-7 rounded-l hover:bg-gray-200 focus:outline-none"
+          class="body-fmt-btn flex flex-col items-center justify-center px-1.5 h-7 rounded-l hover:text-gray-900 focus:outline-none"
           title=window.t("Apply colour")>
     <span id="blank-trans-color-letter" class="text-sm font-bold leading-none select-none" style="color:#374151">A</span>
     <span id="blank-trans-color-bar" class="block w-4 h-[3px] rounded-sm mt-0.5" style="background:#374151"></span>
   </button>
   <button type="button" id="blank-trans-color-trigger"
-          class="body-fmt-btn flex items-center justify-center w-4 h-7 rounded-r hover:bg-gray-200 focus:outline-none"
+          class="body-fmt-btn flex items-center justify-center w-4 h-7 rounded-r hover:text-gray-900 focus:outline-none"
           aria-expanded="false" title=window.t("Choose colour")>
     <i class="fas fa-chevron-down text-[9px] text-gray-400" aria-hidden="true"></i>
   </button>
@@ -809,7 +809,7 @@ export const BlankTranslationEditor = {
   </div>
 </div>
 <span class="h-4 border-l border-gray-300 mx-0.5" aria-hidden="true"></span>
-<button type="button" class="blank-trans-fmt-btn body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none text-gray-500" data-cmd="removeFormat" title=window.t("Clear formatting")>
+<button type="button" class="blank-trans-fmt-btn body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:text-gray-900 focus:outline-none text-gray-500" data-cmd="removeFormat" title=window.t("Clear formatting")>
   <i class="fas fa-eraser text-xs"></i>
 </button>`;
 

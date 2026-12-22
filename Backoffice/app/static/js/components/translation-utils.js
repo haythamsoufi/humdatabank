@@ -62,14 +62,14 @@ export const TranslationUtils = (() => {
       icon.className = 'fas fa-exclamation-triangle w-4 h-4 mr-2 text-red-500';
       button.append(icon, document.createTextNode(window.t('Translation Failed')));
     }
-    button.classList.add('bg-red-600', 'hover:bg-red-700');
-    button.classList.remove('bg-green-600', 'hover:bg-green-700');
+    button.classList.add('btn-danger');
+    button.classList.remove('btn-warning', 'btn-success', 'btn-primary');
     button.disabled = false;
     setTimeout(() => {
       restore();
       button.disabled = false;
-      button.classList.remove('bg-red-600', 'hover:bg-red-700');
-      button.classList.add('bg-green-600', 'hover:bg-green-700');
+      button.classList.remove('btn-danger');
+      button.classList.add('btn-warning');
     }, restoreDelayMs);
     if (alertOnError) {
       if (window.showAlert) window.showAlert(window.tf('Translation failed: %(error)s', { error: errorMessage }), 'error');

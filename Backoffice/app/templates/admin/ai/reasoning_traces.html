@@ -123,10 +123,10 @@
             {% endfor %}
         </select>
         <span class="text-sm text-gray-600">{{ _('View') }}:</span>
-        <a href="{{ url_for('ai_management.reasoning_traces', view='message', days=days_filter, status=current_status) }}" class="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-medium {{ 'bg-purple-100 text-purple-800' if (view_mode or 'message') == 'message' else 'text-gray-600 hover:bg-gray-100' }}">
+        <a href="{{ url_for('ai_management.reasoning_traces', view='message', days=days_filter, status=current_status) }}" class="btn btn-sm {{ 'btn-purple' if (view_mode or 'message') == 'message' else 'btn-secondary' }}">
             <i class="fas fa-comment-alt mr-1"></i> {{ _('By message') }}
         </a>
-        <a href="{{ url_for('ai_management.reasoning_traces', view='conversation', days=days_filter, status=current_status) }}" class="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-medium {{ 'bg-purple-100 text-purple-800' if view_mode == 'conversation' else 'text-gray-600 hover:bg-gray-100' }}">
+        <a href="{{ url_for('ai_management.reasoning_traces', view='conversation', days=days_filter, status=current_status) }}" class="btn btn-sm {{ 'btn-purple' if view_mode == 'conversation' else 'btn-secondary' }}">
             <i class="fas fa-comments mr-1"></i> {{ _('By conversation') }}
         </a>
         <button type="submit" class="btn btn-primary">

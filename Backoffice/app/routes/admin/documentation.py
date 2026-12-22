@@ -7,7 +7,7 @@ as a navigable documentation area within the admin UI with hierarchical navigati
 
 from __future__ import annotations
 
-from flask import Blueprint, url_for
+from flask import Blueprint
 from flask_babel import _
 
 from app.routes.admin.shared import admin_permission_required
@@ -37,8 +37,4 @@ register_docs_routes(
     page_title=_("Documentation"),
     prefer_user_landing=False,
     asset_cache_max_age=None,
-    breadcrumbs=lambda: [
-        {"name": _("Admin"), "url": url_for("admin.admin_dashboard")},
-        {"name": _("Documentation")},
-    ],
 )

@@ -22,7 +22,7 @@ Admin → Plugins → UPR → Settings (`/admin/plugins/upr/settings`) holds the
 
 ## Configuration
 
-`plugin_data` for `upr` stores `entry_form.show_data_guidance` (default on). When it is on, assignment forms for templates 24 and 33 link to the country data guidance, and templates 22 and 23 link to the Participating National Society guidance. Turn it off from the settings page. The plugin also adds pages to Admin → Embed Content (`get_embed_visuals()`). AI features use the platform AI configuration.
+`plugin_data` for `upr` stores `entry_form.show_data_guidance` (default on). When it is on, assignment forms for templates 24 and 33 show a Guidance header button that opens the country data guidance, and templates 22 and 23 open the Participating National Society guidance. Turn it off from the settings page. The plugin also adds pages to Admin → Embed Content (`get_embed_visuals()`). AI features use the platform AI configuration.
 
 ## How to test
 

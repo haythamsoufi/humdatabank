@@ -263,7 +263,7 @@
                                 </select>
                             </label>
                             <div class="sm:col-span-2">
-                                <button class="btn btn-primary" type="submit"><i class="fas fa-save" aria-hidden="true"></i>{{ dref_tr('Save') }}</button>
+                                <button class="btn btn-success" type="submit"><i class="fas fa-save" aria-hidden="true"></i>{{ dref_tr('Save') }}</button>
                             </div>
                         </form>
                         {% else %}
@@ -785,7 +785,7 @@
                 <p class="text-sm text-gray-500">{{ dref_tr('One reason for every change in this save. Edits inside the approved operation apply immediately. Changes outside the approved budget, targets, or dates wait for sign-off. Adding or removing a sector, an indicator, or an activity on a confirmed plan opens a new draft.') }}</p>
                 <p class="dref-plan-date-error" data-dref-plan-date-error role="alert" hidden></p>
                 <div class="flex flex-wrap gap-2">
-                    <button class="btn btn-primary" type="submit"><i class="fas fa-save" aria-hidden="true"></i>{{ dref_tr('Save') }}</button>
+                    <button class="btn btn-success" type="submit"><i class="fas fa-save" aria-hidden="true"></i>{{ dref_tr('Save') }}</button>
                     <button class="btn btn-secondary" type="button" data-dref-plan-cancel>{{ dref_tr('Cancel') }}</button>
                 </div>
             </div>
@@ -871,7 +871,7 @@
                         <label class="flex items-center gap-2 text-sm font-medium text-gray-700" for="dref-funds-received-on">{{ dref_tr('Received on') }}
                             <input id="dref-funds-received-on" class="form-input dref-funds-date px-3 py-2 text-sm" type="date" name="funds_received_on" value="{{ operation.funds_received_on or '' }}" data-dref-funds-date {% if not operation.funds_received %}disabled{% endif %}>
                         </label>
-                        <button class="btn btn-primary" type="submit"><i class="fas fa-save" aria-hidden="true"></i>{{ dref_tr('Save') }}</button>
+                        <button class="btn btn-success" type="submit"><i class="fas fa-save" aria-hidden="true"></i>{{ dref_tr('Save') }}</button>
                     </form>
                     {% elif operation.funds_received_on %}
                     <p class="text-sm text-gray-700">{{ operation.funds_received_on }}</p>

@@ -515,7 +515,7 @@ handleOtherRowOption(otherItem) {
 
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
-    addBtn.className = 'px-2 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md shrink-0';
+    addBtn.className = 'btn btn-success btn-sm shrink-0';
     addBtn.textContent = _t('Add');
 
     const addCustomRow = () => {

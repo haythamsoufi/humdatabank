@@ -24,7 +24,7 @@
 
         {# Auto Translate Button #}
         <div class="mb-4 flex justify-end">
-            <button type="button" id="auto-translate-btn" class="btn btn-success" title="{{ _('Auto-translate all blank translation fields to all languages')|forceescape }}">
+            <button type="button" id="auto-translate-btn" class="btn btn-warning" title="{{ _('Auto-translate all blank translation fields to all languages')|forceescape }}">
                 <i class="fas fa-magic w-4 h-4 mr-1"></i>
                 {{ _('Auto Translate') }}
             </button>
@@ -146,7 +146,7 @@
 
         {# Compact action buttons #}
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
-            <a href="{{ cancel_url or url_for('organization.index') }}" class="inline-flex items-center px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-0 focus:ring-gray-500 transition-colors">
+            <a href="{{ cancel_url or url_for('organization.index') }}" class="btn btn-secondary">
                 {{ _('Cancel') }}
             </a>
             <button type="submit" class="btn btn-success">

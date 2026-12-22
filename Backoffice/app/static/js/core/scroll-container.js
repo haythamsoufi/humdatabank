@@ -96,6 +96,44 @@ export function getStickySectionNavInset() {
     return height > 0 ? Math.ceil(height) : 0;
 }
 
+function isVisibleToolbarHeader(header) {
+    if (!header || header.hasAttribute('hidden')) return false;
+    const style = window.getComputedStyle(header);
+    return style.display !== 'none' && style.visibility !== 'hidden';
+}
+
+/**
+ * Height of the compact pinned page header. Section jumps collapse and pin
+ * that header, so the offset is reserved even before the header collapses.
+ * @returns {number}
+ */
+export function getPinnedPageHeaderInset() {
+    const header = Array.from(document.querySelectorAll('.fb-toolbar-header.page-header--collapsible'))
+        .find((el) => isVisibleToolbarHeader(el));
+    if (!header) return 0;
+
+    if (header.classList.contains('is-collapsed')) {
+        const live = Math.ceil(header.getBoundingClientRect().height);
+        if (live > 0) return live;
+    }
+
+    const cssVar = parseFloat(
+        window.getComputedStyle(document.documentElement).getPropertyValue('--pinned-page-header-height')
+    );
+    if (Number.isFinite(cssVar) && cssVar > 0) return Math.ceil(cssVar);
+
+    const stored = parseInt(header.dataset.collapsedHeight || '0', 10);
+    if (Number.isFinite(stored) && stored > 0) return stored;
+
+    const details = header.querySelector('.page-header__details');
+    const hasDetails = !!(details && details.textContent && details.textContent.trim());
+    return hasDetails ? 96 : 56;
+}
+
+function getStickyTopInset() {
+    return getPinnedPageHeaderInset() + getStickySectionNavInset();
+}
+
 /**
  * Read the element's scroll-margin-top, falling back when it is unset.
  * Used when the window itself scrolls under the sticky top nav.
@@ -122,10 +160,10 @@ export function scrollElementToStart(element, options = {}) {
     const isMainContainer = scrollContainer !== window;
     // <main> starts below the sticky nav, so the section's scroll-margin would
     // leave the previous section on screen. Keep that margin only for window scroll.
-    // The top stepper preview is a sticky bar inside <main>, so add its height.
+    // The pinned page header and top stepper sit inside <main>, so add their height.
     const marginTop = (isMainContainer
         ? (scrollMarginTop != null ? scrollMarginTop : SECTION_START_INSET_PX)
-        : resolveScrollMarginTop(element, scrollMarginTop)) + getStickySectionNavInset();
+        : resolveScrollMarginTop(element, scrollMarginTop)) + getStickyTopInset();
     const targetRect = element.getBoundingClientRect();
 
     let targetTop;
@@ -181,9 +219,9 @@ export function scrollElementIntoViewIfNeeded(element, options = {}) {
     const isMainContainer = scrollContainer !== window;
     const targetRect = element.getBoundingClientRect();
     const computed = window.getComputedStyle(element);
-    const marginTop = scrollMarginTop != null
+    const marginTop = (scrollMarginTop != null
         ? scrollMarginTop
-        : (parseInt(computed.scrollMarginTop || '0', 10) || 80);
+        : (parseInt(computed.scrollMarginTop || '0', 10) || 80)) + getStickyTopInset();
 
     let targetTop;
     let didScroll = false;

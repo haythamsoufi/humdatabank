@@ -938,7 +938,7 @@ class PluginFieldLoader {
         p.textContent = String(message || '');
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'px-3 py-1 bg-red-600 text-white text-sm rounded hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500';
+        btn.className = 'btn btn-primary btn-sm';
         btn.dataset.action = 'plugin-field:reload';
         btn.dataset.fieldId = safeFieldId;
         btn.textContent = 'Retry';

@@ -289,16 +289,12 @@
         const isSystem = isSystemMode();
 
         if (els.sourceExcelBtn) {
-            els.sourceExcelBtn.classList.toggle('bg-blue-600', isExcel);
-            els.sourceExcelBtn.classList.toggle('text-white', isExcel);
-            els.sourceExcelBtn.classList.toggle('bg-white', !isExcel);
-            els.sourceExcelBtn.classList.toggle('text-gray-700', !isExcel);
+            els.sourceExcelBtn.classList.toggle('btn-primary', isExcel);
+            els.sourceExcelBtn.classList.toggle('btn-secondary', !isExcel);
         }
         if (els.sourceSystemBtn) {
-            els.sourceSystemBtn.classList.toggle('bg-blue-600', isSystem);
-            els.sourceSystemBtn.classList.toggle('text-white', isSystem);
-            els.sourceSystemBtn.classList.toggle('bg-white', !isSystem);
-            els.sourceSystemBtn.classList.toggle('text-gray-700', !isSystem);
+            els.sourceSystemBtn.classList.toggle('btn-primary', isSystem);
+            els.sourceSystemBtn.classList.toggle('btn-secondary', !isSystem);
         }
 
         if (els.excelWorkflow) els.excelWorkflow.classList.toggle('hidden', !isExcel);

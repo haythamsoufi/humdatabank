@@ -81,20 +81,21 @@ Usage:
                             {% set _lc_norm = (lang_code|string|lower|replace('-', '_')) %}
                             {% set _lc_base = (_lc_norm.split('_')[0] if _lc_norm else lang_code) %}
                             {% set lang_display = (language_endonym(_lc_base) or LANGUAGE_DISPLAY_NAMES.get(_lc_base) or ALL_LANGUAGES_DISPLAY_NAMES.get(_lc_base) or _lc_base.upper()) %}
-                        <label class="flex items-center p-2 bg-white rounded border hover:bg-gray-50 cursor-pointer transition-colors language-checkbox-label">
+                        <label class="flex items-center p-2 bg-white rounded border hover:bg-gray-50 cursor-pointer transition-colors language-checkbox-label translation-language">
                             <input type="checkbox" class="language-checkbox mr-3" value="{{ _lc_base }}" checked>
                             <span class="flex items-center">
                                 {% if SHOW_LANGUAGE_FLAGS %}
                                 <img src="{{ url_for('main.language_flag_svg', language=_lc_base) }}" alt="" class="inline-block w-5 h-5 mr-2 align-text-bottom" loading="lazy" decoding="async">
                                 {% endif %}
                                 <span class="font-medium">{{ lang_display }}</span>
-                                <span class="text-xs text-gray-500 ml-2" id="{{ _lc_base }}-count">0</span>
+                                <span class="text-xs text-gray-500 ml-2 translation-language__count" id="{{ _lc_base }}-count">0</span>
                             </span>
                         </label>
                         {% endfor %}
                     </div>
                 </div>
 
+                <div class="translation-modal__settings">
                 <div class="autotrans-card autotrans-service-row flex items-center justify-between bg-gray-50 rounded-lg">
                     <div class="autotrans-card-head flex items-center min-w-0">
                         <i class="fas fa-magic text-indigo-600 flex-shrink-0"></i>
@@ -118,8 +119,9 @@ Usage:
                     </div>
                     <span class="text-xs text-gray-500 autotrans-row-hint">{{ _('When enabled, all translations will be re-translated, including those that already have values') }}</span>
                 </div>
+                </div>
 
-                <div class="autotrans-card flex items-center justify-between bg-gray-50 rounded-lg">
+                <div class="autotrans-card autotrans-estimate-card flex items-center justify-between bg-gray-50 rounded-lg">
                     <div class="autotrans-card-head flex items-center">
                         <i class="fas fa-clock text-indigo-600 flex-shrink-0"></i>
                         <span class="font-medium">{{ _('Estimated time') }}</span>
@@ -183,7 +185,11 @@ Usage:
         </div>
 
         <!-- Footer Buttons -->
-        <div id="auto-translate-modal-footer" class="bg-gray-50 flex justify-end gap-2 flex-shrink-0">
+        <div id="auto-translate-modal-footer" class="modal-footer bg-gray-50 flex justify-end gap-2 flex-shrink-0">
+            <div class="translation-modal__estimate">
+                <span>{{ _('Estimated time') }}</span>
+                <strong id="estimated-time-footer">{{ _('Calculating...') }}</strong>
+            </div>
             <!-- Confirmation buttons -->
             <div id="confirmation-buttons" class="flex gap-2">
                 <button id="auto-translate-cancel-btn" class="btn btn-secondary">
@@ -209,7 +215,7 @@ Usage:
                     <i class="fas fa-stop"></i>
                     {{ _('Stop Translation') }}
                 </button>
-                <button id="auto-translate-close-btn" class="btn btn-success hidden">
+                <button id="auto-translate-close-btn" class="btn btn-secondary hidden">
                     <i class="fas fa-check"></i>
                     {{ _('Close') }}
                 </button>
@@ -230,7 +236,7 @@ Usage:
             <div class="mini-header-right">
                 <span id="mini-banner-percent">0%</span>
                 <button type="button" id="restore-auto-translate-modal-btn"
-                        class="btn-close-icon"
+                        class="btn btn-close-icon"
                         aria-label="{{ _('Restore')|forceescape }}" title="{{ _('Restore')|forceescape }}">
                     <i class="fas fa-expand-alt" style="font-size: 0.65rem;"></i>
                 </button>

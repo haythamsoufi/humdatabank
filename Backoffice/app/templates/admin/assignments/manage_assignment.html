@@ -224,7 +224,7 @@
                     {% if TRANSLATABLE_LANGUAGES %}
                     <button type="button"
                             id="custom-name-translations-btn"
-                            class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0"
+                            class="btn btn-icon btn-icon-plain btn-sm shrink-0"
                             title="{{ _('Add translations')|forceescape }}"
                             aria-label="{{ _('Add translations')|forceescape }}">
                         <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
@@ -1181,7 +1181,7 @@
 
             <div class="flex justify-end space-x-3">
                 <button type="button" class="btn btn-secondary close-modal">{{ _('Cancel') }}</button>
-                {{ edit_aes_form.submit(class="btn btn-primary") }}
+                {{ edit_aes_form.submit(class="btn btn-success") }}
             </div>
         </form>
 {% endcall %}
@@ -1246,7 +1246,7 @@
         <p class="mt-1 text-xs text-gray-500">{{ _('The note is saved against the entity\'s current assignment status.') }}</p>
         <div class="flex justify-end space-x-3 mt-4">
             <button type="button" class="btn btn-secondary close-modal">{{ _('Close') }}</button>
-            <button type="submit" class="btn btn-primary">{{ _('Add note') }}</button>
+            <button type="submit" class="btn btn-success">{{ _('Add note') }}</button>
         </div>
     </form>
     {% else %}

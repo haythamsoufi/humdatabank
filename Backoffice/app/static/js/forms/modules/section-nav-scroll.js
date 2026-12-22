@@ -1,5 +1,5 @@
 import { debugLog } from './debug.js';
-import { getScrollableContainer, getStickySectionNavInset, scrollElementToStart } from '../../core/scroll-container.js';
+import { getScrollableContainer, getPinnedPageHeaderInset, getStickySectionNavInset, scrollElementToStart } from '../../core/scroll-container.js';
 import { buildFormPageStorageKey, getStableFormStorageBaseUrl } from './form-page-state.js';
 
 const MODULE_NAME = 'section-nav-scroll';
@@ -148,7 +148,7 @@ function createSectionNavScrollSpy(links, { isPaginated = false } = {}) {
 
   function getActivationLine(container) {
     const scrollMarginTop = getScrollMarginTop();
-    const stickyInset = getStickySectionNavInset();
+    const stickyInset = getPinnedPageHeaderInset() + getStickySectionNavInset();
     const inset = stickyInset > 0 ? stickyInset + 8 : scrollMarginTop;
     if (container === window) return inset;
     return container.getBoundingClientRect().top + inset;

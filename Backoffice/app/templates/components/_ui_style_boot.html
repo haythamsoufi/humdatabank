@@ -3,14 +3,19 @@
     var root = document.getElementById({{ ui_style_root_id|tojson }});
     if (!root) return;
     var preview = root.getAttribute('data-style-preview') === '1';
-    var allowed = ['ifrc', 'go', 'erp', 'legacy'];
-    /* Shipped default stays legacy until a style is chosen for production. */
-    var style = 'legacy';
+    var allowed = ['ifrc', 'go', 'erp', 'legacy', 'new'];
+    var style = document.documentElement.getAttribute('data-ui-style-default') || 'legacy';
     if (preview) {
         try {
             var stored = window.localStorage.getItem('uiStylePreview');
             if (stored == null) stored = window.localStorage.getItem('dashboardStylePreview');
-            if (allowed.indexOf(stored) !== -1) style = stored;
+            var storedHeader = window.localStorage.getItem('fbHeaderStylePreview');
+            var storedModal = window.localStorage.getItem('modalStylePreview');
+            if (stored === 'new' || storedHeader === 'toolbar' || storedModal === 'editor') {
+                style = 'new';
+            } else if (allowed.indexOf(stored) !== -1) {
+                style = stored;
+            }
         } catch (e) { /* ignore */ }
     }
     root.setAttribute('data-ui-style', style);

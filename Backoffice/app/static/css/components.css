@@ -14,6 +14,7 @@
 
    Size modifiers:  .btn-xs  .btn-sm  [default]  .btn-lg
    Layout helpers:  .btn-block (full width)  .btn-icon (square, icon-only)
+   Icon actions:    .btn-icon-plain — unboxed icon-only (translation, inline tools). No fill at rest or hover.
    Dismiss:         .btn-close-icon — corner X on modals/panels (no border; do not use .btn-ghost here)
    States:          [disabled] / .btn-disabled   .btn-loading
 
@@ -117,7 +118,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.25rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.375rem;
   margin: 0;
   border: none !important;
   box-shadow: none !important;
@@ -133,7 +136,79 @@
 }
 .btn-close-icon:hover {
   color: #111827;
-  background-color: rgba(17, 24, 39, 0.06) !important;
+  background-color: transparent !important;
+}
+
+/*
+ * Unboxed icon-only action (translation glyphs, inline field tools, row actions).
+ * Use with .btn.btn-icon. Do not use .btn-ghost / .btn-secondary here.
+ * Hover changes colour only — no border or fill at rest or on hover.
+ */
+.btn.btn-icon-plain,
+.btn-icon-plain {
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  color: var(--btn-primary);
+}
+.btn.btn-icon-plain:hover,
+.btn-icon-plain:hover,
+.btn.btn-icon-plain:active,
+.btn-icon-plain:active {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+.btn.btn-icon-plain:hover,
+.btn-icon-plain:hover {
+  color: var(--btn-primary-hover);
+}
+.btn.btn-icon-plain:active,
+.btn-icon-plain:active {
+  color: var(--btn-primary-active, var(--btn-primary-hover));
+}
+.btn.btn-icon-plain:focus,
+.btn-icon-plain:focus {
+  outline: none;
+}
+.btn.btn-icon-plain:focus-visible,
+.btn-icon-plain:focus-visible {
+  outline: 2px solid var(--btn-primary);
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+.btn.btn-icon-plain-neutral,
+.btn-icon-plain-neutral {
+  color: #6b7280;
+}
+.btn.btn-icon-plain-neutral:hover,
+.btn-icon-plain-neutral:hover {
+  color: #111827;
+}
+.btn.btn-icon-plain-danger,
+.btn-icon-plain-danger {
+  color: var(--btn-danger);
+}
+.btn.btn-icon-plain-danger:hover,
+.btn-icon-plain-danger:hover {
+  color: var(--btn-danger-hover);
+}
+.btn.btn-icon-plain-danger:focus-visible,
+.btn-icon-plain-danger:focus-visible {
+  outline-color: var(--btn-danger);
+}
+.btn.btn-icon-plain-success,
+.btn-icon-plain-success {
+  color: var(--btn-success);
+}
+.btn.btn-icon-plain-success:hover,
+.btn-icon-plain-success:hover {
+  color: var(--btn-success-hover);
+}
+.btn.btn-icon-plain-success:focus-visible,
+.btn-icon-plain-success:focus-visible {
+  outline-color: var(--btn-success);
 }
 .btn-close-icon:focus {
   outline: none;

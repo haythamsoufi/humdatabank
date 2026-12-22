@@ -328,7 +328,7 @@
                                 <input type="checkbox" name="is_public" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
                                 <span class="ml-2 text-sm text-gray-600">{{ _('Public') }}</span>
                             </label>
-                            <button type="submit" class="btn btn-primary" id="uploadBtn" disabled>
+                            <button type="submit" class="btn btn-success" id="uploadBtn" disabled>
                                 <i class="fas fa-upload mr-2"></i> {{ _('Upload') }}
                             </button>
                         </div>
@@ -457,7 +457,7 @@
                             <p id="guidanceSelectedFile" class="hidden text-sm text-gray-600"></p>
                             <div class="flex flex-wrap items-center gap-3">
                                 <input type="text" id="guidanceDocTitle" placeholder="{{ _('Title (optional)')|forceescape }}" class="flex-1 min-w-[160px] border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
-                                <button type="submit" class="btn btn-primary" id="guidanceUploadBtn" disabled>
+                                <button type="submit" class="btn btn-success" id="guidanceUploadBtn" disabled>
                                     <i class="fas fa-upload mr-2"></i>{{ _('Upload') }}
                                 </button>
                             </div>
@@ -508,7 +508,7 @@
                     <div id="ifrcTabFooter" class="upload-import-tab-footer hidden w-full flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <p id="ifrcSelectedSummary" class="text-sm text-gray-600 m-0 min-w-0"></p>
                         <div class="flex flex-row-reverse flex-wrap items-center gap-2 sm:gap-3 shrink-0">
-                            <button type="button" class="btn btn-primary" id="ifrcImportSelectedBtn" disabled>
+                            <button type="button" class="btn btn-success" id="ifrcImportSelectedBtn" disabled>
                                 <i class="fas fa-download mr-2"></i> {{ _('Import Selected') }}
                             </button>
                             <button type="button" class="btn btn-secondary" id="ifrcTabCancelBtn">{{ _('Cancel') }}</button>
@@ -517,7 +517,7 @@
                     <div id="guidanceTabFooter" class="upload-import-tab-footer hidden w-full flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <p id="guidanceSelectedSummary" class="text-sm text-gray-600 m-0 min-w-0"></p>
                         <div class="flex flex-row-reverse flex-wrap items-center gap-2 sm:gap-3 shrink-0">
-                            <button type="button" class="btn btn-primary" id="guidanceImportSelectedBtn" disabled>
+                            <button type="button" class="btn btn-success" id="guidanceImportSelectedBtn" disabled>
                                 {{ svg_icon('bubbles', 'w-4 h-4 mr-2 align-text-bottom') }} {{ _('Import Selected') }}
                             </button>
                             <button type="button" class="btn btn-secondary" id="guidanceTabCancelBtn">{{ _('Cancel') }}</button>
@@ -580,7 +580,7 @@
                 </button>
             </div>
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end">
-                <button type="button" id="openUploadModalBtn" class="btn btn-primary btn-sm w-full sm:w-auto justify-center">
+                <button type="button" id="openUploadModalBtn" class="btn btn-success btn-sm w-full sm:w-auto justify-center">
                     <i class="fas fa-plus"></i>
                     <span>{{ _('Upload/Import') }}</span>
                 </button>

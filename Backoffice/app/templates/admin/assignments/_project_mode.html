@@ -116,7 +116,7 @@
             {% if can_edit %}
             <form method="post" action="{{ url_for('project_assignments.project_delete', project_id=project.id) }}" class="mt-8" data-confirm="{{ _('Delete this project and its reports? Submitted data blocks deletion.')|forceescape }}" data-confirm-danger="true">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="text-sm font-semibold text-red-700 hover:underline">{{ _('Delete project') }}</button>
+                <button type="submit" class="btn btn-danger btn-sm">{{ _('Delete project') }}</button>
             </form>
             {% endif %}
         </div>

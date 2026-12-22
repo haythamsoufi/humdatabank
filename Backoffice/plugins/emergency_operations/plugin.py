@@ -3,7 +3,7 @@ from typing import List, Dict, Any, Optional
 from flask import current_app
 from plugins.metadata import FirstPartyPluginMetadata
 
-VERSION = "1.0.0"  # keep equal to plugin.json
+VERSION = "1.0.1"  # keep equal to plugin.json
 
 
 def _relevance_measures() -> List[Dict[str, Any]]:

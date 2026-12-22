@@ -1,7 +1,8 @@
 /**
- * Dev tools pane (dashboard + entry form).
- * Style preview and, on the entry form, section-nav preview are tools.
- * Requires .ui-style-root and optional #dev-tools (DEBUG + loopback).
+ * Applies the shipped UI theme, and on local DEBUG the Dev tools switcher.
+ * Theme preview switches IFRC / GO / ERP / Legacy / New. The New theme
+ * turns on the toolbar page header and the editor modal style together.
+ * Entry-form section-nav preview stays page-specific.
  * The pane starts collapsed. Drag the header to move it; position,
  * open/closed state, and the active tool are saved in this browser.
  * Dropping it on the hide target dismisses it until the next page load.
@@ -13,12 +14,18 @@
     var LEGACY_STORAGE_KEY = 'dashboardStylePreview';
     var PANE_KEY = 'devToolsPane';
     var LEGACY_PANE_KEY = 'uiStylePreviewPane';
-    var ALLOWED = ['ifrc', 'go', 'erp', 'legacy'];
-    /* Production/staging always use legacy until a shipped style is chosen. */
-    var DEFAULT_STYLE = 'legacy';
+    var ALLOWED = ['ifrc', 'go', 'erp', 'legacy', 'new'];
+    var DEFAULT_STYLE = (function () {
+        var shipped = document.documentElement.getAttribute('data-ui-style-default');
+        return ALLOWED.indexOf(shipped) !== -1 ? shipped : 'legacy';
+    })();
     var NAV_STORAGE_KEY = 'sectionNavPreview';
     var NAV_ALLOWED = ['side', 'stepper'];
     var DEFAULT_NAV = 'side';
+    var FB_HEADER_STORAGE_KEY = 'fbHeaderStylePreview';
+    var MODAL_STORAGE_KEY = 'modalStylePreview';
+    var FB_HEADER_ALLOWED = ['current', 'toolbar'];
+    var FB_HEADER_DEFAULT = 'current';
     var DRAG_THRESHOLD = 4;
     var VIEWPORT_PAD = 8;
 
@@ -26,11 +33,27 @@
         return ALLOWED.indexOf(value) !== -1 ? value : DEFAULT_STYLE;
     }
 
+    function headerStyleForTheme(theme) {
+        return theme === 'new' ? 'toolbar' : 'current';
+    }
+
+    function modalStyleForTheme(theme) {
+        return theme === 'new' ? 'editor' : 'current';
+    }
+
     function readStoredStyle() {
         try {
             var stored = window.localStorage.getItem(STORAGE_KEY);
             if (stored == null) {
                 stored = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+            }
+            if (stored === 'new') {
+                return 'new';
+            }
+            var storedHeader = window.localStorage.getItem(FB_HEADER_STORAGE_KEY);
+            var storedModal = window.localStorage.getItem(MODAL_STORAGE_KEY);
+            if (storedHeader === 'toolbar' || storedModal === 'editor') {
+                return 'new';
             }
             return normalizeStyle(stored);
         } catch (err) {
@@ -41,6 +64,8 @@
     function writeStoredStyle(style) {
         try {
             window.localStorage.setItem(STORAGE_KEY, style);
+            window.localStorage.setItem(FB_HEADER_STORAGE_KEY, headerStyleForTheme(style));
+            window.localStorage.setItem(MODAL_STORAGE_KEY, modalStyleForTheme(style));
         } catch (err) {
             /* ignore quota / private mode */
         }
@@ -64,29 +89,202 @@
         });
     }
 
-    function init() {
+    function normalizeFbHeaderStyle(value) {
+        return FB_HEADER_ALLOWED.indexOf(value) !== -1 ? value : FB_HEADER_DEFAULT;
+    }
+
+    function moveChildren(from, to) {
+        if (!from || !to) {
+            return;
+        }
+        while (from.firstChild) {
+            to.appendChild(from.firstChild);
+        }
+    }
+
+    function stripWhitespaceNodes(el) {
+        if (!el) {
+            return;
+        }
+        Array.prototype.slice.call(el.childNodes).forEach(function (node) {
+            if (node.nodeType === 3 && !String(node.textContent || '').trim()) {
+                el.removeChild(node);
+            }
+        });
+    }
+
+    function rememberHome(el) {
+        if (el && !el._fbHeaderHome) {
+            el._fbHeaderHome = el.parentNode;
+            el._fbHeaderNext = el.nextSibling;
+        }
+    }
+
+    function restoreHome(el) {
+        if (!el || !el._fbHeaderHome) {
+            return;
+        }
+        if (el._fbHeaderNext && el._fbHeaderNext.parentNode === el._fbHeaderHome) {
+            el._fbHeaderHome.insertBefore(el, el._fbHeaderNext);
+        } else {
+            el._fbHeaderHome.appendChild(el);
+        }
+    }
+
+    function syncHeaderDetails(root, toolbarMode) {
+        var toolbarHeader = root.querySelector('.fb-toolbar-header');
+        var slot = toolbarHeader ? toolbarHeader.querySelector('[data-fb-header-details-slot]') : null;
+        var nodes = root.querySelectorAll('[data-fb-header-subtitle], [data-fb-header-meta]');
+        nodes.forEach(function (el) {
+            rememberHome(el);
+            if (toolbarMode && slot) {
+                slot.appendChild(el);
+            } else {
+                restoreHome(el);
+            }
+        });
+    }
+
+    function syncHeaderHeadingControls(root, toolbarMode) {
+        var toolbarHeader = root.querySelector('.fb-toolbar-header');
+        var slot = toolbarHeader ? toolbarHeader.querySelector('[data-fb-header-heading-slot]') : null;
+        var nodes = root.querySelectorAll('[data-fb-header-heading]');
+        nodes.forEach(function (el) {
+            rememberHome(el);
+            if (toolbarMode && slot) {
+                slot.appendChild(el);
+            } else {
+                restoreHome(el);
+            }
+        });
+    }
+
+    function syncFbHeaderDividers(toolbar, enabled) {
+        if (!toolbar) {
+            return;
+        }
+        var mixed = false;
+        Array.prototype.forEach.call(toolbar.children, function (el) {
+            if (!el.matches('a, button, form')) {
+                mixed = true;
+            }
+        });
+        toolbar.classList.toggle('has-mixed-controls', mixed);
+        var actions = toolbar.querySelectorAll('a, button');
+        actions.forEach(function (el, index) {
+            el.classList.toggle('action-divider', enabled && index > 0);
+        });
+        toolbar.style.setProperty('--fb-header-action-count', String(Math.max(actions.length, 1)));
+    }
+
+    function syncFbTranslateIcon(toolbarMode) {
+        var btn = document.getElementById('auto-translate-all-btn');
+        if (!btn) {
+            return;
+        }
+        var icon = btn.querySelector('i');
+        if (!icon) {
+            return;
+        }
+        if (toolbarMode) {
+            if (!icon.getAttribute('data-fb-icon-home')) {
+                icon.setAttribute('data-fb-icon-home', icon.className);
+            }
+            icon.className = 'fas fa-language';
+        } else if (icon.getAttribute('data-fb-icon-home')) {
+            icon.className = icon.getAttribute('data-fb-icon-home');
+        }
+    }
+
+    function applyFbHeaderStyle(root, style) {
+        var next = normalizeFbHeaderStyle(style);
+        var currentHeader = root.querySelector('.executive-page-header');
+        var toolbarHeader = root.querySelector('.fb-toolbar-header');
+        var currentActions = currentHeader ? currentHeader.querySelector('.action-controls') : null;
+        var toolbar = toolbarHeader ? toolbarHeader.querySelector('[data-fb-header-actions-slot]') : null;
+        var versionBtn = document.getElementById('versions-modal-btn');
+        var versionSlot = toolbarHeader ? toolbarHeader.querySelector('[data-fb-header-version-slot]') : null;
+        var titleHome = currentHeader ? currentHeader.querySelector('.main-title') : null;
+
+        root.setAttribute('data-fb-header-style', next);
+        document.documentElement.setAttribute('data-fb-header-style', next);
+
+        if (next === 'toolbar') {
+            if (toolbarHeader) {
+                toolbarHeader.removeAttribute('hidden');
+            }
+            syncHeaderHeadingControls(root, true);
+            moveChildren(currentActions, toolbar);
+            stripWhitespaceNodes(toolbar);
+            stripWhitespaceNodes(currentActions);
+            syncHeaderDetails(root, true);
+            if (versionBtn && versionSlot && versionBtn.parentNode !== versionSlot) {
+                versionSlot.appendChild(versionBtn);
+            }
+            syncFbHeaderDividers(toolbar, true);
+            syncFbTranslateIcon(true);
+        } else {
+            syncHeaderDetails(root, false);
+            syncHeaderHeadingControls(root, false);
+            moveChildren(toolbar, currentActions);
+            stripWhitespaceNodes(currentActions);
+            if (versionBtn && titleHome && versionBtn.parentNode !== titleHome) {
+                titleHome.appendChild(versionBtn);
+            }
+            syncFbHeaderDividers(toolbar, false);
+            syncFbTranslateIcon(false);
+            if (toolbarHeader) {
+                toolbarHeader.setAttribute('hidden', '');
+            }
+        }
+        return next;
+    }
+
+    function headerRoots() {
+        return Array.prototype.slice.call(document.querySelectorAll('[data-fb-header-style-root]'));
+    }
+
+    function applyFbHeaderStyleToAll(style) {
+        var next = normalizeFbHeaderStyle(style);
+        if (!headerRoots().length) {
+            document.documentElement.setAttribute('data-fb-header-style', next);
+            return next;
+        }
+        headerRoots().forEach(function (root) {
+            applyFbHeaderStyle(root, next);
+        });
+        return next;
+    }
+
+    function applyTheme(style, previewEnabled) {
+        var next = previewEnabled ? normalizeStyle(style) : DEFAULT_STYLE;
         var root = document.querySelector('.ui-style-root');
-        if (!root) {
-            return;
+        if (root) {
+            applyStyle(root, next, previewEnabled && root.getAttribute('data-style-preview') === '1');
+        }
+        applyFbHeaderStyleToAll(headerStyleForTheme(next));
+        document.documentElement.setAttribute('data-modal-style', modalStyleForTheme(next));
+        document.dispatchEvent(new CustomEvent('uiStylePreview:theme', { detail: { style: next } }));
+        return next;
+    }
+
+    function initUiStylePreview(switcher) {
+        var root = document.querySelector('.ui-style-root');
+        var previewEnabled = true;
+        if (root && root.getAttribute('data-style-preview') !== '1') {
+            previewEnabled = false;
         }
 
-        var previewEnabled = root.getAttribute('data-style-preview') === '1';
-        var active = applyStyle(
-            root,
-            previewEnabled ? readStoredStyle() : DEFAULT_STYLE,
-            previewEnabled
-        );
-
-        if (!previewEnabled) {
-            return;
+        var active = applyTheme(previewEnabled ? readStoredStyle() : DEFAULT_STYLE, previewEnabled);
+        if (previewEnabled) {
+            writeStoredStyle(active);
         }
-
-        var switcher = document.getElementById('dev-tools');
         syncButtons(switcher, active);
+        if (root) {
+            initSectionNavPreview(root, switcher);
+        }
 
-        initSectionNavPreview(root, switcher);
-
-        if (!switcher) {
+        if (!previewEnabled || !switcher) {
             return;
         }
 
@@ -97,11 +295,22 @@
             }
             var next = normalizeStyle(btn.getAttribute('data-ui-style-option'));
             writeStoredStyle(next);
-            active = applyStyle(root, next, true);
+            active = applyTheme(next, true);
             syncButtons(switcher, active);
         });
+    }
 
-        initPane(switcher);
+    function init() {
+        if (window.__uiStylePreviewInit) {
+            return;
+        }
+        window.__uiStylePreviewInit = true;
+
+        var switcher = document.getElementById('dev-tools');
+        initUiStylePreview(switcher);
+        if (switcher) {
+            initPane(switcher);
+        }
     }
 
     function normalizeNav(value) {

@@ -71,7 +71,7 @@
         </div>
         <div id="fdrs-docs-footer-running" class="shrink-0 hidden">
           <button type="button" id="fdrs-docs-stop-btn"
-                  class="inline-flex items-center px-4 py-2 border border-red-300 text-sm font-medium rounded-md text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500">
+                  class="btn btn-ghost-danger">
             <i class="fas fa-stop mr-2"></i>
             <span id="fdrs-docs-stop-btn-text">{{ _('Stop scan') }}</span>
           </button>
@@ -83,7 +83,7 @@
         <p id="fdrs-docs-result-text" class="text-sm"></p>
         <div id="fdrs-docs-footer-done" class="shrink-0 hidden">
           <button type="button" id="fdrs-docs-run-again-btn"
-                  class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  class="btn btn-secondary">
             {{ _('Run again') }}
           </button>
         </div>
@@ -127,7 +127,7 @@
         </div>
         <div id="fdrs-docs-footer-settings" class="ml-auto flex flex-wrap items-center gap-2">
           <button type="button" id="fdrs-docs-retry-btn"
-                  class="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed{% if not docs_latest %} hidden{% endif %}"
+                  class="btn btn-secondary disabled:opacity-50 disabled:cursor-not-allowed{% if not docs_latest %} hidden{% endif %}"
                   {% if not (docs_stats.failed_count or 0) %}disabled{% endif %}
                   title="{{ _('Re-probe public 403s, 404s, and other URL errors from the last scan. Expected private 403s are skipped.') }}">
             <i class="fas fa-sync-alt mr-2" aria-hidden="true"></i>

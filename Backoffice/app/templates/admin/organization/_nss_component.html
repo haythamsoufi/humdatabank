@@ -21,7 +21,7 @@
                     <div class="flex gap-2 items-center flex-wrap">
                         <div id="nss-column-visibility-button-placeholder"></div>
                         {% if can_manage_org %}
-                            <button type="button" id="nss-excel-btn" class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                            <button type="button" id="nss-excel-btn" class="btn btn-secondary">
                                 <i class="fas fa-file-excel mr-2"></i>
                                 {{ _('Excel') }}
                             </button>
@@ -59,7 +59,7 @@
                 <div class="space-y-4">
                     <div>
                         <p class="text-sm font-medium text-gray-700 mb-2">{{ _('Export') }}</p>
-                        <a href="{{ url_for('organization.export_national_societies') }}" class="inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+                        <a href="{{ url_for('organization.export_national_societies') }}" class="btn btn-success">
                             <i class="fas fa-download mr-2"></i>
                             {{ _('Download as Excel') }}
                         </a>
@@ -77,7 +77,7 @@
                                 <input type="checkbox" id="nss-overwrite-existing" name="overwrite_existing" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded">
                                 <label for="nss-overwrite-existing" class="ml-2 block text-sm text-gray-700">{{ _('Overwrite existing (match by ID)') }}</label>
                             </div>
-                            <button type="submit" class="btn btn-primary">
+                            <button type="submit" class="btn btn-success">
                                 <i class="fas fa-upload mr-2"></i>
                                 {{ _('Import') }}
                             </button>
@@ -86,7 +86,7 @@
                 </div>
             </div>
             <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-                <button type="button" class="nss-excel-modal-close inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+                <button type="button" class="nss-excel-modal-close btn btn-secondary">
                     {{ _('Close') }}
                 </button>
             </div>
@@ -139,7 +139,7 @@
         <button type="button" id="cancel-add-category-btn" class="btn btn-secondary close-modal">
             {{ _('Close') }}
         </button>
-        <button type="submit" id="submit-add-category-btn" class="btn btn-primary">
+        <button type="submit" id="submit-add-category-btn" class="btn btn-success">
             <i class="fas fa-plus mr-2"></i>{{ _('Add') }}
         </button>
     </div>
@@ -221,7 +221,7 @@
         <button type="button" id="cancel-edit-ns-btn" class="btn btn-secondary close-modal">
             {{ _('Cancel') }}
         </button>
-        <button type="submit" id="edit-ns-submit-btn" class="btn btn-primary">
+        <button type="submit" id="edit-ns-submit-btn" class="btn btn-success">
             {{ _('Save Changes') }}
         </button>
     </div>

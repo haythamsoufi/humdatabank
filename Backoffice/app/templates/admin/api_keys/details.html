@@ -62,14 +62,12 @@
             <strong>{{ _('Current prefix:') }}</strong> <code class="font-mono">{{ api_key.key_prefix }}...</code>
         </div>
         <div class="flex gap-3 justify-end">
-            <button type="button" id="rotateCancel"
-                    class="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+            <button type="button" id="rotateCancel" class="btn btn-secondary">
                 {{ _('Cancel') }}
             </button>
             <form method="POST" action="{{ url_for('api_key_management.rotate_api_key', key_id=api_key.id) }}" class="inline">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit"
-                        class="px-4 py-2 rounded-md text-sm font-medium text-white bg-amber-500 hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-400">
+                <button type="submit" class="btn btn-warning">
                     <i class="fas fa-sync-alt mr-1.5"></i>{{ _('Yes, rotate key') }}
                 </button>
             </form>
@@ -309,7 +307,7 @@
             <div class="space-y-2">
                 {% if not api_key.is_revoked %}
                 <a href="{{ url_for('api_key_management.edit_api_key', key_id=api_key.id) }}"
-                   class="flex items-center gap-2 w-full px-3 py-2 rounded-md border border-blue-200 text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors">
+                   class="btn btn-ghost w-full justify-start">
                     <i class="fas fa-edit w-4 text-center"></i>{{ _('Edit metadata') }}
                 </a>
                 <button type="button" id="rotateKeyBtnSidebar"

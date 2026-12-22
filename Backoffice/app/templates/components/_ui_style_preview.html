@@ -39,11 +39,15 @@
              role="tabpanel"
              data-dev-tool-panel="style"
              aria-labelledby="dev-tools-tab-style">
-            <div id="ui-style-preview" class="dev-tools__options" role="group" aria-label="{{ _('UI styles')|forceescape }}">
-                <button type="button" class="dev-tools__btn" data-ui-style-option="ifrc" aria-pressed="false">IFRC</button>
-                <button type="button" class="dev-tools__btn" data-ui-style-option="go" aria-pressed="false">GO</button>
-                <button type="button" class="dev-tools__btn" data-ui-style-option="erp" aria-pressed="false">ERP</button>
-                <button type="button" class="dev-tools__btn" data-ui-style-option="legacy" aria-pressed="false">Legacy</button>
+            <div class="dev-tools__group">
+                <div class="dev-tools__group-label" id="ui-style-preview-label">{{ _('Theme') }}</div>
+                <div id="ui-style-preview" class="dev-tools__options" role="group" aria-labelledby="ui-style-preview-label">
+                    <button type="button" class="dev-tools__btn" data-ui-style-option="ifrc" aria-pressed="false">IFRC</button>
+                    <button type="button" class="dev-tools__btn" data-ui-style-option="go" aria-pressed="false">GO</button>
+                    <button type="button" class="dev-tools__btn" data-ui-style-option="erp" aria-pressed="false">ERP</button>
+                    <button type="button" class="dev-tools__btn" data-ui-style-option="legacy" aria-pressed="false">Legacy</button>
+                    <button type="button" class="dev-tools__btn" data-ui-style-option="new" aria-pressed="false">{{ _('New') }}</button>
+                </div>
             </div>
             <p class="dev-tools__hint">{{ _('Dev only · saved in this browser') }}</p>
         </div>
@@ -54,9 +58,12 @@
              data-dev-tool-panel="section-nav"
              aria-labelledby="dev-tools-tab-section-nav"
              hidden>
-            <div id="section-nav-preview" class="dev-tools__options" role="group" aria-label="{{ _('Section navigation')|forceescape }}">
-                <button type="button" class="dev-tools__btn" data-section-nav-option="side" aria-pressed="false">{{ _('Side') }}</button>
-                <button type="button" class="dev-tools__btn" data-section-nav-option="stepper" aria-pressed="false">{{ _('Top stepper') }}</button>
+            <div class="dev-tools__group">
+                <div class="dev-tools__group-label" id="section-nav-preview-label">{{ _('Section navigation') }}</div>
+                <div id="section-nav-preview" class="dev-tools__options" role="group" aria-labelledby="section-nav-preview-label">
+                    <button type="button" class="dev-tools__btn" data-section-nav-option="side" aria-pressed="false">{{ _('Side') }}</button>
+                    <button type="button" class="dev-tools__btn" data-section-nav-option="stepper" aria-pressed="false">{{ _('Top stepper') }}</button>
+                </div>
             </div>
             <p class="dev-tools__hint">{{ _('Dev only · saved in this browser') }}</p>
         </div>

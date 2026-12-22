@@ -1,5 +1,4 @@
 {% extends "core/layout.html" %}
-{% from "components/_page_header.html" import page_header %}
 
 {% block title %}{{ title if title is defined else _('Documentation') }}{% endblock %}
 
@@ -7,17 +6,6 @@
 {% set current_lang = (session.get('language', 'en')|string|lower).split('-')[0] %}
 {% set is_rtl = current_lang in ['ar', 'fa', 'he', 'ur'] %}
 <link rel="stylesheet" href="{{ static_url('css/pages/documentation.css') }}">
-
-{% set _header_title = header_title if header_title is defined else _('Documentation') %}
-{% set _breadcrumbs = breadcrumbs if breadcrumbs is defined else [
-    {'name': _('Admin'), 'url': url_for('admin.admin_dashboard')},
-    {'name': _('Documentation')}
-] %}
-{{ page_header(
-    title=_header_title,
-    icon='fas fa-book',
-    breadcrumbs=_breadcrumbs
-) }}
 
 <div class="docs-container{% if is_rtl %} docs-rtl{% endif %}"{% if is_rtl %} dir="rtl"{% endif %}>
     <!-- Left Sidebar Navigation -->

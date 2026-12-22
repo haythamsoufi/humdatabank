@@ -169,13 +169,13 @@
                         <form method="post" action="{{ url_for('emergency_operations_monitoring.draft_include_narrative_route', operation_id=operation.id, draft_id=draft.id) }}">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <input type="hidden" name="narrative" value="manual">
-                            <button class="bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg px-4 py-2 text-sm" type="submit">{{ dref_tr('Write the narrative myself') }}</button>
+                            <button class="btn btn-primary" type="submit">{{ dref_tr('Write the narrative myself') }}</button>
                         </form>
                         {% if ai_ready %}
                         <form method="post" action="{{ url_for('emergency_operations_monitoring.draft_include_narrative_route', operation_id=operation.id, draft_id=draft.id) }}" data-dref-draft-form>
                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <input type="hidden" name="narrative" value="ai">
-                            <button class="bg-white hover:bg-gray-50 text-gray-700 font-medium rounded-lg px-4 py-2 text-sm border border-gray-300" type="submit">{{ dref_tr('AI-generated narrative') }}</button>
+                            <button class="btn btn-secondary" type="submit">{{ dref_tr('AI-generated narrative') }}</button>
                         </form>
                         {% endif %}
                     </div>
@@ -205,11 +205,11 @@
                     </div>
                     {% if can_edit %}
                     <div class="flex flex-wrap gap-2">
-                        <a class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50" data-dref-export
+                        <a class="btn btn-secondary btn-sm" data-dref-export
                            href="{{ url_for('emergency_operations_monitoring.draft_docx_route', operation_id=operation.id, draft_id=draft.id) }}">
                             <i class="fas fa-file-word" aria-hidden="true"></i>{{ dref_tr('Edit in Word') }}
                         </a>
-                        <button type="button" class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50" data-act="import-open">
+                        <button type="button" class="btn btn-secondary btn-sm" data-act="import-open">
                             <i class="fas fa-file-import" aria-hidden="true"></i>{{ dref_tr('Import from Word') }}
                         </button>
                     </div>

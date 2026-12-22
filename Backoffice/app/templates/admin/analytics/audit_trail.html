@@ -242,7 +242,7 @@
         <div id="auditOverviewContent" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
                 <span id="auditOverviewMeta"></span>
-                <button type="button" id="auditOverviewRefresh" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 border border-gray-300">
+                <button type="button" id="auditOverviewRefresh" class="btn btn-secondary btn-sm">
                     <i class="fas fa-sync-alt"></i>{{ _('Refresh') }}
                 </button>
             </div>
@@ -309,9 +309,9 @@
                 <div class="px-4 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
                     <h4 class="text-sm font-semibold text-gray-900">{{ _('Top categories and users') }}</h4>
                     <div class="inline-flex border border-gray-300" role="group" aria-label="{{ _('Period')|forceescape }}">
-                        <button type="button" data-audit-period="today" class="audit-period-btn px-3 py-1 text-xs font-medium bg-white text-gray-600">{{ _('Today') }}</button>
-                        <button type="button" data-audit-period="week" class="audit-period-btn px-3 py-1 text-xs font-medium bg-white text-gray-600 border-l border-gray-300">{{ _('This week') }}</button>
-                        <button type="button" data-audit-period="window" class="audit-period-btn px-3 py-1 text-xs font-medium bg-white text-gray-600 border-l border-gray-300">{{ _('30 days') }}</button>
+                        <button type="button" data-audit-period="today" class="audit-period-btn btn btn-secondary btn-sm">{{ _('Today') }}</button>
+                        <button type="button" data-audit-period="week" class="audit-period-btn btn btn-primary btn-sm">{{ _('This week') }}</button>
+                        <button type="button" data-audit-period="window" class="audit-period-btn btn btn-secondary btn-sm">{{ _('30 days') }}</button>
                     </div>
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-4">

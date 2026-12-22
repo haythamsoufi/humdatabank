@@ -295,9 +295,9 @@
 {% set pending_suggestions_count = pending_suggestions_count | default(0) %}
 {% set has_pending_suggestions = pending_suggestions_count > 0 %}
 {% set indicator_suggestions_classes = (
-    'inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500'
+    'professional-action-btn professional-action-btn-orange'
     if has_pending_suggestions else
-    'inline-flex items-center px-4 py-2 border border-gray-300 shadow-sm text-sm font-medium text-gray-500 bg-gray-100 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-300'
+    'professional-action-btn professional-action-btn-disabled'
 ) %}
 
 {% set header_actions = namespace(items=[]) %}
@@ -498,7 +498,7 @@
 <!-- Styled Confirm/Alert Modal (consistent with entry form modals) -->
 <div id="styled-message-modal" class="fixed inset-0 bg-gray-800 bg-opacity-75 overflow-y-auto h-full w-full hidden z-50 flex items-center justify-center px-4" role="dialog" aria-modal="true" aria-label="{{ _('Message')|forceescape }}" tabindex="-1">
     <div class="relative mx-auto w-full max-w-lg bg-white rounded-lg shadow-xl">
-        <button type="button" id="styled-message-close" class="absolute top-3 right-3 btn-close-icon text-gray-400 hover:text-gray-600" aria-label="{{ _('Close modal')|forceescape }}">
+        <button type="button" id="styled-message-close" class="absolute top-3 right-3 btn btn-close-icon" aria-label="{{ _('Close modal')|forceescape }}">
             <i class="fas fa-times w-6 h-6"></i>
         </button>
         <div class="px-6 pt-6 pb-4">

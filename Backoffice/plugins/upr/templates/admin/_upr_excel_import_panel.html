@@ -130,17 +130,15 @@
     </div>
 
     <div class="mt-6 pt-4 border-t border-gray-200 flex justify-between">
-      <button type="button" id="upr-excel-wizard-back"
-              class="px-4 py-2 border border-gray-300 rounded-md text-sm text-gray-700 hidden">
+      <button type="button" id="upr-excel-wizard-back" class="btn btn-secondary hidden">
         {{ _('Back') }}
       </button>
       <div class="ml-auto flex flex-wrap justify-end gap-2">
         <button type="button" id="upr-excel-wizard-preview" class="btn btn-secondary hidden">{{ _('Preview import') }}</button>
         <button type="button" id="upr-excel-wizard-next" class="btn btn-primary" disabled>{{ _('Next') }}</button>
-        <button type="button" id="upr-excel-wizard-run" class="btn btn-purple hidden">{{ _('Run import') }}</button>
+        <button type="button" id="upr-excel-wizard-run" class="btn btn-success hidden">{{ _('Run import') }}</button>
         <div id="upr-excel-wizard-done-actions" class="hidden flex gap-2">
-          <a href="{{ url_for('admin.admin_dashboard') }}"
-             class="inline-flex items-center px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50">
+          <a href="{{ url_for('admin.admin_dashboard') }}" class="btn btn-secondary">
             <i class="fas fa-home mr-2" aria-hidden="true"></i>{{ _('Admin Dashboard') }}
           </a>
           <button type="button" id="upr-excel-wizard-restart"

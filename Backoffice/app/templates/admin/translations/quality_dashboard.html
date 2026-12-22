@@ -212,7 +212,7 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
-                <button type="button" id="glossary-add-open" class="btn btn-primary btn-sm">
+                <button type="button" id="glossary-add-open" class="btn btn-success btn-sm">
                     <i class="fas fa-plus mr-1" aria-hidden="true"></i>{{ _('Add term') }}
                 </button>
                 <form action="{{ url_for('utilities.seed_translation_glossary') }}" method="POST">
@@ -337,7 +337,7 @@
     <p id="glossary-add-error" class="hidden text-sm text-red-600" role="alert"></p>
     <div class="flex justify-end gap-2 pt-2">
         <button type="button" class="btn btn-secondary close-modal">{{ _('Cancel') }}</button>
-        <button type="submit" class="btn btn-primary">{{ _('Add term') }}</button>
+        <button type="submit" class="btn btn-success">{{ _('Add term') }}</button>
     </div>
 </form>
 {% endcall %}

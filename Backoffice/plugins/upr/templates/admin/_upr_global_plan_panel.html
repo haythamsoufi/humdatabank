@@ -40,7 +40,7 @@
             </label>
         </div>
         <p class="mt-2 text-xs text-gray-500">{{ _('By default, IFRC emergency funding on Global Plan charts comes from country Unified Plan EA lines. Tick the box only when you want the manual rolling-over figure to replace those country EA totals for the IFRC Secretariat.') }}</p>
-        <button type="button" id="gp-apply-year" class="mt-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg">{{ _('Apply year totals') }}</button>
+        <button type="button" id="gp-apply-year" class="btn btn-primary mt-3">{{ _('Apply year totals') }}</button>
         <p id="gp-years-summary" class="mt-3 text-sm text-gray-600"></p>
     </section>
 
@@ -54,7 +54,7 @@
     <section class="border border-gray-200 rounded-lg p-4 bg-white">
         <div class="flex items-center justify-between mb-3">
             <h3 class="text-base font-semibold text-gray-800">{{ _('Emergency appeals') }}</h3>
-            <button type="button" id="gp-add-appeal" class="text-sm text-indigo-700 hover:underline">{{ _('Add row') }}</button>
+            <button type="button" id="gp-add-appeal" class="btn btn-success btn-sm">{{ _('Add row') }}</button>
         </div>
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm" id="gp-appeals-table">
@@ -78,7 +78,7 @@
     <section class="border border-gray-200 rounded-lg p-4 bg-white">
         <div class="flex items-center justify-between mb-3">
             <h3 class="text-base font-semibold text-gray-800">{{ _('Division rows') }}</h3>
-            <button type="button" id="gp-add-division" class="text-sm text-indigo-700 hover:underline">{{ _('Add row') }}</button>
+            <button type="button" id="gp-add-division" class="btn btn-success btn-sm">{{ _('Add row') }}</button>
         </div>
         <div class="overflow-x-auto">
             <table class="min-w-full text-sm" id="gp-divisions-table">
@@ -98,7 +98,7 @@
     </section>
 
     <div class="flex items-center gap-3">
-        <button type="button" id="gp-save" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-5 py-2 rounded-lg text-sm">{{ _('Save Global Plan overlay') }}</button>
+        <button type="button" id="gp-save" class="btn btn-success">{{ _('Save Global Plan overlay') }}</button>
         <span id="gp-save-status" class="text-sm text-gray-600" aria-live="polite"></span>
     </div>
 </div>

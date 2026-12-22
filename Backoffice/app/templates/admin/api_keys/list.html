@@ -94,7 +94,7 @@
         </div>
         {% if search_query or status_filter != 'all' %}
         <div>
-            <a href="{{ url_for('api_key_management.list_api_keys') }}" class="px-4 py-2 bg-gray-300 hover:bg-gray-400 text-gray-700 rounded-md">
+            <a href="{{ url_for('api_key_management.list_api_keys') }}" class="btn btn-secondary">
                 <i class="fas fa-times mr-2"></i>{{ _('Clear') }}
             </a>
         </div>
@@ -196,7 +196,7 @@
         <p class="text-sm text-gray-500 mt-2">{{ _('Create your first API key to get started') }}</p>
         {% if can_manage_api %}
         <a href="{{ url_for('api_key_management.create_api_key') }}"
-           class="btn btn-primary">
+           class="btn btn-success">
             <i class="fas fa-plus mr-2"></i>{{ _('Create API Key') }}
         </a>
         {% endif %}

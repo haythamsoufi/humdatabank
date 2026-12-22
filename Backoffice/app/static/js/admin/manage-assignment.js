@@ -1513,13 +1513,13 @@
                     // Show success feedback
                     const originalText = copyPublicUrlBtn.innerHTML;
                     copyPublicUrlBtn.innerHTML = '<i class="fas fa-check mr-1"></i> Copied!';
-                    copyPublicUrlBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
-                    copyPublicUrlBtn.classList.add('bg-green-600');
+                    copyPublicUrlBtn.classList.remove('btn-primary');
+                    copyPublicUrlBtn.classList.add('btn-success');
 
                     setTimeout(function() {
                         copyPublicUrlBtn.innerHTML = originalText;
-                        copyPublicUrlBtn.classList.remove('bg-green-600');
-                        copyPublicUrlBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                        copyPublicUrlBtn.classList.remove('btn-success');
+                        copyPublicUrlBtn.classList.add('btn-primary');
                     }, 2000);
                 }).catch(function(err) {
                     if (window.showAlert) window.showAlert(window.t('Failed to copy URL. Please try again.'), 'error');

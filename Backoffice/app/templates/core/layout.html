@@ -5,7 +5,7 @@
 {# Public form pages pass public_form_theme (see app/services/public/form_themes.py); None for every other page. #}
 {% set _public_form_theme = public_form_theme|default(none) %}
 <!DOCTYPE html>
-<html lang="{{ _ui_language }}" dir="{{ 'rtl' if (_ui_language or '')[:2] == 'ar' else 'ltr' }}"{% if mobile_app_embedded|default(false) %} data-mobile-app="true" class="mobile-app mobile-app-embedded"{% endif %}>
+<html lang="{{ _ui_language }}" dir="{{ 'rtl' if (_ui_language or '')[:2] == 'ar' else 'ltr' }}" data-ui-style-default="{{ shipped_ui_style|default('legacy') }}"{% if mobile_app_embedded|default(false) %} data-mobile-app="true" class="mobile-app mobile-app-embedded"{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -27,6 +27,32 @@
     <link rel="stylesheet" href="{{ static_url('css/theme.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/output.css') }}">
     <link rel="stylesheet" href="{{ static_url('css/executive-header.css') }}">
+    {% if show_new_ui_style|default(false) %}
+    <link rel="stylesheet" href="{{ static_url('css/dashboard-styles.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/page-header-toolbar.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/modal-editor-style.css') }}">
+    <script nonce="{{ csp_nonce() }}">
+    (function () {
+        var theme = document.documentElement.getAttribute('data-ui-style-default') || 'legacy';
+        {% if show_ui_style_preview|default(false) %}
+        try {
+            var storedTheme = window.localStorage.getItem('uiStylePreview');
+            if (storedTheme == null) storedTheme = window.localStorage.getItem('dashboardStylePreview');
+            var storedHeader = window.localStorage.getItem('fbHeaderStylePreview');
+            var storedModal = window.localStorage.getItem('modalStylePreview');
+            if (storedTheme === 'new' || storedHeader === 'toolbar' || storedModal === 'editor') {
+                theme = 'new';
+            } else if (storedTheme === 'ifrc' || storedTheme === 'go' || storedTheme === 'erp' || storedTheme === 'legacy') {
+                theme = storedTheme;
+            }
+        } catch (e) { /* ignore */ }
+        {% endif %}
+        var useNewStyle = theme === 'new';
+        document.documentElement.setAttribute('data-fb-header-style', useNewStyle ? 'toolbar' : 'current');
+        document.documentElement.setAttribute('data-modal-style', useNewStyle ? 'editor' : 'current');
+    })();
+    </script>
+    {% endif %}
     <script src="{{ static_url('libs/jquery-3.7.1.min.js') }}"></script>
     <link href="{{ static_url('libs/select2.min.css') }}" rel="stylesheet" />
     <script src="{{ static_url('libs/select2.min.js') }}" defer></script>
@@ -285,7 +311,7 @@
                 <div class="admin-panel-title-wrapper">
                     <h2 id="panelTitle" class="admin-panel-title text-xl font-bold text-white pl-2">{{ _('Admin Panel') }}</h2>
                 </div>
-                <button type="button" id="sidebarToggle" class="btn btn-icon btn-sm text-gray-300 border-0 shadow-none bg-transparent hover:bg-gray-700 hover:text-white" aria-expanded="true" aria-controls="adminSidebarNav" title="{{ _('Toggle Sidebar')|forceescape }}" aria-label="{{ _('Toggle Sidebar')|forceescape }}">
+                <button type="button" id="sidebarToggle" class="btn btn-icon btn-sm text-gray-300 border-0 shadow-none bg-transparent hover:text-white" aria-expanded="true" aria-controls="adminSidebarNav" title="{{ _('Toggle Sidebar')|forceescape }}" aria-label="{{ _('Toggle Sidebar')|forceescape }}">
                     <i class="fas fa-bars fa-fw h-6 w-6"></i>
                 </button>
             </div>
@@ -389,7 +415,7 @@
                         {% if current_user.is_authenticated %}
                             <!-- Notifications Bell Button -->
                             <div class="relative">
-                                <button type="button" id="notifications-bell-button" class="btn btn-icon text-white border-0 shadow-none bg-transparent hover:bg-gray-700 relative" aria-label="{{ _('Notifications')|forceescape }}" data-label-base="{{ _('Notifications')|forceescape }}" data-label-unread="{{ _('Notifications, %(count)s unread', count='%(count)s')|forceescape }}" aria-haspopup="true" aria-expanded="false" aria-controls="notifications-dropdown">
+                                <button type="button" id="notifications-bell-button" class="btn btn-icon text-white border-0 shadow-none bg-transparent relative" aria-label="{{ _('Notifications')|forceescape }}" data-label-base="{{ _('Notifications')|forceescape }}" data-label-unread="{{ _('Notifications, %(count)s unread', count='%(count)s')|forceescape }}" aria-haspopup="true" aria-expanded="false" aria-controls="notifications-dropdown">
                                     <i class="fas fa-bell fa-xl" aria-hidden="true"></i>
                                     <span id="notifications-badge" aria-hidden="true" class="hidden absolute inline-flex items-center px-2 py-1 rounded-full text-xs font-bold leading-4 bg-red-600 text-white min-w-[1.25rem] h-5 justify-center notification-badge-anchor"></span>
                                 </button>
@@ -469,6 +495,15 @@
     </div>
     {% endblock %}
 
+    {% if show_ui_style_preview|default(false) %}
+    {% include "components/_ui_style_preview.html" %}
+    {% endif %}
+    {% if show_new_ui_style|default(false) %}
+    <script src="{{ static_url('js/core/dashboard-style-preview.js') }}"></script>
+    <script src="{{ static_url('js/core/modal-style-preview.js') }}"></script>
+    <script src="{{ static_url('js/core/page-header-collapse.js') }}"></script>
+    {% endif %}
+
     {% if current_user.is_authenticated and (is_admin_user or is_focal_point) %}
     <button type="button" id="mobileMenuFAB" class="btn btn-icon btn-lg btn-dark shadow-lg" aria-label="{{ _('Open menu')|forceescape }}" aria-expanded="false" aria-controls="mobileFloatingMenu">
         <i id="mobileMenuFABIcon" class="fas fa-bars text-xl"></i>
@@ -477,7 +512,7 @@
     <div id="mobileFloatingMenu" role="dialog" aria-modal="true" aria-labelledby="mobileMenuTitle" data-no-focus-trap>
         <div class="mobile-menu-header flex items-center justify-between">
             <h2 id="mobileMenuTitle" class="text-lg font-semibold">{{ _('Menu') }}</h2>
-            <button type="button" id="mobileMenuCloseButton" class="btn btn-icon btn-sm text-gray-300 border-0 shadow-none bg-transparent hover:bg-gray-700 hover:text-white" aria-label="{{ _('Close menu')|forceescape }}">
+            <button type="button" id="mobileMenuCloseButton" class="btn btn-icon btn-sm text-gray-300 border-0 shadow-none bg-transparent hover:text-white" aria-label="{{ _('Close menu')|forceescape }}">
                 <i class="fas fa-times fa-fw h-6 w-6"></i>
             </button>
         </div>

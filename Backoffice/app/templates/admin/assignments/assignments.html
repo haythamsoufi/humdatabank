@@ -113,17 +113,17 @@
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             {% if row.status in ['pending', 'failed'] %}
                             <a href="{{ url_for('assignment_management.edit_scheduled_assignment_create', schedule_id=row.id) }}"
-                               class="text-blue-600 hover:text-blue-900 mr-3">{{ _('Edit') }}</a>
+                               class="btn btn-primary btn-sm mr-3">{{ _('Edit') }}</a>
                             <form action="{{ url_for('assignment_management.create_scheduled_assignment_now_route', schedule_id=row.id) }}"
                                   method="POST" class="inline-block mr-3">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button type="submit" class="text-green-700 hover:text-green-900">{{ _('Create now') }}</button>
+                                <button type="submit" class="btn btn-success btn-sm">{{ _('Create now') }}</button>
                             </form>
                             <form action="{{ url_for('assignment_management.cancel_scheduled_assignment_create_route', schedule_id=row.id) }}"
                                   method="POST" class="inline-block"
                                   data-confirm="{{ _('Cancel this scheduled assignment create?') }}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button type="submit" class="text-red-600 hover:text-red-900">{{ _('Cancel') }}</button>
+                                <button type="submit" class="btn btn-danger btn-sm">{{ _('Cancel') }}</button>
                             </form>
                             {% endif %}
                         </td>

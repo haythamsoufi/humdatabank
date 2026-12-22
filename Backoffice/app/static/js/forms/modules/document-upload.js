@@ -2363,7 +2363,7 @@ export function initDocumentUpload() {
 
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
-    editBtn.className = 'btn btn-ghost btn-icon btn-sm edit-document-btn';
+    editBtn.className = 'btn btn-icon btn-icon-plain btn-sm edit-document-btn';
     editBtn.dataset.docId = 'pending';
     editBtn.dataset.fieldId = fieldId;
     editBtn.dataset.fieldLabel = fieldLabel;
@@ -2384,7 +2384,7 @@ export function initDocumentUpload() {
 
     const deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
-    deleteBtn.className = 'btn btn-ghost-danger btn-icon btn-sm delete-document-btn';
+    deleteBtn.className = 'btn btn-icon btn-icon-plain btn-icon-plain-danger btn-sm delete-document-btn';
     deleteBtn.dataset.docId = 'pending';
     deleteBtn.title = t.labelDeleteDocument || 'Delete Document';
     deleteBtn.setAttribute('aria-label', t.labelDeleteDocument || 'Delete Document');

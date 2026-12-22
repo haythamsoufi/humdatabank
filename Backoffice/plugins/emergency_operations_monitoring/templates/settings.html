@@ -93,15 +93,15 @@
                         </dl>
                         <div class="mt-4 space-y-3">
                             <a href="{{ operations_url }}"
-                               class="flex items-center w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 px-4 rounded-lg">
+                               class="btn btn-success w-full justify-start">
                                 <i class="fas fa-clipboard-list mr-2"></i>{{ dref_tr('Operations') }}
                             </a>
                             <button type="button" data-dref-settings-tab="settings"
-                                    class="flex items-center w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg text-left">
+                                    class="btn btn-primary w-full justify-start">
                                 <i class="fas fa-cog mr-2"></i>{{ dref_tr('Settings') }}
                             </button>
                             <button type="button" data-dref-settings-tab="sync"
-                                    class="flex items-center w-full bg-white hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 rounded-lg border border-gray-300 text-left">
+                                    class="btn btn-secondary w-full justify-start">
                                 <i class="fas fa-sync mr-2"></i>{{ dref_tr('Sync from GO') }}
                             </button>
                         </div>
@@ -162,7 +162,7 @@
                     </label>
                     <p class="text-sm text-gray-600">{{ dref_tr('Leave a model blank to use the Databank default. A stronger model writes better chapters.') }}</p>
                     <p class="text-sm text-gray-600">{{ dref_tr('Indicative until delegation finance validates it in ERP.') }}</p>
-                    <button class="bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg px-4 py-2 text-sm" type="submit">{{ dref_tr('Save settings') }}</button>
+                    <button class="btn btn-success" type="submit">{{ dref_tr('Save settings') }}</button>
                 </form>
             </div>
 
@@ -219,8 +219,8 @@
                         <input type="hidden" name="action" value="sync">
                         <input type="hidden" name="tab" value="sync">
                         <div class="flex gap-2">
-                            <button id="dref-go-sync-start" class="bg-gray-800 hover:bg-gray-700 text-white font-medium rounded-lg px-4 py-2 text-sm" type="submit"{% if active_sync %} disabled{% endif %}>{{ dref_tr('Sync from GO') }}</button>
-                            <button id="dref-go-sync-cancel" class="bg-white hover:bg-gray-50 text-gray-700 font-medium rounded-lg px-4 py-2 text-sm border border-gray-300{% if not active_sync or active_sync.external %} hidden{% endif %}" type="button">{{ dref_tr('Cancel') }}</button>
+                            <button id="dref-go-sync-start" class="btn btn-dark" type="submit"{% if active_sync %} disabled{% endif %}>{{ dref_tr('Sync from GO') }}</button>
+                            <button id="dref-go-sync-cancel" class="btn btn-secondary{% if not active_sync or active_sync.external %} hidden{% endif %}" type="button">{{ dref_tr('Cancel') }}</button>
                         </div>
                     </form>
                 </div>
@@ -262,7 +262,7 @@
                 <div class="bg-white p-6 rounded-lg border border-gray-200 space-y-3">
                     <p class="text-sm text-gray-600">{{ dref_tr('The operations stored from GO are listed on the operations page.') }}</p>
                     <a href="{{ operations_url }}"
-                       class="inline-flex items-center bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 px-4 rounded-lg">
+                       class="btn btn-primary">
                         <i class="fas fa-clipboard-list mr-2"></i>{{ dref_tr('Operations') }}
                     </a>
                 </div>
@@ -309,7 +309,7 @@
                             <input type="hidden" name="action" value="seed_demo">
                             <input type="hidden" name="tab" value="demo">
                             <input type="hidden" name="appeal_code" value="{{ demo.appeal_code }}">
-                            <button id="dref-demo-seed-start-{{ demo.appeal_code }}" data-dref-demo-start class="bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-lg px-4 py-2 text-sm disabled:opacity-50" type="submit"{% if not demo.operation %} disabled{% endif %}>
+                            <button id="dref-demo-seed-start-{{ demo.appeal_code }}" data-dref-demo-start class="btn btn-warning disabled:opacity-50" type="submit"{% if not demo.operation %} disabled{% endif %}>
                                 <i class="fas fa-seedling mr-2"></i>{{ dref_tr('Seed demo data') if not demo.seeded else dref_tr('Seed demo data again') }} · {{ demo.appeal_code }}
                             </button>
                         </form>

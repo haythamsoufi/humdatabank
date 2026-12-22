@@ -70,7 +70,7 @@
             </span>
             {% if can_edit and not is_repo %}
             <div class="entry-form-doc-card__action-btns">
-                <button type="button" class="btn btn-ghost btn-icon btn-sm edit-document-btn"
+                <button type="button" class="btn btn-icon btn-icon-plain btn-sm edit-document-btn"
                         data-doc-id="{{ doc.id }}"
                         data-field-id="{{ field.id }}"
                         data-field-label="{{ field_label_with_period | e }}"
@@ -85,7 +85,7 @@
                     <i class="fas fa-pen" aria-hidden="true"></i>
                 </button>
                 <input type="hidden" name="delete_document_{{ doc.id }}" id="delete_document_hidden_{{ doc.id }}" value="false">
-                <button type="button" class="btn btn-ghost-danger btn-icon btn-sm delete-document-btn"
+                <button type="button" class="btn btn-icon btn-icon-plain btn-icon-plain-danger btn-sm delete-document-btn"
                         data-doc-id="{{ doc.id }}"
                         title="{{ _('Delete Document')|forceescape }}"
                         aria-label="{{ _('Delete Document')|forceescape }}"

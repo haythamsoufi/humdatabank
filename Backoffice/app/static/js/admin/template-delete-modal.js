@@ -211,13 +211,13 @@ function showTemplateDeleteConfirmation(templateId, templateName, deleteUrl, del
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.id = 'template-delete-cancel';
-        cancelBtn.className = 'px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-500';
+        cancelBtn.className = 'btn btn-secondary';
         cancelBtn.textContent = translations.cancel || 'Cancel';
 
         const confirmBtn = document.createElement('button');
         confirmBtn.type = 'button';
         confirmBtn.id = 'template-delete-confirm';
-        confirmBtn.className = 'px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500';
+        confirmBtn.className = 'btn btn-danger';
         confirmBtn.textContent = translations.deleteTemplate || 'Delete Template';
 
         buttonsDiv.appendChild(cancelBtn);

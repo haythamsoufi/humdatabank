@@ -86,7 +86,7 @@ export function renderInteractiveMapFieldHTML({ fieldId, pluginConfig = {}, exis
                         </div>
                         <div class="flex items-center">
                             <button type="button"
-                                    class="px-3 py-1 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                                    class="btn btn-success btn-sm"
                                     data-action="map:add-manual-marker"
                                     data-field-id="${safeFieldId}">
                                 + Add Marker

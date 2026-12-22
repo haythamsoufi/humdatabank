@@ -4,7 +4,7 @@
  * section's bottom with the viewport, which left the heading in the middle.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { scrollElementToStart } from '../../../app/static/js/core/scroll-container.js';
+import { getScrollableContainer, scrollElementToStart } from '../../../app/static/js/core/scroll-container.js';
 
 function rect(top, bottom) {
     return () => ({
@@ -113,5 +113,66 @@ describe('scrollElementToStart', () => {
         expect(didScroll).toBe(true);
         // (1400 - 56) minus 8px inset minus the 120px stepper
         expect(scrollCalls).toEqual([{ top: 1216, behavior: 'auto' }]);
+    });
+
+    it('clears a pinned compact page header when jumping to a section', () => {
+        const header = document.createElement('header');
+        header.className = 'fb-toolbar-header page-header page-header--collapsible is-collapsed';
+        header.getBoundingClientRect = rect(56, 120);
+
+        const main = document.createElement('main');
+        main.className = 'admin-scroll-main';
+        main.style.overflowY = 'auto';
+        Object.defineProperty(main, 'scrollHeight', { value: 5000, configurable: true });
+        Object.defineProperty(main, 'clientHeight', { value: 800, configurable: true });
+        main.scrollTop = 0;
+        main.scrollTo = (opts) => { scrollCalls.push(opts); };
+
+        const section = document.createElement('div');
+        section.getBoundingClientRect = rect(1400, 3200);
+        section.getClientRects = () => [{ top: 1400, bottom: 3200 }];
+        main.getBoundingClientRect = rect(56, 856);
+        main.appendChild(header);
+        main.appendChild(section);
+        document.body.appendChild(main);
+
+        const didScroll = scrollElementToStart(section, { behavior: 'auto' });
+
+        expect(didScroll).toBe(true);
+        // (1400 - 56) minus 8px inset minus the 64px pinned header
+        expect(scrollCalls).toEqual([{ top: 1272, behavior: 'auto' }]);
+    });
+
+    it('keeps section navigation on the page scroller when the toolbar is pinned', () => {
+        const formArea = document.createElement('div');
+        formArea.id = 'main-form-area';
+        formArea.getClientRects = () => [{ top: 126, bottom: 826 }];
+
+        const main = document.createElement('main');
+        main.className = 'admin-scroll-main';
+        main.style.overflowY = 'auto';
+        Object.defineProperty(main, 'scrollHeight', { value: 5000, configurable: true });
+        Object.defineProperty(main, 'clientHeight', { value: 800, configurable: true });
+        main.getBoundingClientRect = rect(56, 856);
+        main.scrollTo = (opts) => { scrollCalls.push(opts); };
+
+        const header = document.createElement('header');
+        header.className = 'fb-toolbar-header page-header page-header--collapsible is-collapsed';
+        header.getBoundingClientRect = rect(56, 118);
+
+        const section = document.createElement('div');
+        section.getBoundingClientRect = rect(1400, 3200);
+        section.getClientRects = () => [{ top: 1400, bottom: 3200 }];
+        formArea.appendChild(section);
+        main.append(header, formArea);
+        document.body.appendChild(main);
+
+        expect(getScrollableContainer()).toBe(main);
+
+        const didScroll = scrollElementToStart(section, { behavior: 'auto' });
+
+        expect(didScroll).toBe(true);
+        // (1400 - 56) minus the 8px inset and the 62px sticky toolbar.
+        expect(scrollCalls).toEqual([{ top: 1274, behavior: 'auto' }]);
     });
 });

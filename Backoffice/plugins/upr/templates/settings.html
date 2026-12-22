@@ -61,22 +61,22 @@
                     </h3>
                     <div class="space-y-2">
                         <a href="{{ url_for('data_exploration.explore_data', tab='upr') }}"
-                           class="flex items-center w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg text-sm">
+                           class="btn btn-primary w-full justify-start">
                             <i class="fas fa-chart-pie mr-2"></i>
                             Data Explorer
                         </a>
                         <a href="{{ url_for('upr.upr_tools') }}"
-                           class="flex items-center w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2 px-4 rounded-lg text-sm">
+                           class="btn btn-purple w-full justify-start">
                             <i class="fas fa-sync-alt mr-2"></i>
                             Data Sync &amp; Imputation
                         </a>
                         <a href="{{ url_for('upr.upr_tools') }}#excel-import"
-                           class="flex items-center w-full bg-white hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 rounded-lg border border-gray-300 text-sm">
+                           class="btn btn-success w-full justify-start">
                             <i class="fas fa-file-excel mr-2"></i>
                             Excel Import
                         </a>
                         <a href="{{ url_for('upr.upr_tools') }}#guidance"
-                           class="flex items-center w-full bg-white hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 rounded-lg border border-gray-300 text-sm">
+                           class="btn btn-secondary w-full justify-start">
                             <i class="fas fa-book mr-2"></i>
                             Guidance
                         </a>
@@ -127,11 +127,11 @@
                                {% if settings.show_data_guidance %}checked{% endif %}>
                         <span>
                             <span class="font-medium">Show data guidance on assignment forms</span>
-                            <span class="block text-gray-600 mt-0.5">Focal points see a notice at the top of the form with a link to the matching guidance page.</span>
+                            <span class="block text-gray-600 mt-0.5">Focal points see a Guidance button in the form header that opens the matching guidance page.</span>
                         </span>
                     </label>
                     <div class="flex flex-wrap items-center gap-3">
-                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg text-sm">
+                        <button type="submit" class="btn btn-success">
                             Save
                         </button>
                         <a href="{{ url_for('help_docs.view_doc', doc_path='data-reporting/data-guidance-upr') }}"

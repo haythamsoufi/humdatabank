@@ -17,6 +17,10 @@
         color: #4b5563;
         transition: background-color .15s, color .15s, border-color .15s, box-shadow .15s;
     }
+    /* Page-local display:inline-flex otherwise beats Tailwind .hidden, so unlinked items still show the bind buttons. */
+    .item-link-bind-btn.hidden {
+        display: none;
+    }
     .item-link-bind-btn:hover {
         border-color: #14b8a6;
         color: #0f766e;
@@ -69,7 +73,7 @@
                         <i class="fas fa-unlink" aria-hidden="true"></i>
                         <span data-link-status-text>{{ _('Not linked') }}</span>
                     </span>
-                    <button type="button" class="item-link-modal-close p-1.5 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500" aria-label="{{ _('Close')|forceescape }}">
+                    <button type="button" class="item-link-modal-close btn btn-close-icon" aria-label="{{ _('Close')|forceescape }}">
                         <i class="fas fa-times w-5 h-5" aria-hidden="true"></i>
                     </button>
                 </div>

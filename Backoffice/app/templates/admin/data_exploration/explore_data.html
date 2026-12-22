@@ -659,12 +659,12 @@
         if (domCache.applyFiltersBtn) {
             if (loading) {
                 domCache.applyFiltersBtn.innerHTML = '<i class="fas fa-times mr-2"></i>' + {{ _("Cancel")|tojson|safe }};
-                domCache.applyFiltersBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
-                domCache.applyFiltersBtn.classList.add('bg-red-600', 'hover:bg-red-700');
+                domCache.applyFiltersBtn.classList.remove('btn-primary');
+                domCache.applyFiltersBtn.classList.add('btn-secondary');
             } else {
                 domCache.applyFiltersBtn.innerHTML = '<i class="fas fa-download mr-2"></i>' + {{ _("Load Data")|tojson|safe }};
-                domCache.applyFiltersBtn.classList.remove('bg-red-600', 'hover:bg-red-700');
-                domCache.applyFiltersBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                domCache.applyFiltersBtn.classList.remove('btn-secondary');
+                domCache.applyFiltersBtn.classList.add('btn-primary');
             }
         }
     }

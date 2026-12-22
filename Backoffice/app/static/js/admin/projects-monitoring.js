@@ -497,10 +497,8 @@
       var key = btn.getAttribute('data-pm-list-tab');
       var active = key === state.list;
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
-      btn.classList.toggle('bg-blue-600', active);
-      btn.classList.toggle('text-white', active);
-      btn.classList.toggle('bg-white', !active);
-      btn.classList.toggle('text-gray-700', !active);
+      btn.classList.toggle('btn-primary', active);
+      btn.classList.toggle('btn-secondary', !active);
       var count = btn.querySelector('[data-pm-count]');
       if (count) count.textContent = counts[key] == null ? '0' : counts[key];
     });

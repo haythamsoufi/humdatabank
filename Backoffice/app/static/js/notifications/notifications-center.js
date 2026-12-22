@@ -264,7 +264,7 @@ class NotificationCenter {
             const retryBtn = document.createElement('button');
             retryBtn.type = 'button';
             retryBtn.setAttribute('data-action', 'notifications-center:retry');
-            retryBtn.className = 'btn-primary mt-4';
+            retryBtn.className = 'btn btn-primary mt-4';
             const retryIcon = document.createElement('i');
             retryIcon.className = 'fas fa-redo mr-2';
             retryBtn.appendChild(retryIcon);
@@ -311,7 +311,7 @@ class NotificationCenter {
                 const actionBtn = document.createElement('button');
                 actionBtn.type = 'button';
                 actionBtn.setAttribute('data-action', emptyStateMessage.actionKey);
-                actionBtn.className = 'btn-primary mt-4';
+                actionBtn.className = 'btn btn-primary mt-4';
                 actionBtn.textContent = emptyStateMessage.actionText;
                 emptyDiv.appendChild(actionBtn);
             }
@@ -549,7 +549,7 @@ class NotificationCenter {
             const actionBtn = document.createElement('button');
             actionBtn.type = 'button';
             actionBtn.setAttribute('data-action', emptyStateMessage.actionKey);
-            actionBtn.className = 'btn-primary mt-4';
+            actionBtn.className = 'btn btn-primary mt-4';
             actionBtn.textContent = emptyStateMessage.actionText;
             emptyDiv.appendChild(actionBtn);
         }

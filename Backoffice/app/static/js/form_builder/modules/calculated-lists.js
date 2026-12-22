@@ -339,7 +339,7 @@ export const CalculatedLists = {
 
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
-        removeBtn.className = 'remove-filter-btn text-red-600 hover:text-red-800 p-1 rounded hover:bg-red-50';
+        removeBtn.className = 'remove-filter-btn btn btn-icon btn-icon-plain btn-icon-plain-danger btn-sm';
         {
             const icon = document.createElement('i');
             icon.className = 'fas fa-trash w-4 h-4';

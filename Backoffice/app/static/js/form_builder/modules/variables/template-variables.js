@@ -295,7 +295,7 @@ export class TemplateVariablesManager {
 
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
-        editBtn.className = 'edit-variable-btn inline-flex items-center px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded';
+        editBtn.className = 'edit-variable-btn btn btn-primary btn-sm';
         editBtn.dataset.variableName = String(varName);
         {
             const icon = document.createElement('i');
@@ -305,7 +305,7 @@ export class TemplateVariablesManager {
 
         const duplicateBtn = document.createElement('button');
         duplicateBtn.type = 'button';
-        duplicateBtn.className = 'duplicate-variable-btn inline-flex items-center px-2 py-1 bg-gray-600 hover:bg-gray-700 text-white text-xs rounded';
+        duplicateBtn.className = 'duplicate-variable-btn btn btn-secondary btn-sm';
         duplicateBtn.dataset.variableName = String(varName);
         duplicateBtn.title = window.t('Duplicate this variable');
         {
@@ -316,7 +316,7 @@ export class TemplateVariablesManager {
 
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
-        deleteBtn.className = 'delete-variable-btn inline-flex items-center px-2 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded';
+        deleteBtn.className = 'delete-variable-btn btn btn-danger btn-sm';
         deleteBtn.dataset.variableName = String(varName);
         {
             const icon = document.createElement('i');
@@ -623,7 +623,7 @@ export class TemplateVariablesManager {
         const footerHtml = `
             <div class="flex justify-end space-x-3 pt-4 border-t border-gray-200 px-6 -mx-6 mt-0 shrink-0 bg-white">
                 <button type="button" class="cancel-variable-form btn btn-secondary">Cancel</button>
-                <button type="button" class="variable-form-submit btn btn-primary">${editVarName ? 'Update' : 'Create'} Variable</button>
+                <button type="button" class="variable-form-submit btn btn-success">${editVarName ? 'Update' : 'Create'} Variable</button>
             </div>
         `;
 

@@ -12,30 +12,30 @@
             {% if user_analytics_embedded %}
             <a href="#"
                data-analytics-days="7"
-               class="user-analytics-period-btn px-3 py-2 rounded-md text-sm font-medium border transition-colors {% if selected_days == 7 %}bg-blue-600 text-white border-blue-600{% else %}bg-white text-gray-700 border-gray-300 hover:bg-gray-50{% endif %}">
+               class="user-analytics-period-btn btn btn-sm {{ 'btn-primary' if selected_days == 7 else 'btn-secondary' }}">
                 {{ _('Last 7 days') }}
             </a>
             <a href="#"
                data-analytics-days="30"
-               class="user-analytics-period-btn px-3 py-2 rounded-md text-sm font-medium border transition-colors {% if selected_days == 30 %}bg-blue-600 text-white border-blue-600{% else %}bg-white text-gray-700 border-gray-300 hover:bg-gray-50{% endif %}">
+               class="user-analytics-period-btn btn btn-sm {{ 'btn-primary' if selected_days == 30 else 'btn-secondary' }}">
                 {{ _('Last 30 days') }}
             </a>
             <a href="#"
                data-analytics-days="90"
-               class="user-analytics-period-btn px-3 py-2 rounded-md text-sm font-medium border transition-colors {% if selected_days == 90 %}bg-blue-600 text-white border-blue-600{% else %}bg-white text-gray-700 border-gray-300 hover:bg-gray-50{% endif %}">
+               class="user-analytics-period-btn btn btn-sm {{ 'btn-primary' if selected_days == 90 else 'btn-secondary' }}">
                 {{ _('Last 90 days') }}
             </a>
             {% else %}
             <a href="{{ url_for('analytics.user_analytics', user_id=user.id, days=7) }}"
-               class="user-analytics-period-btn px-3 py-2 rounded-md text-sm font-medium border transition-colors {% if selected_days == 7 %}bg-blue-600 text-white border-blue-600{% else %}bg-white text-gray-700 border-gray-300 hover:bg-gray-50{% endif %}">
+               class="user-analytics-period-btn btn btn-sm {{ 'btn-primary' if selected_days == 7 else 'btn-secondary' }}">
                 {{ _('Last 7 days') }}
             </a>
             <a href="{{ url_for('analytics.user_analytics', user_id=user.id, days=30) }}"
-               class="user-analytics-period-btn px-3 py-2 rounded-md text-sm font-medium border transition-colors {% if selected_days == 30 %}bg-blue-600 text-white border-blue-600{% else %}bg-white text-gray-700 border-gray-300 hover:bg-gray-50{% endif %}">
+               class="user-analytics-period-btn btn btn-sm {{ 'btn-primary' if selected_days == 30 else 'btn-secondary' }}">
                 {{ _('Last 30 days') }}
             </a>
             <a href="{{ url_for('analytics.user_analytics', user_id=user.id, days=90) }}"
-               class="user-analytics-period-btn px-3 py-2 rounded-md text-sm font-medium border transition-colors {% if selected_days == 90 %}bg-blue-600 text-white border-blue-600{% else %}bg-white text-gray-700 border-gray-300 hover:bg-gray-50{% endif %}">
+               class="user-analytics-period-btn btn btn-sm {{ 'btn-primary' if selected_days == 90 else 'btn-secondary' }}">
                 {{ _('Last 90 days') }}
             </a>
             {% endif %}

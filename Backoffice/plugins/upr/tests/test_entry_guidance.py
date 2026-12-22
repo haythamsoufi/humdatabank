@@ -1,4 +1,4 @@
-"""Assignment-form data guidance notice."""
+"""Assignment-form data guidance."""
 
 from __future__ import annotations
 

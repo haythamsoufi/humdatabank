@@ -133,6 +133,43 @@
   transform: none !important;
 }
 
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--btn-primary);
+  padding: 0.4375rem !important;
+}
+
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain:hover:not(:disabled),
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain:active:not(:disabled) {
+  background: transparent !important;
+  color: var(--btn-primary-hover) !important;
+}
+
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain-neutral {
+  color: #6b7280;
+}
+
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain-neutral:hover:not(:disabled) {
+  color: #111827 !important;
+}
+
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain-danger {
+  color: var(--btn-danger);
+}
+
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain-danger:hover:not(:disabled) {
+  color: var(--btn-danger-hover) !important;
+}
+
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain-success {
+  color: var(--btn-success);
+}
+
+.ui-style-root[data-ui-style="erp"] .btn.btn-icon-plain-success:hover:not(:disabled) {
+  color: var(--btn-success-hover) !important;
+}
+
 .ui-style-root[data-ui-style="erp"] .professional-action-btn-green,
 .ui-style-root[data-ui-style="erp"] .btn-success {
   background: transparent;
@@ -189,12 +226,12 @@
   min-height: 1.5rem;
   padding: 0.125rem 0.375rem !important;
   color: var(--erp-label);
-  border: 1px solid var(--dash-border) !important;
-  background: #fff;
+  border: none !important;
+  background: transparent;
 }
 
 .ui-style-root[data-ui-style="erp"] .collapse-toggle.btn:hover {
-  background: var(--erp-header) !important;
+  background: transparent !important;
   box-shadow: none;
 }
 
@@ -430,8 +467,8 @@
 
 .ui-style-root[data-ui-style="erp"] [id^="section-container-"].bg-gray-50 > h3 .collapse-toggle.btn {
   color: var(--erp-label);
-  border-color: var(--dash-border) !important;
-  background: #fff;
+  border: none !important;
+  background: transparent;
   margin-inline-start: auto;
 }
 

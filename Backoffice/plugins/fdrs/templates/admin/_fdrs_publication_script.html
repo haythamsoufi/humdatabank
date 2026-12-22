@@ -475,8 +475,8 @@ document.addEventListener('DOMContentLoaded', function () {
   function renderListViewToggle() {
     listViewBtns.forEach(function (btn) {
       var on = btn.getAttribute('data-list-view') === listMode;
-      btn.className = 'fdrs-pub-list-view px-2.5 py-1 text-xs font-medium ' +
-        (on ? 'btn-primary' : 'bg-white text-gray-700 hover:bg-gray-50');
+      btn.className = 'fdrs-pub-list-view btn btn-sm ' +
+        (on ? 'btn-primary' : 'btn-secondary');
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
       btn.disabled = isPublishing();
     });

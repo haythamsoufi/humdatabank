@@ -329,7 +329,7 @@ function startCommentEdit(commentEl) {
             <textarea class="discussion-comment__edit-input" rows="3" maxlength="${maxLength}"></textarea>
             <div class="discussion-comment__edit-actions">
                 <button type="button" class="discussion-comment-cancel-btn btn btn-secondary btn-sm">${escapeHtml(getDiscussionI18nString('i18nCancel', 'Cancel'))}</button>
-                <button type="button" class="discussion-comment-save-btn btn btn-primary btn-sm">${escapeHtml(getDiscussionI18nString('i18nSave', 'Save'))}</button>
+                <button type="button" class="discussion-comment-save-btn btn btn-success btn-sm">${escapeHtml(getDiscussionI18nString('i18nSave', 'Save'))}</button>
             </div>
         </div>
     `;

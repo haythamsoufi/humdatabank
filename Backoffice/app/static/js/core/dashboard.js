@@ -50,7 +50,7 @@ function getDashboardStyleId() {
 /** Chart / pillar colors: purple only for legacy preview; otherwise CSS tokens. */
 function getDashboardDqAccentColors() {
     const styleId = getDashboardStyleId();
-    if (styleId === 'legacy') {
+    if (styleId === 'legacy' || styleId === 'new') {
         return {
             solid: 'rgb(124, 58, 237)',
             solidStrong: 'rgb(147, 51, 234)',

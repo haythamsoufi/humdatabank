@@ -150,7 +150,7 @@
       <h3 id="pmListSection" class="mt-6 mb-2 text-sm font-semibold text-gray-900 uppercase tracking-wide">{{ _('Follow-up worklists') }}</h3>
       <div class="bg-white border border-gray-200">
         <div class="flex flex-wrap items-center gap-2 p-3 border-b border-gray-200">
-          {% set _tab = 'inline-flex items-center px-3 py-1.5 text-sm font-medium border border-gray-200 cursor-pointer bg-white text-gray-700 hover:bg-gray-50' %}
+          {% set _tab = 'btn btn-secondary btn-sm' %}
           {% for key, text in [
             ('overdue', _('Overdue reports')),
             ('upcoming', _('Due soon')),
@@ -159,7 +159,7 @@
             ('pm_workload', _('Manager workload')),
             ('data_quality', _('Data gaps')),
           ] %}
-          <button type="button" data-pm-list-tab="{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}" class="{{ _tab }}">
+          <button type="button" data-pm-list-tab="{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}" class="btn btn-sm {{ 'btn-primary' if loop.first else 'btn-secondary' }}">
             {{ text }} <span data-pm-count class="ml-2 px-1.5 text-xs bg-gray-100 text-gray-700">0</span>
           </button>
           {% endfor %}

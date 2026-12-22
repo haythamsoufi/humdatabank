@@ -3,7 +3,7 @@
                                 {% if item.type == 'assigned' and item.item_object.assigned_form.period_name == 'Self-Reported' %}
                                     <form action="{{ url_for('forms.delete_self_report_assignment', aes_id=item.item_object.id) }}" method="POST" class="absolute top-2 right-2 delete-self-report-form">
                                         {{ delete_form.csrf_token }} {# Include CSRF token #}
-                                        <button type="submit" class="btn btn-icon btn-sm btn-ghost-danger" title="{{ _('Delete Self-Reported Assignment')|forceescape }}" aria-label="{{ _('Delete Self-Reported Assignment')|forceescape }}" data-loading-text=""
+                                        <button type="submit" class="btn btn-icon btn-sm btn-icon-plain btn-icon-plain-danger" title="{{ _('Delete Self-Reported Assignment')|forceescape }}" aria-label="{{ _('Delete Self-Reported Assignment')|forceescape }}" data-loading-text=""
                                                 data-confirm-title="{{ _('Delete Self-Report?')|forceescape }}"
                                                 data-confirm-label="{{ _('Delete')|forceescape }}"
                                                 data-confirm-message="{{ _('Are you sure you want to delete this self-reported assignment?')|forceescape }}"

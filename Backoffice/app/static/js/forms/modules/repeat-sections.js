@@ -1187,7 +1187,7 @@ function createRepeatEntry(sectionId, isInitialEntry = false, requestedInstance 
     if (instanceNumber !== 1) {
         const deleteButton = document.createElement('button');
         deleteButton.type = 'button';
-        deleteButton.className = 'w-5 h-5 flex items-center justify-center text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition-colors repeat-entry-delete-btn';
+        deleteButton.className = 'btn btn-icon btn-icon-plain btn-icon-plain-danger btn-sm repeat-entry-delete-btn';
         const deleteIcon = document.createElement('i');
         deleteIcon.className = 'fas fa-trash';
         deleteButton.appendChild(deleteIcon);

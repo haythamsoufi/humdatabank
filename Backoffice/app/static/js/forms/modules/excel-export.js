@@ -17,6 +17,7 @@ export class ExcelExportManager {
 
         this.modal = null;
         this.exportButton = null;
+        this.directExport = false;
         this.closeButtons = [];
         this.importForm = null;
         this.overlay = null;
@@ -51,17 +52,23 @@ export class ExcelExportManager {
         this.importForm = document.getElementById(this.importFormId);
         this.overlay = document.querySelector(`#${this.modalId}`);
 
-        if (!this.modal || !this.exportButton) {
+        this.directExport = Boolean(
+            this.exportButton && this.exportButton.dataset.excelDirectExport === '1'
+        );
+
+        if (!this.exportButton || (!this.modal && !this.directExport)) {
             debugLog('excel-export', 'Excel export elements not found - feature may not be available');
             return;
         }
 
         // Scope close buttons to this modal only to avoid interfering with other modals on the page.
-        this.closeButtons = this.modal.querySelectorAll('.close-modal-btn');
+        this.closeButtons = this.modal ? this.modal.querySelectorAll('.close-modal-btn') : [];
 
         this.bindEvents();
-        this.setupFormValidation();
-        this.log('initialized');
+        if (this.modal) {
+            this.setupFormValidation();
+        }
+        this.log('initialized', { directExport: this.directExport });
     }
 
     bindEvents() {
@@ -87,6 +94,15 @@ export class ExcelExportManager {
                 this.hideModal();
             }
         };
+        this.boundDirectExport = (e) => {
+            e.preventDefault();
+            this.handleExportClick(e, this.exportButton, this.exportButton.dataset.exportUrl);
+        };
+
+        if (this.directExport) {
+            this.exportButton.addEventListener('click', this.boundDirectExport);
+            return;
+        }
 
         // Show modal when Excel Options button is clicked
         this.exportButton.addEventListener('click', this.boundShowModal);
@@ -971,6 +987,17 @@ export class ExcelExportManager {
     }
 
     showError(message) {
+        if (!this.modal) {
+            if (window.FlashMessages && typeof window.FlashMessages.addSafe === 'function') {
+                window.FlashMessages.addSafe(message, 'danger');
+            } else if (window.FlashMessages && typeof window.FlashMessages.add === 'function') {
+                window.FlashMessages.add(message, 'danger');
+            } else {
+                console.error(message);
+            }
+            return;
+        }
+
         // Create or update error message element
         let errorElement = this.modal.querySelector('.excel-error-message');
 
@@ -1201,6 +1228,8 @@ export class ExcelExportManager {
 
         if (this.modal) {
             this.modal.dispatchEvent(event);
+        } else if (this.exportButton) {
+            this.exportButton.dispatchEvent(event);
         } else {
             document.dispatchEvent(event);
         }
@@ -1229,6 +1258,10 @@ export class ExcelExportManager {
 
         if (this.exportButton && this.boundShowModal) {
             this.exportButton.removeEventListener('click', this.boundShowModal);
+        }
+
+        if (this.exportButton && this.boundDirectExport) {
+            this.exportButton.removeEventListener('click', this.boundDirectExport);
         }
 
         if (this.modal && this.boundModalClick) {
@@ -1264,6 +1297,7 @@ export class ExcelExportManager {
         this.boundHandleEscape = null;
         this.boundHandleImportSubmission = null;
         this.boundHandleExportClick = null;
+        this.boundDirectExport = null;
         this.boundModalClick = null;
     }
 }

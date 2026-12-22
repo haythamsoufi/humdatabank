@@ -193,8 +193,9 @@ export function wireVersionsModal() {
         const originalValue = input.getAttribute('data-original-value') || '';
 
         if (saveBtn) {
+            const editorNoteSave = () => document.documentElement.getAttribute('data-modal-style') === 'editor';
             input.addEventListener('input', function() {
-                if (this.value !== originalValue) {
+                if (this.value !== originalValue || editorNoteSave()) {
                     saveBtn.classList.remove('hidden');
                 } else {
                     saveBtn.classList.add('hidden');
@@ -203,19 +204,23 @@ export function wireVersionsModal() {
 
             input.addEventListener('focus', function() {
                 setTimeout(() => {
-                    if (this.value !== originalValue) {
+                    if (this.value !== originalValue || editorNoteSave()) {
                         saveBtn.classList.remove('hidden');
                     }
                 }, 100);
             });
 
             input.addEventListener('blur', function() {
-                if (this.value === originalValue) {
+                if (this.value === originalValue && !editorNoteSave()) {
                     saveBtn.classList.add('hidden');
                 }
             });
         }
     });
+
+    if (window.ModalStylePreview && typeof window.ModalStylePreview.refresh === 'function') {
+        window.ModalStylePreview.refresh();
+    }
 
     document.querySelectorAll('.version-datetime').forEach(element => {
         const utcDatetimeStr = element.getAttribute('data-datetime');

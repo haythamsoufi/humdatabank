@@ -10,22 +10,48 @@ let listening = false;
 let scheduled = false;
 let navEl = null;
 
-/** True once the real header has left the top of the screen and the table is still there. */
-export function shouldPinMatrixHeader(headerRect, tableRect, pinTop) {
+/** With a pinned page header, take over as soon as the real header starts to be covered. */
+export function shouldPinMatrixHeader(headerRect, tableRect, pinTop, hasPinnedPageHeader = false) {
     const height = headerRect.bottom - headerRect.top;
     if (!(height > 0)) return false;
-    if (headerRect.bottom > pinTop) return false;
+    const crossingEdge = hasPinnedPageHeader ? headerRect.top : headerRect.bottom;
+    if (crossingEdge > pinTop) return false;
     if (tableRect.bottom <= pinTop + height) return false;
     return true;
 }
 
-function pinTop() {
+function visibleBottom(el) {
+    if (!el || el.getClientRects().length === 0) return 0;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') return 0;
+    const bottom = el.getBoundingClientRect().bottom;
+    return bottom > 0 ? bottom : 0;
+}
+
+/** Pin matrix headers below the lowest visible piece of sticky navigation. */
+export function matrixHeaderPinTop(metrics = {}) {
+    const { navBottom = 0, pageHeaderBottom = 0, stepperBottom = 0 } = metrics;
+    return Math.max(navBottom, pageHeaderBottom, stepperBottom);
+}
+
+const PAGE_HEADER = '.entry-form-root .fb-toolbar-header.page-header--collapsible';
+const STEPPER = '.entry-form-root[data-section-nav="stepper"] #section-navigation-sidebar';
+
+function pinBoundary() {
     if (!navEl || !navEl.isConnected) {
         navEl = document.getElementById('appTopNav');
     }
-    if (!navEl) return 0;
-    const bottom = navEl.getBoundingClientRect().bottom;
-    return bottom > 0 ? bottom : 0;
+    const pageHeaderBottom = visibleBottom(document.querySelector(`${PAGE_HEADER}.is-collapsed`));
+    const stepper = document.querySelector(STEPPER);
+    const stepperPosition = stepper && window.getComputedStyle(stepper).position;
+    return {
+        top: matrixHeaderPinTop({
+            navBottom: visibleBottom(navEl),
+            pageHeaderBottom,
+            stepperBottom: stepperPosition === 'sticky' || stepperPosition === 'fixed' ? visibleBottom(stepper) : 0,
+        }),
+        hasPinnedPageHeader: pageHeaderBottom > 0,
+    };
 }
 
 function readRowWidths(row) {
@@ -49,7 +75,7 @@ function applyRowWidths(row, widths) {
     }
 }
 
-function measurePin(pin, top) {
+function measurePin(pin, { top, hasPinnedPageHeader }) {
     const { scrollEl, table, thead } = pin;
     if (!scrollEl.isConnected || !thead.isConnected) {
         return { pin, visible: false };
@@ -61,7 +87,7 @@ function measurePin(pin, top) {
 
     const headerRect = thead.getBoundingClientRect();
     const tableRect = table.getBoundingClientRect();
-    if (!shouldPinMatrixHeader(headerRect, tableRect, top)) {
+    if (!shouldPinMatrixHeader(headerRect, tableRect, top, hasPinnedPageHeader)) {
         return { pin, visible: false };
     }
 
@@ -113,10 +139,10 @@ function applyPin(measurement) {
 }
 
 function updateAllPins() {
-    const top = pinTop();
+    const boundary = pinBoundary();
     const measurements = [];
     pins.forEach((pin) => {
-        measurements.push(measurePin(pin, top));
+        measurements.push(measurePin(pin, boundary));
     });
     for (let i = 0; i < measurements.length; i += 1) {
         applyPin(measurements[i]);
@@ -149,6 +175,11 @@ function ensureListening() {
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', scheduleFromResize);
     document.addEventListener('scroll', schedule, { passive: true, capture: true });
+    if (typeof ResizeObserver === 'function') {
+        const observer = new ResizeObserver(schedule);
+        document.querySelectorAll('.entry-form-root .fb-toolbar-header, .entry-form-root #section-navigation-sidebar')
+            .forEach((el) => observer.observe(el));
+    }
 }
 
 export function pinMatrixColumnHeaders(container) {

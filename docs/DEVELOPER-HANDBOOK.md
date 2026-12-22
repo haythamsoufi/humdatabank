@@ -992,12 +992,13 @@ Buttons use a three-layer system that must be kept consistent:
 | Colour | Class | When to use |
 |--------|-------|-------------|
 | Teal (primary) | `btn-primary` / `professional-action-btn-blue` | Preview, Edit, Save draft, Open, Reload, navigate without committing |
-| Green (success) | `btn-success` / `professional-action-btn-green` | Submit, Confirm, Add, Approve, Export, Import — commits something |
+| Green (success) | `btn-success` / `professional-action-btn-green` | Submit, Confirm, Add, Approve, Save, Export, Import — commits something |
 | Red (danger) | `btn-danger` / `professional-action-btn-red` | Delete, Remove, Reject |
 | Gray (secondary) | `btn-secondary` | Cancel, Close, Back — no destructive intent |
 | Orange (warning) | `btn-warning` / `professional-action-btn-orange` | Auto-translate, automation, cautionary triggers |
 | Purple | `btn-purple` / `professional-action-btn-purple` | Audit Trail, analytics, special views |
-| Slate dark | `btn-dark` / `professional-action-btn` (default) | Generic header actions without a specific semantic colour |
+| Slate dark | `btn-dark` | Generic filled actions without a specific semantic colour |
+| Light gray | `professional-action-btn` (default) | Generic header actions without a specific semantic colour |
 
 Keep adjacent header actions visually distinct (e.g. Preview=teal, Audit Trail=purple, Excel=green, Auto Translate=orange).
 
@@ -1006,6 +1007,7 @@ Keep adjacent header actions visually distinct (e.g. Preview=teal, Audit Trail=p
 ```html
 <!-- Body / form / modal buttons — use .btn + colour variant -->
 <button class="btn btn-primary">Edit</button>
+<button class="btn btn-primary">Save draft</button>
 <button class="btn btn-success">Save</button>
 <button class="btn btn-danger">Delete</button>
 <button class="btn btn-secondary">Cancel</button>
@@ -1016,8 +1018,15 @@ Keep adjacent header actions visually distinct (e.g. Preview=teal, Audit Trail=p
 <button class="btn btn-success btn-sm">Save</button>   <!-- 12px, compact -->
 <button class="btn btn-danger btn-lg">Delete</button>  <!-- 15px, prominent -->
 
-<!-- Icon-only square button -->
+<!-- Icon-only square button (filled CTA) -->
 <button class="btn btn-danger btn-icon" title="Delete"><i class="fas fa-trash"></i></button>
+
+<!-- Unboxed icon-only action (translation, inline field tools). Hover changes colour only. -->
+<button class="btn btn-icon btn-icon-plain btn-sm" title="Translations" aria-label="Translations"><i class="fas fa-language"></i></button>
+<button class="btn btn-icon btn-icon-plain btn-icon-plain-danger btn-sm" title="Delete"><i class="fas fa-trash"></i></button>
+
+<!-- Dismiss / modal close (plain X, no fill) -->
+<button class="btn btn-close-icon" aria-label="Dismiss"><i class="fas fa-times"></i></button>
 
 <!-- Full-width (modal footers, mobile) -->
 <button class="btn btn-secondary btn-block">Cancel</button>
@@ -1041,8 +1050,8 @@ Keep adjacent header actions visually distinct (e.g. Preview=teal, Audit Trail=p
 
 | Variable set | Colours |
 |---|---|
-| `--btn-primary[-hover|-active|-focus]` | Teal — `#0d9488` |
-| `--btn-success[-hover|-active|-focus]` | Green — `#16a34a` |
+| `--btn-primary[-hover|-active|-focus]` | Teal — `#0f766e` |
+| `--btn-success[-hover|-active|-focus]` | Green — `#15803d` |
 | `--btn-danger[-hover|-active|-focus]` | Red — `#dc2626` |
 | `--btn-warning[-hover|-active|-focus]` | Orange — `#ea580c` |
 | `--btn-purple[-hover|-active|-focus]` | Purple — `#9333ea` |
@@ -1069,7 +1078,7 @@ All system buttons use `border-radius: 0`. Do **not** add `rounded-*` Tailwind c
 | `assets/tailwind.config.js` | Tailwind colour remap (`blue/teal/green → CSS variables`) |
 | `app/templates/components/_page_header.html` | Page header macro (uses `.professional-action-btn` by default) |
 | `app/templates/macros/delete_confirm_modal.html` | Delete confirmation modal (uses `btn btn-danger` / `btn btn-secondary`) |
-| `app/templates/macros/translation_modal.html` | Translation modals (uses `btn btn-warning` / `btn btn-success` / etc.) |
+| `app/templates/macros/translation_modal.html` | Translation modals (uses `btn btn-warning` / `btn btn-primary` for Save Translations / etc.) |
 | `app/templates/macros/modal_shell.html` | Generic modal shell |
 | `app/templates/macros/excel_import_dropzone.html` | Shared two-state Excel file dropzone (drag/drop, optional validation status panel). Configure via macro params (`variant`, `validate_url`, `multiple`, copy) and `{% call %}` for hidden fields. JS: `initExcelImportDropzone()` in `app/static/js/components/excel-import-dropzone.js` — set `multiple=true` so browse and drop keep every accepted file. |
 | `app/templates/macros/excel_io_modal.html` | Excel import/export modal layouts (`simple`, `split`, `tabs`). Passthrough `modal_shell` params plus `export_body` / `import_body` slots for page-specific actions. JS: `initExcelIoModal()` in `app/static/js/components/excel-io-modal.js`. |
@@ -1308,7 +1317,7 @@ Unified submission data endpoint. Returns fact arrays plus dimension tables in o
 | `repeat_data[]` | Repeat-group field rows |
 | `form_items[]` | Form items referenced by facts (`related=page` or `all`). `[assignment_year]` placeholders in labels/matrix column names are substituted when the request is scoped to a single assignment. `data_type` is the canonical field type. `type`, `form_item_type`, and `question_type` stay as compatibility fields: `indicator` when the indicator widget is used, otherwise `question` for fields. `indicator_bank_id` and `bank_details` are present for any linked item. `item_type` accepts the legacy names and the data types. `linked=true` keeps rows that have a standard-indicator link. |
 | `countries[]` / `national_societies[]` / `indicator_bank[]` | Full dimension tables (~860 rows combined). Included by default for authenticated callers, omitted by default for public callers — see `include_dimensions`. |
-| `matrix_cells[]` | Normalized matrix cells; matrix-specific fields grouped under `matrix` (`row`, `column`, `entity`). Includes calculated row/column/grand totals flagged via top-level `is_calculated_total`/`total_kind` (`row`\|`column`\|`grand`) — check before summing `value`, or pass `include_calculated_totals=false` to omit them. Formula columns are recomputed per row and emitted with `is_formula: true`; they are not `is_calculated_total` rows. They stay out of the row total unless that column sets `include_in_row_total`. A calculated column with `calculation_save_value` stores the cell like any other input (a read-only column still snapshots the result on save); that stored number is emitted as a normal cell and wins over a fresh formula. `calculation_readonly` defaults to true. Some matrix items are configured (Form Builder → matrix item → Display → "Include Calculated Totals in API") to never emit `is_calculated_total` rows regardless of this flag — see `include_calculated_totals` below. |
+| `matrix_cells[]` | Normalized matrix cells; matrix-specific fields grouped under `matrix` (`row`, `column`, `entity`). Includes calculated row/column/grand totals flagged via top-level `is_calculated_total`/`total_kind` (`row`\|`column`\|`grand`) whenever those totals are enabled on the matrix (`show_row_totals` / `show_column_totals`) — check before summing `value`, or pass `include_calculated_totals=false` to omit them. Formula columns are recomputed per row and emitted with `is_formula: true`; they are not `is_calculated_total` rows. They stay out of the row total unless that column sets `include_in_row_total`. A calculated column with `calculation_save_value` stores the cell like any other input (a read-only column still snapshots the result on save); that stored number is emitted as a normal cell and wins over a fresh formula. `calculation_readonly` defaults to true. Matrices with both totals options off never emit `is_calculated_total` rows. |
 | `assignment_statuses[]` | AssignmentEntityStatus rows for assigned `submission_id`s (workflow status, due date, `last_modified_at`); join when `submission_type` is `assigned` |
 | `arrays` | Catalog describing each top-level array (included/excluded, grain, key fields) |
 
@@ -1322,7 +1331,7 @@ Unified submission data endpoint. Returns fact arrays plus dimension tables in o
 
 **`live`** (default `false`): pass `true` to reload `countries[]`, `national_societies[]`, and `indicator_bank[]` from the database instead of the per-worker cache. Use this after a direct SQL edit to those tables; ORM writes already drop the cache on the worker that handled the write, and the cache otherwise expires after 24 hours. The response is sent with `Cache-Control: no-store`. Fact rows are queried live either way. Public callers still need `include_dimensions=true` to receive the tables.
 
-**`include_calculated_totals`** (default `true`): request-wide override — pass `false` to strip calculated row/column/grand totals from `matrix_cells[]` / `bridge_disagg_values[]` / `disaggregation_data` for every matrix in the response. This can only *remove* totals, never force them back in. Independently, each matrix item's `matrix_config.include_calculated_totals_in_api` flag (set via the Form Builder's matrix Display properties) controls the *default* for that item — it decouples on-screen totals (`show_row_totals`/`show_column_totals`, always shown to people filling in the form) from API/export exposure, so a form author can show totals in the UI while keeping them out of every API response and data export for that matrix, without callers needing to remember `include_calculated_totals=false`.
+**`include_calculated_totals`** (default `true`): request-wide override — pass `false` to strip calculated row/column/grand totals from `matrix_cells[]` / `bridge_disagg_values[]` / `disaggregation_data` for every matrix in the response. This can only *remove* totals, never force them back in. At the default, each matrix emits calculated totals whenever its Form Builder Display options `show_row_totals` or `show_column_totals` are enabled.
 
 **Percentage values:** stored and entered as 0–100 (25 means 25%). The data-entry form shows a `%` suffix and warns if a value is between 0 and 1 exclusive (e.g. `0.2`), because that is often a mistaken fraction; it is **not** auto-converted to 20. `/api/v1/data` (flat and star) returns percentages as a **0–1 decimal** on `value` / `num_value` and in disaggregation / matrix cell numbers (25% → `0.25`, 100% → `1`). Counts and other numeric types are unchanged. Do not sum percentage `num_value`s across countries.
 

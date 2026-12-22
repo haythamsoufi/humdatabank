@@ -203,13 +203,13 @@ function showTemplateAccessModal(options = {}) {
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.id = 'template-access-cancel';
-    cancelBtn.className = 'px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-500';
+    cancelBtn.className = 'btn btn-secondary';
     cancelBtn.textContent = _t('Cancel');
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
     saveBtn.id = 'template-access-save';
-    saveBtn.className = 'px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500';
+    saveBtn.className = 'btn btn-success';
     saveBtn.textContent = window.t('Save Changes');
 
     buttonsDiv.appendChild(cancelBtn);

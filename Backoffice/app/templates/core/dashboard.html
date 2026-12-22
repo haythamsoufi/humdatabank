@@ -59,15 +59,15 @@
 {% set _dash_header_controls = (show_entity_select and user_entities) or (show_country_select and user_countries) or ((selected_entity or selected_country) and self_report_templates) %}
 <div id="dashboard-root"
      class="ui-style-root sharp-ui {% if not user_countries %}dashboard-no-access dashboard-no-access-bleed{% else %}py-2{% endif %}"
-     data-ui-style="legacy"
+     data-ui-style="{{ shipped_ui_style|default('legacy') }}"
      data-style-preview="{{ '1' if show_ui_style_preview|default(false) else '0' }}">
 {% set ui_style_root_id = 'dashboard-root' %}
 {% include "components/_ui_style_boot.html" %}
 
     {% if _dash_header_controls %}
-    {% call page_header(title=title, icon='fas fa-th-list') %}
+    {% call page_header(title=title, icon='fas fa-th-list', toolbar_collapse=False) %}
         {% if show_entity_select and user_entities %}
-            <div class="control-group">
+            <div class="control-group" data-fb-header-heading>
                 <div class="control-wrapper">
                     {% with
                         form_action=url_for('main.dashboard'),
@@ -81,7 +81,7 @@
                 </div>
             </div>
         {% elif show_country_select and user_countries %}
-            <div class="control-group">
+            <div class="control-group" data-fb-header-heading>
                 <div class="control-wrapper">
                     {% with form_action=url_for('main.dashboard') %}
                         {% include 'components/country_dropdown.html' %}
@@ -117,7 +117,7 @@
         {% endif %}
     {% endcall %}
     {% else %}
-    {{ page_header(title=title, icon='fas fa-th-list') }}
+    {{ page_header(title=title, icon='fas fa-th-list', toolbar_collapse=False) }}
     {% endif %}
 
     {# Flash messages are handled in layout.html #}
@@ -136,8 +136,6 @@
 
 {% include 'components/_profile_completion_modal.html' %}
 
-{% include "components/_ui_style_preview.html" %}
-
 </div>{# /#dashboard-root #}
 
 {% endblock %}
@@ -148,7 +146,6 @@
 
 {# Include Enhanced Search Dropdown Component #}
 <script src="{{ static_url('js/components/enhanced-search-dropdown.js') }}"></script>
-<script src="{{ static_url('js/core/dashboard-style-preview.js') }}"></script>
 
 <!-- Store translated messages in data attributes -->
 <div id="translations-data"

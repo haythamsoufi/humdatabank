@@ -167,7 +167,7 @@
                 'type': 'button',
                 'text': _('Import/Export'),
                 'icon': 'fas fa-exchange-alt',
-                'classes': 'professional-action-btn',
+                'classes': 'professional-action-btn professional-action-btn-green',
                 'attributes': {'id': 'translations-io-btn', 'title': _('Import or export translations safely')}
             },
             {
@@ -178,7 +178,7 @@
                 'type': 'button',
                 'text': _('Auto Translate All'),
                 'icon': 'fas fa-magic',
-                'classes': 'professional-action-btn professional-action-btn-purple',
+                'classes': 'professional-action-btn professional-action-btn-orange',
                 'attributes': {'id': 'auto-translate-all-btn', 'title': _('Auto-translate all blank translation fields to all languages')}
             }
         ]
@@ -239,7 +239,7 @@
                 <i class="fas fa-exchange-alt w-6 h-6 mr-2 text-blue-600"></i>
                 {{ _('Import / Export Translations') }}
             </h3>
-            <button type="button" class="text-gray-400 hover:text-gray-600 close-translations-io-modal" aria-label="{{ _('Close')|forceescape }}">
+            <button type="button" class="btn btn-close-icon close-translations-io-modal" aria-label="{{ _('Close')|forceescape }}">
                 <i class="fas fa-times w-5 h-5"></i>
             </button>
         </div>
@@ -298,13 +298,13 @@
                                     </select>
                                     <a id="export-po-link"
                                        href="{{ url_for('utilities.export_translations', format='po', lang=(languages[0] if languages else 'en')) }}"
-                                       class="btn btn-primary whitespace-nowrap">
+                                       class="btn btn-success whitespace-nowrap">
                                         <i class="fas fa-download"></i> {{ _('Export') }}
                                     </a>
                                 </div>
                             </div>
                             <a href="{{ url_for('utilities.export_translations', format='po-zip') }}"
-                               class="btn btn-secondary btn-block">
+                               class="btn btn-success btn-block">
                                 <i class="fas fa-file-archive"></i> {{ _('Export all PO files (.zip)') }}
                             </a>
                         </div>
@@ -484,7 +484,7 @@
                 <i class="fas fa-language w-6 h-6 mr-2 text-blue-600"></i>
                 <span id="edit-translation-modal-title-text">{{ _('Edit Translation') }}</span>
             </h3>
-            <button type="button" class="btn-close-icon text-gray-500 hover:text-gray-700 close-edit-translation-modal" aria-label="{{ _('Close')|forceescape }}">
+            <button type="button" class="btn btn-close-icon close-edit-translation-modal" aria-label="{{ _('Close')|forceescape }}">
                 <i class="fas fa-times w-5 h-5"></i>
             </button>
         </div>
@@ -559,7 +559,7 @@
                             <button type="button" class="btn btn-secondary close-edit-translation-modal" id="edit-translation-cancel-btn">
                                 {{ _('Cancel') }}
                             </button>
-                            <button type="submit" id="edit-translation-save-btn" class="btn btn-success" aria-busy="false">
+                            <button type="submit" id="edit-translation-save-btn" class="btn btn-primary" aria-busy="false">
                                 <span id="edit-translation-save-btn-text">{{ _('Save Translation') }}</span>
                             </button>
                         </div>

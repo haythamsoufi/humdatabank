@@ -264,10 +264,8 @@
 
     document.querySelectorAll('.audit-period-btn').forEach(function (btn) {
       var active = btn.getAttribute('data-audit-period') === p;
-      btn.classList.toggle('bg-blue-600', active);
-      btn.classList.toggle('text-white', active);
-      btn.classList.toggle('bg-white', !active);
-      btn.classList.toggle('text-gray-600', !active);
+      btn.classList.toggle('btn-primary', active);
+      btn.classList.toggle('btn-secondary', !active);
     });
   }
 

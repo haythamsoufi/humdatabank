@@ -28,8 +28,7 @@
         <span class="text-sm font-medium text-gray-700">{{ _('Status:') }}</span>
         {% for s_val, s_label in [('pending', _('Pending')), ('in_review', _('In Review')), ('completed', _('Completed')), ('all', _('All'))] %}
         <a href="{{ url_for('ai_management.ai_review_queue', status=s_val) }}"
-           class="px-3 py-1.5 rounded-full text-xs font-medium transition
-                  {{ 'bg-blue-600 text-white' if status_filter == s_val else 'bg-gray-100 text-gray-700 hover:bg-gray-200' }}">
+           class="btn btn-sm {{ 'btn-primary' if status_filter == s_val else 'btn-secondary' }}">
             {{ s_label }}
         </a>
         {% endfor %}
@@ -134,7 +133,7 @@
 <div class="flex justify-center gap-2">
     {% for p in range(1, ((total - 1) // per_page) + 2) %}
     <a href="{{ url_for('ai_management.ai_review_queue', page=p, status=status_filter) }}"
-       class="px-3 py-1.5 rounded text-sm {{ 'bg-blue-600 text-white' if p == page else 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50' }}">
+       class="btn btn-sm {{ 'btn-primary' if p == page else 'btn-secondary' }}">
         {{ p }}
     </a>
     {% endfor %}

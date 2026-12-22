@@ -144,17 +144,28 @@ main.admin-scroll-main:has(.ui-style-root[data-ui-style="go"]) {
 }
 
 .ui-style-root[data-ui-style="go"] .btn-secondary,
-.ui-style-root[data-ui-style="go"] .btn-ghost,
-.ui-style-root[data-ui-style="go"] .collapse-toggle.btn {
+.ui-style-root[data-ui-style="go"] .btn-ghost {
   background: #ffffff;
   color: var(--dash-navy);
   border: 1px solid var(--dash-border);
   border-radius: 999px !important;
 }
 
-.ui-style-root[data-ui-style="go"] .btn-secondary:hover,
-.ui-style-root[data-ui-style="go"] .collapse-toggle.btn:hover {
+.ui-style-root[data-ui-style="go"] .btn-secondary:hover {
   background: #F2F2F2;
+  color: var(--dash-navy);
+  box-shadow: none;
+}
+
+.ui-style-root[data-ui-style="go"] .collapse-toggle.btn {
+  background: transparent;
+  color: var(--dash-navy);
+  border: none;
+  box-shadow: none;
+}
+
+.ui-style-root[data-ui-style="go"] .collapse-toggle.btn:hover {
+  background: transparent;
   color: var(--dash-navy);
   box-shadow: none;
 }

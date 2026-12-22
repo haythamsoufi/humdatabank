@@ -261,7 +261,7 @@
         <div class="flex items-center gap-2 flex-wrap">
           <label class="text-sm font-medium text-gray-700">{{ label }}</label>
           <button type="button"
-                  class="open-chip-translations-btn inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0"
+                  class="open-chip-translations-btn btn btn-icon btn-icon-plain btn-sm shrink-0"
                   data-list-id="{{ id }}"
                   title="{{ _('Translations')|forceescape }}"
                   aria-label="{{ _('Translations')|forceescape }}">
@@ -360,7 +360,7 @@
         <h3 class="text-sm font-medium text-gray-900">{{ _('Organization Identity') }}</h3>
         <button type="button"
                 id="open-org-branding-translations-btn"
-                class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0"
+                class="btn btn-icon btn-icon-plain btn-sm shrink-0"
                 title="{{ _('Manage Translations')|forceescape }}"
                 aria-label="{{ _('Manage Translations')|forceescape }}">
           <i class="fas fa-language" aria-hidden="true"></i>
@@ -1050,10 +1050,10 @@
             <p class="text-xs text-gray-500 mb-0">{{ template.description }}</p>
           </div>
           <div class="flex flex-wrap gap-1.5 sm:justify-end sm:flex-shrink-0">
-            <button type="button" class="insert-variable-btn text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200" data-variable="{{ '{{ org_name }}' }}" data-target="{{ template.key }}">{{ _('Org Name') }}</button>
-            <button type="button" class="insert-variable-btn text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200" data-variable="{{ '{{ copyright_year }}' }}" data-target="{{ template.key }}">{{ _('Year') }}</button>
-            <button type="button" class="insert-variable-btn text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200" data-variable="{{ '{{ user_name }}' }}" data-target="{{ template.key }}">{{ _('User Name') }}</button>
-            <button type="button" class="insert-variable-btn text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200" data-variable="{{ '{{ submitter_name }}' }}" data-target="{{ template.key }}">{{ _('Submitter') }}</button>
+            <button type="button" class="insert-variable-btn btn btn-ghost btn-sm" data-variable="{{ '{{ org_name }}' }}" data-target="{{ template.key }}">{{ _('Org Name') }}</button>
+            <button type="button" class="insert-variable-btn btn btn-ghost btn-sm" data-variable="{{ '{{ copyright_year }}' }}" data-target="{{ template.key }}">{{ _('Year') }}</button>
+            <button type="button" class="insert-variable-btn btn btn-ghost btn-sm" data-variable="{{ '{{ user_name }}' }}" data-target="{{ template.key }}">{{ _('User Name') }}</button>
+            <button type="button" class="insert-variable-btn btn btn-ghost btn-sm" data-variable="{{ '{{ submitter_name }}' }}" data-target="{{ template.key }}">{{ _('Submitter') }}</button>
           </div>
         </div>
 

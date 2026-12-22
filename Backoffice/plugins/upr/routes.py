@@ -104,7 +104,7 @@ def upr_analysis_ui() -> dict[str, str]:
 
 @bp.app_template_global("upr_entry_guidance_doc")
 def upr_entry_guidance_doc(template_id=None) -> str:
-    """Data-guidance page for this assignment form, or empty when the notice is off."""
+    """Data-guidance page for this assignment form, or empty when guidance is off."""
     manager = getattr(current_app, "plugin_manager", None)
     if manager is None or not manager.is_plugin_active("upr"):
         return ""

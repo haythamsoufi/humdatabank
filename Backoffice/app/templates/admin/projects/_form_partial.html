@@ -107,7 +107,7 @@
         ) }}
         {% endif %}
         {% if modal|default(false) %}
-        <button type="submit" class="btn btn-primary">{{ form.submit.label.text if form.submit and form.submit.label else _('Save') }}</button>
+        <button type="submit" class="btn btn-success">{{ form.submit.label.text if form.submit and form.submit.label else _('Save') }}</button>
         {% endif %}
       </div>
     </div>

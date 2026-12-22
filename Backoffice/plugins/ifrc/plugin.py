@@ -16,7 +16,7 @@ from app.plugins.base import (
 )
 from plugins.metadata import FirstPartyPluginMetadata
 
-VERSION = "1.0.0"  # keep equal to plugin.json
+VERSION = "1.0.1"  # keep equal to plugin.json
 from plugins.ifrc.pb_progress.versions import (
     DEFAULT_VERSION,
     REPORT_VERSIONS,

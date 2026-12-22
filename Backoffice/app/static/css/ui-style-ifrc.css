@@ -336,14 +336,14 @@
 
 .ui-style-root[data-ui-style="ifrc"] [id^="section-container-"].bg-gray-50 > h3 .collapse-toggle.btn {
   color: #64748b;
-  border-color: #cbd5e1;
-  background: #fff;
+  border: none;
+  background: transparent;
 }
 
 .ui-style-root[data-ui-style="ifrc"] [id^="section-container-"].bg-gray-50 > h3 .collapse-toggle.btn:hover {
-  background: #f8fafc;
+  background: transparent;
   color: var(--dash-navy);
-  border-color: #94a3b8;
+  border: none;
 }
 
 /* Nested subsection h4 title strip */
@@ -671,9 +671,14 @@
   box-shadow: none;
 }
 
-.ui-style-root[data-ui-style="ifrc"] .btn-ghost,
-.ui-style-root[data-ui-style="ifrc"] .collapse-toggle.btn {
+.ui-style-root[data-ui-style="ifrc"] .btn-ghost {
   border-radius: var(--dash-radius) !important;
+}
+
+.ui-style-root[data-ui-style="ifrc"] .collapse-toggle.btn {
+  border: none;
+  background: transparent;
+  box-shadow: none;
 }
 
 .ui-style-root[data-ui-style="ifrc"] .collapse-toggle.btn:hover {

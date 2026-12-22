@@ -101,8 +101,8 @@ def test_every_loaded_plugin_serves_a_get_settings_route(app):
     )
 
 
-@pytest.mark.unit
-def test_every_loaded_plugin_returns_a_settings_dict(app):
+@pytest.mark.db
+def test_every_loaded_plugin_returns_a_settings_dict(app, db_session):
     for plugin_id, plugin in app.plugin_manager.plugins.items():
         with app.test_request_context("/"):
             assert isinstance(plugin.get_settings(), dict), f"{plugin_id}.get_settings() must return a dict"

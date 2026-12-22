@@ -673,20 +673,35 @@ def _update_document_field_fields(document_field, form, request_form):
     ]
 
 
+_CARRIED_COLUMN_KEYS = ('total_must_equal', 'exclusive_group', 'include_in_row_total')
+
+
 def _carry_column_total_targets(old_config, new_config):
-    """Copy ``total_must_equal`` from the stored columns onto same-named columns in ``new_config``."""
+    """Copy runtime column flags the builder omitted onto same-named columns."""
     if not isinstance(old_config, dict):
         return
-    previous = {
-        str(col.get('name')): col['total_must_equal']
-        for col in old_config.get('columns') or []
-        if isinstance(col, dict) and col.get('name') and col.get('total_must_equal') not in (None, '')
-    }
+    previous = {}
+    for col in old_config.get('columns') or []:
+        if not isinstance(col, dict) or not col.get('name'):
+            continue
+        kept = {
+            key: col[key]
+            for key in _CARRIED_COLUMN_KEYS
+            if key in col and col[key] not in (None, '')
+        }
+        if kept:
+            previous[str(col.get('name'))] = kept
     if not previous:
         return
     for col in new_config.get('columns') or []:
-        if isinstance(col, dict) and 'total_must_equal' not in col and str(col.get('name') or '') in previous:
-            col['total_must_equal'] = previous[str(col['name'])]
+        if not isinstance(col, dict):
+            continue
+        stored = previous.get(str(col.get('name') or ''))
+        if not stored:
+            continue
+        for key, value in stored.items():
+            if key not in col:
+                col[key] = value
 
 
 def _update_matrix_fields(matrix_item, form, request_form):
@@ -751,9 +766,15 @@ def _update_matrix_fields(matrix_item, form, request_form):
                 matrix_item.list_display_column = None
                 matrix_item.list_filters_json = None
 
-            # Drop legacy matrix-only format hint keys (now stored at item.config level)
+            # Drop legacy matrix-only keys: format hints now live at item.config
+            # level, and calculated totals follow show_row_totals/show_column_totals.
             if isinstance(matrix_config, dict):
-                for legacy_key in ('show_format_hint', 'format_hint_text', 'format_hint_text_translations'):
+                for legacy_key in (
+                    'show_format_hint',
+                    'format_hint_text',
+                    'format_hint_text_translations',
+                    'include_calculated_totals_in_api',
+                ):
                     matrix_config.pop(legacy_key, None)
 
             # The builder has no control for a column's "must add up to" rule, so keep the
@@ -984,6 +1005,62 @@ def _update_item_config(form_item, form, request_form):
         form_item.config.pop('hint_text', None)
         form_item.config.pop('hint_text_translations', None)
         form_item.config.pop('hint_style', None)
+
+    _apply_entry_display_label(form_item, request_form)
+    _apply_sum_rule_config(form_item, request_form)
+
+
+def _parse_optional_id(raw):
+    if raw in (None, ''):
+        return None
+    try:
+        parsed = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def _apply_entry_display_label(form_item, request_form):
+    """Store an optional short label used only on the entry form."""
+    if 'entry_display_label' not in request_form:
+        return
+    short = str(request_form.get('entry_display_label') or '').strip()[:200]
+    if short:
+        form_item.config['entry_display_label'] = short
+    else:
+        form_item.config.pop('entry_display_label', None)
+
+
+def _apply_sum_rule_config(form_item, request_form):
+    """Store a generic parts-must-add-up-to-the-total rule from the item modal."""
+    if 'sum_rule_source_item_ids' not in request_form and 'sum_rule_gate_item_id' not in request_form:
+        return
+    raw_sources = request_form.get('sum_rule_source_item_ids_json') or request_form.get('sum_rule_source_item_ids') or ''
+    source_ids = []
+    if isinstance(raw_sources, (list, tuple)):
+        candidates = raw_sources
+    else:
+        text = str(raw_sources).strip()
+        if text.startswith('['):
+            try:
+                parsed = json.loads(text)
+                candidates = parsed if isinstance(parsed, list) else []
+            except (json.JSONDecodeError, TypeError):
+                candidates = []
+        else:
+            candidates = [part.strip() for part in text.split(',') if part.strip()]
+    for raw in candidates:
+        parsed = _parse_optional_id(raw)
+        if parsed and parsed not in source_ids:
+            source_ids.append(parsed)
+    gate_id = _parse_optional_id(request_form.get('sum_rule_gate_item_id'))
+    if source_ids:
+        rule = {'source_item_ids': source_ids}
+        if gate_id:
+            rule['gate_item_id'] = gate_id
+        form_item.config['sum_rule'] = rule
+    else:
+        form_item.config.pop('sum_rule', None)
 
 
 def _update_plugin_fields(plugin_item, form, request_form):

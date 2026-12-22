@@ -1,9 +1,11 @@
 {# Large page template; extract new sections under entry_form/partials/ when possible. #}
+{% set show_section_nav_preview = true %}
 {% extends "core/layout.html" %}
 {% set entity_repo_document_ids = entity_repo_document_ids if entity_repo_document_ids is defined else [] %}
 {% set documents_library_url = documents_library_url if documents_library_url is defined else none %}
 {% from "macros/breadcrumbs.html" import breadcrumb %}
 {% from "components/_floating_progress_banner.html" import floating_progress_banner %}
+{% from "components/_page_header.html" import page_header_toolbar %}
 {% from "components/_form_helpers.html" import format_number_value %}
 {% from "components/_assignment_status_pipeline.html" import assignment_status_pipeline_badge %}
 {% from "components/_assignment_due_dates_info.html" import assignment_due_dates_info %}
@@ -12,7 +14,7 @@
 {% set scoped_locked_statuses = ['submitted', 'sent_for_review', 'approved', 'cancelled'] %}
 {% set scoped_reopenable_statuses = ['submitted', 'sent_for_review', 'approved', 'cancelled', 'requires_revision'] %}
 {% set scoped_revision_statuses = ['submitted', 'sent_for_review', 'approved'] %}
-{% from "forms/entry_form/partials/_entry_form_field_label_attrs.html" import entry_form_field_label_binding %}
+{% from "forms/entry_form/partials/_entry_form_field_label_attrs.html" import entry_form_field_label_binding, entry_form_visible_label %}
 {% from "forms/entry_form/partials/_entry_form_section_docs_library.html" import entry_form_section_docs_library %}
 {% from "forms/entry_form/partials/_data_change_history.html" import entry_item_change_history with context %}
 {% from "components/_svg_icons.html" import svg_icon %}
@@ -80,7 +82,7 @@
 {% block content %}
 <div id="entry-form-root"
      class="entry-form-root ui-style-root w-full max-w-full mx-auto px-0 sm:px-2 pb-4 sm:pb-6 min-w-0"
-     data-ui-style="legacy"
+     data-ui-style="{{ shipped_ui_style|default('legacy') }}"
      data-style-preview="{{ '1' if show_ui_style_preview|default(false) else '0' }}"
      {% if show_ui_style_preview|default(false) %}data-section-nav-preview="1"{% endif %}
      data-is-public-submission="{{ 'true' if is_public_submission else 'false' }}"
@@ -126,7 +128,7 @@
                         <span id="offline-status-text">{{ _('Manual save required') }}</span>
                     </div>
                 </div>
-                <button type="button" id="offline-dismiss" class="btn btn-icon btn-sm btn-warning ml-4" aria-label="{{ _('Dismiss offline notice')|forceescape }}">
+                <button type="button" id="offline-dismiss" class="btn btn-close-icon ml-4" aria-label="{{ _('Dismiss offline notice')|forceescape }}">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -136,7 +138,16 @@
     {% include "forms/entry_form/_validation_questions_panel.html" %}
 
     {% if assignment_status %}
+        {# Data guidance for UPR country (24, 33) and PNS (22, 23) templates. The UPR plugin settings turn it on. #}
+        {% set _guidance_tpl = template_structure.id if template_structure else (template_id if template_id is defined else none) %}
+        {% set _guidance_doc = upr_entry_guidance_doc(_guidance_tpl) if upr_entry_guidance_doc is defined else '' %}
+        {% set _upr_guidance_url = url_for('help_docs.view_doc', doc_path=_guidance_doc) if _guidance_doc else '' %}
+        {% set _notice_version = template_structure.published_version if template_structure is defined and template_structure and template_structure.published_version else template_structure %}
+        {% set _notice_guidance_url = (_notice_version.entry_notice_url or '') if _notice_version else '' %}
         {# Assignment Details Section - Executive Style Header #}
+        {% if show_new_ui_style|default(false) %}
+        <div class="page-header-style-root" data-fb-header-style-root data-fb-header-style="{{ 'toolbar' if shipped_ui_style|default('legacy') == 'new' else 'current' }}">
+        {% endif %}
         <div class="executive-page-header mb-6">
             <div class="header-background-pattern"></div>
             <div class="header-content-wrapper">
@@ -152,7 +163,7 @@
                             <h1 class="main-title">{{ entry_page_heading }}</h1>
                             {# Projects: the heading above already carries the project name, so no subtitle. #}
                             {% if assignment_status.entity_type and assignment_status.entity_type not in ['country', 'project'] %}
-                            <p class="page-subtitle">
+                            <p class="page-subtitle" data-fb-header-subtitle>
                                 {% if True %}
                                     {# Show entity hierarchy for non-country entities #}
                                     {% if assignment_status.entity_type != 'project' %}
@@ -174,7 +185,7 @@
                                 {% endif %}
                             </p>
                             {% endif %}
-                            <div class="text-sm text-gray-600 mt-2 inline-flex flex-wrap items-center gap-x-0">
+                            <div class="text-sm text-gray-600 mt-2 inline-flex flex-wrap items-center gap-x-0" data-fb-header-meta>
                                 <span class="font-medium mr-1">{{ _('Due Date:') }}</span>{{ assignment_status.due_date|datetime_local('date') if assignment_status.due_date else _('N/A') }}{{ assignment_due_dates_info(assignment_status) }}
                                 <span class="mx-2">•</span>
                                 <span class="font-medium mr-1">{{ _('Status:') }}</span>
@@ -209,7 +220,7 @@
                                             {{ _('The percentage of form fields that have a value, an uploaded document, or are marked Not applicable.') }}<br><br>
                                             <button type="button"
                                                     id="completion-gap-btn"
-                                                    class="completion-gap-btn w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-amber-900 bg-amber-100 border border-amber-300 hover:bg-amber-200 hover:border-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-amber-100"
+                                                    class="completion-gap-btn btn btn-warning btn-sm w-full"
                                                     data-aes-id="{{ assignment_entity_status_id_for_rate }}"
                                                     {% if completion_rate is defined and completion_rate is not none %}data-completion-rate="{{ completion_rate|float }}"{% endif %}
                                                     aria-pressed="false"
@@ -272,8 +283,15 @@
                             {% endif %}
                             {% if _aes_id and plugin_entry_form_header is defined %}{{ plugin_entry_form_header(assignment_status) }}{% endif %}
                             {% if _aes_id and (_show_export or _show_import) %}
-                            <button type="button" id="excel-options-btn" class="professional-action-btn professional-action-btn-green">
-                                <i class="fas fa-file-excel"></i>
+                            {# Generic export-only downloads immediately. Import and structured
+                               workbooks (UPR / UCP / PNS / FDRS) still open the Excel modal. #}
+                            {% set _direct_excel_export = _excel_mode == 'generic' and _show_export and not _show_import %}
+                            <button type="button" id="excel-options-btn" class="professional-action-btn professional-action-btn-green"
+                                    {% if _direct_excel_export %}
+                                    data-excel-direct-export="1"
+                                    data-export-url="{{ url_for('excel.export_assignment_excel', aes_id=_aes_id) }}"
+                                    {% endif %}>
+                                <i class="fas fa-file-excel text-green-600" aria-hidden="true"></i>
                                 <span>
                                     {% if _show_export and _show_import %}
                                         {{ _('Excel Import/Export') }}
@@ -286,10 +304,28 @@
                             </button>
                             {% endif %}
                             {% if _assigned and _assigned.enable_export_pdf and _aes_id %}
-                            <button type="button" id="export-pdf-btn" class="professional-action-btn professional-action-btn-red">
-                                <i class="fas fa-file-pdf"></i>
+                            <button type="button" id="export-pdf-btn" class="professional-action-btn professional-action-btn-green">
+                                <i class="fas fa-file-pdf text-red-600" aria-hidden="true"></i>
                                 <span>{{ _('Export PDF') }}</span>
                             </button>
+                            {% endif %}
+                            {% if _upr_guidance_url %}
+                            <a href="{{ _upr_guidance_url }}"
+                               class="professional-action-btn"
+                               target="_blank" rel="noopener noreferrer"
+                               title="{{ _('Open data guidance')|forceescape }}">
+                                <i class="fas fa-book-open" aria-hidden="true"></i>
+                                <span>{{ _('Guidance') }}</span>
+                            </a>
+                            {% endif %}
+                            {% if _notice_guidance_url and _notice_guidance_url != _upr_guidance_url %}
+                            <a href="{{ _notice_guidance_url }}"
+                               class="professional-action-btn"
+                               target="_blank" rel="noopener noreferrer"
+                               title="{{ (_notice_version.entry_notice_link_label or _('Open guidance'))|forceescape }}">
+                                <i class="fas fa-book-open" aria-hidden="true"></i>
+                                <span>{{ _('Guidance') }}</span>
+                            </a>
                             {% endif %}
                             {% if not is_public_submission and is_admin_user %}
                             {# Admin validate / reopen actions #}
@@ -322,19 +358,41 @@
                             {% endif %}
                         {% elif is_preview_mode and not is_public_submission %}
                             <button type="button" disabled class="professional-action-btn professional-action-btn-disabled">
-                                <i class="fas fa-file-excel"></i>
+                                <i class="fas fa-file-excel text-green-600" aria-hidden="true"></i>
                                 <span>{{ _('Excel Import/Export') }}</span>
                             </button>
                             <button type="button" disabled class="professional-action-btn professional-action-btn-disabled">
-                                <i class="fas fa-file-pdf"></i>
+                                <i class="fas fa-file-pdf text-red-600" aria-hidden="true"></i>
                                 <span>{{ _('Export PDF') }}</span>
                             </button>
+                            {% if _upr_guidance_url %}
+                            <a href="{{ _upr_guidance_url }}"
+                               class="professional-action-btn"
+                               target="_blank" rel="noopener noreferrer"
+                               title="{{ _('Open data guidance')|forceescape }}">
+                                <i class="fas fa-book-open" aria-hidden="true"></i>
+                                <span>{{ _('Guidance') }}</span>
+                            </a>
+                            {% endif %}
+                            {% if _notice_guidance_url and _notice_guidance_url != _upr_guidance_url %}
+                            <a href="{{ _notice_guidance_url }}"
+                               class="professional-action-btn"
+                               target="_blank" rel="noopener noreferrer"
+                               title="{{ (_notice_version.entry_notice_link_label or _('Open guidance'))|forceescape }}">
+                                <i class="fas fa-book-open" aria-hidden="true"></i>
+                                <span>{{ _('Guidance') }}</span>
+                            </a>
+                            {% endif %}
                         {% endif %}
                     </div>
                 </div>
 
             </div>
         </div>
+        {% if show_new_ui_style|default(false) %}
+        {{ page_header_toolbar(title_name=entry_page_heading) }}
+        </div>
+        {% endif %}
 
         {# Preview context controls merged into the Template Preview Mode banner above #}
 
@@ -432,27 +490,20 @@
             </div>
         {% endif %}
 
-        {# Data guidance for UPR country (24, 33) and PNS (22, 23) templates. The UPR plugin settings turn it on. #}
-        {% set _guidance_tpl = template_structure.id if template_structure else (template_id if template_id is defined else none) %}
-        {% set _guidance_doc = upr_entry_guidance_doc(_guidance_tpl) if upr_entry_guidance_doc is defined else '' %}
-        {% if _guidance_doc %}
+        {# Public forms have no header action row, so they still get the guidance notice. #}
+        {% if _guidance_doc and is_public_submission %}
             <div id="data-guidance-banner" class="bg-green-50 border border-green-200 rounded-lg px-4 py-3 mb-6" role="status">
                 <div class="flex items-center gap-3">
                     <i class="fas fa-book-open text-green-600 flex-shrink-0"></i>
                     <p class="flex-1 text-sm text-green-800">
                         <strong>{{ _('Data Guidance') }}</strong> —
                         {{ _('Review key definitions and step-by-step instructions for this form.') }}
-                        {% if not is_public_submission %}
-                            <a href="{{ url_for('help_docs.view_doc', doc_path=_guidance_doc) }}"
-                               target="_blank" rel="noopener noreferrer"
-                               class="inline-flex items-center gap-1 font-medium text-green-700 underline hover:text-green-900">{{ _('Open data guidance') }}<i class="fas fa-external-link-alt text-xs"></i></a>
-                        {% endif %}
                     </p>
                     <button type="button"
                             id="data-guidance-dismiss"
-                            class="btn btn-icon btn-sm btn-success flex-shrink-0"
+                            class="btn btn-close-icon flex-shrink-0"
                             aria-label="{{ _('Dismiss')|forceescape }}">
-                        <i class="fas fa-times"></i>
+                        <i class="fas fa-times text-xs"></i>
                     </button>
                 </div>
             </div>
@@ -461,6 +512,38 @@
                 document.getElementById('data-guidance-banner').remove();
             });
             </script>
+        {% endif %}
+
+        {# A notice with a URL becomes the header Guidance button. Text-only notices stay here. #}
+        {% if _notice_version and _notice_version.entry_notice_text and (is_public_submission or not _notice_guidance_url) %}
+            <div id="entry-notice-banner" class="bg-green-50 border border-green-200 rounded-lg px-4 py-3 mb-6" role="status">
+                <div class="flex items-center gap-3">
+                    <i class="fas fa-book-open text-green-600 flex-shrink-0"></i>
+                    <p class="flex-1 text-sm text-green-800">
+                        {{ _notice_version.entry_notice_text }}
+                        {% if _notice_version.entry_notice_url %}
+                            <a href="{{ _notice_version.entry_notice_url }}"
+                               target="_blank" rel="noopener noreferrer"
+                               class="inline-flex items-center gap-1 font-medium text-green-700 underline hover:text-green-900">{{ _notice_version.entry_notice_link_label or _('Open guidance') }}</a>
+                        {% endif %}
+                    </p>
+                    {% if _notice_version.entry_notice_dismissible %}
+                    <button type="button"
+                            id="entry-notice-dismiss"
+                            class="btn btn-close-icon flex-shrink-0"
+                            aria-label="{{ _('Dismiss')|forceescape }}">
+                        <i class="fas fa-times text-xs"></i>
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+            {% if _notice_version.entry_notice_dismissible %}
+            <script nonce="{{ csp_nonce() }}">
+            document.getElementById('entry-notice-dismiss').addEventListener('click', function() {
+                document.getElementById('entry-notice-banner').remove();
+            });
+            </script>
+            {% endif %}
         {% endif %}
 
         {# View-only entry form hardening TODOs: Backoffice/docs/runbooks/development/tailwind-and-template-safety.md §7 #}
@@ -645,7 +728,7 @@
                             </button>
                             {# Collapse button for large screens (≥1100px) #}
                             <button type="button" id="sidebar-collapse-toggle"
-                                    class="btn btn-icon btn-sm btn-secondary hidden xl:block z-50"
+                                    class="btn btn-icon btn-sm btn-icon-plain btn-icon-plain-neutral hidden xl:block z-50"
                                     title="{{ _('Collapse navigation panel')|forceescape }}" aria-label="{{ _('Collapse navigation panel')|forceescape }}">
                                 <i class="fas fa-chevron-left text-lg"></i>
                             </button>
@@ -848,7 +931,7 @@
                                    class="inline-flex items-center gap-1 text-sm font-semibold text-purple-700 hover:text-purple-900 underline">{{ _('View details') }}</a>
                                 <button type="button"
                                         id="validation-summary-dismiss"
-                                        class="btn btn-icon btn-sm btn-secondary"
+                                        class="btn btn-close-icon"
                                         aria-label="{{ _('Dismiss')|forceescape }}">
                                     <i class="fas fa-times"></i>
                                 </button>
@@ -1032,7 +1115,7 @@
                                         {% if plugin_section_heading is defined %}{{ plugin_section_heading(section, 'entry') }}{% endif %}
                                         {% set ns_section_actions = namespace(docs_library=false) %}
                                         {{ entry_form_section_docs_library(section, documents_library_url, ns_section_actions) }}
-                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm{% if not ns_section_actions.docs_library %} ml-auto{% endif %}" aria-expanded="true" aria-controls="collapsible-content-{{ section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
+                                        <button type="button" class="collapse-toggle btn btn-icon btn-icon-plain btn-icon-plain-neutral btn-sm{% if not ns_section_actions.docs_library %} ml-auto{% endif %}" aria-expanded="true" aria-controls="collapsible-content-{{ section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
                                             <i class="fas fa-chevron-up"></i>
                                         </button>
                                     </h3>
@@ -1141,7 +1224,7 @@
                                                          {% set _val_msg = get_localized_validation_message(field) %}{% if _val_msg %}data-validation-message='{{ _val_msg|tojson }}'{% endif %}>
                                                         <div class="flex items-start justify-between">
                                                             <div class="flex-1 pr-2">
-                                                                {% set field_display_label = field._display_label_resolved if hasattr(field, '_display_label_resolved') and field._display_label_resolved else field.display_label %}
+                                                                {% set field_display_label = entry_form_visible_label(field) %}
                                                                 <label {{ entry_form_field_label_binding(field, is_plugin=true) }} class="block text-md font-semibold text-gray-800 mb-1">
                                                                     {% if is_sub_item_plugin %}
                                                                         <span class="text-gray-600">{% if template_structure.display_order_visible %}{{ section.display_order }}.{{ field.display_order }}. {% endif %}↳ {{ field_display_label }}</span>
@@ -1272,6 +1355,7 @@
                                                     {% set _entry_style = field.config.get('entry_style') if field.config is mapping else none %}
                                                     <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item else '' }} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
                                                          {% if _entry_style %}data-entry-style="{{ _entry_style }}"{% endif %}
+                                                         {% if field.config is mapping and field.config.get('sum_rule') %}data-sum-rule='{{ field.config.get("sum_rule")|tojson }}'{% endif %}
                                                          data-item-id="{{ unified_item_id }}"
                                                          data-item-type="{{ unified_item_type }}"
                                                          {% if field.is_question %}data-question-type="{{ field.field_type_for_js }}"{% endif %}
@@ -1285,7 +1369,7 @@
                                                          <div class="flex items-start justify-between">
                                                             <div class="flex-1 pr-2">
                                                                 {# Use resolved display label if available (for variable replacement), otherwise use original #}
-                                                                {% set field_display_label = field._display_label_resolved if hasattr(field, '_display_label_resolved') and field._display_label_resolved else field.display_label %}
+                                                                {% set field_display_label = entry_form_visible_label(field) %}
                                                                 <label {{ entry_form_field_label_binding(field, is_dynamic_indicator=is_dynamic_indicator, unified_item_type=unified_item_type) }} class="block text-md font-semibold text-gray-800 mb-1">
                                                                     {% if is_sub_item %}
                                                                         <span class="text-gray-600">
@@ -1408,7 +1492,7 @@
                                                                     <div class="flex items-center gap-1">
                                                                         {% if can_propose_changes %}
                                                                         <button type="button"
-                                                                                class="w-5 h-5 flex items-center justify-center text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition-colors propose-changes-btn"
+                                                                                class="btn btn-icon btn-icon-plain btn-sm propose-changes-btn"
                                                                                 data-indicator-id="{{ field.source_indicator_from_bank.id if field.source_indicator_from_bank else '' }}"
                                                                                 data-indicator-name="{{ field_display_label or field_label or _('Unknown Indicator')|forceescape }}"
                                                                                 title="{{ _('Propose changes to this indicator')|forceescape }}" aria-label="{{ _('Propose changes to this indicator')|forceescape }}">
@@ -1416,7 +1500,7 @@
                                                                         </button>
                                                                         {% endif %}
                                                                         <button type="button"
-                                                                                class="w-5 h-5 flex items-center justify-center text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition-colors delete-dynamic-indicator-btn"
+                                                                                class="btn btn-icon btn-icon-plain btn-icon-plain-danger btn-sm delete-dynamic-indicator-btn"
                                                                                 data-assignment-id="{{ field.dynamic_assignment_id }}"
                                                                                 data-indicator-name="{{ field_display_label or field_label or _('Unknown Indicator')|forceescape }}"
                                                                                 title="{{ _('Remove this indicator')|forceescape }}" aria-label="{{ _('Remove this indicator')|forceescape }}">
@@ -2091,7 +2175,7 @@
                                                         {% if plugin_section_heading is defined %}{{ plugin_section_heading(sub_section, 'entry') }}{% endif %}
                                                         {% set ns_section_actions = namespace(docs_library=false) %}
                                                         {{ entry_form_section_docs_library(sub_section, documents_library_url, ns_section_actions) }}
-                                                        <button type="button" class="collapse-toggle btn btn-icon btn-sm{% if not ns_section_actions.docs_library %} ml-auto{% endif %}" aria-expanded="true" aria-controls="collapsible-content-sub-{{ sub_section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
+                                                        <button type="button" class="collapse-toggle btn btn-icon btn-icon-plain btn-icon-plain-neutral btn-sm{% if not ns_section_actions.docs_library %} ml-auto{% endif %}" aria-expanded="true" aria-controls="collapsible-content-sub-{{ sub_section.id }}" title="{{ _('Collapse/Expand')|forceescape }}" aria-label="{{ _('Collapse/Expand')|forceescape }}">
                                                             <i class="fas fa-chevron-up"></i>
                                                         </button>
                                                     </h4>
@@ -2131,7 +2215,7 @@
                                                                          {% set _val_msg = get_localized_validation_message(field) %}{% if _val_msg %}data-validation-message='{{ _val_msg|tojson }}'{% endif %}>
                                                                         <div class="flex items-start justify-between">
                                                                             <div class="flex-1 pr-2">
-                                                                                {% set field_display_label = field._display_label_resolved if hasattr(field, '_display_label_resolved') and field._display_label_resolved else field.display_label %}
+                                                                                {% set field_display_label = entry_form_visible_label(field) %}
                                                                                 <label {{ entry_form_field_label_binding(field, is_plugin=true) }} class="block text-md font-semibold text-gray-800 mb-1">
                                                                                     {% if is_sub_item_plugin %}
                                                                                         <span class="text-gray-600">{% if template_structure.display_order_visible %}{{ sub_section.display_order }}.{{ field.display_order }}. {% endif %}↳ {{ field_display_label }}</span>
@@ -2253,6 +2337,7 @@
                                                                     {% set _entry_style = field.config.get('entry_style') if field.config is mapping else none %}
                                                                     <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item else '' }} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
                                                                          {% if _entry_style %}data-entry-style="{{ _entry_style }}"{% endif %}
+                                                                         {% if field.config is mapping and field.config.get('sum_rule') %}data-sum-rule='{{ field.config.get("sum_rule")|tojson }}'{% endif %}
                                                                          data-item-id="{{ field.id }}"
                                                                          data-item-type="{{ 'indicator' if field.is_indicator else ('question' if field.is_question else ('matrix' if field.item_type == 'matrix' else 'document_field')) }}"
                                                                          {% if field.is_question %}data-question-type="{{ field.field_type_for_js }}"{% endif %}
@@ -2268,10 +2353,10 @@
                                                                         <label {{ entry_form_field_label_binding(field, is_dynamic_indicator=is_dynamic_indicator, unified_item_type=unified_item_type) }} class="block text-md font-semibold text-gray-800 mb-1">
                                                                             {% if is_sub_item %}
                                                                                 <span class="text-gray-600">
-                                                                                    {% if template_structure.display_order_visible %}{{ sub_section.display_order }}.{{ field.display_order }}. {% endif %}↳ {{ field.display_label }}
+                                                                                    {% if template_structure.display_order_visible %}{{ sub_section.display_order }}.{{ field.display_order }}. {% endif %}↳ {{ entry_form_visible_label(field) }}
                                                                                 </span>
                                                                             {% else %}
-                                                                                {% if template_structure.display_order_visible %}{{ section.display_order }}.{{ field.display_order }}. {% endif %}{{ field.display_label }}
+                                                                                {% if template_structure.display_order_visible %}{{ section.display_order }}.{{ field.display_order }}. {% endif %}{{ entry_form_visible_label(field) }}
                                                                             {% endif %}
                                                                             {% if field.is_required_for_js %}<span class="text-red-500">*</span>{% endif %}
                                                                         </label>
@@ -2383,7 +2468,7 @@
                                                                             <div class="flex items-center gap-1">
                                                                                 {% if can_propose_changes %}
                                                                                 <button type="button"
-                                                                                        class="w-5 h-5 flex items-center justify-center text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded transition-colors propose-changes-btn"
+                                                                                        class="btn btn-icon btn-icon-plain btn-sm propose-changes-btn"
                                                                                         data-indicator-id="{{ field.source_indicator_from_bank.id if field.source_indicator_from_bank else '' }}"
                                                                                         data-indicator-name="{{ field.display_label or field.label or _('Unknown Indicator')|forceescape }}"
                                                                                         title="{{ _('Propose changes to this indicator')|forceescape }}" aria-label="{{ _('Propose changes to this indicator')|forceescape }}">
@@ -2391,7 +2476,7 @@
                                                                                 </button>
                                                                                 {% endif %}
                                                                                 <button type="button"
-                                                                                        class="w-5 h-5 flex items-center justify-center text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition-colors delete-dynamic-indicator-btn"
+                                                                                        class="btn btn-icon btn-icon-plain btn-icon-plain-danger btn-sm delete-dynamic-indicator-btn"
                                                                                         data-assignment-id="{{ field.dynamic_assignment_id }}"
                                                                                         data-indicator-name="{{ field.display_label or field.label or _('Unknown Indicator')|forceescape }}"
                                                                                         title="{{ _('Remove this indicator')|forceescape }}" aria-label="{{ _('Remove this indicator')|forceescape }}">
@@ -3009,12 +3094,13 @@
             {% set _show_import = aes_id and form_features is defined and form_features.excelShowImport %}
             {% set excel_title %}<i class="fas fa-file-excel w-6 h-6 mr-2 text-green-600"></i> {{ _('Excel Options') }}{% endset %}
             {% set _csrf_field %}{{ form.csrf_token if form else '' }}{% endset %}
+            {% set _direct_excel_export = _excel_mode == 'generic' and _show_export and not _show_import %}
             {% if _show_export or _show_import %}
             {% if _use_upr_country_reporting_excel or _use_unified_country_plan_excel or _use_pns_planning_excel or _use_pns_reporting_excel %}
             {% include "plugins/upr/upr/_excel_modals.html" %}
             {% elif _use_fdrs_excel %}
             {% include "plugins/fdrs/excel/_excel_modal.html" %}
-            {% else %}
+            {% elif not _direct_excel_export %}
             {% call excel_io_modal(
                 'excel-options-modal',
                 modal_title=excel_title,
@@ -3377,15 +3463,11 @@
     </div>
     {% endif %}
 
-{% set show_section_nav_preview = true %}
-{% include "components/_ui_style_preview.html" %}
-
 </div>{# /#entry-form-root #}
 
 {% endblock %}
 
 {% block extra_js %}
-<script src="{{ static_url('js/core/dashboard-style-preview.js') }}" defer></script>
 <script src="{{ static_url('js/forms/validation-questions-panel.js') }}" defer></script>
 {% if show_upr_assets %}
 <script src="{{ upr_static_url('js/upr-shared.js') }}"></script>
@@ -3558,6 +3640,9 @@
             window.sectionDisplayFilters = {};
         }
         </script>
+
+        <!-- Live same-form label variables: which lookups follow the current answer. -->
+        <script type="application/json" id="live-label-variables-data">{{ live_label_bindings | tojson | safe if live_label_bindings is defined else '{}' }}</script>
 
         <!-- Template variables for JavaScript (used for auto-load functionality) -->
         <script type="application/json" id="template-variables-data">{{ template_variables | tojson | safe if template_variables is defined else '{}' }}</script>

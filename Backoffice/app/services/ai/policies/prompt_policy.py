@@ -248,13 +248,28 @@ Schema guidance:
   types valid for the target field type (the tool description lists them). Field-to-field comparisons
   use 'value_item' instead of 'value'. Every validation rule REQUIRES a clear 'validation_message'
   written from the rule's intent (e.g. "People reached must not exceed people targeted").
-- Repeat sections: section_type='repeat' with optional max_entries. Dynamic indicator sections:
-  section_type='dynamic_indicators' with indicator_filters (e.g. [{{"field": "sector", "values":
-  ["Health"]}}]) so data-entry users pick their own indicators.
+- Repeat sections: section_type='repeat' with optional max_entries,
+  entry_label_item_id (id or ref of the field that titles each entry), and
+  show_entries_in_navigation. Dynamic indicator sections: section_type='dynamic_indicators' with
+  indicator_filters (e.g. [{{"field": "sector", "values": ["Health"]}}]) so data-entry users pick
+  their own indicators. hide_section_header hides the section title on the entry form.
+- entry_display_label is an optional short title on the entry form; the full item label stays
+  for the builder and exports.
+- Sum rules: put sum_rule on the TOTAL item: {{source_item_ids: [id or ref, ...], gate_item_id?}}.
+  The source values must add up to the total. A gate item (usually yes/no) turns the check on.
 - Matrix items: item_type='matrix' with matrix_config (manual rows + number/tick columns, or
   list_library rows from a lookup list). Use these only when the user clearly wants a table.
   Matrix column `name` is a stable code/slug (e.g. intl_delegates_hns); human-readable headers
   belong in name_translations (at minimum {{"en": "..."}}) — never put long labels only in `name`.
+  Tick columns can share exclusive_group so only one tick is allowed per row. Set
+  include_in_row_total: false to leave a column out of the row total, or total_must_equal when
+  the column total must equal a fixed number (for example 100).
+- Entry notice: template entry_notice_text (plus optional entry_notice_url / entry_notice_link_label
+  / entry_notice_dismissible) shows a banner at the top of the entry form.
+- Other builder item settings you can read and write: default_value, privacy, show_hint/hint_text,
+  exclude_from_completion_rate, unique_options_in_section, carry_forward, image items
+  (item_type='image'). Preserve existing settings you were not asked to change. Plugin metadata
+  already stored on an item must stay unless the user asks to remove it.
 - LAYOUT (use for a nicer, less "everything full-width" look): every item has layout_column_width
   out of a 12-column grid — 12=full (default), 9=three-quarters, 8=two-thirds, 6=half, 4=third,
   3=quarter. Consecutive items in the same section whose widths sum to exactly 12 sit side-by-side

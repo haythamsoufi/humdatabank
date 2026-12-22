@@ -757,6 +757,33 @@ class TestUpdateMatrixFields:
         _update_matrix_fields(matrix, form, {'description_translations': dt})
         assert matrix.description_translations == {"en": "Desc En"}
 
+    def test_runtime_column_flags_are_kept_when_builder_omits_them(self, app):
+        matrix = _make_matrix()
+        matrix.config = {
+            'matrix_config': {
+                'columns': [
+                    {'name': 'yes', 'type': 'tick', 'exclusive_group': 'yes_no'},
+                    {'name': 'cost_usd', 'type': 'number_decimal', 'include_in_row_total': False},
+                    {'name': 'pct', 'type': 'number_decimal', 'total_must_equal': 100},
+                ]
+            }
+        }
+        mc = {
+            'type': 'matrix',
+            'columns': [
+                {'name': 'yes', 'type': 'tick'},
+                {'name': 'cost_usd', 'type': 'number_decimal'},
+                {'name': 'pct', 'type': 'number_decimal'},
+            ],
+        }
+        form = _make_matrix_form(matrix_config_data=json.dumps(mc))
+        app.config['SUPPORTED_LANGUAGES'] = ['en']
+        _update_matrix_fields(matrix, form, {})
+        cols = {col['name']: col for col in matrix.config['matrix_config']['columns']}
+        assert cols['yes']['exclusive_group'] == 'yes_no'
+        assert cols['cost_usd']['include_in_row_total'] is False
+        assert cols['pct']['total_must_equal'] == 100
+
     def test_additional_config_fields_updated_via_item_config(self, app):
         """Shared layout/data flags are written by _update_item_config, not _update_matrix_fields."""
         matrix = _make_matrix()

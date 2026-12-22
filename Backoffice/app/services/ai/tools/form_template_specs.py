@@ -64,7 +64,7 @@ _ITEM_SCHEMA: Dict[str, Any] = {
         },
         "item_type": {
             "type": "string",
-            "enum": ["question", "indicator", "document_field", "matrix"],
+            "enum": ["question", "indicator", "document_field", "matrix", "image"],
         },
         "label": {"type": "string", "description": "Field label shown to the user."},
         "order": {"type": "number", "description": "Display order (defaults to position)."},
@@ -189,12 +189,68 @@ _ITEM_SCHEMA: Dict[str, Any] = {
                 "calculation_readonly (default true), calculation_save_value (default false)}], "
                 "rows: [{text, name_translations?}] (manual mode), "
                 "lookup_list_id + list_display_column (list_library mode), "
-                "show_row_totals, show_column_totals, include_calculated_totals_in_api "
-                "(default true; set false to keep calculated totals visible on-screen "
-                "but excluded from API/export output for this matrix), "
+                "show_row_totals, show_column_totals "
+                "(when enabled, calculated totals are also included in API output), "
                 "row_total_position (optional int; index among data columns where the "
-                "Total column appears when show_row_totals is on; omit to keep it last)}."
+                "Total column appears when show_row_totals is on; omit to keep it last)}. "
+                "Tick columns may set exclusive_group (same group = only one tick per row). "
+                "A column may set include_in_row_total: false to leave it out of the row total, "
+                "or total_must_equal (number) so the column total must equal that value."
             ),
+        },
+        "default_value": {
+            "type": "string",
+            "description": "Prefill for number/percentage fields (literal or template variable).",
+        },
+        "privacy": {
+            "type": "string",
+            "enum": ["ifrc_network", "public"],
+            "description": "Who can see submitted values. Default ifrc_network.",
+        },
+        "exclude_from_completion_rate": {"type": "boolean"},
+        "allow_disability_questions": {"type": "boolean"},
+        "indirect_reach": {"type": "boolean"},
+        "unique_options_in_section": {
+            "type": "boolean",
+            "description": "Choice fields in a repeat section: each option can be used only once across entries.",
+        },
+        "limit_entries_to_option_count": {"type": "boolean"},
+        "max_other_entries": {"type": "integer"},
+        "allow_over_100": {"type": "boolean"},
+        "allow_other": {"type": "boolean"},
+        "use_as_repeat_entry_title": {
+            "type": "boolean",
+            "description": "On a choice field inside a repeat section, use the selected option as the entry title.",
+        },
+        "carry_forward": {
+            "type": "boolean",
+            "description": "Prefill this field from a previous submission of the same assignment.",
+        },
+        "carry_forward_priority": {
+            "type": "string",
+            "description": "Carry-forward priority: 'source' (default) or 'assignment'.",
+        },
+        "carry_forward_sources": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "Optional carry-forward sources: [{template_id, item_id}]. Use 'current' for this template/item.",
+        },
+        "entry_display_label": {
+            "type": "string",
+            "description": "Optional short label shown on the entry form. The full item label is kept for the builder and exports.",
+        },
+        "sum_rule": {
+            "type": ["object", "null"],
+            "description": (
+                "Parts must add up to this item's value. "
+                "{source_item_ids: [id or ref, ...], gate_item_id?: id or ref}. "
+                "Null or empty source_item_ids clears the rule. "
+                "Matrices add numeric cells and skip columns with include_in_row_total false."
+            ),
+        },
+        "image_config": {
+            "type": "object",
+            "description": "Image items: {image: {alignment: left|center|right, max_width: auto|100%|75%|50%, sources: {en: {source_type: url, url}}}}.",
         },
         "relevance": {**_RULE_SCHEMA, "description": "Skip logic: show this field only when the rule passes."},
         "validation": {**_RULE_SCHEMA, "description": "Validation rule that must pass on submitted data."},
@@ -225,6 +281,18 @@ _SECTION_SCHEMA: Dict[str, Any] = {
         "page_ref": {"type": "string", "description": "Page ref this section belongs to (paginated templates)."},
         "parent_ref": {"type": "string", "description": "Parent section ref to create this as a sub-section."},
         "max_entries": {"type": "integer", "description": "Repeat sections: max instances (omit for unlimited)."},
+        "entry_label_item_id": {
+            "type": ["string", "integer"],
+            "description": "Repeat sections: item id or ref whose value titles each entry. Null clears it.",
+        },
+        "show_entries_in_navigation": {
+            "type": "boolean",
+            "description": "Repeat sections: list each entry in the entry-form side navigation.",
+        },
+        "hide_section_header": {
+            "type": "boolean",
+            "description": "Hide the section title and divider on the entry form.",
+        },
         "max_dynamic_indicators": {"type": "integer"},
         "indicator_filters": {
             "type": "array",
@@ -254,17 +322,21 @@ _OPERATION_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "description": (
         "One edit operation. 'op' decides which other properties apply:\n"
-        "- update_template_settings: name, description, is_paginated\n"
+        "- update_template_settings: name, description, is_paginated, add_to_self_report, "
+        "display_order_visible, enable_discussion, enable_ai_validation, enable_data_quality, "
+        "entry_notice_text, entry_notice_url, entry_notice_link_label, entry_notice_dismissible\n"
         "- add_page: page {ref, name, order}\n"
         "- add_section: section (full section object incl. items)\n"
         "- update_section: section_id (or section_ref), then any of name, order, section_type, "
-        "max_entries, max_dynamic_indicators, indicator_filters, allowed_disaggregation_options\n"
+        "max_entries, max_dynamic_indicators, indicator_filters, allowed_disaggregation_options, "
+        "entry_label_item_id, show_entries_in_navigation, hide_section_header\n"
         "- remove_section: section_id (archives instead of deleting when data exists)\n"
         "- add_item: section_id (or section_ref) + item (full item object)\n"
         "- update_item: item_id (or item_ref), then any of label, definition, description, order, "
         "is_required, question_type, options, lookup_list_id, indicator_bank_id, "
         "use_indicator_name, use_indicator_definition, allowed_disaggregation_options, max_documents, matrix_config, validation_message, "
-        "layout_column_width, layout_break_after\n"
+        "layout_column_width, layout_break_after, default_value, privacy, entry_display_label, sum_rule, "
+        "carry_forward, hints, and the other item flags listed on the item schema\n"
         "- remove_item: item_id (archives instead of deleting when data exists)\n"
         "- set_relevance: item_id OR section_id + rule (null rule clears the skip logic)\n"
         "- set_validation: item_id + rule + message (null rule clears the validation)"
@@ -288,6 +360,15 @@ _OPERATION_SCHEMA: Dict[str, Any] = {
         "name": {"type": "string"},
         "description": {"type": "string"},
         "is_paginated": {"type": "boolean"},
+        "add_to_self_report": {"type": "boolean"},
+        "display_order_visible": {"type": "boolean"},
+        "enable_discussion": {"type": "boolean"},
+        "enable_ai_validation": {"type": "boolean"},
+        "enable_data_quality": {"type": "boolean"},
+        "entry_notice_text": {"type": "string"},
+        "entry_notice_url": {"type": "string"},
+        "entry_notice_link_label": {"type": "string"},
+        "entry_notice_dismissible": {"type": "boolean"},
         "order": {"type": "number"},
         "section_type": {
             "type": "string",
@@ -308,10 +389,21 @@ _OPERATION_SCHEMA: Dict[str, Any] = {
         "use_indicator_definition": {"type": "boolean"},
         "allowed_disaggregation_options": {"type": "array", "items": {"type": "string"}},
         "max_entries": {"type": "integer"},
+        "entry_label_item_id": {"type": ["string", "integer"]},
+        "show_entries_in_navigation": {"type": "boolean"},
+        "hide_section_header": {"type": "boolean"},
         "max_dynamic_indicators": {"type": "integer"},
         "indicator_filters": {"type": "array", "items": {"type": "object"}},
         "max_documents": {"type": "integer"},
         "matrix_config": {"type": "object"},
+        "default_value": {"type": "string"},
+        "privacy": {"type": "string"},
+        "entry_display_label": {"type": "string"},
+        "sum_rule": {"type": ["object", "null"]},
+        "carry_forward": {"type": "boolean"},
+        "exclude_from_completion_rate": {"type": "boolean"},
+        "show_hint": {"type": "boolean"},
+        "hint_text": {"type": "string"},
         "rule": {**_RULE_SCHEMA, "description": "The rule for set_relevance/set_validation (null to clear)."},
         "message": {"type": "string", "description": "Validation message for set_validation."},
         "validation_message": {"type": "string"},
@@ -366,6 +458,16 @@ FORM_TEMPLATE_TOOL_SPECS: List[Dict[str, Any]] = [
                     "name": {"type": "string", "description": "Template name (max 100 chars)."},
                     "description": {"type": "string"},
                     "is_paginated": {"type": "boolean", "default": False},
+                    "add_to_self_report": {"type": "boolean"},
+                    "display_order_visible": {"type": "boolean"},
+                    "enable_discussion": {"type": "boolean"},
+                    "entry_notice_text": {
+                        "type": "string",
+                        "description": "Optional notice shown at the top of the entry form.",
+                    },
+                    "entry_notice_url": {"type": "string"},
+                    "entry_notice_link_label": {"type": "string"},
+                    "entry_notice_dismissible": {"type": "boolean", "default": True},
                     "pages": {
                         "type": "array",
                         "items": {

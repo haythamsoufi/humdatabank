@@ -16,6 +16,63 @@ function parseBool(val) {
     return val === true || val === 'true' || val === 1 || val === '1';
 }
 
+function readJsonScript(id) {
+    const el = document.getElementById(id);
+    if (!el) return [];
+    try {
+        const parsed = JSON.parse(el.textContent || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (_e) {
+        return [];
+    }
+}
+
+function fillSelect(select, options, selected) {
+    if (!select) return;
+    const keepFirst = select.querySelector('option[value=""]');
+    select.innerHTML = '';
+    if (keepFirst) select.appendChild(keepFirst);
+    options.forEach((opt) => {
+        const option = document.createElement('option');
+        option.value = String(opt.id);
+        option.textContent = opt.label;
+        if (String(selected || '') === String(opt.id) || (Array.isArray(selected) && selected.map(String).includes(String(opt.id)))) {
+            option.selected = true;
+        }
+        select.appendChild(option);
+    });
+}
+
+function populateEntryLabelAndSumRule(modal, itemData) {
+    if (!modal) return;
+    const config = (itemData && itemData.config) || {};
+    const currentId = itemData && (itemData.item_id_raw || itemData.id);
+    const items = readJsonScript('all-template-items-data')
+        .map((item) => ({
+            id: item.item_id_raw || item.id,
+            label: item.label || `Item ${item.item_id_raw || item.id}`,
+            type: item.item_type_raw || item.item_type || item.type,
+        }));
+    const entryDisplay = modal.querySelector('#item-entry-display-label');
+    if (entryDisplay) entryDisplay.value = config.entry_display_label || '';
+    const rule = config.sum_rule && typeof config.sum_rule === 'object' ? config.sum_rule : {};
+    const sources = Array.isArray(rule.source_item_ids) ? rule.source_item_ids : [];
+    fillSelect(
+        modal.querySelector('#item-sum-rule-sources'),
+        items.filter((item) => String(item.id) !== String(currentId)),
+        sources
+    );
+    const jsonField = modal.querySelector('#item-sum-rule-sources-json');
+    if (jsonField) jsonField.value = JSON.stringify(sources);
+    fillSelect(
+        modal.querySelector('#item-sum-rule-gate'),
+        items.filter((item) => String(item.type || '').toLowerCase() === 'yesno' || String(item.type || '').toLowerCase() === 'yes_no'),
+        rule.gate_item_id
+    );
+    const sumSection = modal.querySelector('#item-sum-rule-section');
+    if (sumSection && sources.length) sumSection.classList.remove('hidden');
+}
+
 export const FormPopulationMixin = {
     populateForm: function(itemData) {
         this.populateForm_(itemData);
@@ -285,6 +342,8 @@ export const FormPopulationMixin = {
             this._pendingUseAsRepeatEntryTitle = repeatTitleVal;
             repeatTitleCheckbox.checked = repeatTitleVal;
         }
+
+        populateEntryLabelAndSumRule(this.modalElement, itemData);
 
         const limitEntriesCheckbox = this.modalElement.querySelector('#item-limit-entries-to-option-count');
         if (limitEntriesCheckbox) {

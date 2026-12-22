@@ -304,6 +304,36 @@ class TestCreateTemplate:
         # Legacy "number" is normalized to the explicit "number_whole" type.
         assert mc["columns"] == [{"name": "Staff", "type": "number_whole"}]
 
+    def test_matrix_runtime_column_flags_are_kept(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        schema = {
+            "name": "Matrix flags",
+            "sections": [
+                {"name": "S", "items": [
+                    {
+                        "item_type": "matrix",
+                        "label": "Activation table",
+                        "matrix_config": {
+                            "row_mode": "manual",
+                            "rows": ["Yes"],
+                            "columns": [
+                                {"name": "yes", "type": "tick", "exclusive_group": "yes_no"},
+                                {"name": "cost", "type": "number_decimal", "include_in_row_total": False},
+                                {"name": "pct", "type": "number_decimal", "total_must_equal": 100},
+                            ],
+                        },
+                    }
+                ]}
+            ],
+        }
+        result = service.create_template(schema, user)
+        item = FormItem.query.filter_by(version_id=result["version_id"]).first()
+        cols = {col["name"]: col for col in item.config["matrix_config"]["columns"]}
+        assert cols["yes"]["exclusive_group"] == "yes_no"
+        assert cols["cost"]["include_in_row_total"] is False
+        assert cols["pct"]["total_must_equal"] == 100
+
     def test_matrix_column_name_translations_preserved(
         self, db_session, app, service, user, grant_all_rbac
     ):
@@ -358,59 +388,6 @@ class TestCreateTemplate:
         }
         with pytest.raises(FormTemplateAIError, match="at least one column"):
             service.create_template(schema, user)
-
-    def test_matrix_include_calculated_totals_in_api_defaults_true(
-        self, db_session, app, service, user, grant_all_rbac
-    ):
-        """Unlike show_row_totals/show_column_totals (which default False when the AI
-        omits them), include_calculated_totals_in_api defaults True so AI-generated
-        matrices keep exposing calculated totals via the API unless told otherwise."""
-        schema = {
-            "name": "Matrix API totals default",
-            "sections": [
-                {"name": "S", "items": [
-                    {
-                        "item_type": "matrix",
-                        "label": "M",
-                        "matrix_config": {
-                            "row_mode": "manual",
-                            "rows": ["North"],
-                            "columns": [{"name": "Staff", "type": "number"}],
-                        },
-                    }
-                ]}
-            ],
-        }
-        result = service.create_template(schema, user)
-        item = FormItem.query.filter_by(version_id=result["version_id"]).first()
-        assert item.config["matrix_config"]["include_calculated_totals_in_api"] is True
-
-    def test_matrix_include_calculated_totals_in_api_explicit_false(
-        self, db_session, app, service, user, grant_all_rbac
-    ):
-        schema = {
-            "name": "Matrix API totals disabled",
-            "sections": [
-                {"name": "S", "items": [
-                    {
-                        "item_type": "matrix",
-                        "label": "M",
-                        "matrix_config": {
-                            "row_mode": "manual",
-                            "rows": ["North"],
-                            "columns": [{"name": "Staff", "type": "number"}],
-                            "show_row_totals": True,
-                            "show_column_totals": True,
-                            "include_calculated_totals_in_api": False,
-                        },
-                    }
-                ]}
-            ],
-        }
-        result = service.create_template(schema, user)
-        item = FormItem.query.filter_by(version_id=result["version_id"]).first()
-        assert item.config["matrix_config"]["include_calculated_totals_in_api"] is False
-
 
 # ---------------------------------------------------------------------------
 # apply_edits
@@ -1302,3 +1279,248 @@ class TestIndicatorLinkBinding:
         assert data["question_type"] == "number"
         assert data["indicator_bank_id"] == bank.id
         assert data["use_indicator_name"] is True
+
+
+# ---------------------------------------------------------------------------
+# Native builder features (sum rules, entry titles, notice, restore)
+# ---------------------------------------------------------------------------
+
+
+def _native_feature_schema():
+    return {
+        "name": "Native builder features",
+        "entry_notice_text": "Read the guidance before you start.",
+        "entry_notice_url": "https://example.org/guide",
+        "entry_notice_link_label": "Open guidance",
+        "entry_notice_dismissible": True,
+        "sections": [
+            {
+                "ref": "s_overall",
+                "name": "Overall",
+                "items": [
+                    {
+                        "ref": "q_gate",
+                        "item_type": "question",
+                        "question_type": "yesno",
+                        "label": "Any activations?",
+                    },
+                    {
+                        "ref": "q_total",
+                        "item_type": "question",
+                        "question_type": "number",
+                        "label": "People reached",
+                        "sum_rule": {
+                            "source_item_ids": ["q_direct", "q_indirect"],
+                            "gate_item_id": "q_gate",
+                        },
+                    },
+                    {
+                        "ref": "q_direct",
+                        "item_type": "question",
+                        "question_type": "number",
+                        "label": "Direct reach",
+                    },
+                    {
+                        "ref": "q_indirect",
+                        "item_type": "question",
+                        "question_type": "number",
+                        "label": "Indirect reach",
+                        "entry_display_label": "Indirect",
+                    },
+                ],
+            },
+            {
+                "ref": "s_acts",
+                "name": "Activations",
+                "section_type": "repeat",
+                "max_entries": 10,
+                "entry_label_item_id": "q_act_name",
+                "show_entries_in_navigation": True,
+                "items": [
+                    {
+                        "ref": "q_act_name",
+                        "item_type": "question",
+                        "question_type": "text",
+                        "label": "Activation name",
+                    }
+                ],
+            },
+        ],
+    }
+
+
+@pytest.mark.unit
+class TestNativeBuilderFeatures:
+    def test_create_resolves_sum_rule_and_entry_label_refs(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        result = service.create_template(_native_feature_schema(), user)
+        version = db_session.get(FormTemplateVersion, result["version_id"])
+        assert version.entry_notice_text == "Read the guidance before you start."
+        assert version.entry_notice_url == "https://example.org/guide"
+        assert version.entry_notice_dismissible is True
+
+        items = {
+            item.label: item
+            for item in FormItem.query.filter_by(version_id=version.id, archived=False)
+        }
+        sections = {
+            section.name: section
+            for section in FormSection.query.filter_by(version_id=version.id, archived=False)
+        }
+        total = items["People reached"]
+        gate = items["Any activations?"]
+        acts = sections["Activations"]
+        name_item = items["Activation name"]
+
+        assert items["Indirect reach"].config["entry_display_label"] == "Indirect"
+        assert total.config["sum_rule"]["source_item_ids"] == [
+            items["Direct reach"].id,
+            items["Indirect reach"].id,
+        ]
+        assert total.config["sum_rule"]["gate_item_id"] == gate.id
+        assert acts.config["entry_label_item_id"] == name_item.id
+        assert acts.config["show_entries_in_navigation"] is True
+
+        structure = service.get_full_structure(result["template_id"], user)
+        assert structure["entry_notice_text"] == "Read the guidance before you start."
+        overall = next(s for s in structure["sections"] if s["name"] == "Overall")
+        serialized_total = next(i for i in overall["items"] if i["label"] == "People reached")
+        assert serialized_total["sum_rule"]["gate_item_id"] == gate.id
+        acts_data = next(s for s in structure["sections"] if s["name"] == "Activations")
+        assert acts_data["entry_label_item_id"] == name_item.id
+
+    def test_edit_updates_features_and_keeps_unknown_config(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        result = service.create_template(_native_feature_schema(), user)
+        version_id = result["version_id"]
+        direct = FormItem.query.filter_by(version_id=version_id, label="Direct reach").first()
+        direct.config = dict(direct.config or {})
+        direct.config["marc"] = {"keep": True}
+        db_session.commit()
+
+        total = FormItem.query.filter_by(version_id=version_id, label="People reached").first()
+        acts = FormSection.query.filter_by(version_id=version_id, name="Activations").first()
+
+        service.apply_edits(
+            result["template_id"],
+            [
+                {
+                    "op": "update_item",
+                    "item_id": direct.id,
+                    "label": "Activation reach",
+                    "exclude_from_completion_rate": True,
+                },
+                {
+                    "op": "update_item",
+                    "item_id": total.id,
+                    "sum_rule": {"source_item_ids": [direct.id]},
+                },
+                {
+                    "op": "update_section",
+                    "section_id": acts.id,
+                    "hide_section_header": True,
+                },
+                {
+                    "op": "update_template_settings",
+                    "entry_notice_text": "Updated notice",
+                    "entry_notice_dismissible": False,
+                },
+            ],
+            user,
+        )
+
+        db_session.refresh(direct)
+        db_session.refresh(total)
+        db_session.refresh(acts)
+        version = db_session.get(FormTemplateVersion, version_id)
+        assert direct.label == "Activation reach"
+        assert direct.config["marc"] == {"keep": True}
+        assert direct.config["exclude_from_completion_rate"] is True
+        assert total.config["sum_rule"]["source_item_ids"] == [direct.id]
+        assert "gate_item_id" not in total.config["sum_rule"]
+        assert acts.config["hide_section_header"] is True
+        assert version.entry_notice_text == "Updated notice"
+        assert version.entry_notice_dismissible is False
+
+    def test_restore_remaps_sum_rule_ids(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        result = service.create_template(_native_feature_schema(), user)
+        snapshot = service.get_full_structure(result["template_id"], user)
+        old_direct_id = next(
+            item["id"]
+            for section in snapshot["sections"]
+            for item in section["items"]
+            if item["label"] == "Direct reach"
+        )
+
+        service.apply_edits(
+            result["template_id"],
+            [{"op": "update_template_settings", "name": "Changed"}],
+            user,
+        )
+        service.restore_draft_structure(result["template_id"], snapshot, user)
+
+        restored = service.get_full_structure(result["template_id"], user)
+        direct = next(
+            item
+            for section in restored["sections"]
+            for item in section["items"]
+            if item["label"] == "Direct reach"
+        )
+        total = next(
+            item
+            for section in restored["sections"]
+            for item in section["items"]
+            if item["label"] == "People reached"
+        )
+        acts = next(s for s in restored["sections"] if s["name"] == "Activations")
+        name_item = next(i for i in acts["items"] if i["label"] == "Activation name")
+        assert direct["id"] != old_direct_id
+        assert direct["id"] in total["sum_rule"]["source_item_ids"]
+        assert acts["entry_label_item_id"] == name_item["id"]
+        assert restored["entry_notice_text"] == "Read the guidance before you start."
+
+    def test_plain_existing_template_still_serializes(
+        self, db_session, app, service, user, grant_all_rbac
+    ):
+        template = _draft_template(db_session)
+        version = template.versions.first()
+        section = create_test_section(db_session, template, version=version, name="Legacy")
+        create_test_item(
+            db_session, section, template, item_type="question",
+            label="Legacy question", type="text", order=1,
+        )
+
+        structure = service.get_full_structure(template.id, user)
+        assert structure["sections"][0]["name"] == "Legacy"
+        assert structure["sections"][0]["items"][0]["label"] == "Legacy question"
+        assert "sum_rule" not in structure["sections"][0]["items"][0]
+        assert structure["entry_notice_text"] in (None, "")
+        assert structure["entry_notice_dismissible"] is True
+
+    def test_create_image_item(self, db_session, app, service, user, grant_all_rbac):
+        result = service.create_template(
+            {
+                "name": "Image form",
+                "sections": [
+                    {
+                        "name": "S",
+                        "items": [
+                            {
+                                "item_type": "image",
+                                "label": "Logo",
+                                "description": "Organisation logo",
+                            }
+                        ],
+                    }
+                ],
+            },
+            user,
+        )
+        item = FormItem.query.filter_by(version_id=result["version_id"]).first()
+        assert item.item_type == "image"
+        assert item.description == "Organisation logo"
+        assert item.config["image"]["alignment"] == "center"

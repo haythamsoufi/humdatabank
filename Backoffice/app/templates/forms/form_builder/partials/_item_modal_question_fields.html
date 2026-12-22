@@ -26,7 +26,7 @@
                                        data-default-text="{{ _('Question Text')|forceescape }}"
                                        data-blank-text="{{ _('Heading')|forceescape }}">
                                     {{ _('Question Text') }}</label>
-                                <button type="button" id="question-translations-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
+                                <button type="button" id="question-translations-btn" class="btn btn-icon btn-icon-plain btn-sm shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
                                     <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                 </button>
                                 {{ use_indicator_name_btn() }}
@@ -53,7 +53,7 @@
                                                   data-blank-text="{{ _('Body text')|forceescape }}">
                                                 {{ _('Description') }}</span>
                                         </label>
-                                        <button type="button" class="item-description-translations-btn hidden inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
+                                        <button type="button" class="item-description-translations-btn hidden btn btn-icon btn-icon-plain btn-sm shrink-0" title="{{ _('Add translations')|forceescape }}" aria-label="{{ _('Add translations')|forceescape }}">
                                             <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                         </button>
                                         {{ use_indicator_definition_btn() }}
@@ -64,15 +64,15 @@
                             <div id="blank-body-toolbar"
                                  class="hidden flex flex-wrap items-center gap-1 mb-1.5 px-1.5 py-1 border border-gray-200 rounded-md bg-gray-50"
                                  aria-label="{{ _('Formatting toolbar')|forceescape }}">
-                                <button type="button" class="body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none focus:ring-1 focus:ring-green-400 font-bold text-sm text-gray-700 transition-colors" data-cmd="bold" title="{{ _('Bold')|forceescape }}" aria-label="{{ _('Bold')|forceescape }}">B</button>
-                                <button type="button" class="body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none focus:ring-1 focus:ring-green-400 italic text-sm text-gray-700 transition-colors" data-cmd="italic" title="{{ _('Italic')|forceescape }}" aria-label="{{ _('Italic')|forceescape }}">I</button>
+                                <button type="button" class="body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:text-gray-900 focus:outline-none focus:ring-1 focus:ring-green-400 font-bold text-sm text-gray-700 transition-colors" data-cmd="bold" title="{{ _('Bold')|forceescape }}" aria-label="{{ _('Bold')|forceescape }}">B</button>
+                                <button type="button" class="body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:text-gray-900 focus:outline-none focus:ring-1 focus:ring-green-400 italic text-sm text-gray-700 transition-colors" data-cmd="italic" title="{{ _('Italic')|forceescape }}" aria-label="{{ _('Italic')|forceescape }}">I</button>
                                 <span class="h-4 border-l border-gray-300 mx-0.5" aria-hidden="true"></span>
                                 {# Colour split-button (Word-style): left half applies current colour, right half opens picker #}
                                 <div class="relative flex rounded overflow-visible" id="blank-body-color-wrapper">
                                     {# Left: apply current colour immediately #}
                                     <button type="button"
                                             id="blank-body-color-apply"
-                                            class="body-fmt-btn flex flex-col items-center justify-center px-1.5 h-7 rounded-l hover:bg-gray-200 focus:outline-none focus:ring-1 focus:ring-green-400 text-sm font-bold text-gray-700 transition-colors"
+                                            class="body-fmt-btn flex flex-col items-center justify-center px-1.5 h-7 rounded-l hover:text-gray-900 focus:outline-none focus:ring-1 focus:ring-green-400 text-sm font-bold text-gray-700 transition-colors"
                                             title="{{ _('Apply colour')|forceescape }}"
                                             aria-label="{{ _('Apply text colour')|forceescape }}">
                                         <span id="blank-body-color-letter" class="leading-none select-none" style="color:#374151">A</span>
@@ -81,7 +81,7 @@
                                     {# Right: open colour picker #}
                                     <button type="button"
                                             id="blank-body-color-trigger"
-                                            class="body-fmt-btn flex items-center justify-center w-4 h-7 rounded-r hover:bg-gray-200 focus:outline-none focus:ring-1 focus:ring-green-400 transition-colors"
+                                            class="body-fmt-btn flex items-center justify-center w-4 h-7 rounded-r hover:text-gray-900 focus:outline-none focus:ring-1 focus:ring-green-400 transition-colors"
                                             title="{{ _('Choose text colour')|forceescape }}"
                                             aria-label="{{ _('Choose text colour')|forceescape }}"
                                             aria-haspopup="true"
@@ -117,10 +117,10 @@
                                     </div>
                                 </div>
                                 <span class="h-4 border-l border-gray-300 mx-0.5" aria-hidden="true"></span>
-                                <button type="button" class="body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none focus:ring-1 focus:ring-green-400 text-gray-500 transition-colors" data-cmd="createLink" title="{{ _('Insert link')|forceescape }}" aria-label="{{ _('Insert link')|forceescape }}">
+                                <button type="button" class="body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:text-gray-900 focus:outline-none focus:ring-1 focus:ring-green-400 text-gray-500 transition-colors" data-cmd="createLink" title="{{ _('Insert link')|forceescape }}" aria-label="{{ _('Insert link')|forceescape }}">
                                     <i class="fas fa-link text-xs" aria-hidden="true"></i>
                                 </button>
-                                <button type="button" class="body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:bg-gray-200 focus:outline-none focus:ring-1 focus:ring-green-400 text-gray-500 transition-colors" data-cmd="removeFormat" title="{{ _('Clear formatting')|forceescape }}" aria-label="{{ _('Clear formatting')|forceescape }}">
+                                <button type="button" class="body-fmt-btn flex items-center justify-center w-7 h-7 rounded hover:text-gray-900 focus:outline-none focus:ring-1 focus:ring-green-400 text-gray-500 transition-colors" data-cmd="removeFormat" title="{{ _('Clear formatting')|forceescape }}" aria-label="{{ _('Clear formatting')|forceescape }}">
                                     <i class="fas fa-eraser text-xs" aria-hidden="true"></i>
                                 </button>
                             </div>
@@ -133,11 +133,11 @@
                                        class="flex-1 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400 min-w-0"
                                        placeholder="https://example.com">
                                 <button type="button" id="blank-body-link-apply"
-                                        class="shrink-0 text-xs bg-blue-500 hover:bg-blue-600 text-white px-2.5 py-1 rounded transition-colors">{{ _('Apply') }}</button>
+                                        class="btn btn-primary btn-sm shrink-0">{{ _('Apply') }}</button>
                                 <button type="button" id="blank-body-link-remove"
-                                        class="shrink-0 hidden text-xs bg-red-500 hover:bg-red-600 text-white px-2.5 py-1 rounded transition-colors">{{ _('Remove') }}</button>
+                                        class="btn btn-danger btn-sm shrink-0 hidden">{{ _('Remove') }}</button>
                                 <button type="button" id="blank-body-link-cancel"
-                                        class="shrink-0 text-xs text-gray-500 hover:bg-gray-100 px-2 py-1 rounded transition-colors">{{ _('Cancel') }}</button>
+                                        class="btn btn-secondary btn-sm shrink-0">{{ _('Cancel') }}</button>
                             </div>
 
                             {# Contenteditable rich-text editor – shown only for Blank/Note #}
@@ -182,7 +182,7 @@
                         <div id="item-question-options-container" class="mb-6 hidden">
                             <div class="flex items-center gap-2 flex-wrap mb-2">
                                 <label class="text-gray-700 text-sm font-semibold">{{ _('Question Options') }}</label>
-                                <button type="button" id="question-options-translations-matrix-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Manage option translations')|forceescape }}" aria-label="{{ _('Translations')|forceescape }}">
+                                <button type="button" id="question-options-translations-matrix-btn" class="btn btn-icon btn-icon-plain btn-sm shrink-0" title="{{ _('Manage option translations')|forceescape }}" aria-label="{{ _('Translations')|forceescape }}">
                                     <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                 </button>
                             </div>
@@ -201,16 +201,16 @@
                             <template id="item-question-option-template">
                                 <div class="option-row flex items-center space-x-2">
                                     <input type="text" class="option-text shadow-sm focus:ring-green-500 focus:border-green-500 block w-full sm:text-sm border-gray-300 rounded-md" placeholder="{{ _('Enter option text')|forceescape }}">
-                                    <button type="button" class="move-up-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Up')|forceescape }}" aria-label="{{ _('Move Up')|forceescape }}">
+                                    <button type="button" class="move-up-btn btn btn-icon btn-icon-plain btn-icon-plain-neutral btn-sm" title="{{ _('Move Up')|forceescape }}" aria-label="{{ _('Move Up')|forceescape }}">
                                         <i class="fas fa-arrow-up w-4 h-4"></i>
                                     </button>
-                                    <button type="button" class="move-down-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-gray-300" title="{{ _('Move Down')|forceescape }}" aria-label="{{ _('Move Down')|forceescape }}">
+                                    <button type="button" class="move-down-btn btn btn-icon btn-icon-plain btn-icon-plain-neutral btn-sm" title="{{ _('Move Down')|forceescape }}" aria-label="{{ _('Move Down')|forceescape }}">
                                         <i class="fas fa-arrow-down w-4 h-4"></i>
                                     </button>
-                                    <button type="button" class="remove-option-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-red-300" title="{{ _('Remove Option')|forceescape }}" aria-label="{{ _('Remove Option')|forceescape }}">
+                                    <button type="button" class="remove-option-btn btn btn-icon btn-icon-plain btn-icon-plain-danger btn-sm" title="{{ _('Remove Option')|forceescape }}" aria-label="{{ _('Remove Option')|forceescape }}">
                                         <i class="fas fa-trash w-4 h-4"></i>
                                     </button>
-                                    <button type="button" class="add-option-btn inline-flex items-center justify-center p-1 min-w-[1.75rem] min-h-[1.75rem] text-green-600 hover:text-green-800 hover:bg-green-50 rounded transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-green-300" title="{{ _('Add Option')|forceescape }}" aria-label="{{ _('Add Option')|forceescape }}">
+                                    <button type="button" class="add-option-btn btn btn-icon btn-icon-plain btn-icon-plain-success btn-sm" title="{{ _('Add Option')|forceescape }}" aria-label="{{ _('Add Option')|forceescape }}">
                                         <i class="fas fa-plus w-4 h-4"></i>
                                     </button>
                                 </div>
@@ -246,7 +246,7 @@
                                     </select>
                                 </div>
                             </div>
-                            <button type="button" id="item-calculated-list-add-filter-btn" class="text-xs font-medium text-blue-600 hover:text-blue-800 focus:outline-none focus:underline inline-flex items-center mt-2"><i class="fas fa-filter w-3 h-3 mr-1"></i>{{ _('Add Filter') }}</button>
+                            <button type="button" id="item-calculated-list-add-filter-btn" class="btn btn-success btn-sm mt-2"><i class="fas fa-filter w-3 h-3 mr-1"></i>{{ _('Add Filter') }}</button>
                             <div id="item-calculated-list-filters-container" class="mt-2 space-y-2"></div>
                             <input type="hidden" name="list_filters_json" id="item-calculated-list-filters-json">
                             {# Plugin-specific configuration panel (e.g. Emergency Operations) #}

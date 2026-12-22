@@ -129,6 +129,13 @@ export const FormSubmitMixin = {
                     setHiddenRuleField(form, 'validation_condition', validationBuilder);
                 }
                 syncValidationMessageForSubmit(form, this.modalElement, { isDisplayOnly });
+                const sourceSelect = this.modalElement.querySelector('#item-sum-rule-sources');
+                const sourceJson = this.modalElement.querySelector('#item-sum-rule-sources-json');
+                if (sourceSelect && sourceJson) {
+                    sourceJson.value = JSON.stringify(
+                        Array.from(sourceSelect.selectedOptions).map((opt) => opt.value).filter(Boolean)
+                    );
+                }
             }
         } catch (_e) {}
 

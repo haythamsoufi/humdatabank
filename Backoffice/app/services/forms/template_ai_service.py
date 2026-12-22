@@ -61,7 +61,48 @@ SECTION_TYPES = {"standard", "repeat", "dynamic_indicators"}
 from app.models.item_types import SCALAR_ITEM_TYPES, canonical_field_type, is_scalar_item_type
 from app.utils.indicators.indicator_utils import supports_disaggregation
 
-ITEM_TYPES = {"question", "indicator", "document_field", "matrix", *SCALAR_ITEM_TYPES}
+ITEM_TYPES = {"question", "indicator", "document_field", "matrix", "image", *SCALAR_ITEM_TYPES}
+
+# Item config flags the form builder stores and the AI may read/write.
+_ITEM_BUILDER_BOOLS = (
+    "exclude_from_completion_rate",
+    "allow_disability_questions",
+    "indirect_reach",
+    "unique_options_in_section",
+    "limit_entries_to_option_count",
+    "allow_over_100",
+    "allow_other",
+    "use_as_repeat_entry_title",
+    "carry_forward",
+)
+_ITEM_BUILDER_SERIALIZE_KEYS = (
+    "layout_column_width",
+    "layout_break_after",
+    "allow_data_not_available",
+    "allow_not_applicable",
+    "default_value",
+    "privacy",
+    "max_other_entries",
+    "carry_forward_priority",
+    "carry_forward_sources",
+    "entry_display_label",
+    "sum_rule",
+    *_ITEM_BUILDER_BOOLS,
+)
+_SECTION_BUILDER_SERIALIZE_KEYS = (
+    "entry_label_item_id",
+    "show_entries_in_navigation",
+    "hide_section_header",
+)
+_VERSION_SETTING_FLAGS = (
+    "is_paginated",
+    "add_to_self_report",
+    "display_order_visible",
+    "enable_discussion",
+    "enable_ai_validation",
+    "enable_data_quality",
+    "entry_notice_dismissible",
+)
 
 DISAGGREGATION_OPTIONS = {"total", "sex", "age", "sex_age", "disability"}
 
@@ -308,6 +349,19 @@ class FormTemplateAIService:
             "name_translations": version.name_translations,
             "description_translations": version.description_translations,
             "is_paginated": bool(version.is_paginated),
+            "add_to_self_report": bool(version.add_to_self_report),
+            "display_order_visible": bool(version.display_order_visible),
+            "enable_discussion": bool(version.enable_discussion),
+            "enable_ai_validation": bool(version.enable_ai_validation),
+            "enable_data_quality": bool(version.enable_data_quality),
+            "data_quality_methodology": version.data_quality_methodology,
+            "validation_rule_pack": version.validation_rule_pack,
+            "entry_notice_text": version.entry_notice_text,
+            "entry_notice_url": version.entry_notice_url,
+            "entry_notice_link_label": version.entry_notice_link_label,
+            "entry_notice_dismissible": bool(
+                True if version.entry_notice_dismissible is None else version.entry_notice_dismissible
+            ),
             "pages": [
                 {
                     "id": p.id,
@@ -340,6 +394,17 @@ class FormTemplateAIService:
             data["max_dynamic_indicators"] = section.max_dynamic_indicators
             data["indicator_filters"] = section.indicator_filters_list
             data["allowed_disaggregation_options"] = section.allowed_disaggregation_options_list
+            data["allow_data_not_available"] = bool(section.allow_data_not_available)
+            data["allow_not_applicable"] = bool(section.allow_not_applicable)
+            if section.add_indicator_note:
+                data["add_indicator_note"] = section.add_indicator_note
+        cfg = section.config if isinstance(section.config, dict) else {}
+        if cfg.get("entry_label_item_id"):
+            data["entry_label_item_id"] = cfg["entry_label_item_id"]
+        if cfg.get("show_entries_in_navigation"):
+            data["show_entries_in_navigation"] = True
+        if cfg.get("hide_section_header"):
+            data["hide_section_header"] = True
         return data
 
     @staticmethod
@@ -374,6 +439,11 @@ class FormTemplateAIService:
             data["max_documents"] = (item.config or {}).get("max_documents")
         elif item.is_matrix:
             data["matrix_config"] = (item.config or {}).get("matrix_config")
+        elif item.is_image:
+            data["description"] = item.description
+            image_cfg = (item.config or {}).get("image")
+            if image_cfg:
+                data["image_config"] = {"image": image_cfg}
 
         if item.indicator_bank_id:
             data["indicator_bank_id"] = item.indicator_bank_id
@@ -391,7 +461,42 @@ class FormTemplateAIService:
                 data["hint_text_translations"] = cfg["hint_text_translations"]
             if cfg.get("hint_style"):
                 data["hint_style"] = cfg["hint_style"]
+        FormTemplateAIService._serialize_item_builder_config(cfg, data)
         return data
+
+    @staticmethod
+    def _serialize_item_builder_config(cfg: Dict[str, Any], data: Dict[str, Any]) -> None:
+        """Copy builder item settings the AI needs in order to edit them."""
+        if not isinstance(cfg, dict):
+            return
+        width = cfg.get("layout_column_width")
+        if width not in (None, "", 12, "12"):
+            data["layout_column_width"] = _as_int(width, 12)
+        if cfg.get("layout_break_after"):
+            data["layout_break_after"] = True
+        for flag in (
+            "allow_data_not_available",
+            "allow_not_applicable",
+            *_ITEM_BUILDER_BOOLS,
+        ):
+            if cfg.get(flag):
+                data[flag] = True
+        if cfg.get("default_value") not in (None, ""):
+            data["default_value"] = cfg["default_value"]
+        privacy = cfg.get("privacy")
+        if privacy and privacy != "ifrc_network":
+            data["privacy"] = privacy
+        if cfg.get("max_other_entries"):
+            data["max_other_entries"] = cfg["max_other_entries"]
+        if cfg.get("carry_forward"):
+            if cfg.get("carry_forward_priority"):
+                data["carry_forward_priority"] = cfg["carry_forward_priority"]
+            if cfg.get("carry_forward_sources"):
+                data["carry_forward_sources"] = cfg["carry_forward_sources"]
+        if cfg.get("entry_display_label"):
+            data["entry_display_label"] = cfg["entry_display_label"]
+        if isinstance(cfg.get("sum_rule"), dict) and cfg["sum_rule"].get("source_item_ids"):
+            data["sum_rule"] = cfg["sum_rule"]
 
     @staticmethod
     def _edit_url(template_id: int, version_id: Optional[int] = None) -> str:
@@ -432,9 +537,7 @@ class FormTemplateAIService:
             draft = self._get_or_create_draft(template, user.id)
             draft.name = name
             draft.description = _clean_str(schema.get("description"), 4000)
-            draft.is_paginated = _as_bool(schema.get("is_paginated"))
-            draft.add_to_self_report = _as_bool(schema.get("add_to_self_report"))
-            draft.display_order_visible = _as_bool(schema.get("display_order_visible"))
+            self._apply_version_settings(draft, schema, creating=True)
             draft.updated_by = user.id
 
             ref_map: Dict[str, Tuple[str, int]] = {}
@@ -586,7 +689,7 @@ class FormTemplateAIService:
             draft.description = structure.get("description")
             draft.name_translations = structure.get("name_translations")
             draft.description_translations = structure.get("description_translations")
-            draft.is_paginated = _as_bool(structure.get("is_paginated"))
+            self._apply_version_settings(draft, structure, creating=True)
             draft.updated_by = user.id
 
             ref_map: Dict[str, Tuple[str, int]] = {}
@@ -617,14 +720,25 @@ class FormTemplateAIService:
             ]
             raw_sections.sort(key=lambda s: _as_float(s.get("order"), 0.0) or 0.0)
             section_id_to_ref: Dict[int, str] = {}
+            item_id_to_ref: Dict[int, str] = {}
+            for section in raw_sections:
+                old_id = _as_int(section.get("id"))
+                if old_id is not None:
+                    section_id_to_ref[old_id] = f"__restore_sec_{old_id}"
+                for item in section.get("items") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    item_id = _as_int(item.get("id"))
+                    if item_id is not None:
+                        item_id_to_ref[item_id] = f"__restore_item_{item_id}"
             sections_schema: List[Dict[str, Any]] = []
             for section in raw_sections:
                 old_id = _as_int(section.get("id"))
-                ref = f"__restore_sec_{old_id}" if old_id is not None else None
-                if old_id is not None and ref:
-                    section_id_to_ref[old_id] = ref
+                ref = section_id_to_ref.get(old_id) if old_id is not None else None
                 sections_schema.append(
-                    self._structure_section_to_schema(section, page_ref_by_id, ref)
+                    self._structure_section_to_schema(
+                        section, page_ref_by_id, ref, item_id_to_ref, section_id_to_ref
+                    )
                 )
             for section_schema, section in zip(sections_schema, raw_sections):
                 parent_id = _as_int(section.get("parent_section_id"))
@@ -665,6 +779,8 @@ class FormTemplateAIService:
         section: Dict[str, Any],
         page_ref_by_id: Dict[int, str],
         section_ref: Optional[str],
+        item_id_to_ref: Optional[Dict[int, str]] = None,
+        section_id_to_ref: Optional[Dict[int, str]] = None,
     ) -> Dict[str, Any]:
         schema: Dict[str, Any] = {
             "name": section.get("name"),
@@ -682,18 +798,38 @@ class FormTemplateAIService:
             "max_dynamic_indicators",
             "indicator_filters",
             "allowed_disaggregation_options",
+            "allow_data_not_available",
+            "allow_not_applicable",
+            "add_indicator_note",
+            "show_entries_in_navigation",
+            "hide_section_header",
         ):
             if section.get(key) is not None:
                 schema[key] = section.get(key)
+        entry_label_id = _as_int(section.get("entry_label_item_id"))
+        if entry_label_id is not None:
+            if item_id_to_ref and entry_label_id in item_id_to_ref:
+                schema["entry_label_item_id"] = item_id_to_ref[entry_label_id]
+            else:
+                schema["entry_label_item_id"] = entry_label_id
         items = []
         for item in section.get("items") or []:
             if isinstance(item, dict):
-                items.append(FormTemplateAIService._structure_item_to_schema(item))
+                items.append(
+                    FormTemplateAIService._structure_item_to_schema(
+                        item, item_id_to_ref, section_id_to_ref
+                    )
+                )
         schema["items"] = items
         return schema
 
     @staticmethod
-    def _structure_item_to_schema(item: Dict[str, Any]) -> Dict[str, Any]:
+    def _structure_item_to_schema(
+        item: Dict[str, Any],
+        item_id_to_ref: Optional[Dict[int, str]] = None,
+        section_id_to_ref: Optional[Dict[int, str]] = None,
+    ) -> Dict[str, Any]:
+        item_id = _as_int(item.get("id"))
         schema: Dict[str, Any] = {
             "item_type": item.get("item_type") or "question",
             "label": item.get("label"),
@@ -704,6 +840,8 @@ class FormTemplateAIService:
             "validation_condition": item.get("validation_condition"),
             "validation_message": item.get("validation_message"),
         }
+        if item_id is not None and item_id_to_ref and item_id in item_id_to_ref:
+            schema["ref"] = item_id_to_ref[item_id]
         item_type = schema["item_type"]
         from app.models.item_types import is_scalar_item_type
         if item_type == "question" or is_scalar_item_type(item_type):
@@ -734,13 +872,59 @@ class FormTemplateAIService:
                 schema["max_documents"] = item.get("max_documents")
         elif item_type == "matrix" and item.get("matrix_config") is not None:
             schema["matrix_config"] = item.get("matrix_config")
+        elif item_type == "image":
+            if item.get("description") is not None:
+                schema["description"] = item.get("description")
+            if item.get("image_config") is not None:
+                schema["image_config"] = item.get("image_config")
         # A standard-indicator link and its text binding apply to any data-holding item.
         if item_type in ("document_field", "matrix") and item.get("indicator_bank_id") is not None:
             schema["indicator_bank_id"] = item.get("indicator_bank_id")
         for key in ("use_indicator_name", "use_indicator_definition"):
             if item.get(key) is not None:
                 schema[key] = item.get(key)
+        for key in (
+            "layout_column_width",
+            "layout_break_after",
+            "allow_data_not_available",
+            "allow_not_applicable",
+            "show_hint",
+            "hint_text",
+            "hint_text_translations",
+            "hint_style",
+            *_ITEM_BUILDER_SERIALIZE_KEYS,
+        ):
+            if item.get(key) is not None:
+                schema[key] = item.get(key)
+        FormTemplateAIService._remap_item_schema_refs(
+            schema, item_id_to_ref, section_id_to_ref
+        )
         return schema
+
+    @staticmethod
+    def _remap_item_schema_refs(
+        schema: Dict[str, Any],
+        item_id_to_ref: Optional[Dict[int, str]],
+        section_id_to_ref: Optional[Dict[int, str]],
+    ) -> None:
+        """Point restore-time sum-rule ids at same-call refs."""
+        if not item_id_to_ref and not section_id_to_ref:
+            return
+        rule = schema.get("sum_rule")
+        if isinstance(rule, dict):
+            remapped = dict(rule)
+            sources = []
+            for raw in rule.get("source_item_ids") or []:
+                source_id = _as_int(raw)
+                if source_id is not None and item_id_to_ref and source_id in item_id_to_ref:
+                    sources.append(item_id_to_ref[source_id])
+                else:
+                    sources.append(raw)
+            remapped["source_item_ids"] = sources
+            gate_id = _as_int(rule.get("gate_item_id"))
+            if gate_id is not None and item_id_to_ref and gate_id in item_id_to_ref:
+                remapped["gate_item_id"] = item_id_to_ref[gate_id]
+            schema["sum_rule"] = remapped
 
     # ------------------------------------------------------------------
     # Public API: translations (phase 3)
@@ -1169,7 +1353,7 @@ class FormTemplateAIService:
             parent_section_id=parent_section_id,
         )
 
-        self._apply_section_config(section, schema, warnings)
+        self._apply_section_config(section, schema, warnings, deferred_rules)
 
         if schema.get("name_translations") is not None:
             section.name_translations = schema.get("name_translations")
@@ -1183,11 +1367,16 @@ class FormTemplateAIService:
         rule = schema.get("relevance")
         if rule is not None:
             deferred_rules.append({"kind": "section_relevance", "section_id": section.id, "rule": rule})
+        self._queue_section_entry_label(section, schema, deferred_rules)
 
         return section
 
     def _apply_section_config(
-        self, section: FormSection, schema: Dict[str, Any], warnings: List[str]
+        self,
+        section: FormSection,
+        schema: Dict[str, Any],
+        warnings: List[str],
+        deferred_rules: Optional[List[Dict[str, Any]]] = None,
     ) -> None:
         """Apply type-specific config (repeat / dynamic_indicators) to a section."""
         section_type = section.section_type or "standard"
@@ -1234,6 +1423,37 @@ class FormTemplateAIService:
             if note:
                 section.add_indicator_note = note
 
+        if schema.get("hide_section_header") is not None:
+            section.set_hide_section_header(_as_bool(schema.get("hide_section_header")))
+
+        if section_type == "repeat":
+            if schema.get("show_entries_in_navigation") is not None:
+                section.set_show_entries_in_navigation(
+                    _as_bool(schema.get("show_entries_in_navigation"))
+                )
+        elif any(k in schema for k in ("show_entries_in_navigation", "entry_label_item_id")):
+            warnings.append(
+                f"Section '{section.name}': entry titles and navigation apply only to repeat sections (ignored)."
+            )
+
+    def _queue_section_entry_label(
+        self,
+        section: FormSection,
+        schema: Dict[str, Any],
+        deferred_rules: List[Dict[str, Any]],
+    ) -> None:
+        if "entry_label_item_id" not in schema and "entry_label_item_ref" not in schema:
+            return
+        if (section.section_type or "") != "repeat":
+            return
+        deferred_rules.append(
+            {
+                "kind": "section_entry_label",
+                "section_id": section.id,
+                "item": schema.get("entry_label_item_id", schema.get("entry_label_item_ref")),
+            }
+        )
+
     def _create_item(
         self,
         schema: Dict[str, Any],
@@ -1264,7 +1484,7 @@ class FormTemplateAIService:
                 )
             if not label and question_type != "blank":
                 raise FormTemplateAIError("Every non-blank question requires a 'label'.")
-        elif not label:
+        elif not label and item_type != "image":
             raise FormTemplateAIError(f"Every {item_type} item requires a 'label'.")
 
         stored_item_type = (
@@ -1290,10 +1510,11 @@ class FormTemplateAIService:
             "default_value": _clean_str(schema.get("default_value"), 500),
             "allow_data_not_available": _as_bool(schema.get("allow_data_not_available")),
             "allow_not_applicable": _as_bool(schema.get("allow_not_applicable")),
-            "allow_disability_questions": False,
-            "indirect_reach": False,
-            "privacy": _clean_str(schema.get("privacy"), 50) or "ifrc_network",
+            "allow_disability_questions": _as_bool(schema.get("allow_disability_questions")),
+            "indirect_reach": _as_bool(schema.get("indirect_reach")),
+            "privacy": self._normalize_privacy(schema.get("privacy")),
         }
+        self._apply_item_builder_config(config, schema, creating=True, owner=label or item_type)
 
         if _as_bool(schema.get("show_hint")):
             config["show_hint"] = True
@@ -1335,6 +1556,12 @@ class FormTemplateAIService:
                     item.list_filters_json = config["matrix_config"]["list_filters"]
             if schema.get("indicator_bank_id") is not None:
                 self._apply_indicator_fields(item, schema, config, warnings, link_only=True)
+        elif item_type == "image":
+            item.description = _clean_str(schema.get("description"), 4000) or ""
+            config["is_required"] = False
+            from app.utils.templates.template_image_assets import normalize_image_config
+            image_cfg = normalize_image_config(schema.get("image_config") or {})
+            config.update(image_cfg)
 
         item.config = config
 
@@ -1375,6 +1602,7 @@ class FormTemplateAIService:
                     "message": validation_message,
                 }
             )
+        self._queue_item_builder_refs(schema, item, deferred_rules)
 
         return item
 
@@ -1664,6 +1892,18 @@ class FormTemplateAIService:
                     col_entry["calculation_readonly"] = False
                 if c.get("calculation_save_value") is True:
                     col_entry["calculation_save_value"] = True
+            exclusive = _clean_str(c.get("exclusive_group"), 80)
+            if exclusive and col_type == "tick":
+                col_entry["exclusive_group"] = exclusive
+            if c.get("include_in_row_total") is False:
+                col_entry["include_in_row_total"] = False
+            if c.get("total_must_equal") not in (None, ""):
+                try:
+                    col_entry["total_must_equal"] = float(c.get("total_must_equal"))
+                except (TypeError, ValueError):
+                    raise FormTemplateAIError(
+                        f"Matrix '{label}': column '{col_entry['name']}' total_must_equal must be a number."
+                    )
             columns.append(col_entry)
 
         config: Dict[str, Any] = {
@@ -1672,7 +1912,6 @@ class FormTemplateAIService:
             "columns": columns,
             "show_row_totals": _as_bool(value.get("show_row_totals")),
             "show_column_totals": _as_bool(value.get("show_column_totals")),
-            "include_calculated_totals_in_api": _as_bool(value.get("include_calculated_totals_in_api"), True),
         }
         if config["show_row_totals"]:
             raw_pos = value.get("row_total_position")
@@ -1737,10 +1976,7 @@ class FormTemplateAIService:
         if op.get("description") is not None:
             draft.description = _clean_str(op.get("description"), 4000)
             changed.append("description")
-        for flag in ("is_paginated", "add_to_self_report", "display_order_visible", "enable_discussion"):
-            if op.get(flag) is not None:
-                setattr(draft, flag, _as_bool(op.get(flag)))
-                changed.append(f"{flag}={_as_bool(op.get(flag))}")
+        changed.extend(self._apply_version_settings(draft, op, creating=False))
         if not changed:
             return None
         return f"Updated template settings ({', '.join(changed)})"
@@ -1799,11 +2035,14 @@ class FormTemplateAIService:
         if op.get("order") is not None:
             section.order = _as_float(op.get("order"), section.order)
             changed.append(f"order={section.order}")
-        self._apply_section_config(section, op, warnings)
+        self._apply_section_config(section, op, warnings, deferred_rules)
+        self._queue_section_entry_label(section, op, deferred_rules)
         if any(k in op for k in (
             "max_entries", "max_dynamic_indicators", "indicator_filters",
             "allowed_disaggregation_options", "allow_data_not_available",
             "allow_not_applicable", "add_indicator_note",
+            "entry_label_item_id", "entry_label_item_ref",
+            "show_entries_in_navigation", "hide_section_header",
         )):
             changed.append("configuration")
         if not changed:
@@ -1859,7 +2098,7 @@ class FormTemplateAIService:
         if op.get("definition") is not None and item.is_field:
             item.definition = _clean_str(op.get("definition"), 4000) or ""
             changed.append("definition")
-        if op.get("description") is not None and item.is_document_field:
+        if op.get("description") is not None and (item.is_document_field or item.is_image):
             item.description = _clean_str(op.get("description"), 4000) or ""
             changed.append("description")
         if op.get("order") is not None:
@@ -1912,6 +2151,21 @@ class FormTemplateAIService:
         if op.get("matrix_config") is not None and item.is_matrix:
             config["matrix_config"] = self._validate_matrix_config(op.get("matrix_config"), item.label)
             changed.append("matrix_config")
+            config_changed = True
+        if op.get("image_config") is not None and item.is_image:
+            from app.utils.templates.template_image_assets import normalize_image_config
+            config.update(normalize_image_config(op.get("image_config"), previous_config=config))
+            changed.append("image_config")
+            config_changed = True
+        builder_changed = self._apply_item_builder_config(
+            config, op, creating=False, owner=item.label or "item"
+        )
+        if builder_changed:
+            changed.extend(builder_changed)
+            config_changed = True
+        if self._hint_keys_present(op):
+            self._apply_item_hint_config(config, op)
+            changed.append("hint")
             config_changed = True
 
         if op.get("question_type") is not None and item.is_field:
@@ -1990,6 +2244,8 @@ class FormTemplateAIService:
                 }
             )
             changed.append("validation")
+        if self._queue_item_builder_refs(op, item, deferred_rules):
+            changed.append("builder references")
 
         if not changed:
             return None
@@ -2186,6 +2442,239 @@ class FormTemplateAIService:
         return False
 
     # ------------------------------------------------------------------
+    # Builder settings shared by create / edit / restore
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _normalize_privacy(value: Any) -> str:
+        privacy = (_clean_str(value, 50) or "ifrc_network").lower()
+        return privacy if privacy in ("public", "ifrc_network") else "ifrc_network"
+
+    def _apply_version_settings(
+        self, draft: FormTemplateVersion, schema: Dict[str, Any], *, creating: bool
+    ) -> List[str]:
+        """Apply template-level builder settings. Missing keys stay unchanged on edit."""
+        changed: List[str] = []
+        create_defaults = ("is_paginated", "add_to_self_report", "display_order_visible")
+        for flag in _VERSION_SETTING_FLAGS:
+            if creating:
+                if flag in create_defaults or schema.get(flag) is not None:
+                    default = True if flag == "entry_notice_dismissible" else False
+                    setattr(draft, flag, _as_bool(schema.get(flag), default))
+            elif schema.get(flag) is not None:
+                default = True if flag == "entry_notice_dismissible" else False
+                setattr(draft, flag, _as_bool(schema.get(flag), default))
+                changed.append(f"{flag}={getattr(draft, flag)}")
+        text_fields = (
+            ("entry_notice_text", 4000),
+            ("entry_notice_url", 500),
+            ("entry_notice_link_label", 200),
+            ("data_quality_methodology", 64),
+            ("validation_rule_pack", 64),
+        )
+        for key, max_len in text_fields:
+            if creating:
+                if schema.get(key) is not None:
+                    setattr(draft, key, _clean_str(schema.get(key), max_len))
+            elif key in schema:
+                setattr(draft, key, _clean_str(schema.get(key), max_len))
+                changed.append(key)
+        if isinstance(schema.get("discussion_config"), dict):
+            draft.discussion_config = schema.get("discussion_config")
+            if not creating:
+                changed.append("discussion_config")
+        return changed
+
+    def _apply_item_builder_config(
+        self,
+        config: Dict[str, Any],
+        schema: Dict[str, Any],
+        *,
+        creating: bool,
+        owner: str,
+    ) -> List[str]:
+        """Write form-builder item flags that do not need id/ref resolution."""
+        changed: List[str] = []
+        if "default_value" in schema or (creating and schema.get("default_value") is not None):
+            config["default_value"] = _clean_str(schema.get("default_value"), 500)
+            changed.append("default_value")
+        if "privacy" in schema:
+            config["privacy"] = self._normalize_privacy(schema.get("privacy"))
+            changed.append("privacy")
+        if "max_other_entries" in schema:
+            config["max_other_entries"] = max(0, _as_int(schema.get("max_other_entries"), 0) or 0)
+            changed.append("max_other_entries")
+        if "entry_display_label" in schema or (creating and schema.get("entry_display_label") is not None):
+            short = _clean_str(schema.get("entry_display_label"), 200)
+            if short:
+                config["entry_display_label"] = short
+            else:
+                config.pop("entry_display_label", None)
+            changed.append("entry_display_label")
+        for flag in _ITEM_BUILDER_BOOLS:
+            if flag in schema or (creating and schema.get(flag) is not None):
+                config[flag] = _as_bool(schema.get(flag))
+                changed.append(flag)
+        if "carry_forward_priority" in schema:
+            from app.services.forms.carry_forward_service import CarryForwardService
+            config["carry_forward_priority"] = CarryForwardService.normalize_priority_for_storage(
+                schema.get("carry_forward_priority")
+            )
+            changed.append("carry_forward_priority")
+        if "carry_forward_sources" in schema:
+            sources = schema.get("carry_forward_sources")
+            if sources is None:
+                config.pop("carry_forward_sources", None)
+            else:
+                if not isinstance(sources, list):
+                    raise FormTemplateAIError(
+                        f"Item '{owner}': carry_forward_sources must be a list of "
+                        "{template_id, item_id} objects."
+                    )
+                from app.services.forms.carry_forward_service import CarryForwardService
+                normalized = []
+                for source in sources:
+                    stored = CarryForwardService.normalize_source_for_storage(source)
+                    if stored:
+                        normalized.append(stored)
+                config["carry_forward_sources"] = normalized
+            changed.append("carry_forward_sources")
+        if config.get("carry_forward") is False:
+            config.pop("carry_forward_sources", None)
+            config.pop("carry_forward_priority", None)
+        return [] if creating else changed
+
+    @staticmethod
+    def _hint_keys_present(schema: Dict[str, Any]) -> bool:
+        return any(
+            key in schema
+            for key in ("show_hint", "hint_text", "hint_text_translations", "hint_style")
+        )
+
+    @staticmethod
+    def _apply_item_hint_config(config: Dict[str, Any], schema: Dict[str, Any]) -> None:
+        if schema.get("show_hint") is not None and not _as_bool(schema.get("show_hint")):
+            config.pop("show_hint", None)
+            config.pop("hint_text", None)
+            config.pop("hint_text_translations", None)
+            config.pop("hint_style", None)
+            return
+        if _as_bool(schema.get("show_hint")) or schema.get("hint_text") or config.get("show_hint"):
+            config["show_hint"] = True
+        if "hint_text" in schema:
+            hint_text = _clean_str(schema.get("hint_text"), 500)
+            if hint_text:
+                config["hint_text"] = hint_text
+            else:
+                config.pop("hint_text", None)
+        if "hint_text_translations" in schema:
+            translations = _normalize_name_translations(
+                schema.get("hint_text_translations"), max_len=500
+            )
+            if translations:
+                config["hint_text_translations"] = translations
+            else:
+                config.pop("hint_text_translations", None)
+        if "hint_style" in schema:
+            hint_style = _clean_str(schema.get("hint_style"), 20)
+            if hint_style in {"normal", "info", "warning", "tip", "important"} and hint_style != "warning":
+                config["hint_style"] = hint_style
+            else:
+                config.pop("hint_style", None)
+
+    def _queue_item_builder_refs(
+        self,
+        schema: Dict[str, Any],
+        item: FormItem,
+        deferred_rules: List[Dict[str, Any]],
+    ) -> bool:
+        queued = False
+        if "sum_rule" in schema:
+            deferred_rules.append(
+                {"kind": "item_sum_rule", "item_id": item.id, "rule": schema.get("sum_rule")}
+            )
+            queued = True
+        return queued
+
+    def _resolve_section_target(
+        self,
+        target: Any,
+        draft: FormTemplateVersion,
+        ref_map: Dict[str, Tuple[str, int]],
+        owner: str,
+    ) -> FormSection:
+        if target is None or (isinstance(target, str) and not str(target).strip()):
+            raise FormTemplateAIError(f"{owner}: section id or ref is required.")
+        section_id = _as_int(target)
+        if section_id is None:
+            section_id = self._resolve_ref(ref_map, target, "section", owner)
+        return self._validate_section_id(section_id, draft, owner)
+
+    def _apply_deferred_sum_rule(
+        self,
+        entry: Dict[str, Any],
+        draft: FormTemplateVersion,
+        ref_map: Dict[str, Tuple[str, int]],
+    ) -> None:
+        item = FormItem.query.get(entry["item_id"])
+        if not item:
+            raise FormTemplateAIError("Sum-rule item was not found after create.")
+        config = dict(item.config or {})
+        rule = entry.get("rule")
+        owner = f"Item '{item.label}' sum_rule"
+        if rule in (None, {}, "") or (
+            isinstance(rule, dict) and not (rule.get("source_item_ids") or rule.get("sources"))
+        ):
+            config.pop("sum_rule", None)
+            item.config = config
+            return
+        if not isinstance(rule, dict):
+            raise FormTemplateAIError(
+                f"{owner}: sum_rule must be an object with source_item_ids."
+            )
+        raw_sources = rule.get("source_item_ids") or rule.get("sources") or []
+        if not isinstance(raw_sources, list) or not raw_sources:
+            raise FormTemplateAIError(f"{owner}: source_item_ids must be a non-empty list.")
+        source_ids = []
+        for raw in raw_sources:
+            source = self._resolve_rule_target(raw, draft, ref_map, owner)
+            if source.id not in source_ids:
+                source_ids.append(source.id)
+        stored: Dict[str, Any] = {"source_item_ids": source_ids}
+        gate_raw = rule.get("gate_item_id") if rule.get("gate_item_id") is not None else rule.get("gate_item")
+        if gate_raw not in (None, "", 0, "0"):
+            gate = self._resolve_rule_target(gate_raw, draft, ref_map, owner)
+            stored["gate_item_id"] = gate.id
+        config["sum_rule"] = stored
+        item.config = config
+
+    def _apply_deferred_entry_label(
+        self,
+        entry: Dict[str, Any],
+        draft: FormTemplateVersion,
+        ref_map: Dict[str, Tuple[str, int]],
+    ) -> None:
+        section = FormSection.query.get(entry["section_id"])
+        if not section:
+            raise FormTemplateAIError("Repeat section was not found after create.")
+        raw = entry.get("item")
+        if raw in (None, "", 0, "0"):
+            section.set_entry_label_item_id(None)
+            return
+        item = self._resolve_rule_target(
+            raw, draft, ref_map, f"Section '{section.name}' entry_label_item_id"
+        )
+        if item.section_id != section.id:
+            raise FormTemplateAIError(
+                f"Section '{section.name}': entry_label_item_id must be an item in that section."
+            )
+        if not FormSection.entry_label_item_eligible(item):
+            raise FormTemplateAIError(
+                f"Section '{section.name}': '{item.label}' cannot be used as the entry title."
+            )
+        section.set_entry_label_item_id(item.id)
+
+    # ------------------------------------------------------------------
     # Rules (phase 2): skip logic + validation conditions
     # ------------------------------------------------------------------
 
@@ -2199,6 +2688,12 @@ class FormTemplateAIService:
         """Apply rules after all entities exist, so refs can point at new items."""
         for entry in deferred_rules:
             kind = entry["kind"]
+            if kind == "item_sum_rule":
+                self._apply_deferred_sum_rule(entry, draft, ref_map)
+                continue
+            if kind == "section_entry_label":
+                self._apply_deferred_entry_label(entry, draft, ref_map)
+                continue
             rule = entry.get("rule")
             serialized = (
                 self._normalize_rule(rule, draft, ref_map) if rule is not None else None
@@ -2312,6 +2807,8 @@ class FormTemplateAIService:
             return item.data_type or item.type or "text"
         if item.is_document_field:
             return "document_field"
+        if item.is_image:
+            return "image"
         return "matrix"
 
     @classmethod

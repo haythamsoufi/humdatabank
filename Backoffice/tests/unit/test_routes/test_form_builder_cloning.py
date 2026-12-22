@@ -732,3 +732,54 @@ class TestCloneStableKeyPreservation:
         assert cloned_item is not None
         assert cloned_section.stable_key == section_key
         assert cloned_item.stable_key == item_key
+
+    def test_clone_remaps_variable_source_item_ids(self, app, db_session):
+        from app.models import FormItem, FormSection, FormTemplateVersion
+
+        template = create_test_template(db_session)
+        pub_version = db_session.query(FormTemplateVersion).filter_by(
+            id=template.published_version_id
+        ).first()
+        section = FormSection(
+            template_id=template.id,
+            version_id=pub_version.id,
+            name='Names',
+            order=1,
+        )
+        db_session.add(section)
+        db_session.flush()
+        item = FormItem(
+            section_id=section.id,
+            template_id=template.id,
+            version_id=pub_version.id,
+            item_type='text',
+            type='text',
+            label='Activation name',
+            order=1,
+        )
+        db_session.add(item)
+        db_session.flush()
+        pub_version.variables = {
+            'activation_1_name': {
+                'variable_type': 'lookup',
+                'source_template_id': template.id,
+                'source_assignment_period': '__current__',
+                'source_form_item_id': item.id,
+                'entity_scope': 'same',
+            }
+        }
+        db_session.commit()
+
+        draft = create_test_draft_version(db_session, template)
+        draft.variables = dict(pub_version.variables)
+        db_session.flush()
+        _clone_template_structure(template.id, pub_version.id, draft.id)
+        db_session.commit()
+
+        cloned_item = FormItem.query.filter_by(
+            template_id=template.id, version_id=draft.id, label='Activation name'
+        ).one()
+        db_session.refresh(draft)
+        assert cloned_item.id != item.id
+        assert draft.variables['activation_1_name']['source_form_item_id'] == cloned_item.id
+        assert draft.variables['activation_1_name']['source_template_id'] == template.id

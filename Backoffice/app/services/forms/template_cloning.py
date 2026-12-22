@@ -153,6 +153,58 @@ def _remap_variable_item_refs(variables, item_id_map) -> Optional[Dict[str, Any]
     return remapped
 
 
+def _remap_variable_template_ids(variables, source_template_id, target_template_id):
+    """Point same-template lookups at the clone when the template itself was copied."""
+    if not isinstance(variables, dict):
+        return variables
+    try:
+        source_id = int(source_template_id)
+        target_id = int(target_template_id)
+    except (TypeError, ValueError):
+        return variables
+    if source_id == target_id:
+        return variables
+    remapped = copy.deepcopy(variables)
+    for config in remapped.values():
+        if not isinstance(config, dict):
+            continue
+        try:
+            current = int(config.get('source_template_id'))
+        except (TypeError, ValueError):
+            continue
+        if current == source_id:
+            config['source_template_id'] = target_id
+    return remapped
+
+
+def _remap_cloned_version_variables(target_version_id, item_id_map, source_template_id, target_template_id) -> None:
+    """Keep variable lookups pointing at the cloned items (and template, when copied)."""
+    from app.models import FormTemplateVersion
+
+    version = FormTemplateVersion.query.get(target_version_id)
+    if version is None or not isinstance(version.variables, dict) or not version.variables:
+        return
+    remapped = _remap_variable_item_refs(version.variables, item_id_map)
+    remapped = _remap_variable_template_ids(remapped, source_template_id, target_template_id)
+    version.variables = remapped
+
+
+def _remap_item_config_refs(item_pairs, item_id_map) -> int:
+    """Point sum-rule config ids at the cloned items."""
+    from app.utils.forms.sum_rules import remap_sum_rule_config
+
+    remapped = 0
+    for _src_item, new_item in item_pairs:
+        config = new_item.config
+        if not isinstance(config, dict):
+            continue
+        updated = remap_sum_rule_config(config, item_id_map)
+        if updated != config:
+            new_item.config = updated
+            remapped += 1
+    return remapped
+
+
 def _remap_section_config_item_refs(section_pairs, item_id_map) -> int:
     """Point section config references (repeat entry label item) at the cloned items."""
     remapped = 0
@@ -369,6 +421,10 @@ def _clone_template_structure_between_templates(*, source_template_id: int, sour
             current_app.logger.warning(f"VERSIONING_DEBUG: Error remapping section condition {src_s.id} -> {new_s.id}: {e}", exc_info=True)
 
     remapped_count += _remap_section_config_item_refs(section_pairs, item_id_map)
+    remapped_count += _remap_item_config_refs(item_pairs, item_id_map)
+    _remap_cloned_version_variables(
+        target_version_id, item_id_map, source_template_id, target_template_id
+    )
 
     # Flush again to persist the remapped conditions
     db.session.flush()

@@ -101,6 +101,22 @@ _BASE_CONFIG: Dict[str, Any] = {
     "privacy": "ifrc_network",
 }
 _HINT_KEYS = ("show_hint", "hint_text", "hint_style", "hint_text_translations")
+# Short activation answers share a row. The people matrix stays full width.
+_ACTIVATION_WIDTH = {
+    "P1A-2": 6,
+    "P1A-3": 6,
+    "P1A-4": 6,
+    "P1A-5": 6,
+    "P1A-6": 6,
+    "P1A-7": 6,
+    "P1A-8": 6,
+    "P3-2": 6,
+    "P3-3": 6,
+    "P3-4": 6,
+    "P3-5": 6,
+    "P3-6": 6,
+    "P3-7": 6,
+}
 
 
 def _without_hints(config: Dict[str, Any]) -> Dict[str, Any]:
@@ -295,6 +311,24 @@ def _build_form(parsed: ParsedLogframe, template_name: str, layout: str, changes
         return template, linked, questions
 
 
+def _flask_config() -> str:
+    try:
+        from flask import current_app
+
+        return str(current_app.config.get("FLASK_CONFIG") or "").strip().lower()
+    except Exception:
+        return ""
+
+
+def slots_assignments_allowed() -> bool:
+    """The comparison form is assigned on development and staging, not in production.
+
+    Both templates are still built, so a forgotten comparison form cannot give
+    every country a second reporting assignment if this import is run in production.
+    """
+    return _flask_config() not in {"", "production"}
+
+
 def _apply(parsed: ParsedLogframe) -> Dict[str, Any]:
     bank = _bank_index()
     countries = _country_index()
@@ -305,16 +339,14 @@ def _apply(parsed: ParsedLogframe) -> Dict[str, Any]:
     )
     projects, unmatched = _upsert_projects(parsed, countries, changes)
     cycles = official_cycles()
-    cycle_count = _ensure_cycles(projects, template, cycles) + _ensure_cycles(projects, slots_template, cycles)
-    keep_slots = {cycle.slot for cycle in cycles}
-    removed = _retire_replaced_cycles(projects, template, keep_slots) + _retire_replaced_cycles(
-        projects, slots_template, keep_slots
+    warnings: List[str] = []
+    cycle_count, removed, slots_assigned = _assign_award_cycles(
+        projects, template, slots_template, cycles, warnings
     )
     from plugins.global_award.importer.access import restrict_award_projects
 
     access = restrict_award_projects()
     db.session.flush()
-    warnings = []
     if unmatched:
         warnings.append("No country row for: " + ", ".join(unmatched))
     if removed:
@@ -324,6 +356,7 @@ def _apply(parsed: ParsedLogframe) -> Dict[str, Any]:
         "template_name": TEMPLATE_NAME,
         "slots_template_id": slots_template.id,
         "slots_template_name": TEMPLATE_NAME_SLOTS,
+        "slots_assignments": slots_assigned,
         "sections": len(parsed.sections),
         "linked": len(linked),
         "questions": len(questions),
@@ -1217,6 +1250,9 @@ def _gate_text(parsed: ParsedLogframe, gate_code: str, question_code: str, fallb
 
 P3_REPEAT_KEY = "objective-3-activations"
 P1A_REPEAT_KEY = "cross-cutting-activations"
+P3_SLOT_KEY = "objective-3-activation"
+P1A_SLOT_KEYS = {slot: f"cross-cutting-activation-{slot}" for slot in ACTIVATION_SLOTS}
+P1A_SLOT_NAMES = {1: "First Pillar 1A activation", 2: "Second Pillar 1A activation"}
 _SECTOR_BY_SECTION = {
     "cross-cutting-health-and-mhpss": "Health",
     "cross-cutting-wash": "WASH",
@@ -1280,7 +1316,7 @@ def _item_section(indicator, parsed, sections):
     return sections[indicator.section_key]
 
 
-def _upsert_repeat_section(template, version, parent, key, name, order, changes) -> FormSection:
+def _upsert_group_section(template, version, parent, key, name, order, changes, section_type="standard") -> FormSection:
     existing = {
         _marc(section.config).get("key"): section
         for section in FormSection.query.filter_by(version_id=version.id).all()
@@ -1294,7 +1330,7 @@ def _upsert_repeat_section(template, version, parent, key, name, order, changes)
             version_id=version.id,
             name=name[:100],
             order=order,
-            section_type="repeat",
+            section_type=section_type,
             parent_section_id=parent.id,
             config=config,
         )
@@ -1304,13 +1340,17 @@ def _upsert_repeat_section(template, version, parent, key, name, order, changes)
         section.name = name[:100]
         section.order = order
         section.archived = False
-        section.section_type = "repeat"
+        section.section_type = section_type
         section.parent_section_id = parent.id
         kept = dict(section.config or {})
         kept["marc"] = config["marc"]
         section.config = kept
     db.session.flush()
     return section
+
+
+def _upsert_repeat_section(template, version, parent, key, name, order, changes) -> FormSection:
+    return _upsert_group_section(template, version, parent, key, name, order, changes, section_type="repeat")
 
 
 def _upsert_activation_block_sections(template, version, parsed, sections, changes) -> None:
@@ -1369,6 +1409,7 @@ def _upsert_gate_question(
     config = {
         **_BASE_CONFIG,
         "is_required": bool(question.required),
+        "layout_column_width": _activation_width(question.code),
         "marc": {
             "key": key,
             "section": _marc(section.config).get("key"),
@@ -1421,7 +1462,7 @@ def _upsert_pillar3(template, version, parsed: ParsedLogframe, sections, changes
             items,
             P3_GATE_KEY,
             label,
-            0.1,
+            1,
             "yesno",
             {**_BASE_CONFIG, "is_required": True, "marc": {"key": P3_GATE_KEY, "section": "objective-3", "code": "P3-1"}},
             changes,
@@ -1448,7 +1489,7 @@ def _upsert_pillar3(template, version, parsed: ParsedLogframe, sections, changes
             section_id=parent.id,
             version_id=version.id,
             label=gate_label,
-            order=0.1,
+            order=1,
             item_type="yesno",
             config=gate_config,
         )
@@ -1457,7 +1498,7 @@ def _upsert_pillar3(template, version, parsed: ParsedLogframe, sections, changes
     else:
         gate.section_id = parent.id
         gate.label = gate_label
-        gate.order = 0.1
+        gate.order = 1
         gate.archived = False
         gate.item_type = "yesno"
         gate.config = gate_config
@@ -1528,7 +1569,7 @@ def _upsert_activation_blocks(template, version, parsed, sections, changes) -> D
             country_rule = parent.relevance_condition or relevance_for_countries([])
             first = next((question for question in gate.questions if question.code == "P1A-1"), None)
             if first is not None:
-                item = _upsert_gate_question(template, version, parent, items, first, parsed, 0.1, changes)
+                item = _upsert_gate_question(template, version, parent, items, first, parsed, 1, changes)
                 item.relevance_condition = country_rule
                 found["p1a-1"] = item
                 db.session.flush()
@@ -1558,10 +1599,18 @@ def _upsert_activation_blocks(template, version, parsed, sections, changes) -> D
             conditions, unresolved = _skip_conditions(
                 question.skip_logic, {}, item, built, activation_gate=gate_name
             )
+            # The repeat block already opens when the section gate is yes.
+            gate_item = built.get(gate_name)
+            if gate_item is not None:
+                conditions = [
+                    condition for condition in conditions
+                    if str(condition.get("item_id")) != str(gate_item.id)
+                ]
             item.relevance_condition = (
                 json.dumps({"logic": "AND", "conditions": conditions}) if conditions else None
             )
-            if question.skip_logic and unresolved and question.code not in {"P3-2", "P1A-2"}:
+            per_activation = (question.skip_logic or "").strip().rstrip(".").casefold() == "per activation"
+            if question.skip_logic and unresolved and not per_activation and question.code not in {"P3-2", "P1A-2"}:
                 config = dict(item.config or {})
                 config["is_required"] = False
                 item.config = config
@@ -1715,7 +1764,7 @@ def _upsert_activations(template, version, parsed: ParsedLogframe, sections: Dic
         "marc": {"key": GATE_KEY, "section": "cross-cutting", "code": ""},
     }
     gate = _upsert_top_question(
-        template, version, parent, items, GATE_KEY, gate_label, 0.1, "yesno", gate_config, changes
+        template, version, parent, items, GATE_KEY, gate_label, 1, "yesno", gate_config, changes
     )
     gate.relevance_condition = country_rule
     db.session.flush()
@@ -1740,20 +1789,6 @@ def _upsert_activations(template, version, parsed: ParsedLogframe, sections: Dic
     _upsert_activation_name_variables(template, version)
 
 
-_SLOT_WORDS = {1: "first activation", 2: "second activation"}
-
-
-def _shown_with_name(name: FormItem, extra: List[dict]) -> str:
-    """The name field's own rule, plus the name being filled and any skip clauses."""
-    relevance = _and_existing(
-        name.relevance_condition,
-        {"item_id": str(name.id), "condition_type": "is_not_empty", "value": ""},
-    )
-    for condition in extra:
-        relevance = _and_existing(relevance, condition)
-    return relevance
-
-
 def _slot_skip_conditions(question, item: FormItem, built: Dict[str, FormItem]) -> List[dict]:
     """Skip clauses for one slot. ``Per activation`` is already the filled name."""
     text = (question.skip_logic or "").strip().rstrip(".")
@@ -1763,48 +1798,105 @@ def _slot_skip_conditions(question, item: FormItem, built: Dict[str, FormItem]) 
     return conditions
 
 
-def _upsert_slot_activation_details(template, version, parsed, sections, pillar3, changes) -> None:
-    """Ask the annex activation questions under each slots-form name.
+def _group_relevance(parent: FormSection, conditions: List[dict]) -> str:
+    """Country rule of the parent section, plus the conditions that open the group."""
+    relevance = parent.relevance_condition or relevance_for_countries([])
+    for condition in conditions:
+        relevance = _and_existing(relevance, condition)
+    return relevance
 
-    Pillar 1A questions follow the first name, then the second. Pillar 3 questions
-    follow the single Pillar 3 name. Indicator split tables stay as they are.
+
+def _intra_group_relevance(question, item: FormItem, built: Dict[str, FormItem]) -> Optional[str]:
+    """Skip rules that depend on another answer in the same activation group."""
+    conditions = _slot_skip_conditions(question, item, built)
+    if not conditions:
+        return None
+    return json.dumps({"logic": "AND", "conditions": conditions})
+
+
+def _activation_width(code: str) -> int:
+    """Column width for one activation question. Matrices stay full width."""
+    return _ACTIVATION_WIDTH.get((code or "").strip().upper(), 12)
+
+
+def _set_column_width(item: FormItem, width: int) -> None:
+    config = dict(item.config or {})
+    config["layout_column_width"] = width
+    item.config = config
+
+
+def _place_in_group(item: FormItem, section: FormSection, order: float, code: str = "") -> None:
+    item.section_id = section.id
+    item.order = order
+    item.relevance_condition = None
+    _set_column_width(item, _activation_width(code))
+
+
+def _upsert_slot_activation_details(template, version, parsed, sections, pillar3, changes) -> None:
+    """Put each slots-form activation in its own subsection.
+
+    The subsection opens from the section gate. Questions inside it share that
+    rule. The second activation shows only its name until that name is filled.
+    A date question still waits until that activation says delivery started.
+    Indicator split tables stay as they are.
     """
     items = FormItem.query.filter_by(version_id=version.id).all()
     parent_cc = sections.get("cross-cutting")
     p1a = next((gate for gate in parsed.gates if gate.code == "P1A"), None)
     if parent_cc is not None and p1a is not None:
         gate = _by_marc_key(items, GATE_KEY)
+        first_name = _by_marc_key(items, NAME_KEYS[1])
         for slot in ACTIVATION_SLOTS:
             name = _by_marc_key(items, NAME_KEYS[slot])
             if gate is None or name is None:
                 continue
+            group = _upsert_group_section(
+                template,
+                version,
+                parent_cc,
+                P1A_SLOT_KEYS[slot],
+                P1A_SLOT_NAMES[slot],
+                0.1 * slot,
+                changes,
+            )
+            sections[P1A_SLOT_KEYS[slot]] = group
+            conditions = [{"item_id": str(gate.id), "condition_type": "is_yes", "value": ""}]
+            if slot == 2 and first_name is not None:
+                conditions.append({"item_id": str(first_name.id), "condition_type": "is_not_empty", "value": ""})
+            group.relevance_condition = _group_relevance(parent_cc, conditions)
+            _place_in_group(name, group, 1, "P1A-2")
             built = {"p1a-1": gate, "p1a-2": name}
             created = []
-            order = 0.2 + (slot - 1) * 0.1
+            order = 1.0
             for question in p1a.questions:
                 if question.code in {"P1A-1", "P1A-2"}:
                     continue
-                order += 0.01
-                label = f"{question.text.rstrip('.')} — {_SLOT_WORDS[slot]}"
+                order += 1.0
                 item = _upsert_gate_question(
                     template,
                     version,
-                    parent_cc,
+                    group,
                     items,
                     question,
                     parsed,
                     order,
                     changes,
                     key=_slot_detail_key(question.code, slot),
-                    label=label,
+                    label=question.text,
                 )
                 built[question.code.casefold()] = item
                 created.append((question, item))
             db.session.flush()
             for question, item in created:
-                item.relevance_condition = _shown_with_name(
-                    name, _slot_skip_conditions(question, item, built)
-                )
+                item.relevance_condition = _intra_group_relevance(question, item, built)
+                # The second name is optional. Its other questions wait until
+                # that name has a value, including a date that also waits on
+                # delivery having started.
+                if slot == 2:
+                    item.relevance_condition = _and_existing(
+                        item.relevance_condition,
+                        {"item_id": str(name.id), "condition_type": "is_not_empty", "value": ""},
+                    )
 
     parent3 = sections.get("objective-3")
     p3 = next((gate for gate in parsed.gates if gate.code == "P3"), None)
@@ -1812,23 +1904,30 @@ def _upsert_slot_activation_details(template, version, parsed, sections, pillar3
     gate3 = (pillar3 or {}).get("p3-1")
     if parent3 is None or p3 is None or name3 is None or gate3 is None:
         return
+    group3 = _upsert_group_section(
+        template, version, parent3, P3_SLOT_KEY, "Pillar 3 activation", 0.1, changes
+    )
+    sections[P3_SLOT_KEY] = group3
+    group3.relevance_condition = _group_relevance(
+        parent3, [{"item_id": str(gate3.id), "condition_type": "is_yes", "value": ""}]
+    )
+    _place_in_group(name3, group3, 1, "P3-2")
     built = {"p3-1": gate3, "p3-2": name3}
     created = []
-    order = 0.2
+    order = 1.0
+    items = FormItem.query.filter_by(version_id=version.id).all()
     for question in p3.questions:
         if question.code in {"P3-1", "P3-2"}:
             continue
-        order += 0.01
+        order += 1.0
         item = _upsert_gate_question(
-            template, version, parent3, items, question, parsed, order, changes
+            template, version, group3, items, question, parsed, order, changes
         )
         built[question.code.casefold()] = item
         created.append((question, item))
     db.session.flush()
     for question, item in created:
-        item.relevance_condition = _shown_with_name(
-            name3, _slot_skip_conditions(question, item, built)
-        )
+        item.relevance_condition = _intra_group_relevance(question, item, built)
 
 
 def _upsert_activation_name_variables(template, version) -> None:
@@ -2033,6 +2132,8 @@ def _archive_removed(version, parsed: ParsedLogframe, changes: _Changes) -> None
     section_keys = {section.key for section in parsed.sections}
     if _uses_activation_blocks(parsed):
         section_keys.update({P3_REPEAT_KEY, P1A_REPEAT_KEY})
+    else:
+        section_keys.update({P3_SLOT_KEY, *P1A_SLOT_KEYS.values()})
     for item in FormItem.query.filter_by(version_id=version.id, archived=False).all():
         key = _marc(item.config).get("key")
         if not key or key in entry_keys:
@@ -2242,9 +2343,55 @@ def _ensure_cycles(projects: List[Project], template: FormTemplate, cycles) -> i
     return created
 
 
+def _assign_award_cycles(projects, template, slots_template, cycles, warnings: List[str]):
+    """Create the official cycles, and the comparison-form cycles outside production."""
+    cycle_count = _ensure_cycles(projects, template, cycles)
+    keep_slots = {cycle.slot for cycle in cycles}
+    removed = _retire_replaced_cycles(projects, template, keep_slots)
+    if slots_assignments_allowed():
+        cycle_count += _ensure_cycles(projects, slots_template, cycles)
+        removed += _retire_replaced_cycles(projects, slots_template, keep_slots)
+        return cycle_count, removed, True
+    retired, kept = _retire_empty_template_cycles(projects, slots_template)
+    warnings.append(
+        "Production created reporting assignments only for Global Award. "
+        f"{TEMPLATE_NAME_SLOTS} was built for comparison and was not assigned."
+    )
+    if retired:
+        warnings.append(
+            f"Removed {retired} empty {TEMPLATE_NAME_SLOTS} reporting assignments."
+        )
+    if kept:
+        warnings.append(
+            f"Left {kept} {TEMPLATE_NAME_SLOTS} reporting assignments that already have answers."
+        )
+    return cycle_count, removed, False
+
+
+def _assignment_has_answers(assignment) -> bool:
+    from app.models import AssignmentEntityStatus, FormData
+    from app.models.forms import RepeatGroupData, RepeatGroupInstance
+
+    aes_ids = [
+        row.id
+        for row in AssignmentEntityStatus.query.filter_by(assigned_form_id=assignment.id).all()
+    ]
+    if not aes_ids:
+        return False
+    if FormData.query.filter(FormData.assignment_entity_status_id.in_(aes_ids)).count():
+        return True
+    return (
+        RepeatGroupData.query.join(
+            RepeatGroupInstance, RepeatGroupData.repeat_instance_id == RepeatGroupInstance.id
+        )
+        .filter(RepeatGroupInstance.assignment_entity_status_id.in_(aes_ids))
+        .count()
+        > 0
+    )
+
+
 def _retire_replaced_cycles(projects: List[Project], template: FormTemplate, keep_slots: set[str]) -> int:
     """Drop cycles from the earlier month-grid import when they have no answers."""
-    from app.models import AssignmentEntityStatus, FormData
     from app.models.assignments import AssignedForm
     from app.models.enums import AssignmentScope
     from app.services.projects.service import parse_cycle_slot
@@ -2260,15 +2407,37 @@ def _retire_replaced_cycles(projects: List[Project], template: FormTemplate, kee
             slot = parse_cycle_slot(assignment.period_name)
             if slot in keep_slots:
                 continue
-            aes_ids = [
-                row.id
-                for row in AssignmentEntityStatus.query.filter_by(assigned_form_id=assignment.id).all()
-            ]
-            if aes_ids and FormData.query.filter(FormData.assignment_entity_status_id.in_(aes_ids)).count():
+            if _assignment_has_answers(assignment):
                 continue
             db.session.delete(assignment)
             removed += 1
     return removed
+
+
+def _retire_empty_template_cycles(projects: List[Project], template: FormTemplate) -> tuple[int, int]:
+    """Drop this template's cycle assignments when they have no answers.
+
+    Returns ``(removed, kept)``. Assignments with answers stay, so a production
+    re-import does not wipe a comparison report someone already filled.
+    """
+    from app.models.assignments import AssignedForm
+    from app.models.enums import AssignmentScope
+
+    removed = 0
+    kept = 0
+    for project in projects:
+        assignments = AssignedForm.query.filter_by(
+            project_id=project.id,
+            template_id=template.id,
+            scope=AssignmentScope.project_cycle.value,
+        ).all()
+        for assignment in assignments:
+            if _assignment_has_answers(assignment):
+                kept += 1
+                continue
+            db.session.delete(assignment)
+            removed += 1
+    return removed, kept
 
 
 def _sync_project_id_sequence() -> None:

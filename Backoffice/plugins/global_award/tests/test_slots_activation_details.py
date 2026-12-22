@@ -11,7 +11,9 @@ from app.extensions import db
 from app.models import FormItem, FormSection
 from plugins.global_award.activations import GATE_KEY, NAME_KEYS
 from plugins.global_award.importer.apply import (
+    P1A_SLOT_KEYS,
     P3_NAME_KEY,
+    P3_SLOT_KEY,
     _Changes,
     _archive_removed,
     _bind_pillar3,
@@ -46,7 +48,13 @@ def _question(code, text, measurement, skip="", disaggregation="Activation"):
 def _parsed():
     return SimpleNamespace(
         indicators=[],
-        sections=[SimpleNamespace(key="objective-3"), SimpleNamespace(key="cross-cutting")],
+        sections=[
+            SimpleNamespace(key="objective-3"),
+            SimpleNamespace(key="cross-cutting"),
+            SimpleNamespace(key=P3_SLOT_KEY),
+            SimpleNamespace(key=P1A_SLOT_KEYS[1]),
+            SimpleNamespace(key=P1A_SLOT_KEYS[2]),
+        ],
         gates=[
             SectionGate(
                 code="P3",
@@ -57,6 +65,7 @@ def _parsed():
                     _question("P3-3", "Hazard or type of crisis.", "Select one", "Per activation", HAZARDS),
                     _question("P3-4", "Did delivery start this quarter?", "Yes/No", "Per activation"),
                     _question("P3-5", "Date the activation request was received.", "Date", "If P3-4 = Yes"),
+                    _question("P3-7", "Which sectors did this activation cover?", "Select multiple", "Per activation"),
                 ],
             ),
             SectionGate(
@@ -68,6 +77,7 @@ def _parsed():
                     _question("P1A-3", "Hazard or type of crisis.", "Select one", "Per activation", HAZARDS),
                     _question("P1A-4", "Did delivery start this quarter?", "Yes/No", "Per activation"),
                     _question("P1A-5", "Date the activation request was received.", "Date", "If P1A-4 = Yes"),
+                    _question("P1A-8", "Which sectors did this activation cover?", "Select multiple", "Per activation"),
                     _question(
                         "P1A-9",
                         "How many unique people were reached through this activation?",
@@ -89,11 +99,20 @@ def _by_key(version_id, key):
     )
 
 
-def _condition_ids(item):
+def _condition_ids(rule):
+    raw = rule.relevance_condition if hasattr(rule, "relevance_condition") else rule
     return {
         str(cond.get("item_id"))
-        for cond in json.loads(item.relevance_condition or "{}").get("conditions", [])
+        for cond in json.loads(raw or "{}").get("conditions", [])
     }
+
+
+def _section(version_id, key):
+    return next(
+        section
+        for section in FormSection.query.filter_by(version_id=version_id, archived=False)
+        if ((section.config or {}).get("marc") or {}).get("key") == key
+    )
 
 
 @pytest.fixture
@@ -128,8 +147,11 @@ def slots_form(db_session):
     return SimpleNamespace(version=version, parsed=parsed)
 
 
-def test_pillar1a_questions_sit_under_each_activation_name(slots_form):
+def test_pillar1a_questions_sit_in_activation_subsections(slots_form):
     version_id = slots_form.version.id
+    gate = _by_key(version_id, GATE_KEY)
+    first_group = _section(version_id, P1A_SLOT_KEYS[1])
+    second_group = _section(version_id, P1A_SLOT_KEYS[2])
     first_name = _by_key(version_id, NAME_KEYS[1])
     second_name = _by_key(version_id, NAME_KEYS[2])
     first_hazard = _by_key(version_id, _slot_detail_key("P1A-3", 1))
@@ -137,30 +159,61 @@ def test_pillar1a_questions_sit_under_each_activation_name(slots_form):
     first_date = _by_key(version_id, _slot_detail_key("P1A-5", 1))
     second_date = _by_key(version_id, _slot_detail_key("P1A-5", 2))
     first_started = _by_key(version_id, _slot_detail_key("P1A-4", 1))
+    second_started = _by_key(version_id, _slot_detail_key("P1A-4", 2))
+    first_sectors = _by_key(version_id, _slot_detail_key("P1A-8", 1))
     people = _by_key(version_id, _slot_detail_key("P1A-9", 1))
 
-    assert first_name.order < first_hazard.order < second_name.order < second_hazard.order
-    assert first_hazard.label.endswith("first activation")
-    assert second_hazard.label.endswith("second activation")
+    assert gate.order == int(gate.order)
+    assert first_name.section_id == first_hazard.section_id == first_group.id
+    assert second_name.section_id == second_hazard.section_id == second_group.id
+    assert first_name.order < first_hazard.order
+    assert first_name.layout_column_width == 6
+    assert first_hazard.layout_column_width == 6
+    assert first_started.layout_column_width == 6
+    assert first_date.layout_column_width == 6
+    assert first_sectors.layout_column_width == 6
+    assert people.layout_column_width == 12
+    assert first_hazard.label == "Hazard or type of crisis."
     assert "Flood" in (first_hazard.options_json or [])
-    assert str(first_name.id) in _condition_ids(first_hazard)
+    assert str(gate.id) in _condition_ids(first_group)
+    assert str(gate.id) in _condition_ids(second_group)
+    assert str(first_name.id) in _condition_ids(second_group)
+    assert first_hazard.relevance_condition is None
+    assert first_name.relevance_condition is None
+    assert second_name.relevance_condition is None
     assert str(second_name.id) in _condition_ids(second_hazard)
+    assert str(second_name.id) in _condition_ids(second_date)
+    assert str(second_started.id) in _condition_ids(second_date)
     assert str(first_started.id) in _condition_ids(first_date)
+    assert str(second_name.id) not in _condition_ids(first_date)
     assert str(second_date.id) not in _condition_ids(first_date)
     assert people.item_type == "matrix"
+    assert first_group.archived is False
     assert first_hazard.archived is False
-    assert second_hazard.archived is False
 
 
-def test_pillar3_questions_sit_under_the_pillar3_name(slots_form):
+def test_pillar3_questions_sit_in_the_pillar3_subsection(slots_form):
     version_id = slots_form.version.id
+    group = _section(version_id, P3_SLOT_KEY)
     name = _by_key(version_id, P3_NAME_KEY)
     hazard = _by_key(version_id, "id:gate:p3-3")
     started = _by_key(version_id, "id:gate:p3-4")
     request_date = _by_key(version_id, "id:gate:p3-5")
+    sectors = _by_key(version_id, "id:gate:p3-7")
+    gate = next(
+        item
+        for item in FormItem.query.filter_by(version_id=version_id, archived=False)
+        if ((item.config or {}).get("marc") or {}).get("key") == "id:objective-3:pillar3-gate"
+    )
 
+    assert gate.order == int(gate.order)
+    assert name.section_id == hazard.section_id == group.id
     assert name.order < hazard.order < started.order < request_date.order
+    assert name.layout_column_width == 6
+    assert hazard.layout_column_width == 6
+    assert request_date.layout_column_width == 6
+    assert sectors.layout_column_width == 6
     assert hazard.label == "Hazard or type of crisis."
-    assert str(name.id) in _condition_ids(hazard)
+    assert str(gate.id) in _condition_ids(group)
+    assert hazard.relevance_condition is None
     assert str(started.id) in _condition_ids(request_date)
-    assert _by_key(version_id, GATE_KEY) is not None

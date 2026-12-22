@@ -30,6 +30,7 @@ def register_cli(app):
         click.echo(
             f"dry_run={report['dry_run']} template_id={report['template_id']} "
             f"slots_template_id={report.get('slots_template_id')} "
+            f"slots_assignments={report.get('slots_assignments')} "
             f"sections={report['sections']} linked={report['linked']} "
             f"questions={report['questions']} projects={report['projects_upserted']} "
             f"cycles={report.get('cycles_per_project') or 0} "
@@ -114,5 +115,6 @@ def register_cli(app):
             raise click.ClickException(str(exc))
         click.echo(
             f"slot={summary['slot']} reports={summary['reports']} filled={summary['filled']} "
-            f"activations={summary['activations']} statuses={summary['statuses']}"
+            f"activations={summary['activations']} statuses={summary['statuses']} "
+            f"forms={', '.join(summary.get('forms') or [])}"
         )

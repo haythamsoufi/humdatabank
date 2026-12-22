@@ -426,8 +426,12 @@ def _summary(report: dict) -> str:
         )
         + (
             f". Also built {report['slots_template_name']}."
-            if report.get("slots_template_name")
-            else "."
+            if report.get("slots_template_name") and report.get("slots_assignments")
+            else (
+                f". Also built {report['slots_template_name']} for comparison; production assigned only {report['template_name']}."
+                if report.get("slots_template_name")
+                else "."
+            )
         )
     )
     if "changes" in report:

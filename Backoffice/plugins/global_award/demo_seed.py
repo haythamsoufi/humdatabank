@@ -4,6 +4,9 @@ The seed fills Y1Q1 country reports so the Data Explorer tab, presentation and
 A4 report have figures for every indicator type, a mix of workflow statuses,
 and activation splits. Later cycles stay pending. Nothing here is real.
 
+When the import also assigned the activation-slots comparison form, those Y1Q1
+reports are filled too, so local and staging can open either form.
+
 Seeding is refused unless ``FLASK_CONFIG`` is development or staging (or the
 app is in testing). Re-seeding replaces the Y1Q1 answers of every Global Award
 country project.
@@ -12,6 +15,7 @@ country project.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -23,8 +27,12 @@ from app.models import (
     AssignmentEntityStatus,
     FormData,
     FormItem,
+    FormSection,
     FormTemplateVersion,
     Project,
+    RepeatGroupData,
+    RepeatGroupInstance,
+    User,
 )
 from app.models.enums import AssignmentEntityStatusValue, AssignmentScope, EntityType
 from app.services.assignments.completion_service import AssignmentCompletionService
@@ -46,7 +54,9 @@ from plugins.global_award.constants import (
     PLUGIN_ID,
     PORTFOLIO,
     TEMPLATE_NAME,
+    TEMPLATE_NAME_SLOTS,
 )
+from plugins.global_award.importer.apply import P1A_REPEAT_KEY, P3_REPEAT_KEY, _SECTOR_BY_SECTION
 from plugins.global_award.entry_forms import (
     COST_COLUMN,
     HOUSEHOLDS_COLUMN,
@@ -137,14 +147,6 @@ def seed_test_data() -> dict:
     if reason:
         raise DemoSeedError(reason)
 
-    version = (
-        FormTemplateVersion.query.filter(FormTemplateVersion.name == TEMPLATE_NAME)
-        .order_by(FormTemplateVersion.id.desc())
-        .first()
-    )
-    if version is None:
-        raise DemoSeedError("Import the MARC logframe before seeding test data.")
-
     projects = (
         Project.query.filter_by(portfolio=PORTFOLIO)
         .order_by(Project.reference.asc())
@@ -153,26 +155,104 @@ def seed_test_data() -> dict:
     if not projects:
         raise DemoSeedError("No Global Award country projects yet. Import the logframe first.")
 
+    forms = []
+    for template_name in (TEMPLATE_NAME, TEMPLATE_NAME_SLOTS):
+        prepared = _prepare_form(template_name, projects)
+        if prepared is not None:
+            forms.append(prepared)
+    if not forms or forms[0]["name"] != TEMPLATE_NAME:
+        raise DemoSeedError("Import the MARC logframe before seeding test data.")
+    if not any(form["reports"] for form in forms):
+        raise DemoSeedError("No Y1Q1 reports found. Import the logframe so each country has cycles.")
+
+    filled = 0
+    activations = 0
+    statuses: Dict[str, int] = {}
+    aes_ids: List[int] = []
+    reports = 0
+    user_id = _seed_user_id()
+    for form in forms:
+        form_filled, form_activations, form_statuses = _seed_form(form, projects, user_id)
+        filled += form_filled
+        activations += form_activations
+        reports += len(form["reports"])
+        aes_ids.extend(row.id for row in form["reports"])
+        if form["name"] == TEMPLATE_NAME:
+            statuses = form_statuses
+
+    db.session.commit()
+    summary = {
+        "slot": SEED_SLOT,
+        "reports": reports,
+        "filled": filled,
+        "activations": activations,
+        "statuses": statuses,
+        "aes_ids": aes_ids,
+        "forms": [form["name"] for form in forms if form["reports"]],
+        "seeded_at": utcnow().isoformat(),
+    }
+    _write_marker(summary)
+    logger.info("Global Award: seeded test data %s", {k: summary[k] for k in ("reports", "filled", "activations")})
+    return summary
+
+
+def _published_version(template_name: str) -> Optional[FormTemplateVersion]:
+    return (
+        FormTemplateVersion.query.filter(FormTemplateVersion.name == template_name)
+        .order_by(FormTemplateVersion.id.desc())
+        .first()
+    )
+
+
+def _prepare_form(template_name: str, projects: Sequence[Project]) -> Optional[dict]:
+    version = _published_version(template_name)
+    if version is None:
+        return None
     items = (
         FormItem.query.filter_by(version_id=version.id, archived=False)
         .order_by(FormItem.order.asc(), FormItem.id.asc())
         .all()
     )
     by_key = {_marc_key(item): item for item in items if _marc_key(item)}
-    gate = by_key.get(GATE_KEY)
-    name_items = [by_key[NAME_KEYS[slot]] for slot in ACTIVATION_SLOTS if NAME_KEYS[slot] in by_key]
-    nfi_ids = _nfi_lookup_ids(items)
-
     reports = _y1q1_reports(version.template_id, [project.id for project in projects])
-    if not reports:
+    if template_name == TEMPLATE_NAME and not reports:
         raise DemoSeedError("No Y1Q1 reports found. Import the logframe so each country has cycles.")
+    sections = {
+        str((_section_marc(section).get("key") or "")): section
+        for section in FormSection.query.filter_by(version_id=version.id, archived=False).all()
+        if _section_marc(section).get("key")
+    }
+    return {
+        "name": template_name,
+        "version": version,
+        "items": items,
+        "by_key": by_key,
+        "gate": by_key.get(GATE_KEY),
+        "name_items": [by_key[NAME_KEYS[slot]] for slot in ACTIVATION_SLOTS if NAME_KEYS[slot] in by_key],
+        "nfi_ids": _nfi_lookup_ids(items),
+        "reports": reports,
+        "repeat_sections": {
+            key: sections[key] for key in (P1A_REPEAT_KEY, P3_REPEAT_KEY) if key in sections
+        },
+        "repeat_section_ids": {
+            sections[key].id for key in (P1A_REPEAT_KEY, P3_REPEAT_KEY) if key in sections
+        },
+    }
 
+
+def _seed_form(form: dict, projects: Sequence[Project], user_id: int) -> tuple[int, int, Dict[str, int]]:
+    reports = form["reports"]
+    if not reports:
+        return 0, 0, {}
     _clear_reports([row.id for row in reports])
-
     filled = 0
     activations = 0
     statuses: Dict[str, int] = {}
     project_by_id = {project.id: project for project in projects}
+    name_items = form["name_items"]
+    gate = form["gate"]
+    repeat_ready = P1A_REPEAT_KEY in form["repeat_sections"]
+    slots_ready = len(name_items) == len(ACTIVATION_SLOTS)
     for index, aes in enumerate(sorted(reports, key=lambda row: row.entity_id)):
         project = project_by_id.get(aes.entity_id)
         if project is None:
@@ -185,40 +265,58 @@ def seed_test_data() -> dict:
         iso3 = ((project.country.iso3 if project.country is not None else "") or "").upper()
         partial = status == AssignmentEntityStatusValue.in_progress
         pillar3 = (index % 2) == 0
-        with_activations = (index % 3) == 0 and gate is not None and len(name_items) == len(ACTIVATION_SLOTS)
+        with_activations = (index % 3) == 0 and gate is not None and (slots_ready or repeat_ready)
         names = _activation_names(index) if with_activations else []
         _fill_report(
             aes,
-            items,
+            form["items"],
             iso3=iso3,
             index=index,
             partial=partial,
             pillar3=pillar3,
             activations=names,
             gate=gate,
-            by_key=by_key,
+            by_key=form["by_key"],
             name_items=name_items,
-            nfi_ids=nfi_ids,
+            nfi_ids=form["nfi_ids"],
+            repeat_section_ids=form["repeat_section_ids"],
         )
+        if names or pillar3:
+            _fill_repeat_blocks(
+                aes,
+                form,
+                iso3=iso3,
+                index=index,
+                activations=names,
+                pillar3=pillar3,
+                user_id=user_id,
+            )
         filled += 1
         if names:
             activations += 1
         db.session.flush()
         AssignmentCompletionService.refresh_and_persist(aes.id)
+    return filled, activations, statuses
 
-    db.session.commit()
-    summary = {
-        "slot": SEED_SLOT,
-        "reports": len(reports),
-        "filled": filled,
-        "activations": activations,
-        "statuses": statuses,
-        "aes_ids": [row.id for row in reports],
-        "seeded_at": utcnow().isoformat(),
-    }
-    _write_marker(summary)
-    logger.info("Global Award: seeded test data %s", {k: summary[k] for k in ("reports", "filled", "activations")})
-    return summary
+
+def _section_marc(section: FormSection) -> dict:
+    config = section.config if isinstance(section.config, dict) else {}
+    block = config.get("marc")
+    return block if isinstance(block, dict) else {}
+
+
+def _seed_user_id() -> int:
+    try:
+        from flask_login import current_user
+
+        if getattr(current_user, "is_authenticated", False):
+            return int(current_user.id)
+    except Exception:
+        pass
+    row = User.query.order_by(User.id.asc()).first()
+    if row is None:
+        raise DemoSeedError("No user exists to own the seeded activation blocks.")
+    return int(row.id)
 
 
 def _marc(item: FormItem) -> dict:
@@ -290,7 +388,17 @@ def _y1q1_reports(template_id: int, project_ids: Sequence[int]) -> List[Assignme
 def _clear_reports(aes_ids: Sequence[int]) -> None:
     if not aes_ids:
         return
-    FormData.query.filter(FormData.assignment_entity_status_id.in_(list(aes_ids))).delete(synchronize_session=False)
+    ids = list(aes_ids)
+    FormData.query.filter(FormData.assignment_entity_status_id.in_(ids)).delete(synchronize_session=False)
+    instance_ids = [
+        row.id
+        for row in RepeatGroupInstance.query.filter(RepeatGroupInstance.assignment_entity_status_id.in_(ids)).all()
+    ]
+    if instance_ids:
+        RepeatGroupData.query.filter(RepeatGroupData.repeat_instance_id.in_(instance_ids)).delete(
+            synchronize_session=False
+        )
+        RepeatGroupInstance.query.filter(RepeatGroupInstance.id.in_(instance_ids)).delete(synchronize_session=False)
     db.session.flush()
 
 
@@ -317,11 +425,15 @@ def _fill_report(
     by_key: Dict[str, FormItem],
     name_items: Sequence[FormItem],
     nfi_ids: Dict[str, str],
+    repeat_section_ids: Optional[set] = None,
 ) -> None:
     answered = []
+    repeat_ids = repeat_section_ids or set()
     for item in items:
         key = _marc_key(item)
         if key in NAME_KEYS.values() or is_split_key(key):
+            continue
+        if item.section_id in repeat_ids:
             continue
         if not _in_scope(item, iso3):
             continue
@@ -425,9 +537,18 @@ def _answer_for(item: FormItem, *, iso3: str, index: int, nfi_ids: Optional[Dict
             cells[f"{row}_{YES_COLUMN}"] = 1 if yes else 0
             cells[f"{row}_{NO_COLUMN}"] = 0 if yes else 1
         return {"kind": "matrix", "cells": cells}
-    item_type = (item.item_type or "").casefold()
+    item_type = (item.item_type or item.type or "").casefold()
     if item_type == "yesno":
         return {"kind": "simple", "value": "yes" if (index % 4) else "no"}
+    if item_type == "date":
+        return {"kind": "simple", "value": "2026-11-12"}
+    if item_type == "single_choice":
+        options = [str(option) for option in (item.options_json or []) if option]
+        return {"kind": "simple", "value": options[0] if options else "Flood"}
+    if item_type == "multiple_choice":
+        options = [str(option) for option in (item.options_json or []) if option]
+        chosen = [option for option in options if option in {"WASH", "Health"}] or options[:1]
+        return {"kind": "simple", "value": json.dumps(chosen) if chosen else None}
     unit = str(item.unit or "").casefold()
     label = str(item.label or "").casefold()
     if "day" in unit or "calendar days" in label or "number of calendar days" in label:
@@ -620,6 +741,150 @@ def _put_matrix(aes_id: int, item_id: int, cells: dict) -> None:
     db.session.add(row)
 
 
+def _fill_repeat_blocks(
+    aes: AssignmentEntityStatus,
+    form: dict,
+    *,
+    iso3: str,
+    index: int,
+    activations: Sequence[str],
+    pillar3: bool,
+    user_id: int,
+) -> None:
+    sections = form.get("repeat_sections") or {}
+    items = form["items"]
+    by_key = form["by_key"]
+    nfi_ids = form["nfi_ids"]
+    p1a = sections.get(P1A_REPEAT_KEY)
+    if p1a is not None and activations:
+        for number, name in enumerate(activations, start=1):
+            _fill_repeat_instance(
+                aes.id,
+                p1a,
+                items,
+                by_key,
+                iso3=iso3,
+                index=index,
+                instance_number=number,
+                name=name,
+                nfi_ids=nfi_ids,
+                user_id=user_id,
+                suffix="p1a",
+            )
+    p3 = sections.get(P3_REPEAT_KEY)
+    if p3 is not None and pillar3:
+        _fill_repeat_instance(
+            aes.id,
+            p3,
+            items,
+            by_key,
+            iso3=iso3,
+            index=index,
+            instance_number=1,
+            name=f"{iso3 or 'NS'} complex emergency",
+            nfi_ids=nfi_ids,
+            user_id=user_id,
+            suffix="p3",
+        )
+
+
+def _fill_repeat_instance(
+    aes_id: int,
+    section: FormSection,
+    items: Sequence[FormItem],
+    by_key: Dict[str, FormItem],
+    *,
+    iso3: str,
+    index: int,
+    instance_number: int,
+    name: str,
+    nfi_ids: Dict[str, str],
+    user_id: int,
+    suffix: str,
+) -> None:
+    instance = RepeatGroupInstance(
+        assignment_entity_status_id=aes_id,
+        section_id=section.id,
+        instance_number=instance_number,
+        instance_label=name,
+        created_by_user_id=user_id,
+        is_hidden=False,
+    )
+    db.session.add(instance)
+    db.session.flush()
+    section_items = [item for item in items if item.section_id == section.id]
+    sectors = _repeat_sectors(section_items, suffix)
+    for item in section_items:
+        if not _in_scope(item, iso3):
+            continue
+        key = _marc_key(item)
+        code = str(_marc(item).get("code") or "").upper()
+        if code in {"P1A-2", "P3-2"}:
+            _put_repeat_simple(instance.id, item.id, name, user_id)
+            continue
+        if code in {"P1A-4", "P3-4", "P1A-7"}:
+            _put_repeat_simple(instance.id, item.id, "yes", user_id)
+            continue
+        if code in {"P1A-5", "P3-5"}:
+            _put_repeat_simple(instance.id, item.id, "2026-11-01", user_id)
+            continue
+        if code in {"P1A-6", "P3-6"}:
+            _put_repeat_simple(instance.id, item.id, "2026-11-08", user_id)
+            continue
+        if code in {"P1A-8", "P3-7"}:
+            _put_repeat_simple(instance.id, item.id, json.dumps(sectors), user_id)
+            continue
+        if key.endswith(f":{suffix}"):
+            source = by_key.get(key.rsplit(":", 1)[0])
+            needed = _SECTOR_BY_SECTION.get(str(_marc(source).get("section") or "")) if source is not None else ""
+            if needed and needed not in sectors:
+                continue
+        payload = _answer_for(item, iso3=iso3, index=index, nfi_ids=nfi_ids)
+        if payload is None:
+            continue
+        if payload["kind"] == "matrix":
+            _put_repeat_matrix(instance.id, item.id, payload["cells"], user_id)
+        elif payload.get("value") not in (None, ""):
+            _put_repeat_simple(instance.id, item.id, payload["value"], user_id)
+
+
+def _repeat_sectors(items: Sequence[FormItem], suffix: str) -> List[str]:
+    sector_code = "P1A-8" if suffix == "p1a" else "P3-7"
+    item = next((row for row in items if str(_marc(row).get("code") or "").upper() == sector_code), None)
+    options = [str(option) for option in ((item.options_json if item is not None else None) or []) if option]
+    chosen = [option for option in options if option in {"WASH", "Health"}]
+    if chosen:
+        return chosen
+    return options[:1] or ["WASH"]
+
+
+def _put_repeat_simple(instance_id: int, item_id: int, value: Any, user_id: int) -> None:
+    row = RepeatGroupData(
+        repeat_instance_id=instance_id,
+        form_item_id=item_id,
+        created_by_user_id=user_id,
+        created_at=utcnow(),
+    )
+    row.set_simple_value(value)
+    db.session.add(row)
+
+
+def _put_repeat_matrix(instance_id: int, item_id: int, cells: dict, user_id: int) -> None:
+    row = RepeatGroupData(
+        repeat_instance_id=instance_id,
+        form_item_id=item_id,
+        created_by_user_id=user_id,
+        created_at=utcnow(),
+    )
+    row.value = None
+    row.numeric_value = None
+    row.disagg_data = dict(cells)
+    row.disagg_type = "matrix"
+    row.data_not_available = False
+    row.not_applicable = False
+    db.session.add(row)
+
+
 def _read_marker() -> dict:
     try:
         payload = plugin_storage(PLUGIN_ID).read_json(SEED_MARKER, default={})
@@ -636,5 +901,6 @@ def _write_marker(summary: dict) -> None:
             "seeded_at": summary.get("seeded_at"),
             "slot": summary.get("slot"),
             "filled": summary.get("filled"),
+            "forms": summary.get("forms") or [],
         },
     )

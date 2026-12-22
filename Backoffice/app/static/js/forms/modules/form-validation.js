@@ -1,6 +1,7 @@
 import { debugLog } from './debug.js';
 import { evaluateConditions } from './conditions.js';
 import { closeEntryFormMobileNav } from './sidebar-collapse.js';
+import { collectSumRuleErrors } from './sum-rules.js';
 
 const MODULE_NAME = 'form_validation';
 const _t = (k) => (typeof window.t === 'function' ? window.t(k) : k);
@@ -421,6 +422,8 @@ class FormValidator {
 
         // Validate validation conditions
         this.validateValidationConditions();
+
+        collectSumRuleErrors().forEach((err) => this.errors.push(err));
 
         // Matrix validation (cell values, required matrices, row-total conflicts)
         if (window.matrixHandler && typeof window.matrixHandler.collectMatrixValidationErrors === 'function') {

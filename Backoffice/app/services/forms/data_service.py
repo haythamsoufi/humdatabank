@@ -409,6 +409,12 @@ class FormDataService(
 
             logger.debug(f"FormDataService: Committed changes, action: {action}")
 
+            if action in ('submit', 'send_for_review', 'submit_page'):
+                from app.utils.forms.sum_rules import collect_saved_sum_rule_errors
+                validation_errors.extend(
+                    collect_saved_sum_rule_errors(assignment_entity_status, all_sections)
+                )
+
             if action == 'submit_page' and page_mode and target_page_id:
                 scoped_sections = [
                     section for section in all_sections if section.id in (section_scope_ids or set())
@@ -416,7 +422,7 @@ class FormDataService(
                 validation_result = cls._validate_for_submission(
                     scoped_sections, assignment_entity_status
                 )
-                if validation_result['is_valid']:
+                if validation_result['is_valid'] and not validation_errors:
                     from flask_login import current_user as _cu
                     submit_user_id = None
                     try:
@@ -480,7 +486,7 @@ class FormDataService(
                 validation_result = cls._validate_for_submission(
                     all_sections, assignment_entity_status
                 )
-                if validation_result['is_valid']:
+                if validation_result['is_valid'] and not validation_errors:
                     now = utcnow()
                     from flask_login import current_user as _cu
                     from app.services.assignments.workflow_service import (

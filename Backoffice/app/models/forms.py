@@ -270,6 +270,10 @@ class FormTemplateVersion(db.Model):
     validation_rule_pack = Column(String(64), nullable=True)
     enable_discussion = Column(Boolean, default=False, nullable=False)
     discussion_config = Column(JSON, nullable=True)
+    entry_notice_text = Column(Text, nullable=True)
+    entry_notice_url = Column(String(500), nullable=True)
+    entry_notice_link_label = Column(String(200), nullable=True)
+    entry_notice_dismissible = Column(Boolean, default=True, nullable=False)
 
     # Template variables for referencing values from other form submissions
     # Structure: {"variable_name": {"source_template_id": int, "source_assignment_period": str,
@@ -644,7 +648,11 @@ class FormSection(db.Model):
             return False
         if not getattr(form_item, 'is_question', False):
             return False
-        question_type = (getattr(form_item, 'type', None) or '').lower()
+        question_type = (
+            getattr(form_item, 'type', None)
+            or getattr(form_item, 'item_type', None)
+            or ''
+        ).lower()
         return question_type in cls.ENTRY_LABEL_ELIGIBLE_QUESTION_TYPES
 
     @property
@@ -656,22 +664,23 @@ class FormSection(db.Model):
 
     def set_entry_label_item_id(self, item_id):
         """Set form item id used to label repeat entries in config."""
-        if self.config is None:
-            self.config = {}
-        if not isinstance(self.config, dict):
-            self.config = {}
+        # Reassign a copy: FormSection.config is plain JSON, so in-place mutation
+        # is not always persisted after an earlier flush.
+        config = dict(self.config) if isinstance(self.config, dict) else {}
         if item_id is not None:
             try:
                 parsed = int(item_id)
             except (ValueError, TypeError):
-                self.config.pop('entry_label_item_id', None)
+                config.pop('entry_label_item_id', None)
+                self.config = config
                 return
             if parsed > 0:
-                self.config['entry_label_item_id'] = parsed
+                config['entry_label_item_id'] = parsed
             else:
-                self.config.pop('entry_label_item_id', None)
+                config.pop('entry_label_item_id', None)
         else:
-            self.config.pop('entry_label_item_id', None)
+            config.pop('entry_label_item_id', None)
+        self.config = config
 
     @property
     def show_entries_in_navigation(self):

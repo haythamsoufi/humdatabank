@@ -440,7 +440,7 @@ function initializeTemplateDetails() {
         const icon = document.createElement('i');
         icon.className = 'fas fa-times w-4 h-4 mr-2';
         editBtn.append(icon, document.createTextNode(_t('Cancel')));
-        editBtn.className = 'inline-flex items-center bg-gray-300 hover:bg-gray-400 text-gray-700 font-semibold py-2 px-4 rounded-lg shadow text-sm transition duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400';
+        editBtn.className = 'btn btn-secondary';
     }
 
     function exitEditMode() {
@@ -1430,9 +1430,14 @@ function populateRepeatEntryLabelItemSelect(sectionId, selectedItemId) {
     if (!section) return;
 
     (section.form_items || [])
-        .filter((item) => !item.archived
-            && item.item_type === 'question'
-            && ENTRY_LABEL_ELIGIBLE_TYPES.has((item.type || '').toLowerCase()))
+        .filter((item) => {
+            if (item.archived) return false;
+            const kind = String(item.type || item.item_type || '').toLowerCase();
+            if (item.item_type === 'question') {
+                return ENTRY_LABEL_ELIGIBLE_TYPES.has(String(item.type || '').toLowerCase());
+            }
+            return ENTRY_LABEL_ELIGIBLE_TYPES.has(kind);
+        })
         .sort((a, b) => (a.order || 0) - (b.order || 0))
         .forEach((item) => {
             const opt = document.createElement('option');

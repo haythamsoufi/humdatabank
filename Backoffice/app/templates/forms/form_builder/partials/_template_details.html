@@ -143,7 +143,7 @@
                     <div class="mb-4">
                         <div class="flex items-center gap-2 flex-wrap mb-2">
                             <label for="{{ form.name.id }}" class="text-gray-700 text-sm font-semibold">{{ form.name.label.text }}</label>
-                            <button type="button" id="template-name-translations-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Edit template name translations')|forceescape }}" aria-label="{{ _('Translations')|forceescape }}">
+                            <button type="button" id="template-name-translations-btn" class="btn btn-icon btn-icon-plain btn-sm shrink-0" title="{{ _('Edit template name translations')|forceescape }}" aria-label="{{ _('Translations')|forceescape }}">
                                 <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                             </button>
                         </div>
@@ -284,6 +284,19 @@
                         {% endif %}
                     </div>
 
+                    <div class="mb-4">
+                        <label for="entry-notice-text" class="block text-gray-700 text-sm font-semibold mb-1">{{ _('Entry notice') }}</label>
+                        <textarea name="entry_notice_text" id="entry-notice-text" rows="2" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md">{{ selected_version.entry_notice_text or '' }}</textarea>
+                        <label for="entry-notice-url" class="block text-gray-700 text-sm font-semibold mt-2 mb-1">{{ _('Notice link URL') }}</label>
+                        <input type="text" name="entry_notice_url" id="entry-notice-url" value="{{ selected_version.entry_notice_url or '' }}" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md">
+                        <label for="entry-notice-link-label" class="block text-gray-700 text-sm font-semibold mt-2 mb-1">{{ _('Notice link label') }}</label>
+                        <input type="text" name="entry_notice_link_label" id="entry-notice-link-label" value="{{ selected_version.entry_notice_link_label or '' }}" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md">
+                        <label class="flex items-center mt-2 text-gray-700 text-sm">
+                            <input type="checkbox" name="entry_notice_dismissible" id="entry-notice-dismissible" value="true" class="form-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" {% if selected_version.entry_notice_dismissible %}checked{% endif %}>
+                            <span class="ml-2">{{ _('Allow dismissing the notice') }}</span>
+                        </label>
+                    </div>
+
                     <div class="mb-4{% if not form.enable_discussion.data %} hidden{% endif %}" id="discussion-config-fields">
                         {% set _td_discussion_section_row = sections_with_items | selectattr('section.section_type', 'equalto', 'discussion') | list | first %}
                         <div class="space-y-4 bg-gray-50 p-4 rounded-lg border border-gray-200">
@@ -340,7 +353,7 @@
                         <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
                             <div class="flex items-center gap-2 flex-wrap mb-2">
                                 <label class="text-sm font-medium text-gray-700">{{ _('Manage Pages') }}</label>
-                                <button type="button" id="page-translations-matrix-btn" class="inline-flex items-center justify-center p-1.5 text-sm text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition shrink-0" title="{{ _('Manage page translations')|forceescape }}" aria-label="{{ _('Translations')|forceescape }}">
+                                <button type="button" id="page-translations-matrix-btn" class="btn btn-icon btn-icon-plain btn-sm shrink-0" title="{{ _('Manage page translations')|forceescape }}" aria-label="{{ _('Translations')|forceescape }}">
                                     <i class="fas fa-language w-4 h-4" aria-hidden="true"></i>
                                 </button>
                             </div>
@@ -361,7 +374,7 @@
                                 {% endfor %}
                             </div>
                             <div class="mt-2 flex items-center space-x-3">
-                                <button type="button" id="add-page-btn" class="inline-flex items-center bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium py-1 px-3 text-xs">
+                                <button type="button" id="add-page-btn" class="btn btn-success btn-sm">
                                     <i class="fas fa-plus w-3 h-3 mr-1"></i> {{ _('Add Page') }}
                                 </button>
                                 <span class="text-xs text-gray-500">{{ _('Drag and drop pages to reorder them.') }}</span>

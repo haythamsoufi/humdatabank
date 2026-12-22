@@ -160,6 +160,10 @@ def _get_or_create_draft_version(template: FormTemplate, user_id: int) -> FormTe
         data_quality_methodology=published.data_quality_methodology,
         validation_rule_pack=published.validation_rule_pack,
         variables=_deep_copy_json_value(published.variables) if published.variables else None,
+        entry_notice_text=published.entry_notice_text,
+        entry_notice_url=published.entry_notice_url,
+        entry_notice_link_label=published.entry_notice_link_label,
+        entry_notice_dismissible=bool(published.entry_notice_dismissible),
     )
     db.session.add(draft)
     db.session.flush()

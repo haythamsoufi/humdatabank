@@ -36,7 +36,6 @@ from app.utils.common.json_helpers import deep_copy_json as _deep_copy_json_valu
 from config.config import Config
 from .helpers import (_handle_template_sharing, _handle_template_pages, PageInUseError, _populate_template_sharing,
     _build_template_data_for_js, _clone_template_structure_between_templates,
-    _remap_variable_item_refs,
     _get_or_create_draft_version, _update_version_timestamp, _ensure_template_access_or_redirect)
 from . import (_handle_version_translations, _handle_version_description_translations,
     _populate_version_translations, _populate_version_description_translations)
@@ -1437,6 +1436,12 @@ def edit_template(template_id):
         rule_pack = (data.get('validation_rule_pack') or form.validation_rule_pack.data or "").strip() or None
         selected_version.data_quality_methodology = methodology if selected_version.enable_data_quality else None
         selected_version.validation_rule_pack = rule_pack if selected_version.enable_data_quality else None
+        selected_version.entry_notice_text = (data.get('entry_notice_text') or '').strip() or None
+        selected_version.entry_notice_url = (data.get('entry_notice_url') or '').strip() or None
+        selected_version.entry_notice_link_label = (data.get('entry_notice_link_label') or '').strip() or None
+        selected_version.entry_notice_dismissible = get_boolean_from_form(
+            'entry_notice_dismissible', default_when_missing=False
+        )
 
         # Update template ownership if changed
         if form.owned_by.data and form.owned_by.data != template.owned_by:
@@ -2052,6 +2057,10 @@ def duplicate_template(template_id):
             data_quality_methodology=source_version.data_quality_methodology if source_version else None,
             validation_rule_pack=source_version.validation_rule_pack if source_version else None,
             variables=_deep_copy_json_value(source_version.variables) if source_version and source_version.variables else None,
+            entry_notice_text=source_version.entry_notice_text if source_version else None,
+            entry_notice_url=source_version.entry_notice_url if source_version else None,
+            entry_notice_link_label=source_version.entry_notice_link_label if source_version else None,
+            entry_notice_dismissible=bool(source_version.entry_notice_dismissible) if source_version else True,
         )
         db.session.add(new_published)
         db.session.flush()
@@ -2063,8 +2072,7 @@ def duplicate_template(template_id):
                 target_template_id=new_template.id,
                 target_version_id=new_published.id
             )
-            if new_published.variables:
-                new_published.variables = _remap_variable_item_refs(new_published.variables, cloned_item_ids)
+            # Variable item and template ids are remapped with the cloned structure.
 
         # Point new template to its published version
         new_template.published_version_id = new_published.id

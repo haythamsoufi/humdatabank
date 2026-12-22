@@ -253,7 +253,11 @@ class TemplateExcelImportMixin(TemplateExcelMatrixMixin):
             discussion_config=source_version.discussion_config.copy() if getattr(source_version, 'discussion_config', None) else None,
             data_quality_methodology=getattr(source_version, 'data_quality_methodology', None),
             validation_rule_pack=getattr(source_version, 'validation_rule_pack', None),
-            variables=source_version.variables.copy() if source_version.variables else None
+            variables=source_version.variables.copy() if source_version.variables else None,
+            entry_notice_text=getattr(source_version, 'entry_notice_text', None),
+            entry_notice_url=getattr(source_version, 'entry_notice_url', None),
+            entry_notice_link_label=getattr(source_version, 'entry_notice_link_label', None),
+            entry_notice_dismissible=bool(getattr(source_version, 'entry_notice_dismissible', True)),
         )
         db.session.add(new_draft)
         db.session.flush()

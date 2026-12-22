@@ -811,6 +811,15 @@ class TestFormSection:
             section.set_max_entries(None)
             assert "max_entries" not in section.config
 
+    def test_entry_label_accepts_text_item_type_when_type_is_empty(self):
+        from types import SimpleNamespace
+        from app.models.forms import FormSection
+
+        item = SimpleNamespace(archived=False, is_question=True, type=None, item_type="text")
+        assert FormSection.entry_label_item_eligible(item) is True
+        matrix = SimpleNamespace(archived=False, is_question=False, type=None, item_type="matrix")
+        assert FormSection.entry_label_item_eligible(matrix) is False
+
     def test_entry_label_item_id_from_config(self, db_session, app):
         with app.app_context():
             template = create_test_template(db_session)

@@ -872,6 +872,10 @@ def create_draft_version(template_id):
             data_quality_methodology=source_version.data_quality_methodology,
             validation_rule_pack=source_version.validation_rule_pack,
             variables=source_version.variables.copy() if source_version.variables else None,
+            entry_notice_text=source_version.entry_notice_text,
+            entry_notice_url=source_version.entry_notice_url,
+            entry_notice_link_label=source_version.entry_notice_link_label,
+            entry_notice_dismissible=bool(source_version.entry_notice_dismissible),
         )
         db.session.add(draft)
         db.session.flush()

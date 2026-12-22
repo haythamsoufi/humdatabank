@@ -294,9 +294,6 @@
                                         <i class="fas fa-plus-circle mr-1"></i> {{ _('Add Validation Rule') }}
                                     </button>
                                 </div>
-                                <button type="button" class="btn btn-success btn-sm toggle-rule-builder" data-target="#item-sum-rule-section">
-                                    <i class="fas fa-plus-circle mr-1"></i> {{ _('Add Sum Rule') }}
-                                </button>
                             </div>
                         </div>
                     </div>
@@ -332,18 +329,6 @@
                             <textarea name="validation_message" id="item-validation-message" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md" rows="2" placeholder="{{ _('Message to show if validation fails')|forceescape }}"></textarea>
                             <input type="hidden" name="validation_message_translations" id="item-validation-message-translations" value="{}">
                         </div>
-                    </div>
-
-                    <div id="item-sum-rule-section" class="hidden mt-6 border p-4 rounded-md bg-gray-50">
-                        <label class="block text-gray-700 text-sm font-semibold mb-2">{{ _('Sum Rule') }}</label>
-                        <p class="text-xs text-gray-500 mb-2">{{ _('The selected source items must add up to this item. For matrices, numeric cells are summed and columns excluded from the row total are skipped.') }}</p>
-                        <label for="item-sum-rule-sources" class="block text-gray-700 text-sm font-semibold mb-1">{{ _('Source items') }}</label>
-                        <select name="sum_rule_source_item_ids" id="item-sum-rule-sources" multiple class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md" size="6"></select>
-                        <input type="hidden" name="sum_rule_source_item_ids_json" id="item-sum-rule-sources-json" value="[]">
-                        <label for="item-sum-rule-gate" class="block text-gray-700 text-sm font-semibold mt-3 mb-1">{{ _('Only when this yes/no item is yes') }}</label>
-                        <select name="sum_rule_gate_item_id" id="item-sum-rule-gate" class="shadow-sm focus:ring-blue-500 focus:border-blue-500 block w-full sm:text-sm border-gray-300 rounded-md">
-                            <option value="">{{ _('Always apply') }}</option>
-                        </select>
                     </div>
                 </div>
             </div>

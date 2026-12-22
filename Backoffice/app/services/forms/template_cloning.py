@@ -93,6 +93,8 @@ def _remap_ids_in_obj(obj, id_map):
         for k, v in list(obj.items()):
             if k in {"item_id", "field_id", "field", "value_field_id"}:
                 obj[k] = _remap_item_ref(v, id_map)
+            elif k == "value_item_ids" and isinstance(v, list):
+                obj[k] = [int(_remap_item_ref(ref, id_map)) for ref in v]
             else:
                 obj[k] = _remap_ids_in_obj(v, id_map)
         return obj
@@ -187,22 +189,6 @@ def _remap_cloned_version_variables(target_version_id, item_id_map, source_templ
     remapped = _remap_variable_item_refs(version.variables, item_id_map)
     remapped = _remap_variable_template_ids(remapped, source_template_id, target_template_id)
     version.variables = remapped
-
-
-def _remap_item_config_refs(item_pairs, item_id_map) -> int:
-    """Point sum-rule config ids at the cloned items."""
-    from app.utils.forms.sum_rules import remap_sum_rule_config
-
-    remapped = 0
-    for _src_item, new_item in item_pairs:
-        config = new_item.config
-        if not isinstance(config, dict):
-            continue
-        updated = remap_sum_rule_config(config, item_id_map)
-        if updated != config:
-            new_item.config = updated
-            remapped += 1
-    return remapped
 
 
 def _remap_section_config_item_refs(section_pairs, item_id_map) -> int:
@@ -421,7 +407,6 @@ def _clone_template_structure_between_templates(*, source_template_id: int, sour
             current_app.logger.warning(f"VERSIONING_DEBUG: Error remapping section condition {src_s.id} -> {new_s.id}: {e}", exc_info=True)
 
     remapped_count += _remap_section_config_item_refs(section_pairs, item_id_map)
-    remapped_count += _remap_item_config_refs(item_pairs, item_id_map)
     _remap_cloned_version_variables(
         target_version_id, item_id_map, source_template_id, target_template_id
     )

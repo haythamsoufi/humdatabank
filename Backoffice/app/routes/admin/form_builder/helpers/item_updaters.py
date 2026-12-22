@@ -1007,17 +1007,6 @@ def _update_item_config(form_item, form, request_form):
         form_item.config.pop('hint_style', None)
 
     _apply_entry_display_label(form_item, request_form)
-    _apply_sum_rule_config(form_item, request_form)
-
-
-def _parse_optional_id(raw):
-    if raw in (None, ''):
-        return None
-    try:
-        parsed = int(raw)
-    except (TypeError, ValueError):
-        return None
-    return parsed if parsed > 0 else None
 
 
 def _apply_entry_display_label(form_item, request_form):
@@ -1029,38 +1018,6 @@ def _apply_entry_display_label(form_item, request_form):
         form_item.config['entry_display_label'] = short
     else:
         form_item.config.pop('entry_display_label', None)
-
-
-def _apply_sum_rule_config(form_item, request_form):
-    """Store a generic parts-must-add-up-to-the-total rule from the item modal."""
-    if 'sum_rule_source_item_ids' not in request_form and 'sum_rule_gate_item_id' not in request_form:
-        return
-    raw_sources = request_form.get('sum_rule_source_item_ids_json') or request_form.get('sum_rule_source_item_ids') or ''
-    source_ids = []
-    if isinstance(raw_sources, (list, tuple)):
-        candidates = raw_sources
-    else:
-        text = str(raw_sources).strip()
-        if text.startswith('['):
-            try:
-                parsed = json.loads(text)
-                candidates = parsed if isinstance(parsed, list) else []
-            except (json.JSONDecodeError, TypeError):
-                candidates = []
-        else:
-            candidates = [part.strip() for part in text.split(',') if part.strip()]
-    for raw in candidates:
-        parsed = _parse_optional_id(raw)
-        if parsed and parsed not in source_ids:
-            source_ids.append(parsed)
-    gate_id = _parse_optional_id(request_form.get('sum_rule_gate_item_id'))
-    if source_ids:
-        rule = {'source_item_ids': source_ids}
-        if gate_id:
-            rule['gate_item_id'] = gate_id
-        form_item.config['sum_rule'] = rule
-    else:
-        form_item.config.pop('sum_rule', None)
 
 
 def _update_plugin_fields(plugin_item, form, request_form):

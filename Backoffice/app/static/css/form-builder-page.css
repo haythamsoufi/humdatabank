@@ -1437,7 +1437,7 @@ html[dir="rtl"] #item-modal .item-modal-header-actions {
     border-radius: 0.125rem;
 }
 
-/* Properties-column relevance: clamp only after JS decides the text is longer than 5 lines. */
+/* Properties-column relevance/validation: clamp only after JS decides the text is longer than 5 lines. */
 .fb-rule-clamp__text {
     margin: 0;
 }

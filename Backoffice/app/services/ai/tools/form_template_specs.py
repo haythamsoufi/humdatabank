@@ -24,7 +24,9 @@ _RULE_SCHEMA: Dict[str, Any] = {
         "text/textarea/single_choice: equal_to, not_equal_to, is_empty, is_not_empty; "
         "yesno: is_yes, is_no, is_empty, is_not_empty; "
         "multiple_choice: contains, not_contains, is_empty, is_not_empty; "
-        "document_field/matrix: is_empty, is_not_empty."
+        "document_field/matrix: is_empty, is_not_empty. "
+        "number/percentage/matrix also allow equals_sum_of with value_items: the values of those "
+        "items must add up to the target item (matrices add numeric cells)."
     ),
     "properties": {
         "logic": {"type": "string", "enum": ["AND", "OR"], "default": "AND"},
@@ -45,6 +47,11 @@ _RULE_SCHEMA: Dict[str, Any] = {
                     "value_item": {
                         "type": ["string", "integer"],
                         "description": "Optional: compare against another item's value (id or ref) instead of a static value.",
+                    },
+                    "value_items": {
+                        "type": "array",
+                        "items": {"type": ["string", "integer"]},
+                        "description": "equals_sum_of only: the items (ids or refs) that add up to the target.",
                     },
                 },
                 "required": ["item", "condition_type"],
@@ -239,15 +246,6 @@ _ITEM_SCHEMA: Dict[str, Any] = {
             "type": "string",
             "description": "Optional short label shown on the entry form. The full item label is kept for the builder and exports.",
         },
-        "sum_rule": {
-            "type": ["object", "null"],
-            "description": (
-                "Parts must add up to this item's value. "
-                "{source_item_ids: [id or ref, ...], gate_item_id?: id or ref}. "
-                "Null or empty source_item_ids clears the rule. "
-                "Matrices add numeric cells and skip columns with include_in_row_total false."
-            ),
-        },
         "image_config": {
             "type": "object",
             "description": "Image items: {image: {alignment: left|center|right, max_width: auto|100%|75%|50%, sources: {en: {source_type: url, url}}}}.",
@@ -335,7 +333,7 @@ _OPERATION_SCHEMA: Dict[str, Any] = {
         "- update_item: item_id (or item_ref), then any of label, definition, description, order, "
         "is_required, question_type, options, lookup_list_id, indicator_bank_id, "
         "use_indicator_name, use_indicator_definition, allowed_disaggregation_options, max_documents, matrix_config, validation_message, "
-        "layout_column_width, layout_break_after, default_value, privacy, entry_display_label, sum_rule, "
+        "layout_column_width, layout_break_after, default_value, privacy, entry_display_label, "
         "carry_forward, hints, and the other item flags listed on the item schema\n"
         "- remove_item: item_id (archives instead of deleting when data exists)\n"
         "- set_relevance: item_id OR section_id + rule (null rule clears the skip logic)\n"
@@ -399,7 +397,6 @@ _OPERATION_SCHEMA: Dict[str, Any] = {
         "default_value": {"type": "string"},
         "privacy": {"type": "string"},
         "entry_display_label": {"type": "string"},
-        "sum_rule": {"type": ["object", "null"]},
         "carry_forward": {"type": "boolean"},
         "exclude_from_completion_rate": {"type": "boolean"},
         "show_hint": {"type": "boolean"},

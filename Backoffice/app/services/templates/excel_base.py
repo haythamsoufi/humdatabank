@@ -693,8 +693,11 @@ class TemplateExcelBase(object):
                 return obj
             if isinstance(obj, dict):
                 for k, v in list(obj.items()):
-                    if k == 'item_id':
-                        obj[k] = _rewrite_item_id_value(v)
+                    if k in ('item_id', 'value_field_id'):
+                        rewritten = _rewrite_item_id_value(v)
+                        obj[k] = int(rewritten) if isinstance(v, int) else rewritten
+                    elif k == 'value_item_ids' and isinstance(v, list):
+                        obj[k] = [int(_rewrite_item_id_value(ref)) for ref in v]
                     else:
                         obj[k] = _walk(v)
                 return obj

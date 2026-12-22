@@ -14,10 +14,12 @@
   those from the template via data-* attributes.
 -#}
 {% if false %}
+{{ _("%(label)s: the parts must add up to the total (parts %(parts)s, total %(total)s).") }}
 {{ _("(The item will be archived and hidden from the template)") }}
 {{ _("(The section and its items will be archived and hidden from the template)") }}
 {{ _("(empty)") }}
 {{ _("1 country") }}
+{{ _("1 item") }}
 {{ _("A column code was changed. Saved data is stored under the old code:") }}
 {{ _("A local draft is available for this form. Restore it?") }}
 {{ _("AI opinions failed") }}
@@ -223,6 +225,10 @@
 {{ _("Dismiss selected email failure(s) without retrying?") }}
 {{ _("Does not contain") }}
 {{ _("Done.") }}
+{{ _("Equals sum of") }}
+{{ _("Hide selected items") }}
+{{ _("items") }}
+{{ _("No matching items") }}
 {{ _("Open data guidance") }}
 {{ _("Download table as Excel") }}
 {{ _("Download table as Excel spreadsheet") }}
@@ -629,11 +635,13 @@
 {{ _("Security error. Please refresh the page.") }}
 {{ _("Security token missing. Please refresh the page and try again.") }}
 {{ _("Select All") }}
+{{ _("Select at least one item") }}
 {{ _("Select Column...") }}
 {{ _("Select Condition...") }}
 {{ _("Select Field") }}
 {{ _("Select Indicator...") }}
 {{ _("Select Item...") }}
+{{ _("Select items") }}
 {{ _("Select Option...") }}
 {{ _("Select Variable...") }}
 {{ _("Select a matrix item...") }}
@@ -656,6 +664,7 @@
 {{ _("Select values...") }}
 {{ _("Select year") }}
 {{ _("Select...") }}
+{{ _("selected") }}
 {{ _("Send") }}
 {{ _("Send feedback") }}
 {{ _("Send to focal points?") }}
@@ -679,6 +688,7 @@
 {{ _("Show score breakdown") }}
 {{ _("Show score components") }}
 {{ _("Show selected countries") }}
+{{ _("Show selected items") }}
 {{ _("Show translation preview") }}
 {{ _("Sign in") }}
 {{ _("Skip") }}

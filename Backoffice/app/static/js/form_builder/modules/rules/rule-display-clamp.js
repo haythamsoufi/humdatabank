@@ -1,4 +1,4 @@
-// Collapse long relevance summaries in the form-builder Properties column.
+// Collapse long relevance and validation summaries in the form-builder Properties column.
 // Up to 5 rendered lines stay fully visible. Longer text is clamped to 2 lines
 // with a Show more / Show less toggle.
 

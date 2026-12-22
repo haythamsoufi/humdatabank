@@ -1,7 +1,7 @@
 """The importer writes the activation split as ordinary form items.
 
 Names are two text questions, each indicator gets one table per slot, and ordinary
-skip logic decides what shows. The overall carries a sum rule over those tables.
+skip logic decides what shows. The overall carries an "equals sum of" validation rule.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import pytest
 
 from app.extensions import db
 from app.models import FormItem, FormSection
-from app.utils.forms.sum_rules import collect_saved_sum_rule_errors
+from app.utils.forms.sum_validation import collect_sum_validation_errors
 from plugins.global_award.activations import (
     ACTIVATION_SLOTS,
     GATE_KEY,
@@ -153,10 +153,15 @@ def test_activation_name_variables_read_the_current_form(stored):
 
 
 def test_the_overall_sums_the_non_activation_and_both_slot_tables(stored):
-    assert stored.question.config["sum_rule"] == {
-        "source_item_ids": [stored.non_activation.id, stored.slots[1].id, stored.slots[2].id],
-        "gate_item_id": stored.gate.id,
-    }
+    rule = json.loads(stored.question.validation_condition)
+    gate = str(stored.gate.id)
+    assert rule["logic"] == "OR"
+    assert [(c["item_id"], c["condition_type"]) for c in rule["conditions"]] == [
+        (gate, "is_no"), (gate, "is_empty"), (str(stored.question.id), "equals_sum_of"),
+    ]
+    assert rule["conditions"][-1]["value_item_ids"] == [
+        stored.non_activation.id, stored.slots[1].id, stored.slots[2].id,
+    ]
 
 
 def test_importing_twice_adds_nothing(stored):
@@ -167,7 +172,7 @@ def test_importing_twice_adds_nothing(stored):
     assert FormItem.query.filter_by(version_id=stored.version.id).count() == before
 
 
-def test_a_percentage_question_is_split_without_a_sum_rule(stored):
+def test_a_percentage_question_is_split_without_a_sum_check(stored):
     stored.question.config = {
         **stored.question.config,
         "marc": {**stored.question.config["marc"], "activation_check": "repeat"},
@@ -175,7 +180,7 @@ def test_a_percentage_question_is_split_without_a_sum_rule(stored):
     db.session.flush()
     _upsert_activation_splits(stored.template, stored.version, stored.sections, _Changes())
     db.session.flush()
-    assert "sum_rule" not in (stored.question.config or {})
+    assert stored.question.validation_condition is None
 
 
 def _saved_errors(stored, monkeypatch, *, overall, parts, gate="yes"):
@@ -189,7 +194,7 @@ def _saved_errors(stored, monkeypatch, *, overall, parts, gate="yes"):
         ))
     query = SimpleNamespace(filter_by=lambda **_kwargs: SimpleNamespace(all=lambda: rows))
     monkeypatch.setattr(FormData, "query", query)
-    return collect_saved_sum_rule_errors(SimpleNamespace(id=-1), [stored.section])
+    return collect_sum_validation_errors(SimpleNamespace(id=-1), [stored.section])
 
 
 def test_submit_accepts_parts_that_add_up(stored, monkeypatch):

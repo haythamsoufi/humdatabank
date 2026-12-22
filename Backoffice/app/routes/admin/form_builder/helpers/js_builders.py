@@ -14,6 +14,7 @@ import json
 
 
 from app.utils.database.sqlalchemy_grid import build_columns_config
+from app.utils.forms.sum_validation import is_summable
 
 
 def _get_model_columns_config(model_class, is_multilingual_name=False):
@@ -340,7 +341,9 @@ def _build_section_items_for_template(section_obj, all_sections, all_template_it
             'options': form_item_obj.options if form_item_obj.is_question else [],
             'item_id_raw': form_item_obj.id,  # For saving translations back
             'item_type_raw': form_item_obj.item_type,  # For saving translations back
-            'config': form_item_obj.config or {}  # Include config for frontend
+            'config': form_item_obj.config or {},  # Include config for frontend
+            'summable': is_summable(form_item_obj.item_type, form_item_obj.type),  # "Equals sum of" operands
+            'archived': form_item_obj.archived,
         }
 
         # Add plugin-specific data (measures from plugin field type when available)

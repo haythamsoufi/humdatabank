@@ -59,6 +59,7 @@ CHOICE_QUESTION_TYPES = ("single_choice", "multiple_choice")
 SECTION_TYPES = {"standard", "repeat", "dynamic_indicators"}
 
 from app.models.item_types import SCALAR_ITEM_TYPES, canonical_field_type, is_scalar_item_type
+from app.utils.forms.sum_validation import SUM_CONDITION, is_summable
 from app.utils.indicators.indicator_utils import supports_disaggregation
 
 ITEM_TYPES = {"question", "indicator", "document_field", "matrix", "image", *SCALAR_ITEM_TYPES}
@@ -86,7 +87,6 @@ _ITEM_BUILDER_SERIALIZE_KEYS = (
     "carry_forward_priority",
     "carry_forward_sources",
     "entry_display_label",
-    "sum_rule",
     *_ITEM_BUILDER_BOOLS,
 )
 _SECTION_BUILDER_SERIALIZE_KEYS = (
@@ -495,8 +495,6 @@ class FormTemplateAIService:
                 data["carry_forward_sources"] = cfg["carry_forward_sources"]
         if cfg.get("entry_display_label"):
             data["entry_display_label"] = cfg["entry_display_label"]
-        if isinstance(cfg.get("sum_rule"), dict) and cfg["sum_rule"].get("source_item_ids"):
-            data["sum_rule"] = cfg["sum_rule"]
 
     @staticmethod
     def _edit_url(template_id: int, version_id: Optional[int] = None) -> str:
@@ -750,6 +748,7 @@ class FormTemplateAIService:
                 sections_schema, template, draft, ref_map, warnings, deferred_rules
             )
             self._apply_deferred_rules(draft, ref_map, deferred_rules, warnings)
+            self._remap_restored_rules(ref_map, item_id_to_ref)
             self._append_change_log(
                 draft,
                 f"Restored draft structure ({counts['sections']} section(s), "
@@ -773,6 +772,21 @@ class FormTemplateAIService:
             "items_restored": counts["items"],
             "warnings": warnings,
         }
+
+    @staticmethod
+    def _remap_restored_rules(
+        ref_map: Dict[str, Tuple[str, int]], item_id_to_ref: Dict[int, str]
+    ) -> None:
+        """Point restored rule JSON at the recreated item ids."""
+        from app.services.forms.template_cloning import _remap_rule_payload_to_string
+
+        id_map = {old: ref_map[ref][1] for old, ref in item_id_to_ref.items() if ref in ref_map}
+        for new_id in id_map.values():
+            item = FormItem.query.get(new_id)
+            for attr in ("relevance_condition", "validation_condition"):
+                rule = getattr(item, attr)
+                if rule:
+                    setattr(item, attr, _remap_rule_payload_to_string(rule, id_map))
 
     @staticmethod
     def _structure_section_to_schema(
@@ -896,35 +910,7 @@ class FormTemplateAIService:
         ):
             if item.get(key) is not None:
                 schema[key] = item.get(key)
-        FormTemplateAIService._remap_item_schema_refs(
-            schema, item_id_to_ref, section_id_to_ref
-        )
         return schema
-
-    @staticmethod
-    def _remap_item_schema_refs(
-        schema: Dict[str, Any],
-        item_id_to_ref: Optional[Dict[int, str]],
-        section_id_to_ref: Optional[Dict[int, str]],
-    ) -> None:
-        """Point restore-time sum-rule ids at same-call refs."""
-        if not item_id_to_ref and not section_id_to_ref:
-            return
-        rule = schema.get("sum_rule")
-        if isinstance(rule, dict):
-            remapped = dict(rule)
-            sources = []
-            for raw in rule.get("source_item_ids") or []:
-                source_id = _as_int(raw)
-                if source_id is not None and item_id_to_ref and source_id in item_id_to_ref:
-                    sources.append(item_id_to_ref[source_id])
-                else:
-                    sources.append(raw)
-            remapped["source_item_ids"] = sources
-            gate_id = _as_int(rule.get("gate_item_id"))
-            if gate_id is not None and item_id_to_ref and gate_id in item_id_to_ref:
-                remapped["gate_item_id"] = item_id_to_ref[gate_id]
-            schema["sum_rule"] = remapped
 
     # ------------------------------------------------------------------
     # Public API: translations (phase 3)
@@ -1602,7 +1588,6 @@ class FormTemplateAIService:
                     "message": validation_message,
                 }
             )
-        self._queue_item_builder_refs(schema, item, deferred_rules)
 
         return item
 
@@ -2244,8 +2229,6 @@ class FormTemplateAIService:
                 }
             )
             changed.append("validation")
-        if self._queue_item_builder_refs(op, item, deferred_rules):
-            changed.append("builder references")
 
         if not changed:
             return None
@@ -2582,20 +2565,6 @@ class FormTemplateAIService:
             else:
                 config.pop("hint_style", None)
 
-    def _queue_item_builder_refs(
-        self,
-        schema: Dict[str, Any],
-        item: FormItem,
-        deferred_rules: List[Dict[str, Any]],
-    ) -> bool:
-        queued = False
-        if "sum_rule" in schema:
-            deferred_rules.append(
-                {"kind": "item_sum_rule", "item_id": item.id, "rule": schema.get("sum_rule")}
-            )
-            queued = True
-        return queued
-
     def _resolve_section_target(
         self,
         target: Any,
@@ -2609,44 +2578,6 @@ class FormTemplateAIService:
         if section_id is None:
             section_id = self._resolve_ref(ref_map, target, "section", owner)
         return self._validate_section_id(section_id, draft, owner)
-
-    def _apply_deferred_sum_rule(
-        self,
-        entry: Dict[str, Any],
-        draft: FormTemplateVersion,
-        ref_map: Dict[str, Tuple[str, int]],
-    ) -> None:
-        item = FormItem.query.get(entry["item_id"])
-        if not item:
-            raise FormTemplateAIError("Sum-rule item was not found after create.")
-        config = dict(item.config or {})
-        rule = entry.get("rule")
-        owner = f"Item '{item.label}' sum_rule"
-        if rule in (None, {}, "") or (
-            isinstance(rule, dict) and not (rule.get("source_item_ids") or rule.get("sources"))
-        ):
-            config.pop("sum_rule", None)
-            item.config = config
-            return
-        if not isinstance(rule, dict):
-            raise FormTemplateAIError(
-                f"{owner}: sum_rule must be an object with source_item_ids."
-            )
-        raw_sources = rule.get("source_item_ids") or rule.get("sources") or []
-        if not isinstance(raw_sources, list) or not raw_sources:
-            raise FormTemplateAIError(f"{owner}: source_item_ids must be a non-empty list.")
-        source_ids = []
-        for raw in raw_sources:
-            source = self._resolve_rule_target(raw, draft, ref_map, owner)
-            if source.id not in source_ids:
-                source_ids.append(source.id)
-        stored: Dict[str, Any] = {"source_item_ids": source_ids}
-        gate_raw = rule.get("gate_item_id") if rule.get("gate_item_id") is not None else rule.get("gate_item")
-        if gate_raw not in (None, "", 0, "0"):
-            gate = self._resolve_rule_target(gate_raw, draft, ref_map, owner)
-            stored["gate_item_id"] = gate.id
-        config["sum_rule"] = stored
-        item.config = config
 
     def _apply_deferred_entry_label(
         self,
@@ -2688,9 +2619,6 @@ class FormTemplateAIService:
         """Apply rules after all entities exist, so refs can point at new items."""
         for entry in deferred_rules:
             kind = entry["kind"]
-            if kind == "item_sum_rule":
-                self._apply_deferred_sum_rule(entry, draft, ref_map)
-                continue
             if kind == "section_entry_label":
                 self._apply_deferred_entry_label(entry, draft, ref_map)
                 continue
@@ -2748,6 +2676,8 @@ class FormTemplateAIService:
             )
             condition_type = str(cond.get("condition_type") or "").strip()
             allowed = self._allowed_condition_types(target_item)
+            if is_summable(target_item.item_type, target_item.type):
+                allowed = allowed | {SUM_CONDITION}
             if condition_type not in allowed:
                 raise FormTemplateAIError(
                     f"Rule condition #{i + 1}: condition_type '{condition_type}' is not valid "
@@ -2760,7 +2690,12 @@ class FormTemplateAIService:
                 "condition_type": condition_type,
             }
             value_item = cond.get("value_item") if cond.get("value_item") is not None else cond.get("value_field_id")
-            if condition_type in _VALUELESS_CONDITIONS:
+            if condition_type == SUM_CONDITION:
+                out["value_item_ids"] = self._resolve_sum_parts(
+                    cond.get("value_items") or cond.get("value_item_ids"),
+                    target_item, draft, ref_map, f"Rule condition #{i + 1} value_items",
+                )
+            elif condition_type in _VALUELESS_CONDITIONS:
                 out["value"] = ""
             elif value_item is not None:
                 value_target = self._resolve_rule_target(
@@ -2778,6 +2713,27 @@ class FormTemplateAIService:
             conditions_out.append(out)
 
         return json.dumps({"logic": logic, "conditions": conditions_out})
+
+    def _resolve_sum_parts(
+        self,
+        targets: Any,
+        total: FormItem,
+        draft: FormTemplateVersion,
+        ref_map: Dict[str, Tuple[str, int]],
+        owner: str,
+    ) -> List[int]:
+        if not isinstance(targets, list) or not targets:
+            raise FormTemplateAIError(f"{owner}: '{SUM_CONDITION}' requires a non-empty list.")
+        ids: List[int] = []
+        for target in targets:
+            part = self._resolve_rule_target(target, draft, ref_map, owner)
+            if part.id == total.id or not is_summable(part.item_type, part.type):
+                raise FormTemplateAIError(
+                    f"{owner}: '{part.label}' must be another number, percentage or matrix item."
+                )
+            if part.id not in ids:
+                ids.append(part.id)
+        return ids
 
     def _resolve_rule_target(
         self,

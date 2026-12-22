@@ -2,6 +2,7 @@ import { compareCondition } from '../../lib/condition-operators.js';
 import { debugLog, debugWarn } from './debug.js';
 // Use both helpers: getCurrentFieldValue always prefers live DOM values.
 import { getCurrentFieldValue, getFieldValue } from './field-management.js';
+import { SUM_CONDITION, evaluateSumCondition } from './sum-condition.js';
 
 const MODULE_NAME = 'conditions';
 
@@ -1531,6 +1532,8 @@ export function evaluateConditions(conditionData, scopeElement) {
 
 function evaluateSingleCondition(condition, scopeElement) {
     const { condition_type, item_id, value: expectedValue, value_field_id } = condition;
+
+    if (condition_type === SUM_CONDITION) return evaluateSumCondition(condition);
 
     // Handle plugin measures - extract the base field ID
     let fieldId = item_id;

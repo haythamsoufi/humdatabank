@@ -240,6 +240,8 @@ class FormDataService(
             page_progress_counts,
             participating_page_ids,
             resolve_requested_page,
+            section_to_page_ids,
+            submitted_page_ids,
         )
 
         page_mode = (
@@ -410,9 +412,26 @@ class FormDataService(
             logger.debug(f"FormDataService: Committed changes, action: {action}")
 
             if action in ('submit', 'send_for_review', 'submit_page'):
-                from app.utils.forms.sum_rules import collect_saved_sum_rule_errors
+                from app.utils.forms.sum_validation import collect_sum_validation_errors
+
+                ready_sections = current_sections = None
+                if target_page_id is not None:
+                    ready_pages = submitted_page_ids(assignment_entity_status.id) | {target_page_id}
+                    # Check same-page totals now. A cross-page total is enforceable
+                    # once the last page it depends on is being submitted.
+                    if not set(participating_page_ids(all_sections)) <= ready_pages:
+                        ready_sections = {
+                            int(section_id) for section_id, page_id in section_to_page_ids(all_sections).items()
+                            if page_id in ready_pages
+                        }
+                        current_sections = section_scope_ids
                 validation_errors.extend(
-                    collect_saved_sum_rule_errors(assignment_entity_status, all_sections)
+                    collect_sum_validation_errors(
+                        assignment_entity_status, all_sections,
+                        public_submission=is_public_submission,
+                        ready_section_ids=ready_sections,
+                        submitting_section_ids=current_sections,
+                    )
                 )
 
             if action == 'submit_page' and page_mode and target_page_id:

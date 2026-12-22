@@ -255,8 +255,9 @@ Schema guidance:
   their own indicators. hide_section_header hides the section title on the entry form.
 - entry_display_label is an optional short title on the entry form; the full item label stays
   for the builder and exports.
-- Sum rules: put sum_rule on the TOTAL item: {{source_item_ids: [id or ref, ...], gate_item_id?}}.
-  The source values must add up to the total. A gate item (usually yes/no) turns the check on.
+- "Parts must add up to a total" is a validation condition on the TOTAL item:
+  {{item: <total id or ref>, condition_type: "equals_sum_of", value_items: [part ids or refs]}}.
+  To check only when a yes/no item is yes, use logic OR with is_no and is_empty on that item.
 - Matrix items: item_type='matrix' with matrix_config (manual rows + number/tick columns, or
   list_library rows from a lookup list). Use these only when the user clearly wants a table.
   Matrix column `name` is a stable code/slug (e.g. intl_delegates_hns); human-readable headers

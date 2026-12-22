@@ -1,7 +1,7 @@
 import { debugLog } from './debug.js';
 import { evaluateConditions } from './conditions.js';
 import { closeEntryFormMobileNav } from './sidebar-collapse.js';
-import { collectSumRuleErrors } from './sum-rules.js';
+import { findBrokenSum, isSumOutOfPageScope, referencedItemIds, sumMessage } from './sum-condition.js';
 import { __deserializeMatrixData } from './matrix/formatting.js';
 import { expandCollapsibleAncestors } from './collapsible.js';
 
@@ -509,9 +509,6 @@ class FormValidator {
 
         // Validate validation conditions
         this.validateValidationConditions();
-
-        collectSumRuleErrors().forEach((err) => this.errors.push(err));
-
         // Matrix validation (cell values, required matrices, row-total conflicts)
         if (window.matrixHandler && typeof window.matrixHandler.collectMatrixValidationErrors === 'function') {
             window.matrixHandler.collectMatrixValidationErrors().forEach((err) => this.errors.push(err));
@@ -822,15 +819,18 @@ class FormValidator {
                 return;
             }
 
-            // Check if the field has a value - if not, skip validation (don't show error for empty fields)
-            if (this.isContainerEmpty(container)) {
-                debugLog(MODULE_NAME, `   Field ${itemId} is empty, skipping validation`);
-                return;
-            }
-
             const parsedCondition = parseValidationConditionToObject(validationCondition);
             if (!parsedCondition) {
                 debugLog(MODULE_NAME, `   ❌ Could not parse validation condition JSON`);
+                return;
+            }
+
+            if (isSumOutOfPageScope(parsedCondition)) return;
+
+            // Don't report empty fields, unless their parts add up to something else
+            const brokenSum = findBrokenSum(parsedCondition);
+            if (!brokenSum && this.isContainerEmpty(container)) {
+                debugLog(MODULE_NAME, `   Field ${itemId} is empty, skipping validation`);
                 return;
             }
 
@@ -853,7 +853,9 @@ class FormValidator {
                     const primaryField = this.getPrimaryField(container);
 
                     // Get custom validation message or use default
-                    let message = validationMessage || `${fieldLabel} ${_t('validation failed')}`;
+                    let message = validationMessage || (brokenSum
+                        ? sumMessage(brokenSum, fieldLabel)
+                        : `${fieldLabel} ${_t('validation failed')}`);
                     try {
                         // Try to parse if it's JSON (might be escaped)
                         const parsedMessage = JSON.parse(validationMessage);
@@ -937,7 +939,10 @@ class FormValidator {
                 // If condition is false, validation is violated - show warning
                 if (!conditionPassed) {
                     // Get custom validation message or use default
-                    let message = validationMessage || _t('This value does not meet the validation requirements');
+                    const brokenSum = findBrokenSum(parsedCondition);
+                    let message = validationMessage || (brokenSum
+                        ? sumMessage(brokenSum, this.getFieldLabel(container))
+                        : _t('This value does not meet the validation requirements'));
                     try {
                         const parsedMessage = JSON.parse(validationMessage);
                         if (typeof parsedMessage === 'string') {
@@ -1060,7 +1065,7 @@ class FormValidator {
                 if (!conditions || !Array.isArray(conditions)) return;
 
                 // Check if any condition references the changed field
-                const referencesChangedField = conditions.some(condition => {
+                const referencesChangedField = referencedItemIds(conditionData).includes(String(numericId)) || conditions.some(condition => {
                     // Check if condition references the changed field by item_id
                     if (condition.item_id) {
                         // Handle numeric IDs

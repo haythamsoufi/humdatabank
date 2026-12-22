@@ -596,7 +596,10 @@
                                 {% endif %}
                                 {% set validation_obj = item_instance.validation_condition if item_instance.validation_condition is mapping else (item_instance.validation_condition | fromjson if item_instance.validation_condition else {}) %}
                                 {% if item_type != 'document' and validation_obj is mapping and validation_obj.get('conditions', []) | length > 0 %}
-                                    <p class="mb-1"><strong>{{ _('Validation') }}:</strong> <span class="rule-display text-red-700" data-rule-json="{{ item_instance.validation_condition if item_instance.validation_condition is string else (item_instance.validation_condition | tojson | e) }}" data-rule-type="validation">{{ _('Loading...') }}</span></p>
+                                    <div class="mb-1 fb-rule-clamp" data-rule-clamp>
+                                        <p class="fb-rule-clamp__text"><strong>{{ _('Validation') }}:</strong> <span class="rule-display text-red-700" data-rule-json="{{ item_instance.validation_condition if item_instance.validation_condition is string else (item_instance.validation_condition | tojson | e) }}" data-rule-type="validation">{{ _('Loading...') }}</span></p>
+                                        <button type="button" class="fb-rule-clamp__toggle hidden" aria-expanded="false" data-show-more="{{ _('Show more')|forceescape }}" data-show-less="{{ _('Show less')|forceescape }}">{{ _('Show more') }}</button>
+                                    </div>
                                 {% endif %}
                             </td>
                             <td class="fb-col-actions px-4 py-3 whitespace-nowrap text-left text-sm font-medium w-1/8">
@@ -709,6 +712,9 @@
                                             data-matrix-item-order="{{ item_instance.order }}"
                                             data-matrix-item-required="{{ 'true' if item_instance.is_required else 'false' }}"
                                             data-relevance-condition='{{ item_instance.relevance_condition if item_instance.relevance_condition else "{}" }}'
+                                            data-validation-condition='{{ item_instance.validation_condition if item_instance.validation_condition else "{}" }}'
+                                            data-validation-message="{{ item_instance.validation_message | default('', true) | e }}"
+                                            data-validation-message-translations='{{ (item_instance.validation_message_translations | tojson | e) if item_instance.validation_message_translations else "{}" }}'
                                             data-layout-column-width="{{ item_instance.layout_column_width | default(12) }}"
                                             data-layout-break-after="{{ 'true' if item_instance.layout_break_after else 'false' }}"
                                             data-current-section-id="{{ item_instance.section_id if item_instance.section_id else (item_data.parent_subsection_id if is_subsection_item else item_s_f.section.id) }}"

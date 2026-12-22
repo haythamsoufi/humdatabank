@@ -2,6 +2,7 @@
 import { DataManager } from '../data-manager.js';
 import { conditionTypesMap } from '../../../lib/condition-operators.js';
 import { syncAllRuleClamps } from './rule-display-clamp.js';
+import { buildSumItemPicker, selectedSumItemIds } from './sum-item-picker.js';
 // Utils is available globally from utils.js
 
 const _t = (k) => (typeof window.t === 'function' ? window.t(k) : k);
@@ -207,6 +208,17 @@ function conditionPhrase(condition, allItems) {
     }
 
     switch (condition.condition_type) {
+        case 'equals_sum_of': {
+            const parts = (condition.value_item_ids || []).map((id) => {
+                const item = findTemplateItemByAnyId(allItems, id);
+                return item ? item.label : `field ID ${id}`;
+            });
+            return `equals the sum of ${parts.join(' + ')}`;
+        }
+        case 'is_yes':
+            return 'is yes';
+        case 'is_no':
+            return 'is no';
         case 'is_empty':
             return 'is empty';
         case 'is_not_empty':
@@ -262,6 +274,9 @@ function loadCountryCatalog() {
 function destroyCountrySelect(container) {
     if (!container || !container.querySelectorAll) return;
     container.querySelectorAll('.rule-country-picker').forEach((picker) => {
+        if (typeof picker._cleanup === 'function') picker._cleanup();
+    });
+    container.querySelectorAll('.rule-sum-picker').forEach((picker) => {
         if (typeof picker._cleanup === 'function') picker._cleanup();
     });
 }
@@ -1033,7 +1048,10 @@ _setCountryCatalog(rows) {
                         const valueFieldId = conditionData.value_field_id !== null && conditionData.value_field_id !== undefined
                             ? conditionData.value_field_id
                             : null;
-                        this.updateValueInput(valueContainer, itemSelect.value, conditionData.condition_type, conditionData.value, valueFieldId, currentItemId);
+                        const savedValue = conditionData.condition_type === 'equals_sum_of'
+                            ? conditionData.value_item_ids
+                            : conditionData.value;
+                        this.updateValueInput(valueContainer, itemSelect.value, conditionData.condition_type, savedValue, valueFieldId, currentItemId);
                     }
                 }, 50);
             }
@@ -1295,6 +1313,21 @@ _setCountryCatalog(rows) {
             applicableConditionTypes = conditionTypesMap['text'];
         }
 
+        const allItems = DataManager.getData('allTemplateItems') || [];
+        if (ruleType === 'validation' && allItems.some((item) => item.id === selectedItemId && item.summable)) {
+            applicableConditionTypes = [
+                ...applicableConditionTypes,
+                { value: 'equals_sum_of', label: _t('Equals sum of') }
+            ];
+        }
+        // A part list belongs to the previous item / operator
+        if (valueContainer?.querySelector('.rule-sum-picker')) {
+            valueContainer.replaceChildren();
+            valueContainer.style.flex = '';
+            valueContainer.style.width = '';
+            valueContainer.style.minWidth = '';
+        }
+
         // Populate select options
         selectElement.replaceChildren();
         {
@@ -1339,6 +1372,23 @@ _setCountryCatalog(rows) {
             span.className = 'text-gray-500 text-sm';
             span.textContent = window.t('No value needed');
             containerElement.appendChild(span);
+            return;
+        }
+
+        if (selectedConditionType === 'equals_sum_of') {
+            if (conditionLine) conditionLine.style.alignItems = 'flex-start';
+            const sectionNames = new Map(
+                (DataManager.getData('allTemplateSections') || []).map((section) => [section.id, section.name])
+            );
+            const picker = buildSumItemPicker(DataManager.getData('allTemplateItems') || [], {
+                totalId: selectedItemId,
+                selectedIds: Array.isArray(existingValue) ? existingValue : [],
+                sectionNames
+            });
+            containerElement.replaceChildren(picker);
+            if (conditionLine && picker._sheet) {
+                conditionLine.insertAdjacentElement('afterend', picker._sheet);
+            }
             return;
         }
 
@@ -1587,6 +1637,13 @@ _setCountryCatalog(rows) {
                     item_id: itemId,
                     condition_type: conditionTypeSelect.value
                 };
+
+                if (condition.condition_type === 'equals_sum_of') {
+                    condition.value_item_ids = selectedSumItemIds(line);
+                    // A sum of nothing is an unfinished line, like one without an item
+                    if (condition.value_item_ids.length) conditions.push(condition);
+                    return;
+                }
 
                 // Check if using field reference or static value
                 if (valueSourceSelect && valueSourceSelect.value === 'field' && valueFieldSelect && valueFieldSelect.value) {

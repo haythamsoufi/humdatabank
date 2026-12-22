@@ -25,6 +25,7 @@ from app.models import (
 from app.models.enums import FormTemplateVersionStatusValue
 from app.services.indicators.bank_service import indicator_bank_supports_disaggregation
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.forms.sum_validation import SUM_CONDITION
 
 from plugins.global_award.activations import (
     ACTIVATION_SLOTS,
@@ -1992,12 +1993,23 @@ def _gate_yes_rule(gate_id: int, existing: Optional[str]) -> str:
     return json.dumps(rule)
 
 
+def _set_activation_sum_rule(total: FormItem, gate_id: int, part_ids: list[int]) -> None:
+    """While the Pillar 1A answer is yes, the overall must equal the sum of its tables."""
+    if part_ids:
+        total.validation_condition = json.dumps({"logic": "OR", "conditions": [
+            {"item_id": str(gate_id), "condition_type": "is_no", "value": ""},
+            {"item_id": str(gate_id), "condition_type": "is_empty", "value": ""},
+            {"item_id": str(total.id), "condition_type": SUM_CONDITION, "value_item_ids": part_ids},
+        ]})
+    elif SUM_CONDITION in (total.validation_condition or ""):
+        total.validation_condition = None
+
+
 def _clone_item_shape(source: FormItem, *, label: str, order: float, key: str, section_id: int) -> dict:
     config = _without_hints(dict(source.config or {}))
     marc = dict(_marc(config))
     marc["key"] = key
     config["marc"] = marc
-    config.pop("sum_rule", None)
     return {
         "label": label,
         "order": order,
@@ -2091,12 +2103,7 @@ def _upsert_activation_splits(template, version, sections, changes) -> None:
             shape["config"]["entry_display_label"] = short_label
             parts.append(_upsert_shaped_item(template, version, items, part_key, shape, part_relevance, changes))
         db.session.flush()
-        config = dict(item.config or {})
-        if check == "sum":
-            config["sum_rule"] = {"source_item_ids": [part.id for part in parts], "gate_item_id": gate.id}
-        else:
-            config.pop("sum_rule", None)
-        item.config = config
+        _set_activation_sum_rule(item, gate.id, [part.id for part in parts] if check == "sum" else [])
 
 
 def _archive_removed(version, parsed: ParsedLogframe, changes: _Changes) -> None:

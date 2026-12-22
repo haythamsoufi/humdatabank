@@ -1282,7 +1282,7 @@ class TestIndicatorLinkBinding:
 
 
 # ---------------------------------------------------------------------------
-# Native builder features (sum rules, entry titles, notice, restore)
+# Native builder features (sum conditions, entry titles, notice, restore)
 # ---------------------------------------------------------------------------
 
 
@@ -1309,10 +1309,19 @@ def _native_feature_schema():
                         "item_type": "question",
                         "question_type": "number",
                         "label": "People reached",
-                        "sum_rule": {
-                            "source_item_ids": ["q_direct", "q_indirect"],
-                            "gate_item_id": "q_gate",
+                        "validation": {
+                            "logic": "OR",
+                            "conditions": [
+                                {"item": "q_gate", "condition_type": "is_no"},
+                                {"item": "q_gate", "condition_type": "is_empty"},
+                                {
+                                    "item": "q_total",
+                                    "condition_type": "equals_sum_of",
+                                    "value_items": ["q_direct", "q_indirect"],
+                                },
+                            ],
                         },
+                        "validation_message": "Direct and indirect reach must add up.",
                     },
                     {
                         "ref": "q_direct",
@@ -1351,7 +1360,7 @@ def _native_feature_schema():
 
 @pytest.mark.unit
 class TestNativeBuilderFeatures:
-    def test_create_resolves_sum_rule_and_entry_label_refs(
+    def test_create_resolves_sum_condition_and_entry_label_refs(
         self, db_session, app, service, user, grant_all_rbac
     ):
         result = service.create_template(_native_feature_schema(), user)
@@ -1374,11 +1383,12 @@ class TestNativeBuilderFeatures:
         name_item = items["Activation name"]
 
         assert items["Indirect reach"].config["entry_display_label"] == "Indirect"
-        assert total.config["sum_rule"]["source_item_ids"] == [
+        rule = json.loads(total.validation_condition)
+        assert rule["conditions"][0]["item_id"] == str(gate.id)
+        assert rule["conditions"][-1]["value_item_ids"] == [
             items["Direct reach"].id,
             items["Indirect reach"].id,
         ]
-        assert total.config["sum_rule"]["gate_item_id"] == gate.id
         assert acts.config["entry_label_item_id"] == name_item.id
         assert acts.config["show_entries_in_navigation"] is True
 
@@ -1386,7 +1396,7 @@ class TestNativeBuilderFeatures:
         assert structure["entry_notice_text"] == "Read the guidance before you start."
         overall = next(s for s in structure["sections"] if s["name"] == "Overall")
         serialized_total = next(i for i in overall["items"] if i["label"] == "People reached")
-        assert serialized_total["sum_rule"]["gate_item_id"] == gate.id
+        assert json.loads(serialized_total["validation_condition"]) == rule
         acts_data = next(s for s in structure["sections"] if s["name"] == "Activations")
         assert acts_data["entry_label_item_id"] == name_item.id
 
@@ -1415,7 +1425,12 @@ class TestNativeBuilderFeatures:
                 {
                     "op": "update_item",
                     "item_id": total.id,
-                    "sum_rule": {"source_item_ids": [direct.id]},
+                    "validation": {
+                        "logic": "AND",
+                        "conditions": [
+                            {"item": total.id, "condition_type": "equals_sum_of", "value_items": [direct.id]}
+                        ],
+                    },
                 },
                 {
                     "op": "update_section",
@@ -1438,13 +1453,14 @@ class TestNativeBuilderFeatures:
         assert direct.label == "Activation reach"
         assert direct.config["marc"] == {"keep": True}
         assert direct.config["exclude_from_completion_rate"] is True
-        assert total.config["sum_rule"]["source_item_ids"] == [direct.id]
-        assert "gate_item_id" not in total.config["sum_rule"]
+        assert json.loads(total.validation_condition)["conditions"] == [
+            {"item_id": str(total.id), "condition_type": "equals_sum_of", "value_item_ids": [direct.id]}
+        ]
         assert acts.config["hide_section_header"] is True
         assert version.entry_notice_text == "Updated notice"
         assert version.entry_notice_dismissible is False
 
-    def test_restore_remaps_sum_rule_ids(
+    def test_restore_remaps_sum_condition_ids(
         self, db_session, app, service, user, grant_all_rbac
     ):
         result = service.create_template(_native_feature_schema(), user)
@@ -1479,7 +1495,9 @@ class TestNativeBuilderFeatures:
         acts = next(s for s in restored["sections"] if s["name"] == "Activations")
         name_item = next(i for i in acts["items"] if i["label"] == "Activation name")
         assert direct["id"] != old_direct_id
-        assert direct["id"] in total["sum_rule"]["source_item_ids"]
+        condition = json.loads(total["validation_condition"])["conditions"][-1]
+        assert condition["item_id"] == str(total["id"])
+        assert direct["id"] in condition["value_item_ids"]
         assert acts["entry_label_item_id"] == name_item["id"]
         assert restored["entry_notice_text"] == "Read the guidance before you start."
 
@@ -1497,7 +1515,7 @@ class TestNativeBuilderFeatures:
         structure = service.get_full_structure(template.id, user)
         assert structure["sections"][0]["name"] == "Legacy"
         assert structure["sections"][0]["items"][0]["label"] == "Legacy question"
-        assert "sum_rule" not in structure["sections"][0]["items"][0]
+        assert "validation_condition" not in structure["sections"][0]["items"][0] or not structure["sections"][0]["items"][0]["validation_condition"]
         assert structure["entry_notice_text"] in (None, "")
         assert structure["entry_notice_dismissible"] is True
 

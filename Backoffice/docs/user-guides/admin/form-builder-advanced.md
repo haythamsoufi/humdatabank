@@ -85,6 +85,20 @@ If your Form Builder supports them, use validation rules to prevent common error
 
 Tip: If validation rules are strict, users will need clearer labels and examples.
 
+### Check that parts add up to a total
+
+Open **Add Validation Rule** on the numeric or matrix field that holds the total. Add a condition,
+pick that same field, choose **Equals sum of**, and tick the fields that make up the total. For
+example: **People reached** equals the sum of **Direct reach** and **Indirect reach**.
+
+It is an ordinary condition, so it uses the rule's **Validation Message** and can be combined with
+other conditions. To check the sum only while a yes/no field is **Yes**, set **Logic** to **OR** and
+add two more conditions on that field: **Is No** and **Is empty (no answer)**.
+
+Matrix totals omit columns excluded from row totals, and repeat sections add every entry. A rule
+with **Equals sum of** is also checked on the server at submit; draft saves are never blocked. With
+per-page submission, it runs when the last page it depends on is submitted.
+
 ## Conditional logic (when to use it)
 
 If your Form Builder supports conditional display (show/hide fields):

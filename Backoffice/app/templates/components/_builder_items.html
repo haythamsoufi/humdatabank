@@ -167,15 +167,9 @@
   {% elif item_type == 'document' %}
     <p class="mb-1"><strong>{{ _('Type') }}:</strong> {{ _('Document Upload') }}</p>
     {% if item_instance.is_required %}<p class="mb-1"><strong>{{ _('Required') }}:</strong> {{ _('Yes') }}</p>{% endif %}
-    {% if item_instance.description %}
-      <p class="mb-1"><strong>{{ _('Description') }}:</strong> {{ item_instance.description[:50] }}{{ '...' if item_instance.description | length > 50 else '' }}</p>
-    {% endif %}
   {% elif item_type == 'matrix' %}
     <p class="mb-1"><strong>{{ _('Type') }}:</strong> {{ _('Matrix Table') }}</p>
     {% if item_instance.is_required %}<p class="mb-1"><strong>{{ _('Required') }}:</strong> {{ _('Yes') }}</p>{% endif %}
-    {% if item_instance.description %}
-      <p class="mb-1"><strong>{{ _('Description') }}:</strong> {{ item_instance.description[:50] }}{{ '...' if item_instance.description | length > 50 else '' }}</p>
-    {% endif %}
     {% if item_instance.config and item_instance.config.matrix_config %}
       {% set matrix_config = item_instance.config.matrix_config %}
       {% if matrix_config.rows and matrix_config.columns %}
@@ -186,9 +180,6 @@
     {% set plugin_type = item_instance.item_type.replace('plugin_', '') %}
     <p class="mb-1"><strong>{{ _('Type') }}:</strong> {{ _('%(name)s Plugin', name=plugin_type.replace('_', ' ') | title) }}</p>
     {% if item_instance.is_required %}<p class="mb-1"><strong>{{ _('Required') }}:</strong> {{ _('Yes') }}</p>{% endif %}
-    {% if item_instance.description %}
-      <p class="mb-1"><strong>{{ _('Description') }}:</strong> {{ item_instance.description[:50] }}{{ '...' if item_instance.description | length > 50 else '' }}</p>
-    {% endif %}
     {% if item_instance.config and item_instance.config.plugin_config %}
       <p class="mb-1"><strong>{{ _('Plugin Config:') }}</strong> {{ _('Configured') }}</p>
     {% endif %}
@@ -214,7 +205,10 @@
   {# Rule summaries #}
   {% set relevance_obj = item_instance.relevance_condition if item_instance.relevance_condition is mapping else (item_instance.relevance_condition | fromjson if item_instance.relevance_condition else {}) %}
   {% if relevance_obj and relevance_obj != {} and relevance_obj.get('conditions', []) | length > 0 %}
-    <p class="mb-1"><strong>{{ _('Relevance') }}:</strong> <span class="rule-display text-blue-700" data-rule-json="{{ item_instance.relevance_condition if item_instance.relevance_condition is string else (item_instance.relevance_condition | tojson | e) }}" data-rule-type="relevance">{{ _('Loading...') }}</span></p>
+    <div class="mb-1 fb-rule-clamp" data-rule-clamp>
+      <p class="fb-rule-clamp__text"><strong>{{ _('Relevance') }}:</strong> <span class="rule-display text-blue-700" data-rule-json="{{ item_instance.relevance_condition if item_instance.relevance_condition is string else (item_instance.relevance_condition | tojson | e) }}" data-rule-type="relevance">{{ _('Loading...') }}</span></p>
+      <button type="button" class="fb-rule-clamp__toggle hidden" aria-expanded="false" data-show-more="{{ _('Show more')|forceescape }}" data-show-less="{{ _('Show less')|forceescape }}">{{ _('Show more') }}</button>
+    </div>
   {% endif %}
   {% set validation_obj = item_instance.validation_condition if item_instance.validation_condition is mapping else (item_instance.validation_condition | fromjson if item_instance.validation_condition else {}) %}
   {% if item_type != 'document' and validation_obj and validation_obj != {} and validation_obj.get('conditions', []) | length > 0 %}

@@ -1,6 +1,7 @@
 // Rule Builder Module
 import { DataManager } from '../data-manager.js';
 import { conditionTypesMap } from '../../../lib/condition-operators.js';
+import { syncAllRuleClamps } from './rule-display-clamp.js';
 // Utils is available globally from utils.js
 
 const _t = (k) => (typeof window.t === 'function' ? window.t(k) : k);
@@ -730,6 +731,7 @@ export const RuleBuilder = {
                 element.textContent = window.t('No rule defined');
             }
         });
+        syncAllRuleClamps();
         if (!countryCatalog) {
             loadCountryCatalog().then((rows) => {
                 if (rows && rows.length) this.initializeRuleDisplays();

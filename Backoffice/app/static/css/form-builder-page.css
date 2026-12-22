@@ -372,7 +372,7 @@ html[dir="rtl"] .fb-access-btn__chevron {
 
 /* -------------------------------------------------------------------------- */
 /* Toolbar icon actions (section headers, table Actions column): no solid     */
-/* .btn boxes — colored glyph + light hover tint (see form_builder partials).  */
+/* .btn boxes — colored glyph; hover changes colour only.                     */
 /* -------------------------------------------------------------------------- */
 #form-builder-ui .fb-icon-btn {
     display: inline-flex;
@@ -416,7 +416,7 @@ html[dir="rtl"] .fb-access-btn__chevron {
 }
 #form-builder-ui .fb-icon-btn--neutral:hover {
     color: #374151;
-    background-color: rgba(17, 24, 39, 0.06);
+    background-color: transparent;
 }
 
 #form-builder-ui .fb-icon-btn--primary {
@@ -424,7 +424,7 @@ html[dir="rtl"] .fb-access-btn__chevron {
 }
 #form-builder-ui .fb-icon-btn--primary:hover {
     color: var(--btn-primary-hover);
-    background-color: rgba(13, 148, 136, 0.1);
+    background-color: transparent;
 }
 
 #form-builder-ui .fb-icon-btn--success {
@@ -432,7 +432,7 @@ html[dir="rtl"] .fb-access-btn__chevron {
 }
 #form-builder-ui .fb-icon-btn--success:hover {
     color: var(--btn-success-hover);
-    background-color: rgba(22, 163, 74, 0.1);
+    background-color: transparent;
 }
 
 #form-builder-ui .fb-icon-btn--purple {
@@ -440,7 +440,7 @@ html[dir="rtl"] .fb-access-btn__chevron {
 }
 #form-builder-ui .fb-icon-btn--purple:hover {
     color: var(--btn-purple-hover);
-    background-color: rgba(147, 51, 234, 0.1);
+    background-color: transparent;
 }
 
 #form-builder-ui .fb-icon-btn--danger {
@@ -448,7 +448,7 @@ html[dir="rtl"] .fb-access-btn__chevron {
 }
 #form-builder-ui .fb-icon-btn--danger:hover {
     color: var(--btn-danger-hover);
-    background-color: rgba(220, 38, 38, 0.1);
+    background-color: transparent;
 }
 
 #form-builder-ui .fb-icon-btn--warning {
@@ -456,7 +456,7 @@ html[dir="rtl"] .fb-access-btn__chevron {
 }
 #form-builder-ui .fb-icon-btn--warning:hover {
     color: var(--btn-warning-hover);
-    background-color: rgba(234, 88, 12, 0.1);
+    background-color: transparent;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1435,4 +1435,39 @@ html[dir="rtl"] #item-modal .item-modal-header-actions {
     outline: 2px solid #f97316;
     outline-offset: 1px;
     border-radius: 0.125rem;
+}
+
+/* Properties-column relevance: clamp only after JS decides the text is longer than 5 lines. */
+.fb-rule-clamp__text {
+    margin: 0;
+}
+.fb-rule-clamp.is-collapsed .fb-rule-clamp__text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+.fb-rule-clamp__toggle {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 0.125rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #2563eb;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+}
+.fb-rule-clamp__toggle:hover {
+    text-decoration: underline;
+}
+.fb-rule-clamp__toggle:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+    border-radius: 0.125rem;
+}
+.fb-rule-clamp__toggle.hidden {
+    display: none;
 }

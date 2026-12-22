@@ -122,7 +122,10 @@
                     }.get(_section_type_value, ('fa-layer-group fb-section-type-icon--standard', _('Standard'), 'neutral')) %}
                     <i class="fas {{ _section_type_meta[0] }} fb-section-type-icon w-5 h-5 mr-2 flex-shrink-0" title="{{ _section_type_meta[1]|forceescape }}" aria-hidden="true"></i>
                     {% set _plugin_heading = plugin_section_heading(item_s_f.section, 'builder') if plugin_section_heading is defined else '' %}
-                    {% if not _plugin_heading %}
+                    {% set _section_name = (item_s_f.section.name or '') | trim %}
+                    {% set _name_lead = _section_name.split(' ', 1)[0] if _section_name else '' %}
+                    {% set _name_already_numbered = _name_lead.endswith('.') and (_name_lead[:-1] | replace('.', '')).isdigit() %}
+                    {% if not _plugin_heading and not _name_already_numbered %}
                     {# Avoid decimal-style display; show integer section position #}
                     <span class="section-display-order text-lg font-semibold text-gray-800 mr-1">{{ item_s_f.section.display_order.split('.')[0] }}.</span>
                     {% endif %}
@@ -325,7 +328,10 @@
                             {# Show relevance conditions if present #}
                             {% set relevance_obj = item_instance.relevance_condition if item_instance.relevance_condition is mapping else (item_instance.relevance_condition | fromjson if item_instance.relevance_condition else {}) %}
                             {% if relevance_obj is mapping and relevance_obj.get('conditions', []) | length > 0 %}
-                                <p class="mb-1"><strong>{{ _('Relevance') }}:</strong> <span class="rule-display text-blue-700" data-rule-json="{{ item_instance.relevance_condition if item_instance.relevance_condition is string else (item_instance.relevance_condition | tojson | e) }}" data-rule-type="relevance">{{ _('Loading...') }}</span></p>
+                                <div class="mb-1 fb-rule-clamp" data-rule-clamp>
+                                    <p class="fb-rule-clamp__text"><strong>{{ _('Relevance') }}:</strong> <span class="rule-display text-blue-700" data-rule-json="{{ item_instance.relevance_condition if item_instance.relevance_condition is string else (item_instance.relevance_condition | tojson | e) }}" data-rule-type="relevance">{{ _('Loading...') }}</span></p>
+                                    <button type="button" class="fb-rule-clamp__toggle hidden" aria-expanded="false" data-show-more="{{ _('Show more')|forceescape }}" data-show-less="{{ _('Show less')|forceescape }}">{{ _('Show more') }}</button>
+                                </div>
                             {% endif %}
                         </td>
                         <td class="fb-col-actions px-4 py-3 whitespace-nowrap text-left text-sm font-medium w-1/8">
@@ -495,18 +501,12 @@
                                         <p class="mb-1"><i class="fas fa-link text-teal-600 mr-1" aria-hidden="true"></i><strong>{{ _('Standard indicator') }}:</strong> {{ item_instance.indicator_bank.name }}</p>
                                     {% endif %}
                                     {% if item_instance.is_required %}<p class="mb-1"><strong>{{ _('Required') }}:</strong> {{ _('Yes') }}</p>{% endif %}
-                                    {% if item_instance.description %}
-                                        <p class="mb-1"><strong>{{ _('Description') }}:</strong> {{ item_instance.description[:50] }}{{ '...' if item_instance.description | length > 50 else '' }}</p>
-                                    {% endif %}
                                 {% elif item_type == 'matrix' %}
                                     <p class="mb-1"><strong>{{ _('Type') }}:</strong> {{ _('Matrix Table') }}</p>
                                     {% if item_instance.indicator_bank %}
                                         <p class="mb-1"><i class="fas fa-link text-teal-600 mr-1" aria-hidden="true"></i><strong>{{ _('Standard indicator') }}:</strong> {{ item_instance.indicator_bank.name }}</p>
                                     {% endif %}
                                     {% if item_instance.is_required %}<p class="mb-1"><strong>{{ _('Required') }}:</strong> {{ _('Yes') }}</p>{% endif %}
-                                    {% if item_instance.description %}
-                                        <p class="mb-1"><strong>{{ _('Description') }}:</strong> {{ item_instance.description[:50] }}{{ '...' if item_instance.description | length > 50 else '' }}</p>
-                                    {% endif %}
                                     {% set matrix_var_ns = namespace(names=[]) %}
                                     {% if item_instance.config %}
                                         {# Handle config as dict or JSON string #}
@@ -550,9 +550,6 @@
                                     {% if item_instance.label %}
                                         <p class="mb-1"><strong>{{ _('Caption') }}:</strong> {{ item_instance.label[:50] }}{{ '...' if item_instance.label | length > 50 else '' }}</p>
                                     {% endif %}
-                                    {% if item_instance.description %}
-                                        <p class="mb-1"><strong>{{ _('Alt text') }}:</strong> {{ item_instance.description[:50] }}{{ '...' if item_instance.description | length > 50 else '' }}</p>
-                                    {% endif %}
                                     {% if item_instance.config %}
                                         {% set img_cfg = item_instance.config if item_instance.config is mapping else (item_instance.config | fromjson if item_instance.config else {}) %}
                                         {% set img_sources = img_cfg.get('image', {}).get('sources', {}) if img_cfg.get('image') else {} %}
@@ -567,9 +564,6 @@
                                         <p class="mb-1"><i class="fas fa-link text-teal-600 mr-1" aria-hidden="true"></i><strong>{{ _('Standard indicator') }}:</strong> {{ item_instance.indicator_bank.name }}</p>
                                     {% endif %}
                                     {% if item_instance.is_required %}<p class="mb-1"><strong>{{ _('Required') }}:</strong> {{ _('Yes') }}</p>{% endif %}
-                                    {% if item_instance.description %}
-                                        <p class="mb-1"><strong>{{ _('Description') }}:</strong> {{ item_instance.description[:50] }}{{ '...' if item_instance.description | length > 50 else '' }}</p>
-                                    {% endif %}
                                     {% if item_instance.config and item_instance.config.plugin_config %}
                                         <p class="mb-1"><strong>{{ _('Plugin Config') }}:</strong> {{ _('Configured') }}</p>
                                     {% endif %}
@@ -595,7 +589,10 @@
                                 {# Show relevance/validation rules if present #}
                                 {% set relevance_obj = item_instance.relevance_condition if item_instance.relevance_condition is mapping else (item_instance.relevance_condition | fromjson if item_instance.relevance_condition else {}) %}
                                 {% if relevance_obj is mapping and relevance_obj.get('conditions', []) | length > 0 %}
-                                    <p class="mb-1"><strong>{{ _('Relevance') }}:</strong> <span class="rule-display text-blue-700" data-rule-json="{{ item_instance.relevance_condition if item_instance.relevance_condition is string else (item_instance.relevance_condition | tojson | e) }}" data-rule-type="relevance">{{ _('Loading...') }}</span></p>
+                                    <div class="mb-1 fb-rule-clamp" data-rule-clamp>
+                                        <p class="fb-rule-clamp__text"><strong>{{ _('Relevance') }}:</strong> <span class="rule-display text-blue-700" data-rule-json="{{ item_instance.relevance_condition if item_instance.relevance_condition is string else (item_instance.relevance_condition | tojson | e) }}" data-rule-type="relevance">{{ _('Loading...') }}</span></p>
+                                        <button type="button" class="fb-rule-clamp__toggle hidden" aria-expanded="false" data-show-more="{{ _('Show more')|forceescape }}" data-show-less="{{ _('Show less')|forceescape }}">{{ _('Show more') }}</button>
+                                    </div>
                                 {% endif %}
                                 {% set validation_obj = item_instance.validation_condition if item_instance.validation_condition is mapping else (item_instance.validation_condition | fromjson if item_instance.validation_condition else {}) %}
                                 {% if item_type != 'document' and validation_obj is mapping and validation_obj.get('conditions', []) | length > 0 %}

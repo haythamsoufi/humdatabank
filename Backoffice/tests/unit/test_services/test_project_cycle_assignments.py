@@ -85,8 +85,8 @@ def test_new_cycle_assignment_does_not_store_the_code_as_its_name(db_session, ap
     assert assignment.period_name == f"GA-BGD{CYCLE_PERIOD_SEP}Y1Q1"
     assert assignment.custom_name is None
     with app.app_context():
-        assert assignment.display_name == "Global Award Oct - Dec"
-        assert project_cycle_report_title(assignment) == "Global Award Oct - Dec"
+        assert assignment.display_name == "Global Award Sep - Dec"
+        assert project_cycle_report_title(assignment) == "Global Award Sep - Dec"
 
 
 def test_reimport_clears_a_generated_cycle_custom_name(db_session, app):
@@ -111,7 +111,7 @@ def test_reimport_clears_a_generated_cycle_custom_name(db_session, app):
     assert again.id == assignment.id
     assert again.custom_name is None
     with app.app_context():
-        assert again.display_name == "Global Award Oct - Dec"
+        assert again.display_name == "Global Award Sep - Dec"
 
 
 def test_a_real_custom_name_is_kept_on_reimport(db_session):

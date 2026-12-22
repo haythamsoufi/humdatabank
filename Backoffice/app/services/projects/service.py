@@ -177,9 +177,12 @@ def _cycle_month_label(day, with_year=False) -> str:
 def cycle_period_display_label(assigned_form, slot: str = "") -> str:
     """Reporting period shown on a project report.
 
-    A quarter reads as its last three calendar months (``Oct - Dec``).
-    A one-month or dated slot keeps a month or day label. ``Final`` stays
-    ``Final``. The stored slot is the fallback when dates are missing.
+    A quarter reads as its last three calendar months (``Jan - Mar``).
+    When the period opens on or before the 17th in the month before that
+    window, that opening month is included, so the first award quarter
+    (17 Sep–20 Dec) reads ``Sep - Dec``. A one-month or dated slot keeps
+    a month or day label. ``Final`` stays ``Final``. The stored slot is
+    the fallback when dates are missing.
     """
     slot = (slot or "").strip()
     start = getattr(assigned_form, "period_start", None) if assigned_form is not None else None
@@ -215,6 +218,12 @@ def cycle_period_display_label(assigned_form, slot: str = "") -> str:
         if start is None or duration_days <= _QUARTER_MAX_DAYS:
             year, month_index = divmod(end.year * 12 + end.month - 1 - 2, 12)
             start_month = dt.date(year, month_index + 1, 1)
+            if start is not None and start.day <= 17:
+                period_start_month = dt.date(start.year, start.month, 1)
+                window_start = start_month.year * 12 + start_month.month
+                opened = period_start_month.year * 12 + period_start_month.month
+                if opened == window_start - 1:
+                    start_month = period_start_month
             if start_month.year == end_month.year:
                 return f"{_cycle_month_label(start_month)} - {_cycle_month_label(end_month)}"
             return (

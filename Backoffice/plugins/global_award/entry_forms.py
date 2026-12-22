@@ -46,7 +46,7 @@ from plugins.global_award.constants import (
     SATISFACTION_ROWS,
     SATISFACTION_SCALE_CODES,
     SURVEY_CATEGORY_CODES,
-    is_analysis_level,
+    is_form_hidden,
 )
 
 KIND_MONTHLY = "monthly"
@@ -56,6 +56,8 @@ KIND_ITEM_TYPE = "item_type"
 KIND_SURVEY_CATEGORY = "survey_category"
 KIND_MEAN_MEDIAN = "mean_median"
 KIND_YES_NO_CHOICE = "yes_no_choice"
+KIND_CATEGORY_COUNT = "category_count"
+COUNT_COLUMN = "count"
 
 MONTHS_PER_ROUND = 3
 # Built-in form token for month N of the assignment's quarter (see VariableResolutionService).
@@ -68,47 +70,19 @@ PERCENT_COLUMN = "pct"
 PERCENT_TARGET = 100
 COST_COLUMN = "cost_usd"
 
-PERCENT_SCALE_HINT = (
-    "Enter the percentage of surveyed households for each answer option, including "
-    "Do not know and Do not wish to respond when those options are listed. Report every "
-    "option separately. The percentages must add up to 100. The planned percentage in "
-    "the logframe is a country-planning benchmark, not the survey result."
-)
-FIVE_POINT_HINT = PERCENT_SCALE_HINT
-ITEM_TYPE_HINT = (
-    "Add one row per item type distributed this quarter, such as blankets, kitchen sets "
-    "or tarpaulins. For each type, enter the number distributed in each month and the "
-    "actual cost per item in USD. Use the same item names every quarter."
-)
-
 HOUSEHOLDS_COLUMN = "households"
 SURVEY_TOTAL_ROW = "Total surveyed"
 # The category the logframe target is set for (FS01: "households with acceptable FCS").
 SURVEY_TARGET_CATEGORY = "Acceptable"
-SURVEY_CATEGORY_HINT = (
-    "Enter the number of surveyed households in each category and the total number of "
-    "households surveyed in this round. Report every category, not only the one the "
-    "logframe sets a target for. The categories should add up to the total surveyed. "
-    "The planned percentage in the logframe is a country-planning benchmark, not the "
-    "survey result."
-)
 
 MEAN_COLUMN = "mean"
 MEDIAN_COLUMN = "median"
 SCORE_ROW = "rCSI"
-MEAN_MEDIAN_HINT = (
-    "Enter the mean and the median from the surveyed households. The logframe indicator "
-    "is the median."
-)
 
 YES_COLUMN = "yes"
 NO_COLUMN = "no"
 # Columns that share this name are one choice: ticking one clears the others on that row.
 YES_NO_EXCLUSIVE_GROUP = "yes_no"
-YES_NO_CHOICE_HINT = (
-    "Tick Yes or No for each criterion. A row can have only one tick. The National Society "
-    "meets this indicator when every criterion is Yes."
-)
 
 
 def month_column(month: int) -> str:
@@ -131,11 +105,57 @@ def question_item_type(question: Any, fallback: str = "number") -> str:
         return "yesno"
     if measure.startswith("percent"):
         return "percentage"
+    if measure.startswith("select multiple") or measure.startswith("multiple"):
+        return "multiple_choice"
+    if measure.startswith("select one") or measure.startswith("single"):
+        return "single_choice"
+    if measure.startswith("date"):
+        return "date"
     if measure.startswith("text"):
         return "textarea"
     if measure.startswith(("number", "currency")):
         return "number"
     return fallback
+
+
+_PAREN_LIST = re.compile(r"\(([^)]+)\)")
+_HAZARD_COUNT = re.compile(r"^\d+\s+types(?:,?\s*including)?$", re.IGNORECASE)
+
+
+def options_from_disaggregation(text: str) -> List[str]:
+    """Choice labels written in parentheses, split on semicolons.
+
+    ``Modality (cash; vouchers)`` -> ``["cash", "vouchers"]``. A hazard list that
+    ends with ``Other with specification`` drops that token; the form's Other box
+    collects the specification. A count such as ``24 types, including`` is a
+    placeholder, not a choice, so the caller can reuse the enumerated hazard list.
+    """
+    blob = " ".join(str(text or "").split())
+    lists = re.findall(r"\(([^()]*;[^()]*)\)", blob)
+    inner = lists[-1] if lists else ""
+    if not inner:
+        match = _PAREN_LIST.search(blob)
+        if not match:
+            return []
+        inner = match.group(1)
+    inner = re.sub(r"^select one from the hazard list\s*\(\s*", "", inner, flags=re.IGNORECASE)
+    inner = re.sub(r"^\d+\s+types:\s*", "", inner, flags=re.IGNORECASE)
+    names = []
+    for part in re.split(r";", inner):
+        name = part.strip(" .")
+        name = re.sub(r",?\s*other(?:\s+with specification)?$", "", name, flags=re.IGNORECASE).strip(" .")
+        if not name:
+            continue
+        if name.casefold().startswith("other"):
+            continue
+        if _HAZARD_COUNT.fullmatch(name):
+            continue
+        names.append(name)
+    return names
+
+
+def allows_other_option(text: str) -> bool:
+    return "other" in (text or "").casefold()
 
 
 def _is_percent_question(question: Any) -> bool:
@@ -213,6 +233,9 @@ def criteria_choice_rows(indicator: Any, question: Any) -> List[Dict[str, Any]]:
             {"text": name, "name_translations": {"en": f"{name}: {detail}"}}
             for name, detail in parsed
         ]
+    # The 22 Dec annex asks Scalable, Timely and Accountable as three yes/no questions.
+    if re.match(r"^(scalable|timely|accountable)\s*:", (getattr(question, "text", "") or "").strip(), re.IGNORECASE):
+        return []
     code = (getattr(indicator, "display_code", "") or "").strip().upper()
     if code in CRITERIA_CHOICE_CODES:
         return [{"text": name} for name in CRITERIA_CHOICE_ROWS]
@@ -248,9 +271,13 @@ def entry_kind(indicator: Any, question: Any) -> Optional[str]:
         return KIND_MEAN_MEDIAN
     # Item type before month: "Item type; month" is a table of item types, not a Total row.
     if "item type" in _disaggregation(question) or (
-        code in NFI_ITEM_TYPE_CODES and measure.startswith(("number", "currency"))
+        code in NFI_ITEM_TYPE_CODES and (
+            measure.startswith(("number", "currency")) or "number" in measure
+        )
     ):
         return KIND_ITEM_TYPE
+    if "organisation type" in _disaggregation(question) or "organization type" in _disaggregation(question):
+        return KIND_CATEGORY_COUNT
     if "month" in _disaggregation(question):
         return KIND_MONTHLY
     return None
@@ -342,7 +369,6 @@ def item_type_matrix_config(question: Any) -> Dict[str, Any]:
             "name_translations": {"en": "Cost per item (USD)"},
             # Unit cost is not a count: row totals stay the number of items, and
             # activation slices repeat the cost instead of adding it up.
-            "activation_sum": False,
             "include_in_row_total": False,
         }
     )
@@ -355,6 +381,29 @@ def item_type_matrix_config(question: Any) -> Dict[str, Any]:
         "columns": columns,
         "rows": [],
         "show_row_totals": "month" in _disaggregation(question),
+        "show_column_totals": True,
+    }
+
+
+def category_count_rows(question: Any) -> List[str]:
+    """Row labels for a count-by-category matrix, from the disaggregation cell."""
+    return options_from_disaggregation(getattr(question, "disaggregation", "") or "")
+
+
+def category_count_matrix_config(rows: Sequence[str]) -> Dict[str, Any]:
+    """One number per named category. The indicator value is the sum of the rows."""
+    return {
+        "type": "matrix",
+        "row_mode": "manual",
+        "columns": [
+            {
+                "name": COUNT_COLUMN,
+                "type": "number_whole",
+                "name_translations": {"en": "Number"},
+            }
+        ],
+        "rows": [{"text": name} for name in rows],
+        "show_row_totals": False,
         "show_column_totals": True,
     }
 
@@ -432,36 +481,37 @@ def yes_no_choice_matrix_config(rows: Sequence[Any] = CRITERIA_CHOICE_ROWS) -> D
 
 
 def build_entry(indicator: Any, question: Any) -> Optional[Dict[str, Any]]:
-    """The matrix for a question: ``{kind, matrix_config, hint_text?, month_rule?}``, or ``None``."""
+    """The matrix for a question: ``{kind, matrix_config, month_rule?}``, or ``None``."""
     kind = entry_kind(indicator, question)
     if kind in (KIND_FIVE_POINT, KIND_PERCENT_SCALE):
         rows = percent_scale_rows(indicator) or BASIC_NEEDS_ROWS
         return {
             "kind": KIND_PERCENT_SCALE,
             "matrix_config": percent_scale_matrix_config(rows),
-            "hint_text": PERCENT_SCALE_HINT,
         }
     if kind == KIND_ITEM_TYPE:
         return {
             "kind": kind,
             "matrix_config": item_type_matrix_config(question),
-            "hint_text": ITEM_TYPE_HINT,
             "month_rule": month_rule(getattr(indicator, "aggregation_rule", "")),
         }
     if kind == KIND_SURVEY_CATEGORY:
         return {
             "kind": kind,
             "matrix_config": survey_category_matrix_config(survey_categories(indicator)),
-            "hint_text": SURVEY_CATEGORY_HINT,
         }
     if kind == KIND_MEAN_MEDIAN:
-        return {"kind": kind, "matrix_config": mean_median_matrix_config(), "hint_text": MEAN_MEDIAN_HINT}
+        return {"kind": kind, "matrix_config": mean_median_matrix_config()}
     if kind == KIND_YES_NO_CHOICE:
         return {
             "kind": kind,
             "matrix_config": yes_no_choice_matrix_config(criteria_choice_rows(indicator, question)),
-            "hint_text": YES_NO_CHOICE_HINT,
         }
+    if kind == KIND_CATEGORY_COUNT:
+        rows = category_count_rows(question)
+        if not rows:
+            return None
+        return {"kind": kind, "matrix_config": category_count_matrix_config(rows)}
     if kind == KIND_MONTHLY:
         return {
             "kind": kind,
@@ -495,7 +545,25 @@ def indicator_value_question(indicator: Any, questions: Sequence[Any]) -> Option
 _SKIP_RULE = re.compile(r"if\s+question\s+(\d+)\s*(>=|<=|!=|=|>|<)\s*(.+)", re.IGNORECASE)
 # "If question 1 = Yes" or "If P3-1 = Yes". Several of these can be joined with ";".
 _SKIP_CLAUSE = re.compile(
-    r"if\s+(?:question\s+)?([A-Za-z][A-Za-z0-9-]*|\d+)\s*(>=|<=|!=|=|>|<)\s*(.+)",
+    r"if\s+(?:question\s+)?([A-Za-z][A-Za-z0-9.-]*|\d+)\s*(>=|<=|!=|=|>|<)\s*(.+)",
+    re.IGNORECASE,
+)
+_SKIP_NOT_YES = re.compile(
+    r"if\s+question\s+(\d+)\s+is\s+not\s+yes",
+    re.IGNORECASE,
+)
+_SKIP_REQUIRED_IF = re.compile(
+    r"required if question\s+(\d+)\s*(>=|<=|!=|=|>|<)\s*(.+)",
+    re.IGNORECASE,
+)
+_SKIP_PER_ACTIVATION = re.compile(r"^per(?:\s+pillar\s*3)?\s+activation$", re.IGNORECASE)
+_SKIP_SECTORS = re.compile(r"for sectors selected in\s+([A-Za-z0-9-]+)", re.IGNORECASE)
+_SKIP_MODALITY = re.compile(
+    r"if\s+([A-Za-z0-9.-]+)\s+modality includes\s+(.+)",
+    re.IGNORECASE,
+)
+_SKIP_OTHER_INDICATOR = re.compile(
+    r"if\s+(?:pillar\s*2\s+country\s+and\s+)?([A-Za-z0-9.-]+)\s+question\s+(\d+)\s*=\s*(.+)",
     re.IGNORECASE,
 )
 _NUMERIC_OPERATORS = {
@@ -517,11 +585,55 @@ def parse_skip_logic(skip_logic: str) -> Optional[Dict[str, str]]:
 
 
 def parse_skip_clauses(skip_logic: str) -> List[Dict[str, str]]:
-    """Every ``If …`` clause in a skip cell, including ``If P3-1 = Yes; if question 1 = Yes``."""
+    """Every skip clause in a cell, including the 22 Dec annex wording.
+
+    ``If P3-1 = Yes; if question 1 = Yes``, ``If question 1 is not Yes``,
+    ``None (required if question 1 > 0)``, ``Per activation``,
+    ``If CC-CVA-02 modality includes vouchers``.
+    """
+    text = (skip_logic or "").strip()
+    if not text:
+        return []
     found: List[Dict[str, str]] = []
-    for piece in re.split(r";", skip_logic or ""):
+    if _SKIP_PER_ACTIVATION.match(text.rstrip(".")):
+        found.append({"question": "activation", "operator": "=", "value": "Yes"})
+        return found
+    sectors = _SKIP_SECTORS.search(text)
+    if sectors:
+        # The 22 Dec sheet writes P1A-9 here; the sector question is the one before it.
+        ref = sectors.group(1).upper()
+        if ref == "P1A-9":
+            ref = "P1A-8"
+        found.append({"question": ref, "operator": "sectors", "value": ""})
+        return found
+    modality = _SKIP_MODALITY.search(text)
+    if modality:
+        found.append(
+            {
+                "question": modality.group(1),
+                "operator": "contains",
+                "value": modality.group(2).strip().rstrip("."),
+            }
+        )
+        return found
+    other = _SKIP_OTHER_INDICATOR.search(text)
+    if other:
+        found.append(
+            {
+                "question": f"{other.group(1).upper()}:{other.group(2)}",
+                "operator": "=",
+                "value": other.group(3).strip().rstrip("."),
+                "pillar2": "yes" if "pillar 2" in text.casefold() else "",
+            }
+        )
+        return found
+    for piece in re.split(r";", text):
         piece = piece.strip().rstrip(".")
         if not piece:
+            continue
+        not_yes = _SKIP_NOT_YES.match(piece)
+        if not_yes:
+            found.append({"question": not_yes.group(1), "operator": "not_yes", "value": "Yes"})
             continue
         match = _SKIP_CLAUSE.match(piece)
         if not match:
@@ -545,6 +657,10 @@ def condition_for_rule(rule: Dict[str, str], target_type: str, target_id: int) -
     """
     item_id = str(target_id)
     value = rule["value"]
+    if rule.get("operator") == "not_yes":
+        return {"item_id": item_id, "condition_type": "not_equal_to", "value": "yes"}
+    if rule.get("operator") == "contains":
+        return {"item_id": item_id, "condition_type": "contains", "value": value}
     if target_type == "yesno":
         answer = value.casefold()
         if rule["operator"] not in ("=", "!=") or answer not in ("yes", "no"):
@@ -561,7 +677,17 @@ def condition_for_rule(rule: Dict[str, str], target_type: str, target_id: int) -
             "condition_type": _NUMERIC_OPERATORS[rule["operator"]],
             "value": value.replace(",", ""),
         }
-    if target_type == "matrix":
+    if target_type in ("matrix", "multiple_choice", "single_choice", "date", "text", "textarea"):
+        if rule.get("operator") in (">", ">=") and target_type in ("text", "textarea", "date"):
+            return {"item_id": item_id, "condition_type": "is_not_empty", "value": ""}
+        if target_type == "matrix":
+            return {"item_id": item_id, "condition_type": "is_not_empty", "value": ""}
+        if rule.get("operator") in ("=", "!="):
+            return {
+                "item_id": item_id,
+                "condition_type": "equal_to" if rule["operator"] == "=" else "not_equal_to",
+                "value": value,
+            }
         return {"item_id": item_id, "condition_type": "is_not_empty", "value": ""}
     return None
 
@@ -635,7 +761,7 @@ def shared_openings(indicators: Sequence[Any]) -> Dict[str, SharedOpening]:
     """
     by_section: Dict[str, List[Any]] = {}
     for indicator in indicators:
-        if is_analysis_level(getattr(indicator, "display_code", "") or ""):
+        if is_form_hidden(getattr(indicator, "display_code", "") or ""):
             continue
         by_section.setdefault(getattr(indicator, "section_key", "") or "", []).append(indicator)
 
@@ -832,6 +958,15 @@ def reported_total(disagg_data: Any, entry: Optional[dict]) -> Optional[float]:
         return criteria_met(disagg_data, [name for name in names if name] or CRITERIA_CHOICE_ROWS)
     if not isinstance(disagg_data, dict) or not isinstance(entry, dict):
         return None
+    if entry.get("kind") == KIND_CATEGORY_COUNT:
+        values = [
+            number
+            for key, raw in disagg_data.items()
+            if isinstance(key, str) and key.endswith(f"_{COUNT_COLUMN}")
+            for number in (_cell_number(raw),)
+            if number is not None
+        ]
+        return sum(values) if values else None
     if entry.get("kind") not in (KIND_MONTHLY, KIND_ITEM_TYPE):
         return None
     return _monthly_cells_total(disagg_data, str(entry.get("month_rule") or "sum"))

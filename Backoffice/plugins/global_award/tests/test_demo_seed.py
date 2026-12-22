@@ -20,7 +20,7 @@ from app.models import (
     Project,
 )
 from app.models.enums import AssignmentScope, EntityType, FormTemplateVersionStatusValue
-from plugins.global_award.activations import GATE_KEY, LIST_SECTION_KEY, NAME_KEY, STORE_KEY
+from plugins.global_award.activations import GATE_KEY, NAME_KEYS
 from plugins.global_award.analysis.data import build_analysis
 from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME
 from plugins.global_award.demo_seed import (
@@ -98,11 +98,7 @@ def award(db_session):
         template_id=template.id, version_id=version.id, name="Cross-cutting", order=2,
         section_type="standard", config={"marc": {"key": "cross-cutting"}},
     )
-    activations = FormSection(
-        template_id=template.id, version_id=version.id, name="Activations", order=3,
-        section_type="repeat", config={"marc": {"key": LIST_SECTION_KEY}},
-    )
-    db.session.add_all([goal, cross, activations])
+    db.session.add_all([goal, cross])
     db.session.flush()
 
     monthly = monthly_matrix_config(type("Q", (), {"disaggregation": "Sex", "measurement_type": "Number"})())
@@ -132,14 +128,13 @@ def award(db_session):
         template, version, cross, label=GATE_KEY, order=4, item_type="yesno",
         marc={"key": GATE_KEY},
     )
-    _item(
-        template, version, activations, label=NAME_KEY, order=5, item_type="text",
-        marc={"key": NAME_KEY},
-    )
-    _item(
-        template, version, cross, label=STORE_KEY, order=6, item_type="textarea",
-        marc={"key": STORE_KEY},
-    )
+    for slot, key in NAME_KEYS.items():
+        _item(template, version, cross, label=key, order=4 + slot / 10, item_type="text", marc={"key": key})
+    for suffix, order in (("non_activation", 3.1), ("activation_1", 3.2), ("activation_2", 3.3)):
+        _item(
+            template, version, cross, label=f"Food consumption — {suffix}", order=order, item_type="matrix",
+            marc={"key": f"id:cc-food-02:{suffix}", "code": "CC-FOOD-02"}, matrix=survey,
+        )
     lookup = LookupList(
         name=NFI_LOOKUP_LIST_NAME,
         columns_config=[{"name": NFI_LOOKUP_DISPLAY_COLUMN, "type": "string"}],
@@ -165,6 +160,11 @@ def award(db_session):
               "activation_check": "sum"},
         matrix=nfi,
     )
+    for suffix, order in (("non_activation", 7.1), ("activation_1", 7.2), ("activation_2", 7.3)):
+        _item(
+            template, version, cross, label=f"NFI items — {suffix}", order=order, item_type="matrix",
+            marc={"key": f"id:cc-shl-01:{suffix}", "code": "CC-SHL-01"}, matrix=nfi,
+        )
 
     projects = []
     for index in range(8):
@@ -215,7 +215,7 @@ def award(db_session):
 
 
 def test_seed_fills_every_indicator_status_and_the_activation_table(award):
-    summary = seed_test_data(user_id=award["user"].id)
+    summary = seed_test_data()
     assert summary["reports"] == 8
     assert summary["filled"] >= 6
     assert set(summary["statuses"]) >= {"approved", "submitted", "in_progress", "pending"}
@@ -234,6 +234,8 @@ def test_seed_fills_every_indicator_status_and_the_activation_table(award):
     assert indicators["G-01"]["countries_reported"] >= 1
     assert indicators["O1-OC1.1-01"]["countries_reported"] >= 1
     assert indicators["CC-FOOD-02"]["actual"] not in (None,)
+    # The activation split tables are not listed as indicators of their own.
+    assert [row["code"] for row in analysis["indicators"]].count("CC-FOOD-02") == 1
     assert analysis["tables"]["activations"]["rows"]
     slices = {row["slice"] for row in analysis["tables"]["activations"]["rows"]}
     assert "Overall" in slices
@@ -243,7 +245,7 @@ def test_seed_fills_every_indicator_status_and_the_activation_table(award):
 
 
 def test_seed_stores_nfi_rows_by_lookup_id(award):
-    seed_test_data(user_id=award["user"].id)
+    seed_test_data()
     saved = FormData.query.filter_by(form_item_id=award["nfi_item"].id).all()
     assert saved
     blankets = award["blankets_id"]

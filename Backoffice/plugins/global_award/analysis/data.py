@@ -20,12 +20,15 @@ from app.models import (
     FormSection,
     FormTemplateVersion,
     Project,
+    RepeatGroupData,
+    RepeatGroupInstance,
 )
 from app.models.enums import AssignmentScope, EntityType
 from app.services.projects.service import cycle_phase, cycle_selected_by_default, parse_cycle_slot
 from app.utils.common.datetime_helpers import utcnow
 
-from plugins.global_award.constants import PORTFOLIO, TEMPLATE_NAME, is_analysis_level
+from plugins.global_award.activations import is_split_key
+from plugins.global_award.constants import CALCULATED_CODES, PORTFOLIO, TEMPLATE_NAME, is_analysis_level
 from plugins.global_award.entry_forms import (
     COST_COLUMN,
     HOUSEHOLDS_COLUMN,
@@ -206,6 +209,8 @@ def build_analysis(
     items = [item for item in questions if item.get("representative", True)]
     sections = _load_sections(version.id)
     projects = _load_projects()
+    items = _append_calculated_items(items, projects, sections)
+    questions = questions + [item for item in items if item.get("calculated")]
     if not projects:
         payload = _empty(
             "no_projects",
@@ -230,13 +235,29 @@ def build_analysis(
         return payload
 
     reports = _load_reports(version.template_id, [row["id"] for row in projects])
+    answer_item_ids = [item["id"] for item in questions if isinstance(item.get("id"), int) and item["id"] > 0]
     answers = _load_answers(
         [row["aes_id"] for row in reports],
-        [item["id"] for item in questions],
-        matrix_entries={item["id"]: item["entry"] for item in questions if item.get("entry")},
-        no_value_ids={item["id"] for item in items if not item.get("indicator_value", True)},
-        yesno_ids={item["id"] for item in questions if item.get("item_type") == "yesno"},
+        answer_item_ids,
+        matrix_entries={item["id"]: item["entry"] for item in questions if item.get("entry") and item["id"] > 0},
+        no_value_ids={item["id"] for item in items if not item.get("indicator_value", True) and item["id"] > 0},
+        yesno_ids={item["id"] for item in questions if item.get("item_type") == "yesno" and item["id"] > 0},
     )
+    gate_items = _load_gate_items(version.id)
+    clone_map = _activation_clone_map(version.id)
+    repeat_rows = _load_repeat_rows(
+        [row["aes_id"] for row in reports],
+        answer_item_ids + [item.id for item in gate_items.values()] + list(clone_map),
+    )
+    repeat_rows = _remap_clone_repeat_rows(repeat_rows, clone_map)
+    _merge_repeat_answers(
+        answers,
+        repeat_rows,
+        matrix_entries={item["id"]: item["entry"] for item in questions if item.get("entry") and item["id"] > 0},
+        yesno_ids={item["id"] for item in questions if item.get("item_type") == "yesno" and item["id"] > 0},
+    )
+    _fill_criteria_answers(items, questions, answers, reports)
+    _fill_calculated_answers(items, gate_items, repeat_rows, answers, reports)
     filtered_projects = _apply_filters(projects, region=region, country_id=country_id)
     filtered_ids = {row["id"] for row in filtered_projects}
     filtered_reports = [row for row in reports if row["project_id"] in filtered_ids]
@@ -355,10 +376,19 @@ def _load_items(version_id: int, *, representatives_only: bool = True) -> List[d
     items = []
     for item in rows:
         marc = marc_block(item.config)
-        if is_analysis_level(str(marc.get("code") or "")):
+        code = str(marc.get("code") or "").strip()
+        if is_analysis_level(code):
             continue
         # Working items (activation gate, names, hidden store) are not logframe lines.
-        if not str(marc.get("code") or "").strip():
+        if not code:
+            continue
+        if re.match(r"^P\d", code, flags=re.IGNORECASE):
+            continue
+        # Activation split tables repeat the indicator; only the overall is totalled.
+        if is_split_key(marc.get("key")):
+            continue
+        key = str(marc.get("key") or "")
+        if key.endswith(":p1a") or key.endswith(":p3"):
             continue
         question = marc.get("question") or {}
         representative = question.get("representative", True) if question else True
@@ -602,6 +632,283 @@ def _load_answers(
                 "na": bool(na),
             }
     return answers
+
+
+def _load_gate_items(version_id: int) -> Dict[str, FormItem]:
+    found: Dict[str, FormItem] = {}
+    for item in FormItem.query.filter_by(version_id=version_id, archived=False).all():
+        code = str(marc_block(item.config).get("code") or "").strip().upper()
+        if re.match(r"^P\d", code):
+            found[code] = item
+    return found
+
+
+def _activation_clone_map(version_id: int) -> Dict[int, int]:
+    """Clone item id -> country-level source item id for activation-block copies."""
+    rows = FormItem.query.filter_by(version_id=version_id, archived=False).all()
+    by_key = {}
+    clones = []
+    for item in rows:
+        key = str(marc_block(item.config).get("key") or "")
+        if not key:
+            continue
+        by_key[key] = item.id
+        if key.endswith(":p1a") or key.endswith(":p3"):
+            clones.append((item.id, key.rsplit(":", 1)[0]))
+    found = {}
+    for clone_id, source_key in clones:
+        source_id = by_key.get(source_key)
+        if source_id:
+            found[clone_id] = source_id
+    return found
+
+
+def _remap_clone_repeat_rows(repeat_rows, clone_map) -> Dict[tuple, List[dict]]:
+    """Read activation-block copies as extra answers on the country-level question."""
+    if not clone_map:
+        return repeat_rows or {}
+    found: Dict[tuple, List[dict]] = defaultdict(list)
+    for (aes_id, item_id), rows in (repeat_rows or {}).items():
+        found[(aes_id, clone_map.get(item_id, item_id))].extend(rows)
+    return found
+
+
+def _load_repeat_rows(aes_ids: Sequence[int], item_ids: Sequence[int]) -> Dict[tuple, List[dict]]:
+    """Repeat-section answers, one list per (report, item)."""
+    if not aes_ids or not item_ids:
+        return {}
+    rows = (
+        db.session.query(
+            RepeatGroupInstance.assignment_entity_status_id,
+            RepeatGroupInstance.id,
+            RepeatGroupData.form_item_id,
+            RepeatGroupData.numeric_value,
+            RepeatGroupData.value,
+            RepeatGroupData.data_not_available,
+            RepeatGroupData.not_applicable,
+            RepeatGroupData.disagg_data,
+        )
+        .join(RepeatGroupData, RepeatGroupData.repeat_instance_id == RepeatGroupInstance.id)
+        .filter(
+            RepeatGroupInstance.assignment_entity_status_id.in_(list(aes_ids)),
+            RepeatGroupData.form_item_id.in_(list(item_ids)),
+            RepeatGroupInstance.is_hidden.is_(False),
+        )
+        .all()
+    )
+    found: Dict[tuple, List[dict]] = defaultdict(list)
+    for aes_id, instance_id, item_id, numeric, value, dna, na, disagg in rows:
+        found[(aes_id, item_id)].append(
+            {
+                "instance_id": instance_id,
+                "numeric": numeric if numeric is not None else parse_number(value),
+                "value": value,
+                "cells": matrix_cells(disagg),
+                "dna": bool(dna),
+                "na": bool(na),
+            }
+        )
+    return found
+
+
+def _merge_repeat_answers(answers, repeat_rows, matrix_entries, yesno_ids) -> None:
+    """Add repeat-section answers into the one-answer-per-item map.
+
+    Counts and monthly matrices add the activation blocks. Other answers keep the
+    last reported block, which is enough for a yes/no or a score shown as a total.
+    """
+    matrix_entries = matrix_entries or {}
+    yesno_ids = yesno_ids or set()
+    for (aes_id, item_id), rows in (repeat_rows or {}).items():
+        entry = matrix_entries.get(item_id)
+        numbers = []
+        cells_total: Dict[str, float] = {}
+        last_value = None
+        reported = False
+        dna = False
+        na = False
+        for row in rows:
+            dna = dna or row.get("dna")
+            na = na or row.get("na")
+            if row.get("dna") or row.get("na"):
+                continue
+            cells = row.get("cells") if entry else None
+            number = reported_total(cells, entry) if entry and cells else row.get("numeric")
+            if item_id in yesno_ids and number is None:
+                number = yesno_number(row.get("value"))
+            if number is not None:
+                numbers.append(number)
+                reported = True
+            if row.get("value"):
+                last_value = row.get("value")
+                reported = True
+            if cells:
+                reported = True
+                for key, raw in cells.items():
+                    amount = parse_number(raw if not isinstance(raw, dict) else raw.get("modified") or raw.get("original"))
+                    if amount is None:
+                        continue
+                    cells_total[key] = cells_total.get(key, 0.0) + amount
+        if not reported and not dna and not na:
+            continue
+        combined = None
+        add_counts = not entry or entry.get("kind") in ("monthly", "item_type", "category_count", "survey_category")
+        if numbers:
+            combined = sum(numbers) if add_counts else numbers[-1]
+        existing = answers.get((aes_id, item_id))
+        if existing and existing.get("reported") and not existing.get("dna") and not existing.get("na"):
+            # Country-level sector answers stay. Activation copies add on top of counts.
+            if add_counts and combined is not None:
+                previous = existing.get("numeric")
+                existing["numeric"] = (previous or 0.0) + combined
+            if cells_total:
+                cells = dict(existing.get("cells") or {})
+                for key, amount in cells_total.items():
+                    cells[key] = cells.get(key, 0.0) + amount
+                existing["cells"] = cells
+            existing["reported"] = True
+            continue
+        answers[(aes_id, item_id)] = {
+            "numeric": combined,
+            "value": last_value,
+            "cells": cells_total or None,
+            "reported": reported or dna or na,
+            "dna": dna,
+            "na": na,
+        }
+
+
+def _append_calculated_items(items: List[dict], projects: List[dict], sections: List[dict]) -> List[dict]:
+    """Logframe lines the 22 Dec annex calculates from activation blocks."""
+    have = {str(item.get("code") or "").upper() for item in items}
+    section_by_code = {
+        "O1-OC1.2-01": "outcome-1-2",
+        "O3-OC3.1-01": "outcome-3-1",
+    }
+    extras = []
+    seen = set()
+    labels = {
+        "O1-OC1.2-01": "Percentage of activations operationalised within agreed timelines",
+        "O3-OC3.1-01": "Average time from activation request to start of delivery",
+    }
+    units = {"O1-OC1.2-01": "Percentage", "O3-OC3.1-01": "Days"}
+    for index, code in enumerate(sorted(CALCULATED_CODES), start=1):
+        if code in have or code in seen:
+            continue
+        seen.add(code)
+        extras.append(
+            {
+                "id": -index,
+                "key": f"id:{code.casefold()}",
+                "code": code,
+                "label": labels.get(code, code),
+                "unit": units.get(code, ""),
+                "section": section_by_code.get(code, ""),
+                "source": "",
+                "bank_id": None,
+                "item_type": "percentage" if code == "O1-OC1.2-01" else "number",
+                "entry": None,
+                "indicator_value": True,
+                "representative": True,
+                "question_number": 1,
+                "iso3": [],
+                "countries": [],
+                "calculated": True,
+            }
+        )
+    return list(items) + extras
+
+
+def _fill_criteria_answers(items, questions, answers, reports) -> None:
+    """CC-CVA-01 is Yes only when Scalable, Timely and Accountable are all Yes."""
+    criteria = [question for question in questions if str(question.get("code") or "").upper() == "CC-CVA-01"]
+    if len(criteria) < 2:
+        return
+    representative = next((item for item in items if str(item.get("code") or "").upper() == "CC-CVA-01"), None)
+    if representative is None:
+        return
+    for report in reports:
+        values = []
+        for question in criteria:
+            answer = answers.get((report["aes_id"], question["id"]))
+            if not answer or answer.get("numeric") is None:
+                values = []
+                break
+            values.append(answer["numeric"])
+        if len(values) != len(criteria):
+            continue
+        met = 1.0 if all(value == 1.0 for value in values) else 0.0
+        answers[(report["aes_id"], representative["id"])] = {
+            "numeric": met,
+            "value": "yes" if met else "no",
+            "cells": None,
+            "reported": True,
+            "dna": False,
+            "na": False,
+        }
+
+
+def _fill_calculated_answers(items, gate_items, repeat_rows, answers, reports) -> None:
+    calculated = {str(item.get("code") or "").upper(): item for item in items if item.get("calculated")}
+    if not calculated:
+        return
+    by_aes = {report["aes_id"]: report for report in reports}
+
+    def gate_rows(aes_id, code):
+        item = gate_items.get(code)
+        if item is None:
+            return []
+        return repeat_rows.get((aes_id, item.id), [])
+
+    def yes(row) -> bool:
+        return yesno_number(row.get("value")) == 1.0 or row.get("numeric") == 1.0
+
+    for aes_id in by_aes:
+        on_time = calculated.get("O1-OC1.2-01")
+        if on_time is not None:
+            started = [row for row in gate_rows(aes_id, "P1A-4") if yes(row)]
+            timely = [row for row in gate_rows(aes_id, "P1A-7") if yes(row)]
+            if started:
+                share = (len(timely) / len(started)) * 100.0
+                answers[(aes_id, on_time["id"])] = {
+                    "numeric": share,
+                    "value": str(share),
+                    "cells": None,
+                    "reported": True,
+                    "dna": False,
+                    "na": False,
+                }
+        days_item = calculated.get("O3-OC3.1-01")
+        if days_item is not None:
+            started_ids = {row["instance_id"] for row in gate_rows(aes_id, "P3-4") if yes(row)}
+            received = {row["instance_id"]: row.get("value") for row in gate_rows(aes_id, "P3-5")}
+            began = {row["instance_id"]: row.get("value") for row in gate_rows(aes_id, "P3-6")}
+            spans = []
+            for instance_id in started_ids:
+                start = _parse_day(received.get(instance_id))
+                end = _parse_day(began.get(instance_id))
+                if start and end:
+                    spans.append((end - start).days)
+            if spans:
+                average = sum(spans) / len(spans)
+                answers[(aes_id, days_item["id"])] = {
+                    "numeric": average,
+                    "value": str(average),
+                    "cells": None,
+                    "reported": True,
+                    "dna": False,
+                    "na": False,
+                }
+
+
+def _parse_day(value) -> Optional[dt.date]:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        return dt.date.fromisoformat(text[:10])
+    except ValueError:
+        return None
 
 
 def _apply_filters(
@@ -933,7 +1240,12 @@ def _award_actuals(
         elif code in WEIGHTED_MEDIAN_CODES:
             actual = _weighted_survey_median(item, questions, by_project, answers, iso_by_project)
         elif code == "O1-OC1.2-01":
-            detail = _activation_timing_detail(item, by_number, by_project, answers, iso_by_project)
+            if item.get("calculated"):
+                actual = _combine_project_values(
+                    item, by_project, answers, iso_by_project, how="latest", countries="mean"
+                )
+            else:
+                detail = _activation_timing_detail(item, by_number, by_project, answers, iso_by_project)
         elif code == "O3-OC3.1-01" or _is_score_item(item):
             actual = _mean_cycle_values(item, by_project, answers, iso_by_project)
         elif (

@@ -58,6 +58,8 @@ class MonitoringQuestion:
     skip_logic: str = ""
     # ``None`` when the sheet says "Not applicable".
     required: Optional[bool] = True
+    # The question number as written (``1``, ``1.1``). ``number`` is the order on the form.
+    sheet_number: str = ""
 
 
 @dataclass
@@ -100,14 +102,18 @@ class LogframeIndicator:
         """
         if self.questions:
             return list(self.questions)
+        text = " ".join((self.monitoring_question or self.label or "").split())
+        if _is_calculated_question(text, self.measurement_type, ""):
+            return []
         return [
             MonitoringQuestion(
                 number=1,
-                text=" ".join((self.monitoring_question or self.label or "").split()),
+                text=text,
                 measurement_type=self.measurement_type,
                 unit=self.unit,
                 disaggregation=self.disaggregation,
                 required=True,
+                sheet_number="1",
             )
         ]
 
@@ -141,6 +147,8 @@ class GateQuestion:
     measurement_type: str = ""
     skip_logic: str = ""
     required: Optional[bool] = True
+    disaggregation: str = ""
+    unit: str = ""
 
 
 @dataclass
@@ -644,6 +652,27 @@ def _put_section(sections: Dict[str, LogframeSection], outline: _Outline) -> Non
 # Rows that qualify a whole section. The indicator id is not a logframe code, and the
 # question number is P3-1 / P1A-2 rather than 1, 2, 3.
 _GATE_CODE = re.compile(r"^(P\d+[A-Z]*)-(\d+)$", re.IGNORECASE)
+_QUESTION_NO = re.compile(r"^(\d+)(?:\.(\d+))?$")
+_CALCULATED_PREFIXES = ("no separate question", "no question is asked")
+
+
+def _is_calculated_question(text: str, measurement: str, required: str) -> bool:
+    """True when the sheet says the country does not answer this row."""
+    measure = (measurement or "").casefold()
+    blob = (text or "").casefold()
+    required_text = (required or "").casefold()
+    if measure.startswith("not applicable") or measure.startswith("as per"):
+        return True
+    if required_text.startswith("not applicable"):
+        return True
+    return any(blob.startswith(prefix) for prefix in _CALCULATED_PREFIXES)
+
+
+def _question_sort_key(number_text: str) -> tuple:
+    match = _QUESTION_NO.match((number_text or "").strip())
+    if not match:
+        return (10**6, 10**6)
+    return (int(match.group(1)), int(match.group(2) or 0))
 _GATE_SECTIONS = (
     ("pillar 3", "P3", "objective-3"),
     ("pillar 1a", "P1A", "cross-cutting"),
@@ -681,6 +710,8 @@ def _parse_gates(workbook) -> List[SectionGate]:
         coded = _GATE_CODE.match(number_text)
         if placed is None or coded is None or not text:
             continue
+        if _is_calculated_question(text, cell(row, "type of measurement"), cell(row, "required/optional")):
+            continue
         code, section_key = placed
         gate = grouped.get(code)
         if gate is None:
@@ -699,8 +730,10 @@ def _parse_gates(workbook) -> List[SectionGate]:
                 code=number_text.upper(),
                 text=text,
                 measurement_type=cell(row, "type of measurement"),
-                skip_logic="" if skip.casefold() in {"none", "n/a", "not applicable"} else skip,
+                skip_logic=_skip_text(skip),
                 required=required,
+                disaggregation=cell(row, "disaggregation"),
+                unit=cell(row, "unit of measurement"),
             )
         )
     return list(grouped.values())
@@ -742,30 +775,37 @@ def _parse_questions(workbook) -> Dict[str, List[MonitoringQuestion]]:
         code = cell(row, "indicator id").upper()
         number_text = cell(row, "question no.")
         text = cell(row, "monitoring question")
-        if not code or not text or not number_text.isdigit():
+        if not code or not text or not _QUESTION_NO.match(number_text):
             continue
-        required_text = cell(row, "required/optional").casefold()
+        measurement = cell(row, "type of measurement")
+        required_text = cell(row, "required/optional")
+        if _is_calculated_question(text, measurement, required_text):
+            continue
+        folded_required = required_text.casefold()
         required: Optional[bool]
-        if required_text.startswith("required"):
+        if folded_required.startswith("required"):
             required = True
-        elif required_text.startswith("optional"):
+        elif folded_required.startswith("optional"):
             required = False
         else:
             required = None
         skip = cell(row, "skip logic or condition")
         found.setdefault(code, []).append(
             MonitoringQuestion(
-                number=int(number_text),
+                number=0,
                 text=text,
-                measurement_type=cell(row, "type of measurement"),
+                measurement_type=measurement,
                 unit=cell(row, "unit of measurement"),
                 disaggregation=cell(row, "disaggregation"),
-                skip_logic="" if skip.casefold() in {"none", "n/a", "not applicable"} else skip,
+                skip_logic=_skip_text(skip),
                 required=required,
+                sheet_number=number_text,
             )
         )
     for questions in found.values():
-        questions.sort(key=lambda question: question.number)
+        questions.sort(key=lambda question: _question_sort_key(question.sheet_number))
+        for index, question in enumerate(questions, start=1):
+            question.number = index
     return found
 
 
@@ -801,6 +841,17 @@ def _parse_response_categories(workbook) -> Dict[str, List[str]]:
         if category not in names:
             names.append(category)
     return found
+
+
+def _skip_text(skip: str) -> str:
+    """Empty when the sheet says the question is always asked.
+
+    ``None (required if question 1 > 0)`` is a requiredness note, not a skip.
+    """
+    folded = (skip or "").casefold().strip()
+    if not folded or folded in {"none", "n/a", "not applicable"} or folded.startswith("none"):
+        return ""
+    return skip
 
 
 def _question_text(value: Any) -> str:

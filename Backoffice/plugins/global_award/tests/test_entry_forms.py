@@ -13,6 +13,7 @@ from plugins.global_award.entry_forms import (
     KIND_MONTHLY,
     KIND_PERCENT_SCALE,
     KIND_SURVEY_CATEGORY,
+    KIND_CATEGORY_COUNT,
     KIND_YES_NO_CHOICE,
     build_entry,
     condition_for_rule,
@@ -21,6 +22,7 @@ from plugins.global_award.entry_forms import (
     is_ratio_entry,
     is_score_entry,
     indicator_value_question,
+    options_from_disaggregation,
     month_rule,
     parse_skip_clauses,
     parse_skip_logic,
@@ -141,7 +143,7 @@ def test_o2_basic_needs_percentages_are_every_response_that_must_total_100():
     ]
     [column] = config["columns"]
     assert column["total_must_equal"] == 100
-    assert "100" in entry["hint_text"]
+    assert "hint_text" not in entry
 
     good = {
         "All_pct": "40", "Most_pct": "30", "About half_pct": "10",
@@ -204,7 +206,6 @@ def test_nfi_item_type_question_is_a_table_of_quantities_and_cost_per_item():
     assert [column["name"] for column in config["columns"]] == [
         "m1_actual", "m2_actual", "m3_actual", "cost_usd",
     ]
-    assert config["columns"][-1]["activation_sum"] is False
     assert config["columns"][-1]["include_in_row_total"] is False
     data = {"Blankets_m1_actual": "10", "Blankets_m2_actual": "5", "Kitchen sets_m1_actual": "3",
             "Blankets_cost_usd": "4.50"}
@@ -227,7 +228,7 @@ def test_food_consumption_score_collects_every_category_and_the_surveyed_total()
     assert [row["text"] for row in config["rows"]] == ["Poor", "Borderline", "Acceptable", "Total surveyed"]
     [column] = config["columns"]
     assert column["name"] == "households" and column["type"] == "number_whole"
-    assert "Borderline" in entry["hint_text"] or "every category" in entry["hint_text"]
+    assert "hint_text" not in entry
 
 
 def test_survey_categories_default_when_the_itt_lists_none():
@@ -287,6 +288,21 @@ def test_skip_logic_can_name_a_section_gate_and_an_earlier_question():
     assert parse_skip_clauses("If question 1 > 0") == [
         {"question": "1", "operator": ">", "value": "0"},
     ]
+    assert parse_skip_clauses("Per Pillar 3 activation") == [
+        {"question": "activation", "operator": "=", "value": "Yes"},
+    ]
+    assert parse_skip_clauses("If question 1 is not Yes") == [
+        {"question": "1", "operator": "not_yes", "value": "Yes"},
+    ]
+    assert parse_skip_clauses("If CC-CVA-02 modality includes vouchers") == [
+        {"question": "CC-CVA-02", "operator": "contains", "value": "vouchers"},
+    ]
+    assert parse_skip_clauses("If Pillar 2 country and O2-OC2.1-01 question 1 = Yes") == [
+        {"question": "O2-OC2.1-01:1", "operator": "=", "value": "Yes", "pillar2": "yes"},
+    ]
+    assert parse_skip_clauses("For sectors selected in P1A-9") == [
+        {"question": "P1A-8", "operator": "sectors", "value": ""},
+    ]
     assert condition_for_rule({"question": "P3-1", "operator": "=", "value": "Yes"}, "yesno", 9) == {
         "item_id": "9", "condition_type": "is_yes", "value": "",
     }
@@ -318,6 +334,9 @@ def test_cash_criteria_is_one_tick_per_row_and_yes_only_when_every_row_is_yes():
     # Another yes/no question stays a single yes/no.
     assert entry_kind(_Indicator(code="CC-CVA-03"), _q(1, measurement_type="Yes/No")) is None
     assert entry_kind(_Indicator(code="CC-CVA-01"), _q(1, measurement_type="Number")) is None
+    split = _q(1, measurement_type="Yes/No")
+    split.text = "Scalable: Is the National Society able to increase the scope?"
+    assert entry_kind(_Indicator(code="CC-CVA-01"), split) is None
 
 
 def test_survey_categories_apply_only_to_the_listed_code_and_a_percentage_or_untyped_question():
@@ -374,8 +393,38 @@ def test_item_type_follows_the_type_of_measurement():
     assert question_item_type(_q(measurement_type="Number")) == "number"
     assert question_item_type(_q(measurement_type="Currency USD")) == "number"
     assert question_item_type(_q(measurement_type="Text")) == "textarea"
+    assert question_item_type(_q(measurement_type="Select one")) == "single_choice"
+    assert question_item_type(_q(measurement_type="Select multiple")) == "multiple_choice"
+    assert question_item_type(_q(measurement_type="Date")) == "date"
     assert question_item_type(_q(measurement_type="Number", unit="rCSI score (mean and median)")) == "number"
     assert question_item_type(_q(measurement_type="Something else"), fallback="text") == "text"
+
+
+def test_organisation_type_and_hazard_lists_become_choice_rows():
+    question = _q(
+        1,
+        measurement_type="Number",
+        disaggregation=(
+            "Organisation type (governmental; international organisations; "
+            "international NGOs; local NGOs or community-based organisations; "
+            "donor agencies; local ministries and agencies)"
+        ),
+        unit="Organisations",
+    )
+    entry = build_entry(_Indicator(code="O2-OC2.2-01", unit="Organisations"), question)
+    assert entry["kind"] == KIND_CATEGORY_COUNT
+    assert [row["text"] for row in entry["matrix_config"]["rows"]][0] == "governmental"
+    hazards = options_from_disaggregation(
+        "Activation (Select one from the hazard list (24 types: Biological Emergency; "
+        "Chemical Emergency; Flood; Other with specification))"
+    )
+    assert hazards == ["Biological Emergency", "Chemical Emergency", "Flood"]
+    assert options_from_disaggregation(
+        "Activation (Select one from the hazard list (24 types: Flood; Volcanic Eruption, Other with specification))"
+    ) == ["Flood", "Volcanic Eruption"]
+    assert options_from_disaggregation(
+        "Activation (Select one from the hazard list (24 types, including Other with specification))"
+    ) == []
 
 
 def test_month_rule_reads_the_aggregation_text():
@@ -418,7 +467,9 @@ def test_skip_logic_becomes_a_condition_on_the_earlier_question():
     }
     assert skip_condition("If question 1 = Maybe", "yesno", 7) is None
     assert skip_condition("If question 1 > lots", "number", 7) is None
-    assert skip_condition("If question 1 = Yes", "textarea", 7) is None
+    assert skip_condition("If question 1 = Yes", "textarea", 7) == {
+        "item_id": "7", "condition_type": "equal_to", "value": "Yes",
+    }
     assert skip_condition("None", "number", 7) is None
 
 

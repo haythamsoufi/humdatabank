@@ -58,7 +58,8 @@ def _restricted_static_routes(plugin_dir: Path) -> list[tuple[str, str, str]]:
 @pytest.mark.unit
 def test_plugins_that_add_entry_form_assets_are_found():
     ids = {p.name for p in _plugins_with_entry_form_assets()}
-    assert {"global_award", "fdrs"} <= ids
+    assert "fdrs" in ids
+    assert "global_award" not in ids
 
 
 @pytest.mark.unit

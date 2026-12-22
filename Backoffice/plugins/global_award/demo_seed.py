@@ -12,7 +12,6 @@ country project.
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -24,23 +23,22 @@ from app.models import (
     AssignmentEntityStatus,
     FormData,
     FormItem,
-    FormSection,
     FormTemplateVersion,
     Project,
-    User,
 )
 from app.models.enums import AssignmentEntityStatusValue, AssignmentScope, EntityType
-from app.models.forms import RepeatGroupData, RepeatGroupInstance
 from app.services.assignments.completion_service import AssignmentCompletionService
 from app.services.platform.plugin_storage import plugin_storage
 from app.services.projects.service import parse_cycle_slot
 from app.utils.common.datetime_helpers import utcnow
 
 from plugins.global_award.activations import (
+    ACTIVATION_SLOTS,
     GATE_KEY,
-    LIST_SECTION_KEY,
-    NAME_KEY,
-    STORE_KEY,
+    NAME_KEYS,
+    NON_ACTIVATION_SUFFIX,
+    is_split_key,
+    slot_key,
 )
 from plugins.global_award.constants import (
     NFI_LOOKUP_DISPLAY_COLUMN,
@@ -133,7 +131,7 @@ def seed_state() -> dict:
     }
 
 
-def seed_test_data(*, user_id: Optional[int] = None) -> dict:
+def seed_test_data() -> dict:
     """Fill Y1Q1 Global Award reports with invented answers. Development and staging only."""
     reason = seed_refusal_reason()
     if reason:
@@ -162,17 +160,14 @@ def seed_test_data(*, user_id: Optional[int] = None) -> dict:
     )
     by_key = {_marc_key(item): item for item in items if _marc_key(item)}
     gate = by_key.get(GATE_KEY)
-    store_item = by_key.get(STORE_KEY)
-    name_item = by_key.get(NAME_KEY)
-    list_section = _list_section(version.id)
-    owner_id = _owner_id(user_id)
+    name_items = [by_key[NAME_KEYS[slot]] for slot in ACTIVATION_SLOTS if NAME_KEYS[slot] in by_key]
     nfi_ids = _nfi_lookup_ids(items)
 
     reports = _y1q1_reports(version.template_id, [project.id for project in projects])
     if not reports:
         raise DemoSeedError("No Y1Q1 reports found. Import the logframe so each country has cycles.")
 
-    _clear_reports([row.id for row in reports], list_section.id if list_section is not None else None)
+    _clear_reports([row.id for row in reports])
 
     filled = 0
     activations = 0
@@ -190,7 +185,7 @@ def seed_test_data(*, user_id: Optional[int] = None) -> dict:
         iso3 = ((project.country.iso3 if project.country is not None else "") or "").upper()
         partial = status == AssignmentEntityStatusValue.in_progress
         pillar3 = (index % 2) == 0
-        with_activations = (index % 3) == 0 and gate is not None and store_item is not None
+        with_activations = (index % 3) == 0 and gate is not None and len(name_items) == len(ACTIVATION_SLOTS)
         names = _activation_names(index) if with_activations else []
         _fill_report(
             aes,
@@ -201,10 +196,8 @@ def seed_test_data(*, user_id: Optional[int] = None) -> dict:
             pillar3=pillar3,
             activations=names,
             gate=gate,
-            store_item=store_item,
-            name_item=name_item,
-            list_section=list_section,
-            owner_id=owner_id,
+            by_key=by_key,
+            name_items=name_items,
             nfi_ids=nfi_ids,
         )
         filled += 1
@@ -269,17 +262,9 @@ def _in_scope(item: FormItem, iso3: str) -> bool:
 def _is_pillar3_followup(item: FormItem) -> bool:
     key = _marc_key(item)
     code = str(_marc(item).get("code") or "")
-    if key in {PILLAR3_GATE_KEY, GATE_KEY, STORE_KEY, NAME_KEY}:
+    if key in {PILLAR3_GATE_KEY, GATE_KEY, *NAME_KEYS.values()}:
         return False
     return key == PILLAR3_NAME_KEY or code.startswith("O3") or code.startswith("P3-")
-
-
-def _list_section(version_id: int) -> Optional[FormSection]:
-    for section in FormSection.query.filter_by(version_id=version_id, archived=False).all():
-        marc = (section.config or {}).get("marc") if isinstance(section.config, dict) else None
-        if isinstance(marc, dict) and marc.get("key") == LIST_SECTION_KEY:
-            return section
-    return None
 
 
 def _y1q1_reports(template_id: int, project_ids: Sequence[int]) -> List[AssignmentEntityStatus]:
@@ -302,23 +287,10 @@ def _y1q1_reports(template_id: int, project_ids: Sequence[int]) -> List[Assignme
     ]
 
 
-def _clear_reports(aes_ids: Sequence[int], list_section_id: Optional[int]) -> None:
+def _clear_reports(aes_ids: Sequence[int]) -> None:
     if not aes_ids:
         return
     FormData.query.filter(FormData.assignment_entity_status_id.in_(list(aes_ids))).delete(synchronize_session=False)
-    instances = RepeatGroupInstance.query.filter(
-        RepeatGroupInstance.assignment_entity_status_id.in_(list(aes_ids))
-    )
-    if list_section_id is not None:
-        instances = instances.filter(RepeatGroupInstance.section_id == list_section_id)
-    instance_ids = [row.id for row in instances.all()]
-    if instance_ids:
-        RepeatGroupData.query.filter(RepeatGroupData.repeat_instance_id.in_(instance_ids)).delete(
-            synchronize_session=False
-        )
-        RepeatGroupInstance.query.filter(RepeatGroupInstance.id.in_(instance_ids)).delete(
-            synchronize_session=False
-        )
     db.session.flush()
 
 
@@ -342,16 +314,14 @@ def _fill_report(
     pillar3: bool,
     activations: Sequence[str],
     gate: Optional[FormItem],
-    store_item: Optional[FormItem],
-    name_item: Optional[FormItem],
-    list_section: Optional[FormSection],
-    owner_id: int,
+    by_key: Dict[str, FormItem],
+    name_items: Sequence[FormItem],
     nfi_ids: Dict[str, str],
 ) -> None:
     answered = []
     for item in items:
         key = _marc_key(item)
-        if key in {STORE_KEY, NAME_KEY}:
+        if key in NAME_KEYS.values() or is_split_key(key):
             continue
         if not _in_scope(item, iso3):
             continue
@@ -371,7 +341,6 @@ def _fill_report(
             payloads[item.id] = payload
     _cohere_payloads(answered, payloads)
 
-    store_fields: Dict[str, dict] = {}
     for item in answered:
         key = _marc_key(item)
         if key == GATE_KEY:
@@ -392,35 +361,26 @@ def _fill_report(
             _put_simple(aes.id, item.id, payload["value"])
         check = _marc(item).get("activation_check")
         if activations and check in ("sum", "repeat"):
-            store_fields[str(item.id)] = _split_payload(payload, activations, check)
+            split = _split_payload(payload, activations, check)
+            tables = [(f"{key}{NON_ACTIVATION_SUFFIX}", split.get("non_activation"))]
+            tables.extend(
+                (slot_key(key, slot), (split.get("activations") or {}).get(str(slot)))
+                for slot in ACTIVATION_SLOTS[: len(activations)]
+            )
+            for table_key, table_value in tables:
+                table = by_key.get(table_key)
+                if table is None or not isinstance(table_value, dict):
+                    continue
+                if payload["kind"] == "matrix":
+                    _put_matrix(aes.id, table.id, table_value)
+                else:
+                    _put_simple(aes.id, table.id, table_value.get("value"))
 
-    if activations and gate is not None and store_item is not None:
+    if activations and gate is not None:
         if not any(_marc_key(item) == GATE_KEY for item in answered):
             _put_simple(aes.id, gate.id, "yes")
-        _put_simple(
-            aes.id,
-            store_item.id,
-            json.dumps({"names": [{"id": str(i + 1), "name": name} for i, name in enumerate(activations)], "fields": store_fields}),
-        )
-        if list_section is not None and name_item is not None:
-            for offset, name in enumerate(activations, start=1):
-                instance = RepeatGroupInstance(
-                    assignment_entity_status_id=aes.id,
-                    section_id=list_section.id,
-                    instance_number=offset,
-                    instance_label=name,
-                    created_by_user_id=owner_id,
-                    is_hidden=False,
-                )
-                db.session.add(instance)
-                db.session.flush()
-                db.session.add(
-                    RepeatGroupData(
-                        repeat_instance_id=instance.id,
-                        form_item_id=name_item.id,
-                        value=name,
-                    )
-                )
+        for name_item, name in zip(name_items, activations):
+            _put_simple(aes.id, name_item.id, name)
 
 
 def _answer_for(item: FormItem, *, iso3: str, index: int, nfi_ids: Optional[Dict[str, str]] = None) -> Optional[dict]:
@@ -658,22 +618,6 @@ def _put_matrix(aes_id: int, item_id: int, cells: dict) -> None:
     row.data_not_available = False
     row.not_applicable = False
     db.session.add(row)
-
-
-def _owner_id(user_id: Optional[int]) -> int:
-    if user_id:
-        return int(user_id)
-    try:
-        from flask_login import current_user
-
-        if getattr(current_user, "is_authenticated", False):
-            return int(current_user.id)
-    except Exception:  # noqa: BLE001 - CLI has no login
-        pass
-    row = User.query.order_by(User.id.asc()).first()
-    if row is None:
-        raise DemoSeedError("No user exists to own the seeded activation names.")
-    return int(row.id)
 
 
 def _read_marker() -> dict:

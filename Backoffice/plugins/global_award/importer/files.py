@@ -72,6 +72,26 @@ def _slot_of(meta: Dict[str, Any]) -> str:
     return slot if slot in SLOTS else SLOT_LOGFRAME
 
 
+def delete_stored(file_id: str, slot: str = SLOT_LOGFRAME) -> bool:
+    """Remove an uploaded workbook of ``slot`` from storage and the index.
+
+    Repository workbooks are not stored here and cannot be deleted this way.
+    Returns ``True`` when the upload was listed for that slot.
+    """
+    meta = _stored_meta(file_id)
+    if meta is None or _slot_of(meta) != slot:
+        return False
+    try:
+        _store().delete(_file_rel(file_id))
+    except Exception:  # storage may be Azure Blob, which raises its own error types
+        log.exception("Global Award upload %s could not be deleted from storage", file_id)
+        return False
+    index = _read_index()
+    index.pop(file_id, None)
+    _write_index(index)
+    return True
+
+
 def store_upload(data: bytes, filename: str, slot: str = SLOT_LOGFRAME) -> str:
     """Keep an uploaded workbook and return its file id.
 

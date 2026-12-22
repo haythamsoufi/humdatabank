@@ -8,6 +8,8 @@ from app.models.enums import EntityType
 
 PLUGIN_ID = "global_award"
 TEMPLATE_NAME = "Global Award"
+# Second form built by the same import, using the earlier two activation slots.
+TEMPLATE_NAME_SLOTS = "Global Award — activation slots"
 PORTFOLIO = "Global Award"
 FUND = "MARC"
 ENTITY_TYPE = EntityType.project.value
@@ -31,11 +33,20 @@ SHEET_NAME = "Logframe_Mastersheet"
 # Portfolio counts. Data Explorer derives these; they are not questions on the
 # country entry form. G-02 counts countries with an award-funded intervention.
 ANALYSIS_LEVEL_CODES = frozenset({"G-02"})
+# Indicators the 22 Dec annex calculates from activation blocks. They stay on the
+# logframe and in Data Explorer, and they are not asked on the country form.
+CALCULATED_CODES = frozenset({"O1-OC1.2-01", "O3-OC3.1-01"})
 
 
 def is_analysis_level(code: str) -> bool:
     """True when this logframe line is calculated for the award, not reported by a country."""
     return (code or "").strip().upper() in ANALYSIS_LEVEL_CODES
+
+
+def is_form_hidden(code: str) -> bool:
+    """True when a country does not enter this logframe line."""
+    token = (code or "").strip().upper()
+    return token in ANALYSIS_LEVEL_CODES or token in CALCULATED_CODES
 
 # Household-survey lines reported as one percentage per answer option, adding up to 100.
 # Basic needs includes "Do not wish to respond"; satisfaction also includes "Do not know".

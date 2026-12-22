@@ -8,6 +8,7 @@ import pytest
 import datetime as dt
 import json
 
+from plugins.global_award.importer.apply import form_section_key
 from plugins.global_award.importer.countries import CountryIndex, CountryRef
 from plugins.global_award.importer.files import repo_workbooks
 from plugins.global_award.importer.match import BankIndex, BankRow, question_type_for
@@ -183,6 +184,11 @@ def test_annex_logframe_keeps_bank_ids_and_country_targets():
     assert by_code["O2-01"].section_key == "objective-2"
     assert by_code["O1-OC1.1-01"].section_key == "outcome-1-1"
     assert by_code["O3-OC3.2-01"].section_key == "outcome-3-2"
+    # Those outcome questions are asked in each Pillar 3 activation block.
+    assert form_section_key(by_code["O3-OC3.1-02"], parsed) == ""
+    assert form_section_key(by_code["O3-OC3.2-01"], parsed) == ""
+    assert form_section_key(by_code["O3-01"], parsed) == "objective-3"
+    assert form_section_key(by_code["O1-OC1.1-01"], parsed) == "outcome-1-1"
     assert by_code["CC-HLT-01"].section_key == "cross-cutting-health-and-mhpss"
     assert by_code["CC-WASH-01"].section_key == "cross-cutting-wash"
     assert by_code["CC-FOOD-03"].section_key == "cross-cutting-food-assistance"
@@ -294,6 +300,33 @@ def test_official_reporting_calendar():
     assert final.end == AWARD_END == dt.date(2027, 9, 16)
     assert final.country_due == dt.date(2027, 10, 15)
     assert final.dhr_due == dt.date(2028, 1, 14)
+
+
+def test_pillar3_outcome_questions_are_not_placed_in_the_empty_subsections():
+    class _Gate:
+        def __init__(self, count):
+            self.questions = [object()] * count
+
+    class _Parsed:
+        def __init__(self, gates):
+            self.gates = gates
+
+    class _Indicator:
+        def __init__(self, section_key):
+            self.section_key = section_key
+
+    parsed = _Parsed([_Gate(3)])
+    assert form_section_key(_Indicator("outcome-3-1"), parsed) == ""
+    assert form_section_key(_Indicator("outcome-3-2"), parsed) == ""
+    assert form_section_key(_Indicator("objective-3"), parsed) == "objective-3"
+    assert form_section_key(_Indicator("outcome-1-1"), parsed) == "outcome-1-1"
+    older = _Parsed([_Gate(2)])
+    assert form_section_key(_Indicator("outcome-3-2"), older) == "outcome-3-2"
+    from plugins.global_award.importer.apply import activation_layout
+
+    with activation_layout("slots"):
+        assert form_section_key(_Indicator("outcome-3-1"), parsed) == "outcome-3-1"
+        assert form_section_key(_Indicator("outcome-3-2"), parsed) == "outcome-3-2"
 
 
 def test_relevance_lists_only_the_countries_with_a_target():

@@ -6,7 +6,14 @@ import datetime as dt
 
 import pytest
 
-from plugins.global_award.analysis.data import cycle_sort_key, marc_block, parse_number, status_bucket
+from plugins.global_award.analysis.data import (
+    _merge_repeat_answers,
+    _remap_clone_repeat_rows,
+    cycle_sort_key,
+    marc_block,
+    parse_number,
+    status_bucket,
+)
 from plugins.global_award.constants import EXPLORE_PERMISSION, EXPLORE_ROLE, EXPLORE_TAB_ID
 from plugins.global_award.plugin import GlobalAwardPlugin
 
@@ -297,3 +304,28 @@ def test_progress_chart_uses_percent_of_target_and_short_labels():
     assert coverage[0]["categories"] == ["WASH"]
     assert coverage[0]["series"][0]["data"] == [1]
     assert coverage[0]["series"][1]["data"] == [0]
+
+
+def test_activation_clone_answers_are_read_onto_the_country_question():
+    remapped = _remap_clone_repeat_rows(
+        {
+            (7, 10): [{"numeric": 4, "value": "4", "cells": None, "dna": False, "na": False}],
+            (7, 40): [{"numeric": 6, "value": "6", "cells": None, "dna": False, "na": False}],
+        },
+        {40: 10},
+    )
+    assert remapped[(7, 10)] == [
+        {"numeric": 4, "value": "4", "cells": None, "dna": False, "na": False},
+        {"numeric": 6, "value": "6", "cells": None, "dna": False, "na": False},
+    ]
+
+
+def test_activation_counts_add_to_a_country_level_answer():
+    answers = {(7, 10): {"numeric": 5.0, "value": "5", "cells": None, "reported": True, "dna": False, "na": False}}
+    _merge_repeat_answers(
+        answers,
+        {(7, 10): [{"numeric": 3, "value": "3", "cells": None, "dna": False, "na": False}]},
+        matrix_entries={},
+        yesno_ids=set(),
+    )
+    assert answers[(7, 10)]["numeric"] == 8.0

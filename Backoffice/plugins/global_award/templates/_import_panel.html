@@ -10,6 +10,25 @@
 {% if report %}{% set import_subtab = 'logframe' %}{% endif %}
 {% if import_subtab not in ('logframe', 'sectoral') %}{% set import_subtab = 'logframe' %}{% endif %}
 
+{# Delete an uploaded workbook. Repository files have no delete control. #}
+{% macro delete_stored_form(slot, file) %}
+  {% if file.kind == 'stored' and file.ref %}
+  <form method="post"
+        action="{{ url_for('global_award.settings_page', tab='import', subtab=slot) }}"
+        class="inline"
+        data-confirm="Delete {{ file.name }} from Files on disk? You can upload it again later."
+        data-confirm-danger="true"
+        data-confirm-title="Delete file?"
+        data-confirm-label="Delete">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="delete_file">
+    <input type="hidden" name="slot" value="{{ slot }}">
+    <input type="hidden" name="file_ref" value="{{ file.ref }}">
+    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+  </form>
+  {% endif %}
+{% endmacro %}
+
 {# Upload form of one slot. Each slot posts its own `slot` value, so the server runs the matching importer. #}
 {% macro upload_form(slot, heading, intro, dry_run_checked) %}
   <form id="ga-{{ slot }}-form" method="post" enctype="multipart/form-data"
@@ -34,7 +53,7 @@
     ) %}{% endcall %}
     <div class="flex flex-wrap gap-3">
       <button type="submit" id="ga-{{ slot }}-upload"
-              class="bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-4 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed">
+              class="btn btn-success disabled:opacity-50 disabled:cursor-not-allowed">
         Upload and import
       </button>
     </div>
@@ -72,12 +91,15 @@
     </div>
 
     {% call(file) disk_file_table(disk_files, empty_message='No logframe workbook is on disk yet. Upload one below.', id_prefix='ga-logframe') %}
-      {% if file.found and file.ref %}
-      <button type="submit" form="ga-logframe-form" name="file_ref" value="{{ file.ref }}"
-              class="no-submit-guard bg-red-600 hover:bg-red-700 text-white font-medium py-1.5 px-3 rounded-lg text-sm">
-        Import this file
-      </button>
-      {% endif %}
+      <div class="inline-flex items-center justify-end gap-2">
+        {% if file.found and file.ref %}
+        <button type="submit" form="ga-logframe-form" name="file_ref" value="{{ file.ref }}"
+                class="no-submit-guard btn btn-success btn-sm">
+          Import this file
+        </button>
+        {% endif %}
+        {{ delete_stored_form('logframe', file) }}
+      </div>
     {% endcall %}
 
     {{ upload_form(
@@ -175,12 +197,15 @@
     </div>
 
     {% call(file) disk_file_table(sectoral_files, empty_message='No sectoral interventions workbook is on disk yet. Upload one below.', id_prefix='ga-sectoral') %}
-      {% if file.found and file.ref %}
-      <button type="submit" form="ga-sectoral-form" name="file_ref" value="{{ file.ref }}"
-              class="no-submit-guard bg-red-600 hover:bg-red-700 text-white font-medium py-1.5 px-3 rounded-lg text-sm">
-        Import this file
-      </button>
-      {% endif %}
+      <div class="inline-flex items-center justify-end gap-2">
+        {% if file.found and file.ref %}
+        <button type="submit" form="ga-sectoral-form" name="file_ref" value="{{ file.ref }}"
+                class="no-submit-guard btn btn-success btn-sm">
+          Import this file
+        </button>
+        {% endif %}
+        {{ delete_stored_form('sectoral', file) }}
+      </div>
     {% endcall %}
 
     {{ upload_form(

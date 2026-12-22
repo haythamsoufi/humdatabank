@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from flask import Flask
 
 from plugins.global_award.importer import files
-from plugins.global_award.importer.apply import _Changes, _shown_change
+from plugins.global_award.importer.apply import _Changes, _shown_change, clone_relevance_for_activation
 
 pytestmark = pytest.mark.unit
 
@@ -50,6 +52,31 @@ def test_the_same_upload_is_kept_once(folders):
     assert first == again
     assert len([key for key in storage.blobs if key[1].endswith(".xlsx")]) == 1
     assert files.stored_name(first) == "Framework v2.xlsx"
+
+
+def test_delete_stored_removes_the_upload_and_leaves_repository_files(folders):
+    _storage, repo = folders
+    (repo / "Global Award annex.xlsx").write_bytes(b"PK")
+    file_id = files.store_upload(b"PK-upload", "Mine.xlsx")
+
+    assert files.delete_stored(file_id) is True
+    assert files.read_ref(f"stored:{file_id}") is None
+    names = [row["name"] for row in files.list_disk_files()]
+    assert "Mine.xlsx" not in names
+    assert "Global Award annex.xlsx" in names
+    assert files.delete_stored(file_id) is False
+    assert files.delete_stored("0" * 32) is False
+
+
+def test_delete_stored_does_not_remove_the_other_slot(folders):
+    logframe_id = files.store_upload(b"PK-log", "Log.xlsx", files.SLOT_LOGFRAME)
+    sectoral_id = files.store_upload(b"PK-sec", "Sectoral.xlsx", files.SLOT_SECTORAL)
+
+    assert files.delete_stored(logframe_id, files.SLOT_SECTORAL) is False
+    assert files.read_ref(f"stored:{logframe_id}", files.SLOT_LOGFRAME) == (b"PK-log", "Log.xlsx")
+    assert files.delete_stored(sectoral_id, files.SLOT_SECTORAL) is True
+    assert files.read_ref(f"stored:{sectoral_id}", files.SLOT_SECTORAL) is None
+    assert files.read_ref(f"stored:{logframe_id}", files.SLOT_LOGFRAME) == (b"PK-log", "Log.xlsx")
 
 
 def test_read_ref_only_returns_listed_files(folders):
@@ -128,3 +155,41 @@ def test_long_text_is_cut_around_the_first_difference():
     assert old != new
     assert "old" in old and "new" in new
     assert len(old) < 200 and len(new) < 200
+
+
+def test_activation_clone_keeps_the_source_skip_on_the_cloned_question():
+    class Item:
+        def __init__(self, item_id, key):
+            self.id = item_id
+            self.config = {"marc": {"key": key}}
+
+    survey = Item(10, "id:cc-shl-01:q1")
+    survey_clone = Item(40, "id:cc-shl-01:q1:p1a")
+    pillar2 = Item(11, "id:o2-oc2-1-01:q1")
+    source = json.dumps(
+        {
+            "logic": "AND",
+            "conditions": [
+                {"item_id": "country_iso", "condition_type": "in", "value": ["SYR"]},
+                {"item_id": "10", "condition_type": "is_yes", "value": ""},
+                {"item_id": "11", "condition_type": "is_yes", "value": ""},
+            ],
+        }
+    )
+    rule = json.loads(
+        clone_relevance_for_activation(
+            source,
+            "p1a",
+            {10: survey, 11: pillar2},
+            {"id:cc-shl-01:q1:p1a": survey_clone},
+            99,
+            "Shelter and settlements",
+        )
+    )
+    assert rule["logic"] == "AND"
+    assert rule["conditions"] == [
+        {"item_id": "country_iso", "condition_type": "in", "value": ["SYR"]},
+        {"item_id": "40", "condition_type": "is_yes", "value": ""},
+        {"item_id": "11", "condition_type": "is_yes", "value": ""},
+        {"item_id": "99", "condition_type": "contains", "value": "Shelter and settlements"},
+    ]

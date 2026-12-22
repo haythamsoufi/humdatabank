@@ -72,14 +72,14 @@
                         <div class="mt-4 space-y-3">
                             {% if template_url %}
                             <a href="{{ template_url }}"
-                               class="flex items-center w-full bg-white hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 rounded-lg border border-gray-300">
+                               class="btn btn-secondary w-full justify-start">
                                 <i class="fas fa-edit mr-2"></i>
                                 Open the form template
                             </a>
                             {% endif %}
                             {% if explore_url %}
                             <a href="{{ explore_url }}"
-                               class="flex items-center w-full bg-white hover:bg-gray-50 text-gray-700 font-medium py-2 px-4 rounded-lg border border-gray-300">
+                               class="btn btn-secondary w-full justify-start">
                                 <i class="fas fa-chart-pie mr-2"></i>
                                 Explore Data — visuals and reports
                             </a>
@@ -111,7 +111,7 @@
                     <form method="post">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="action" value="seed_test_data">
-                        <button type="submit" class="bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-lg px-4 py-2 text-sm">
+                        <button type="submit" class="btn btn-warning">
                             <i class="fas fa-seedling mr-2"></i>
                             {% if seed.seeded %}Seed test data again{% else %}Seed test data{% endif %}
                         </button>

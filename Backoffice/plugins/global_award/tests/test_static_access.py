@@ -1,4 +1,4 @@
-"""Entry-form scripts must load for every signed-in user, not only Data Explorer users."""
+"""Plugin static files stay login-only; reporting guidance is a core documentation page."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from plugins.global_award.routes import bp
 
 pytestmark = [pytest.mark.unit]
 
-ASSETS = ("js/activations.js", "js/guidance.js", "css/activations.css")
+ASSETS = ("css/ga-analysis.css",)
 
 
 class _PlainUser(UserMixin):
@@ -36,7 +36,7 @@ def _sign_in(client):
 
 
 @pytest.mark.parametrize("filename", ASSETS)
-def test_a_user_without_explorer_access_can_load_entry_form_assets(client, filename):
+def test_a_signed_in_user_can_load_plugin_static_files(client, filename):
     _sign_in(client)
 
     response = client.get(f"/global-award/static/{filename}")
@@ -52,21 +52,6 @@ def test_an_anonymous_visitor_cannot_load_the_assets(client, filename):
     assert response.status_code in (302, 401)
 
 
-def test_the_entry_form_header_keeps_the_guidance_url_without_a_button(app, monkeypatch):
-    from types import SimpleNamespace
-
-    from plugins.global_award.plugin import GlobalAwardPlugin
-
-    monkeypatch.setattr("plugins.global_award.plugin._owns_template", lambda template_id: True)
-    aes = SimpleNamespace(assigned_form=SimpleNamespace(template_id=1))
-    with app.test_request_context("/"):
-        html = GlobalAwardPlugin().get_entry_form_header_html(aes)
-    assert 'id="ga-guidance-url"' in html
-    assert "data-guidance-global-award" in html
-    assert "<a " not in html
-    assert "Open data guidance" not in html
-
-
 def test_the_reporting_guidance_is_a_core_documentation_page():
     from pathlib import Path
 
@@ -77,4 +62,33 @@ def test_the_reporting_guidance_is_a_core_documentation_page():
     assert docs.is_file()
     assert text.startswith("# Data Guidance, Global Award")
     assert "CC-SHL-01" in text
-    assert "Do not wish to respond" in text
+    assert "Q4: 21 Jun to 16 Sep 2027" in text
+    assert "O1-OC1.2-01" in text
+    assert "Survey percentages add up to 100%" in text
+    assert "[nana.gamkrelidze@ifrc.org](mailto:nana.gamkrelidze@ifrc.org)" in text
+    assert (
+        "[Counting People Reached: Technical Note]"
+        "(https://ifrc.org/sites/default/files/2024-06/Counting%20People%20Reached.pdf)"
+    ) in text
+    assert (
+        "[Measuring and aggregating population figures for planning and monitoring]"
+        "(https://imhandbook.cccmcluster.org/part2/files/OCHA%20Approaches%20to%20determining%20people%20reached%202022.pdf)"
+    ) in text
+    assert (
+        "[Humanitarian data models for deduplication in cash coordination: briefing note]"
+        "(https://interoperability.ifrc.org/wp-content/uploads/2024/10/Deduplication_briefing-note.pdf)"
+    ) in text
+    assert (
+        "[IFRC Data Playbook](https://preparecenter.org/wp-content/uploads/2022/11/DTPB_V1.pdf)"
+    ) in text
+    assert (
+        "[Emergency Toolkit 5.3.1: Reporting population data]"
+        "(https://www.careemergencytoolkit.org/meal/42-information-management/"
+        "5-internal-information-management-at-the-country-office-level/"
+        "5-3-data-and-information-collection-and-reporting/5-3-1-reporting-population-data/)"
+    ) in text
+    assert (
+        "[Afghanistan ODA Results 2024 to 2025: Methodology]"
+        "(https://assets.publishing.service.gov.uk/media/68937931303b0dad411d4ea5/"
+        "Afghanistan-ODA-Results-2024-2025--Methodology.pdf)"
+    ) in text

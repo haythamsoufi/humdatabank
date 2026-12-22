@@ -30,12 +30,15 @@ from plugins.global_award.constants import (
 )
 from plugins.global_award.importer.apply import import_logframe
 from plugins.global_award.importer.files import (
+    REF_STORED,
     SLOT_LOGFRAME,
     SLOT_SECTORAL,
     SLOTS,
+    delete_stored,
     list_disk_files,
     read_ref,
     store_upload,
+    stored_name,
 )
 from plugins.global_award.importer.sectoral_apply import import_sectoral
 
@@ -70,11 +73,10 @@ def ga_static_url(filename: str) -> str:
 @bp.route("/global-award/static/<path:filename>", methods=["GET"])
 @login_required
 def static_file(filename: str):
-    """Plugin JS/CSS for the entry form and the Data Explorer tab.
+    """Plugin JS/CSS for the Data Explorer tab.
 
-    Login only, never an explorer permission: ``get_entry_form_assets`` points focal
-    points here, and a 403 would drop the activation split from their form. The data
-    the explorer shows stays behind ``analysis_data``'s own permission.
+    Login only. The data the explorer shows stays behind ``analysis_data``'s
+    own permission.
     """
     return send_plugin_static(_STATIC_DIR, filename, private=True)
 
@@ -216,6 +218,8 @@ def settings_page():
         if slot not in SLOTS:
             flash("Unknown import.", "danger")
             return redirect(url_for(f"{PLUGIN_ID}.settings_page", tab="import"))
+        if (request.form.get("action") or "").strip() == "delete_file":
+            return _delete_disk_file(slot)
         result = _run_import(slot)
         if slot == SLOT_SECTORAL:
             sectoral_report = result
@@ -289,6 +293,22 @@ def _display_filename(raw: str) -> str:
     """The uploaded file's own name (no folders), kept readable rather than slugged."""
     name = (raw or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
     return name[:180] or "workbook.xlsx"
+
+
+def _delete_disk_file(slot: str):
+    """Drop an uploaded workbook from Files on disk. Repository files stay."""
+    file_ref = (request.form.get("file_ref") or "").strip()
+    kind, _sep, file_id = file_ref.partition(":")
+    redirect_to = url_for(f"{PLUGIN_ID}.settings_page", tab="import", subtab=slot)
+    if kind != REF_STORED or not file_id:
+        flash("Only uploaded workbooks can be deleted. Files stored with the repository stay.", "warning")
+        return redirect(redirect_to)
+    name = stored_name(file_id)
+    if not delete_stored(file_id, slot):
+        flash("That workbook is no longer on disk.", "warning")
+        return redirect(redirect_to)
+    flash(f'Deleted "{name}" from Files on disk.', "success")
+    return redirect(redirect_to)
 
 
 def _run_import(slot: str = SLOT_LOGFRAME):
@@ -400,8 +420,13 @@ def _summary(report: dict) -> str:
         f"{report['projects_upserted']} country projects"
         + (
             f", {report['cycles_per_project']} quarterly cycles "
-            f"({report.get('award_start')} to {report.get('award_end')})."
+            f"({report.get('award_start')} to {report.get('award_end')})"
             if report.get("cycles_per_project")
+            else ""
+        )
+        + (
+            f". Also built {report['slots_template_name']}."
+            if report.get("slots_template_name")
             else "."
         )
     )

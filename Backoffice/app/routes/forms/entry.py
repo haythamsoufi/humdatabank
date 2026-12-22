@@ -222,6 +222,11 @@ def handle_assignment_form(aes_id):
                                 if t and '[' in t:
                                     names.update(placeholder_pattern.findall(t))
 
+                            cfg = getattr(field, 'config', None)
+                            short = cfg.get('entry_display_label') if isinstance(cfg, dict) else None
+                            if short and '[' in str(short):
+                                names.update(placeholder_pattern.findall(str(short)))
+
                             for attr in ('label_translations', 'definition_translations', 'description_translations'):
                                 d = getattr(field, attr, None)
                                 if isinstance(d, dict) and d:
@@ -374,6 +379,22 @@ def handle_assignment_form(aes_id):
                         )
                         field._display_label_resolved = resolved_display_label
 
+                    short_label = None
+                    if isinstance(getattr(field, 'config', None), dict):
+                        short_label = field.config.get('entry_display_label')
+                    if short_label and resolved_variables and '[' in str(short_label):
+                        try:
+                            field._entry_display_label_resolved = VariableResolutionService.replace_variables_in_text(
+                                str(short_label).strip(),
+                                _resolved_vars_for_field(field, str(short_label)),
+                                variable_configs
+                            )
+                        except Exception as e:
+                            current_app.logger.warning(
+                                f"Error resolving variables in entry_display_label for field {getattr(field, 'id', 'unknown')}: {e}",
+                                exc_info=True
+                            )
+
                     if hasattr(field, 'label_translations') and field.label_translations and resolved_variables:
                         resolved_label_translations = {}
                         for lang_code, translated_label in field.label_translations.items():
@@ -472,6 +493,20 @@ def handle_assignment_form(aes_id):
                                     field._display_matrix_column_groups = resolved_groups
                         except Exception as e:
                             current_app.logger.warning(f"Error resolving variables in matrix labels for field {field.id}: {e}", exc_info=True)
+
+    live_label_bindings = {}
+    try:
+        from app.utils.forms.live_label_variables import build_live_label_bindings
+        live_label_bindings = build_live_label_bindings(
+            sections=all_sections,
+            variable_configs=variable_configs,
+            resolved_variables=resolved_variables,
+            template_id=form_template.id,
+            assignment_entity_status=assignment_entity_status,
+        )
+    except Exception as e:
+        current_app.logger.warning(f"Live label variable binding failed: {e}", exc_info=True)
+        live_label_bindings = {}
 
     _entry_lap("variable_resolution")
 
@@ -1367,6 +1402,7 @@ def handle_assignment_form(aes_id):
         form_version_id=form_template.published_version_id,
         assignment_entity_status_id=assignment_entity_status.id,
         template_variables=variable_configs if 'variable_configs' in locals() else {},
+        live_label_bindings=live_label_bindings if 'live_label_bindings' in locals() else {},
         form_features=form_features,
         discussion_comments=discussion_comments,
         assignment_data_history=assignment_data_history,
@@ -1716,6 +1752,19 @@ def _preview_template_impl(template_id):
                         except Exception as e:
                             current_app.logger.debug("field display_label replace failed: %s", e)
 
+                    short_label = None
+                    if isinstance(getattr(field, 'config', None), dict):
+                        short_label = field.config.get('entry_display_label')
+                    if short_label and resolved_variables and '[' in str(short_label):
+                        try:
+                            field._entry_display_label_resolved = VariableResolutionService.replace_variables_in_text(
+                                str(short_label).strip(),
+                                resolved_variables,
+                                variable_configs
+                            )
+                        except Exception as e:
+                            current_app.logger.debug("field entry_display_label replace failed: %s", e)
+
                     if hasattr(field, 'definition') and field.definition and resolved_variables:
                         try:
                             field._display_definition = VariableResolutionService.replace_variables_in_text(
@@ -1775,6 +1824,20 @@ def _preview_template_impl(template_id):
         current_app.logger.debug("Preview variable resolution failed: %s", e)
         variable_configs = {}
 
+    live_label_bindings = {}
+    try:
+        from app.utils.forms.live_label_variables import build_live_label_bindings
+        live_label_bindings = build_live_label_bindings(
+            sections=all_sections,
+            variable_configs=variable_configs,
+            resolved_variables=resolved_variables if 'resolved_variables' in locals() else {},
+            template_id=template.id,
+            assignment_entity_status=mock_acs,
+        )
+    except Exception as e:
+        current_app.logger.debug("Preview live label variable binding failed: %s", e)
+        live_label_bindings = {}
+
     section_statuses = {section.name: 'Not Started' for section in all_sections}
 
     from app.services.forms.variable_resolution_service import VariableResolutionService
@@ -1819,6 +1882,7 @@ def _preview_template_impl(template_id):
                          is_preview_mode=True,
                          template_id=template.id,
                          template_variables=variable_configs,
+                         live_label_bindings=live_label_bindings,
                          preview_version_id=selected_version_id,
                          preview_selected_view_as=(f"{selected_entity_type}:{selected_entity_id}" if selected_entity_type and selected_entity_id else ""),
                          preview_selected_period_name=selected_period_name,

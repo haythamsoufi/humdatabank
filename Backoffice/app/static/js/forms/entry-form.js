@@ -59,6 +59,14 @@ if (document.readyState === 'loading') {
   initPluginLabelVariableReplacement();
 }
 
+// Same-form template variables in entry-form labels follow the current answer.
+import { initLiveLabelVariables } from './modules/live-label-variables.js';
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initLiveLabelVariables);
+} else {
+  initLiveLabelVariables();
+}
+
 // After imports resolve and the module evaluates, we can report what was fetched.
 if (DEBUG_MODULES) {
   // eslint-disable-next-line no-console

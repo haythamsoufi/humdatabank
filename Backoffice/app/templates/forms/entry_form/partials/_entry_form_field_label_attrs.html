@@ -40,3 +40,20 @@
 {%- endif -%}
 {%- if binding == 'for' -%}for="field-{{ field.id }}"{%- elif binding == 'id' -%}id="field-{{ field.id }}"{%- endif -%}
 {%- endmacro %}
+
+{# Visible entry-form title. A short slice label can replace the full question. #}
+{% macro entry_form_visible_label(field) -%}
+{%- set short = field.config.get('entry_display_label') if field.config is mapping else none -%}
+{%- if short and short|trim -%}
+  {%- set text = field._entry_display_label_resolved if field._entry_display_label_resolved is defined and field._entry_display_label_resolved else short|trim -%}
+{%- elif field._display_label_resolved is defined and field._display_label_resolved -%}
+  {%- set text = field._display_label_resolved -%}
+{%- else -%}
+  {%- set text = field.display_label -%}
+{%- endif -%}
+{%- if field._live_label_template is defined and field._live_label_template -%}
+<span class="js-live-entry-label" data-live-label-template="{{ field._live_label_template }}">{{ text }}</span>
+{%- else -%}
+{{- text -}}
+{%- endif -%}
+{%- endmacro %}

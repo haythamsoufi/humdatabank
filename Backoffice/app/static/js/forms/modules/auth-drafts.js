@@ -505,26 +505,36 @@ function showCustomConfirm(message) {
 
 function waitForFormInitialized(maxMs = 90000) {
   return new Promise((resolve) => {
-    const done = () => resolve();
-    try {
-      if (document.body && document.body.dataset && document.body.dataset.formInitialized === 'true') {
-        done();
-        return;
+    let settled = false;
+    let observer = null;
+    let pollTimer = null;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      try { observer?.disconnect(); } catch (_) { /* no-op */ }
+      if (pollTimer) clearInterval(pollTimer);
+      resolve();
+    };
+    const isReady = () => {
+      try {
+        return !!(document.body && document.body.dataset && document.body.dataset.formInitialized === 'true');
+      } catch (_) {
+        return false;
       }
+    };
+    if (isReady()) {
+      done();
+      return;
+    }
+    try {
+      observer = new MutationObserver(() => {
+        if (isReady()) done();
+      });
+      observer.observe(document.body, { attributes: true, attributeFilter: ['data-form-initialized'] });
     } catch (_) { /* no-op */ }
     const start = Date.now();
-    const t = setInterval(() => {
-      try {
-        if (document.body && document.body.dataset && document.body.dataset.formInitialized === 'true') {
-          clearInterval(t);
-          done();
-          return;
-        }
-      } catch (_) { /* no-op */ }
-      if (Date.now() - start > maxMs) {
-        clearInterval(t);
-        done();
-      }
+    pollTimer = setInterval(() => {
+      if (isReady() || Date.now() - start > maxMs) done();
     }, 50);
   });
 }
@@ -626,25 +636,6 @@ function needsPaginationPageChange(pageNumber) {
   if (!Number.isFinite(target)) return false;
   const current = pag.getCurrentPageNumber();
   return current != null && current !== target;
-}
-
-/** Wait for pagination / scroll-spy to highlight the stored section before the restore dialog. */
-async function waitForInitialSectionScroll(expectedSectionId, maxMs = 4500) {
-  if (!expectedSectionId) return { matched: false, reason: 'no_expected_section' };
-  const start = Date.now();
-  while (Date.now() - start < maxMs) {
-    const activeLink = document.querySelector('a.section-link.is-active');
-    const activeId = activeLink?.dataset?.sectionId
-      || (activeLink?.getAttribute('href') || '').replace(/^#/, '');
-    const el = document.getElementById(expectedSectionId);
-    const rect = el ? el.getBoundingClientRect() : null;
-    const inView = rect && rect.top < window.innerHeight * 0.6 && rect.bottom > 80;
-    if (activeId === expectedSectionId || inView) {
-      return { matched: true, activeId, inView: !!inView, waitedMs: Date.now() - start };
-    }
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  return { matched: false, reason: 'timeout', waitedMs: Date.now() - start };
 }
 
 /** Return user to their section after draft restore (paginated forms + anchor nudge). */
@@ -937,8 +928,8 @@ export function initAuthDrafts() {
         authDraftLog('restore_skip', { ok: true, reason: 'nothing_to_restore' });
         return;
       }
-      const persistedContext = getPersistedSectionContext();
-      await waitForInitialSectionScroll(persistedContext?.sectionId);
+      // Prompt as soon as the form is ready. Waiting for section scroll first
+      // left the form greyed out with no Restore Draft dialog.
       const choice = isOffline ? 'restore' : await showCustomConfirm(_t('A local draft is available for this form. Restore it?'));
       if (choice === 'discard') {
         await deleteDraft(key);
@@ -950,7 +941,7 @@ export function initAuthDrafts() {
         authDraftLog('restore_skip', { ok: true, reason: 'user_declined' });
         return;
       }
-      const sectionContext = getActiveSectionContext();
+      const sectionContext = getPersistedSectionContext() || getActiveSectionContext();
       const viewportFallback = captureViewportAnchor();
       const draftData = restorableData;
       authDraftLog('restore_start', {

@@ -34,6 +34,12 @@ function initializeMultiSelectDropdowns() {
                 document.querySelectorAll('.multi-select-dropdown').forEach(d => {
                     d.classList.add('hidden');
                 });
+                document.querySelectorAll('.single-select-dropdown').forEach(d => {
+                    d.classList.add('hidden');
+                });
+                document.querySelectorAll('.single-select-btn').forEach(btn => {
+                    btn.setAttribute('aria-expanded', 'false');
+                });
 
                 if (isHidden) {
                     // Calculate position relative to the button

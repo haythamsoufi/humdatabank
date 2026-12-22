@@ -174,6 +174,7 @@ describe('initAuthDrafts restore flow', () => {
     delete window.matrixHandler;
     document.body.innerHTML = '';
     delete document.body.dataset.formInitialized;
+    sessionStorage.clear();
   });
 
   it('restores diff-based draft when user confirms', async () => {
@@ -263,6 +264,27 @@ describe('initAuthDrafts restore flow', () => {
       expect(form.classList.contains('auth-draft-restore-pending')).toBe(false);
       expect(input.disabled).toBe(false);
     });
+  });
+
+  it('shows the restore prompt without waiting for persisted section scroll', async () => {
+    const form = document.getElementById('focalDataEntryForm');
+    const storageKey = `form_page_${btoa(form.action).replace(/[^a-zA-Z0-9]/g, '')}`;
+    sessionStorage.setItem(`${storageKey}_section`, 'section-container-99');
+
+    let promptedAt = 0;
+    window.showConfirmation = () => {
+      promptedAt = Date.now();
+    };
+    const mod = await prepareAuthDraftsTestEnv();
+    const startedAt = Date.now();
+    await initAuthDraftsForTest(mod, {
+      preSaveDraft: { data: { indicator_1: 'draft-value' }, diffBased: true },
+    });
+    await vi.waitFor(() => {
+      expect(promptedAt).toBeGreaterThan(0);
+    });
+    expect(promptedAt - startedAt).toBeLessThan(1000);
+    expect(form.classList.contains('auth-draft-restore-pending')).toBe(true);
   });
 
   it('skips restore for NS focals when send-for-review workflow is enabled', async () => {

@@ -19,7 +19,7 @@
     {% endfor %}
     {% set _ns.q_single_is_other = not _ns2.found %}
 {% endif %}
-{% set select_classes = "mt-1 block w-full py-2 pl-3 pr-8 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm" %}
+{% set select_classes = "single-select-native mt-1 block w-full py-2 pl-3 pr-8 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm" %}
 {% if is_prefilled %}
     {% set select_classes = select_classes ~ " bg-yellow-100 border-yellow-300" %}
 {% elif is_imputed %}
@@ -27,28 +27,91 @@
 {% else %}
     {% set select_classes = select_classes ~ " bg-white" %}
 {% endif %}
-<select name="field_value[{{ field.id }}]" id="field-{{ field.id }}"
-       data-field-item-id="{{ field.id }}"
-       {% if _unique_opts %}data-unique-options-in-section="true"{% endif %}
-       {% if _limit_entries %}data-limit-entries-to-option-count="true"{% endif %}
-       {% if field.config and field.config.get('use_as_repeat_entry_title') %}data-use-as-repeat-entry-title="true"{% endif %}
-       {% if q_single_allow_other %}data-allow-other="true"{% endif %}
-       {% if q_single_allow_other and q_single_max_other > 0 %}data-max-other-entries="{{ q_single_max_other }}"{% endif %}
-       {% if field.lookup_list_id %}data-options-source="calculated" data-lookup-list-id="{{ field.lookup_list_id }}" data-display-column="{{ field.list_display_column }}" data-list-filters='{{ field.list_filters_json|tojson|e if field.list_filters_json else "[]" }}' data-plugin-config='{{ ((field.config or {}).get("question_plugin_config") | tojson | e) if field.config else "{}" }}'{% else %}data-options-source="manual"{% endif %}
-       class="{{ select_classes }}" {% if is_prefilled %}title="{{ _('This is a prefilled value')|forceescape }}"{% elif is_imputed %}title="{{ _('This is an imputed value')|forceescape }}"{% endif %} {% if not can_edit %}disabled{% endif %}>
-    <option value="">{{ _('Select...') }}</option>
-    {% if not field.lookup_list_id %}
-        {% for option in field.options %}
-            {% set opt_val = option.value if option is mapping else option %}
-            {% set opt_label = option.label if option is mapping else option %}
-            {% if field.display_options and field.display_options[loop.index0] is defined %}{% set display_label = field.display_options[loop.index0] %}{% else %}{% set display_label = opt_label %}{% endif %}
-            <option value="{{ opt_val }}" {% if opt_val == current_q_single and not _ns.q_single_is_other %}selected{% endif %}>{{ display_label }}</option>
-        {% endfor %}
-        {% if q_single_allow_other %}
-            <option value="__other__" {% if _ns.q_single_is_other %}selected{% endif %}>{{ _('Other (please specify)...') }}</option>
+{% set btn_classes = "w-full bg-white border border-gray-300 rounded-md px-3 py-2 text-left text-sm focus:outline-none focus:ring-2 focus:ring-green-500 hover:bg-gray-50 single-select-btn" %}
+{% if is_prefilled %}
+    {% set btn_classes = btn_classes ~ " bg-yellow-100 border-yellow-300" %}
+{% elif is_imputed %}
+    {% set btn_classes = btn_classes ~ " bg-blue-50 border-blue-300" %}
+{% endif %}
+{% set btn_label = _('Select...') %}
+{% if _ns.q_single_is_other %}
+    {% set btn_label = _('Other (please specify)...') %}
+{% elif current_q_single %}
+    {% set btn_label = current_q_single_display or current_q_single %}
+{% endif %}
+<div class="relative mt-1 single-select"
+     data-field-id="{{ field.id }}"
+     data-field-item-id="{{ field.id }}">
+    <button type="button"
+            class="{{ btn_classes }}"
+            data-field-id="{{ field.id }}"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            {% if is_prefilled %}title="{{ _('This is a prefilled value')|forceescape }}"{% elif is_imputed %}title="{{ _('This is an imputed value')|forceescape }}"{% endif %}
+            {% if not can_edit %}disabled{% endif %}>
+        <span class="single-select-text{% if not current_q_single %} single-select-text--placeholder{% endif %}">{{ btn_label }}</span>
+        <span class="float-right">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+            </svg>
+        </span>
+    </button>
+    <div class="single-select-dropdown multi-select-dropdown hidden"
+         data-field-id="{{ field.id }}"
+         role="listbox">
+        <div class="option-item single-select-option{% if not current_q_single %} is-selected{% endif %}"
+             role="option"
+             data-value=""
+             aria-selected="{{ 'true' if not current_q_single else 'false' }}">
+            <span class="text-sm text-gray-500 italic">{{ _('Select...') }}</span>
+        </div>
+        {% if not field.lookup_list_id %}
+            {% for option in field.options %}
+                {% set opt_val = option.value if option is mapping else option %}
+                {% set opt_label = option.label if option is mapping else option %}
+                {% if field.display_options and field.display_options[loop.index0] is defined %}{% set display_label = field.display_options[loop.index0] %}{% else %}{% set display_label = opt_label %}{% endif %}
+                {% set opt_selected = (opt_val == current_q_single and not _ns.q_single_is_other) %}
+                <div class="option-item single-select-option{% if opt_selected %} is-selected{% endif %}"
+                     role="option"
+                     data-value="{{ opt_val }}"
+                     aria-selected="{{ 'true' if opt_selected else 'false' }}">
+                    <span class="text-sm text-gray-700">{{ display_label }}</span>
+                </div>
+            {% endfor %}
+            {% if q_single_allow_other %}
+                <div class="option-item single-select-option border-t border-gray-100 mt-1 pt-1{% if _ns.q_single_is_other %} is-selected{% endif %}"
+                     role="option"
+                     data-value="__other__"
+                     aria-selected="{{ 'true' if _ns.q_single_is_other else 'false' }}">
+                    <span class="text-sm text-gray-500 italic">{{ _('Other (please specify)...') }}</span>
+                </div>
+            {% endif %}
         {% endif %}
-    {% endif %}
-</select>
+    </div>
+    {# Native select stays the source of truth for options, persistence, and existing form JS. #}
+    <select name="field_value[{{ field.id }}]" id="field-{{ field.id }}"
+           data-field-item-id="{{ field.id }}"
+           {% if _unique_opts %}data-unique-options-in-section="true"{% endif %}
+           {% if _limit_entries %}data-limit-entries-to-option-count="true"{% endif %}
+           {% if field.config and field.config.get('use_as_repeat_entry_title') %}data-use-as-repeat-entry-title="true"{% endif %}
+           {% if q_single_allow_other %}data-allow-other="true"{% endif %}
+           {% if q_single_allow_other and q_single_max_other > 0 %}data-max-other-entries="{{ q_single_max_other }}"{% endif %}
+           {% if field.lookup_list_id %}data-options-source="calculated" data-lookup-list-id="{{ field.lookup_list_id }}" data-display-column="{{ field.list_display_column }}" data-list-filters='{{ field.list_filters_json|tojson|e if field.list_filters_json else "[]" }}' data-plugin-config='{{ ((field.config or {}).get("question_plugin_config") | tojson | e) if field.config else "{}" }}'{% else %}data-options-source="manual"{% endif %}
+           class="{{ select_classes }}" {% if is_prefilled %}title="{{ _('This is a prefilled value')|forceescape }}"{% elif is_imputed %}title="{{ _('This is an imputed value')|forceescape }}"{% endif %} {% if not can_edit %}disabled{% endif %}>
+        <option value="">{{ _('Select...') }}</option>
+        {% if not field.lookup_list_id %}
+            {% for option in field.options %}
+                {% set opt_val = option.value if option is mapping else option %}
+                {% set opt_label = option.label if option is mapping else option %}
+                {% if field.display_options and field.display_options[loop.index0] is defined %}{% set display_label = field.display_options[loop.index0] %}{% else %}{% set display_label = opt_label %}{% endif %}
+                <option value="{{ opt_val }}" {% if opt_val == current_q_single and not _ns.q_single_is_other %}selected{% endif %}>{{ display_label }}</option>
+            {% endfor %}
+            {% if q_single_allow_other %}
+                <option value="__other__" {% if _ns.q_single_is_other %}selected{% endif %}>{{ _('Other (please specify)...') }}</option>
+            {% endif %}
+        {% endif %}
+    </select>
+</div>
 {% if q_single_allow_other %}
     <input type="text"
            name="field_other_text[{{ field.id }}]"

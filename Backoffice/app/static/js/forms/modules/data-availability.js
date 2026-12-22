@@ -121,7 +121,7 @@ document.addEventListener('repeatEntryAdded', function(event) {
 
             // Ensure all fields in the new repeat entry are enabled and clean
             const allInputs = field.querySelectorAll('input, select, textarea');
-            const multiSelectButtons = field.querySelectorAll('.multi-select-btn');
+            const multiSelectButtons = field.querySelectorAll('.multi-select-btn, .single-select-btn');
 
             allInputs.forEach(input => {
                 // Skip data availability checkboxes
@@ -143,7 +143,7 @@ document.addEventListener('repeatEntryAdded', function(event) {
 
             multiSelectButtons.forEach(button => {
                 if (button.hasAttribute('data-availability-disabled')) {
-                    debugLog(MODULE_NAME, `🧽 Cleaning up multi-select button in new repeat entry`);
+                    debugLog(MODULE_NAME, `🧽 Cleaning up choice dropdown button in new repeat entry`);
                     button.removeAttribute('data-availability-disabled');
                     button.disabled = false;
                     button.style.opacity = '';
@@ -278,9 +278,11 @@ function toggleFieldInputs(fieldContainer, disable, processedIds = new Set()) {
     const inputs = fieldContainer.querySelectorAll('input, select, textarea');
     debugLog(MODULE_NAME, 'Found inputs:', inputs.length);
 
-    // Also find multi-select buttons
+    // Also find multi-select and single-select buttons
     const multiSelectButtons = fieldContainer.querySelectorAll('.multi-select-btn');
+    const singleSelectButtons = fieldContainer.querySelectorAll('.single-select-btn');
     debugLog(MODULE_NAME, 'Found multi-select buttons:', multiSelectButtons.length);
+    debugLog(MODULE_NAME, 'Found single-select buttons:', singleSelectButtons.length);
 
     inputs.forEach((input, index) => {
         debugLog(MODULE_NAME, `\nProcessing input ${index + 1}/${inputs.length}:`, input);
@@ -461,6 +463,34 @@ function toggleFieldInputs(fieldContainer, disable, processedIds = new Set()) {
             button.style.pointerEvents = '';
 
             debugLog(MODULE_NAME, 'Removed disabled styling from multi-select button');
+        }
+    });
+
+    singleSelectButtons.forEach((button) => {
+        const wrap = button.closest('.single-select');
+        const dropdown = wrap?.querySelector('.single-select-dropdown');
+        const textSpan = button.querySelector('.single-select-text');
+
+        if (disable) {
+            button.setAttribute('data-availability-disabled', 'true');
+            button.disabled = true;
+            button.style.opacity = '0.5';
+            button.style.backgroundColor = '#f3f4f6';
+            button.style.cursor = 'not-allowed';
+            button.style.pointerEvents = 'none';
+            if (textSpan) {
+                textSpan.textContent = window.t('Select...');
+                textSpan.classList.add('single-select-text--placeholder');
+            }
+            dropdown?.classList.add('hidden');
+            button.setAttribute('aria-expanded', 'false');
+        } else {
+            button.removeAttribute('data-availability-disabled');
+            button.disabled = false;
+            button.style.opacity = '';
+            button.style.backgroundColor = '';
+            button.style.cursor = '';
+            button.style.pointerEvents = '';
         }
     });
 

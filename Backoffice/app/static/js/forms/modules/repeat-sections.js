@@ -323,7 +323,8 @@ function restoreTitleSelectToFieldBlock(repeatEntry) {
     );
     if (!fieldBlock || fieldBlock.contains(titleSelect)) return;
 
-    fieldBlock.appendChild(titleSelect);
+    const titleControl = titleSelect.closest('.single-select') || titleSelect;
+    fieldBlock.appendChild(titleControl);
     titleSelect.classList.remove('repeat-entry__title-select');
 
     // Also move the other-text-input back if it was relocated to titleWrap
@@ -390,8 +391,9 @@ function setupRepeatEntryTitleDropdown(repeatEntry, sectionId, instanceNumber) {
 
     titleSelect.classList.add('repeat-entry__title-select');
     titleSelect.classList.remove('mt-1', 'block', 'w-full', 'shadow-sm', 'py-2', 'px-3', 'border', 'border-gray-300', 'rounded-md', 'sm:text-sm', 'bg-white', 'bg-yellow-100', 'border-yellow-300', 'bg-blue-50', 'border-blue-300');
-    if (titleSelect.parentElement !== titleWrap) {
-        titleWrap.appendChild(titleSelect);
+    const titleControl = titleSelect.closest('.single-select') || titleSelect;
+    if (titleControl.parentElement !== titleWrap) {
+        titleWrap.appendChild(titleControl);
     }
 
     // If this field has allow_other, the other-text-input is a sibling of the select

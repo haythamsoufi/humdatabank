@@ -11,6 +11,20 @@ export function initLayout() {
     debugLog('layout', '\n=== INITIALIZING LAYOUT ===');
     initializeFlexibleLayout();
     setupRepeatObserver();
+    bindRelevanceReflow();
+}
+
+let relevanceReflowBound = false;
+
+function bindRelevanceReflow() {
+    if (relevanceReflowBound) return;
+    relevanceReflowBound = true;
+    // Hidden questions do not occupy a column. When relevance shows or hides
+    // them, rebuild the rows so the remaining questions close the gap.
+    document.addEventListener('ifrc:relevance-settled', () => {
+        if (window.innerWidth < 768) return;
+        reflowLaidOutForms();
+    });
 }
 
 function initializeFlexibleLayout() {
@@ -131,15 +145,16 @@ function applyFlexibleLayoutToSection(container) {
         debugLog('layout', `Sub-section ${index + 1}: ${subSection.id}`);
     });
 
-    // Store sub-sections temporarily
+    // Keep the live subsection nodes so collapse-toggle handlers stay attached after layout.
     const preservedSubSections = subSections.map(subSection => {
-        const clone = subSection.cloneNode(true);
-        // Apply layout to sub-sections that have their own form items
-        const subSectionContainer = clone.querySelector('[data-collapsible-content]');
+        subSection.remove();
+        const subSectionContainer =
+            subSection.querySelector(':scope > [data-collapsible-content]') ||
+            subSection.querySelector('[data-collapsible-content]');
         if (subSectionContainer) {
             applyLayoutToSubSection(subSectionContainer);
         }
-        return clone;
+        return subSection;
     });
 
     // Preserve other direct children that are not form fields and not sub-sections.
@@ -175,7 +190,7 @@ function applyFlexibleLayoutToSection(container) {
     });
 
     // Create and apply the new layout for parent fields
-    const newContainer = createFlexibleLayoutContainer(fieldGroups);
+    const newContainer = createFlexibleLayoutContainer(fieldGroups, { clone: true });
     debugLog('layout', 'Created new layout container for parent section');
 
     // Clear the container
@@ -199,6 +214,11 @@ function applyFlexibleLayoutToSection(container) {
     // Re-initialize data availability after layout changes
     initDataAvailability();
     initDisabilityQuestions();
+
+    rememberLayoutSignature(container, parentFieldsIn(container));
+    container.querySelectorAll(':scope > [id^="section-container-"] [data-collapsible-content]').forEach(sub => {
+        rememberLayoutSignature(sub, parentFieldsIn(sub));
+    });
 
     debugLog('layout', `After layout: ${container.querySelectorAll('.form-item-block').length} total fields in the DOM`);
     debugLog('layout', `✅ Layout applied successfully - ${parentFields.length} parent fields + ${subSections.length} sub-sections preserved`);
@@ -299,7 +319,7 @@ function applyLayoutToSubSection(subSectionContainer) {
     });
 
     // Create and apply the new layout
-    const newContainer = createFlexibleLayoutContainer(fieldGroups);
+    const newContainer = createFlexibleLayoutContainer(fieldGroups, { clone: true });
     debugLog('layout', 'Created new layout container for sub-section');
 
     // Clear and update the sub-section container
@@ -311,7 +331,25 @@ function applyLayoutToSubSection(subSectionContainer) {
         subSectionContainer.appendChild(extra);
     });
 
+    rememberLayoutSignature(subSectionContainer, parentFieldsIn(subSectionContainer));
     debugLog('layout', '✅ Sub-section layout applied successfully');
+}
+
+function isHiddenForLayout(field) {
+    if (!field) return false;
+    if (field.classList.contains('relevance-hidden') || field.classList.contains('hidden')) return true;
+    // Inline hide only. getComputedStyle() forces the browser to restyle the
+    // whole form, and doing that once per field while rows are rebuilt freezes typing.
+    if (field.style && field.style.display === 'none') return true;
+    const wrapper = field.parentElement;
+    if (wrapper && wrapper.classList.contains('flex-shrink-0') && wrapper.classList.contains('min-w-0')) {
+        if (wrapper.classList.contains('hidden') || wrapper.style.display === 'none') return true;
+    }
+    return false;
+}
+
+function visibleLayoutWidth(field) {
+    return isHiddenForLayout(field) ? 0 : getFieldLayoutWidth(field);
 }
 
 function groupFieldsByLayout(fields) {
@@ -319,13 +357,16 @@ function groupFieldsByLayout(fields) {
     let currentGroup = [];
 
     fields.forEach(field => {
-        const width = getFieldLayoutWidth(field);
-        const shouldBreak = getFieldLayoutBreak(field);
+        const hidden = isHiddenForLayout(field);
+        const width = visibleLayoutWidth(field);
+        // A hidden question stays in document order, and it does not take a
+        // column or force the next visible question onto a new row.
+        const shouldBreak = !hidden && getFieldLayoutBreak(field);
 
         // Start a new group if:
         // 1. Current field has a break attribute
         // 2. Adding this field would exceed 12 columns
-        const currentWidth = currentGroup.reduce((sum, f) => sum + getFieldLayoutWidth(f), 0);
+        const currentWidth = currentGroup.reduce((sum, f) => sum + visibleLayoutWidth(f), 0);
         if (shouldBreak || currentWidth + width > 12) {
             if (currentGroup.length > 0) {
                 groups.push([...currentGroup]);
@@ -336,7 +377,7 @@ function groupFieldsByLayout(fields) {
         currentGroup.push(field);
 
         // If this field fills up to 12 columns or has a break, start a new group
-        const newWidth = currentGroup.reduce((sum, f) => sum + getFieldLayoutWidth(f), 0);
+        const newWidth = currentGroup.reduce((sum, f) => sum + visibleLayoutWidth(f), 0);
         if (newWidth === 12 || shouldBreak) {
             groups.push([...currentGroup]);
             currentGroup = [];
@@ -365,10 +406,10 @@ function getFieldLayoutBreak(field) {
     return hasBreak;
 }
 
-function createFlexibleLayoutContainer(fieldGroups) {
+function createFlexibleLayoutContainer(fieldGroups, { clone = true, liveContainer = null } = {}) {
     debugLog('layout', '\nCreating flexible layout container...');
-    const container = document.createElement('div');
-    container.className = 'space-y-6';
+    const container = liveContainer || document.createElement('div');
+    if (!liveContainer) container.className = 'space-y-6';
 
     fieldGroups.forEach((group, groupIndex) => {
         debugLog('layout', `Creating row for group ${groupIndex + 1} with ${group.length} fields`);
@@ -378,6 +419,8 @@ function createFlexibleLayoutContainer(fieldGroups) {
         // Mark as a layout-generated wrapper so subsequent layout passes can identify and exclude it
         // from preservedExtras (prevents ghost indicator copies accumulating on each re-layout).
         rowDiv.dataset.layoutRow = 'true';
+        // Attach the row before fields move into it, so a focused input stays on the page.
+        container.appendChild(rowDiv);
 
         group.forEach((field, fieldIndex) => {
             const width = getFieldLayoutWidth(field);
@@ -396,47 +439,44 @@ function createFlexibleLayoutContainer(fieldGroups) {
             wrapper.style.flexBasis = `${percentWidth}%`;
             wrapper.style.maxWidth = `${percentWidth}%`; // Add max-width to prevent flex-grow
 
-            // Clone the field
-            const fieldClone = field.cloneNode(true);
+            const placed = clone ? field.cloneNode(true) : field;
 
-            // Sanitize any numeric and date/datetime inputs that may carry invalid string attributes like "None"
-            try {
-                const inputsToSanitize = fieldClone.querySelectorAll('input');
-                inputsToSanitize.forEach(inp => {
-                    const t = (inp.getAttribute('type') || inp.type || '').toLowerCase();
-                    if (t === 'number' || t === 'date' || t === 'datetime-local') {
-                        const attrVal = inp.getAttribute('value');
-                        if (attrVal && (attrVal === 'None' || attrVal === 'null' || attrVal === 'undefined')) {
-                            inp.value = '';
-                            inp.setAttribute('value', '');
+            if (clone) {
+                // Sanitize any numeric and date/datetime inputs that may carry invalid string attributes like "None"
+                try {
+                    const inputsToSanitize = placed.querySelectorAll('input');
+                    inputsToSanitize.forEach(inp => {
+                        const t = (inp.getAttribute('type') || inp.type || '').toLowerCase();
+                        if (t === 'number' || t === 'date' || t === 'datetime-local') {
+                            const attrVal = inp.getAttribute('value');
+                            if (attrVal && (attrVal === 'None' || attrVal === 'null' || attrVal === 'undefined')) {
+                                inp.value = '';
+                                inp.setAttribute('value', '');
+                            }
                         }
-                    }
-                });
-            } catch (e) {
-                debugLog('layout', `Sanitize error: ${e && e.message}`);
+                    });
+                } catch (e) {
+                    debugLog('layout', `Sanitize error: ${e && e.message}`);
+                }
+                copyFormElementValues(field, placed);
             }
-            fieldClone.className = `${fieldClone.className} w-full`; // Ensure field takes full width of wrapper
+            if (!placed.classList.contains('w-full')) {
+                placed.classList.add('w-full');
+            }
 
             // Detect if the field should start hidden (covers various mechanisms)
-            const isFieldInitiallyHidden = (
-                fieldClone.classList.contains('hidden') ||
-                fieldClone.classList.contains('relevance-hidden') ||
-                field.style.display === 'none' ||
-                window.getComputedStyle(field).display === 'none'
-            );
+            const isFieldInitiallyHidden = isHiddenForLayout(placed) || isHiddenForLayout(field);
 
             // If hidden, also hide its wrapper to remove vertical space
             if (isFieldInitiallyHidden) {
                 wrapper.classList.add('hidden'); // Tailwind's hidden sets display:none
             }
 
-            // Copy form element values and attributes
-            debugLog('layout', '\nCopying form element values and attributes...');
-            copyFormElementValues(field, fieldClone);
-
-            // Add the cloned field to the wrapper
-            wrapper.appendChild(fieldClone);
             rowDiv.appendChild(wrapper);
+            wrapper.appendChild(placed);
+            if (focusHeldDuringReflow && placed.contains(focusHeldDuringReflow.active)) {
+                restoreFocus(focusHeldDuringReflow);
+            }
         });
 
         // If every wrapper inside the row is hidden, hide the entire row to avoid the gap produced by `space-y-*` utility
@@ -444,8 +484,6 @@ function createFlexibleLayoutContainer(fieldGroups) {
         if (allWrappersHidden) {
             rowDiv.classList.add('hidden');
         }
-
-        container.appendChild(rowDiv);
     });
 
     debugLog('layout', '✅ Layout container created successfully');
@@ -503,7 +541,7 @@ export function applyLayoutToContainer(container) {
     const fieldGroups = groupFieldsByLayout(formItems);
     debugLog('layout', `Created ${fieldGroups.length} field groups for repeat entry`);
 
-    const newContainer = createFlexibleLayoutContainer(fieldGroups);
+    const newContainer = createFlexibleLayoutContainer(fieldGroups, { clone: true });
     debugLog('layout', 'Created new layout container for repeat entry');
 
     // Replace the content
@@ -516,7 +554,104 @@ export function applyLayoutToContainer(container) {
     initDataAvailability();
     initDisabilityQuestions();
 
+    rememberLayoutSignature(fieldsContainer, parentFieldsIn(fieldsContainer));
     debugLog('layout', `✅ Layout applied to repeat entry successfully`);
+}
+
+function parentFieldsIn(container) {
+    const mainSectionId = container.closest('[id^="section-container-"]')?.id;
+    return Array.from(container.querySelectorAll('.form-item-block:not(.repeat-template .form-item-block):not(.layout-ignore .form-item-block):not(.layout-ignore)')).filter(field => {
+        let currentElement = field.parentElement;
+        while (currentElement && currentElement !== container) {
+            if (currentElement.id && currentElement.id.startsWith('section-container-') && currentElement.id !== mainSectionId) {
+                return false;
+            }
+            currentElement = currentElement.parentElement;
+        }
+        return true;
+    });
+}
+
+function layoutSignature(fields) {
+    return fields.map(field => {
+        const id = field.getAttribute('data-item-id') || '';
+        return `${id}:${isHiddenForLayout(field) ? '0' : '1'}`;
+    }).join('|');
+}
+
+function rememberLayoutSignature(container, fields) {
+    if (container) container.dataset.layoutSignature = layoutSignature(fields);
+}
+
+function captureFocus() {
+    const active = document.activeElement;
+    if (!active || active === document.body || typeof active.focus !== 'function') return null;
+    const selection = typeof active.selectionStart === 'number'
+        ? [active.selectionStart, active.selectionEnd]
+        : null;
+    return { active, selection };
+}
+
+function restoreFocus(saved) {
+    if (!saved || !saved.active || !document.contains(saved.active)) return;
+    if (document.activeElement === saved.active) return;
+    saved.active.focus({ preventScroll: true });
+    if (saved.selection && typeof saved.active.setSelectionRange === 'function') {
+        try {
+            saved.active.setSelectionRange(saved.selection[0], saved.selection[1]);
+        } catch (_) { /* number and date inputs reject selection ranges */ }
+    }
+}
+
+// Chrome drops focus when a focused input is moved, even into a connected row.
+// Put the caret back in the same turn so the next keystroke is not lost.
+let focusHeldDuringReflow = null;
+
+function replaceRows(container, fields) {
+    const preserved = Array.from(container.children).filter(child => !(child.dataset && child.dataset.layoutRow));
+    const oldRows = Array.from(container.children).filter(child => child.dataset && child.dataset.layoutRow);
+    // Append the new rows first, then move the existing fields into them.
+    // The focused input stays in the document for the whole rebuild.
+    createFlexibleLayoutContainer(groupFieldsByLayout(fields), { clone: false, liveContainer: container });
+    oldRows.forEach(row => row.remove());
+    preserved.forEach(extra => container.appendChild(extra));
+    rememberLayoutSignature(container, fields);
+}
+
+function reflowContainer(container) {
+    if (!container || !container.querySelector('[data-layout-row]')) return false;
+    const fields = parentFieldsIn(container);
+    if (!fields.length) return false;
+    // Typing changes the value, not which questions are visible. Rebuilding
+    // the row would move the focused input out of the page and drop the caret.
+    if (container.dataset.layoutSignature === layoutSignature(fields)) return false;
+    replaceRows(container, fields);
+    return true;
+}
+
+function reflowLaidOutForms() {
+    const focus = captureFocus();
+    focusHeldDuringReflow = focus;
+    let changed = false;
+    document.querySelectorAll('[id^="section-container-"]').forEach(section => {
+        if (section.getAttribute('data-section-type') === 'repeat') return;
+        const container = section.querySelector(':scope > [data-collapsible-content]') || section.querySelector('[data-collapsible-content]');
+        if (!container) return;
+        container.querySelectorAll(':scope > [id^="section-container-"] [data-collapsible-content]').forEach(sub => {
+            if (sub.closest('[data-section-type="repeat"]')) return;
+            if (reflowContainer(sub)) changed = true;
+        });
+        if (reflowContainer(container)) changed = true;
+    });
+    document.querySelectorAll('.repeat-entry').forEach(entry => {
+        const fieldsContainer = entry.querySelector('.space-y-4') || entry.querySelector('[data-layout-row]')?.parentElement;
+        if (fieldsContainer && reflowContainer(fieldsContainer)) changed = true;
+    });
+    restoreFocus(focus);
+    focusHeldDuringReflow = null;
+    if (!changed) return;
+    initDataAvailability();
+    initDisabilityQuestions();
 }
 
 export function applyLayoutToSection(sectionContainer) {

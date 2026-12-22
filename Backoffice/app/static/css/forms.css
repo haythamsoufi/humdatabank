@@ -384,6 +384,123 @@ select.calculated-select--stale-saved {
   flex: 1;
 }
 
+/* Single-choice: native select stays for persistence; custom UI matches multi-choice. */
+.single-select:not(.single-select--enhanced) .single-select-btn,
+.single-select:not(.single-select--enhanced) .single-select-dropdown {
+  display: none;
+}
+
+.single-select.single-select--enhanced .single-select-native {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  appearance: none !important;
+}
+
+.single-select-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.single-select-btn:disabled,
+.single-select-btn[data-availability-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background-color: #f3f4f6;
+}
+
+.single-select-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.single-select-text--placeholder {
+  color: #6b7280;
+}
+
+.single-select-dropdown .single-select-option.is-selected {
+  background-color: #ecfdf5;
+}
+
+.single-select-dropdown .single-select-option.is-active,
+.single-select-dropdown .single-select-option:hover {
+  background-color: #f3f4f6;
+}
+
+.single-select-dropdown .single-select-option.is-selected.is-active,
+.single-select-dropdown .single-select-option.is-selected:hover {
+  background-color: #d1fae5;
+}
+
+.single-select-dropdown .single-select-option.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.single-select-dropdown .single-select-option.is-placeholder span {
+  color: #6b7280;
+  font-style: italic;
+}
+
+.single-select--stale .single-select-btn {
+  border-color: #fca5a5;
+}
+
+.repeat-entry__title-select-wrap .single-select {
+  display: inline-block;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 14rem;
+  max-width: min(100%, 28rem);
+  margin-top: 0;
+}
+
+.repeat-entry__title-select-wrap .single-select-btn {
+  width: 100%;
+  min-height: 2.375rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid #bfdbfe;
+  border-left: 3px solid #3b82f6;
+  background-color: #eff6ff;
+}
+
+.repeat-entry__title-select-wrap .single-select-btn:hover {
+  background-color: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.repeat-entry__title-select-wrap .single-select-btn:focus {
+  outline: none;
+  border-color: #60a5fa;
+  border-left-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+}
+
+.repeat-entry__title-select-wrap .single-select-btn--loading {
+  color: #64748b;
+  cursor: wait;
+  opacity: 0.92;
+}
+
+.repeat-entry__title-select-wrap .single-select--stale .single-select-btn {
+  border-color: #fca5a5;
+  border-left-color: #dc2626;
+  background-color: #fef2f2;
+}
+
 /* Debug styles for relevance conditions */
 .relevance-debug .form-item-block[data-relevance-condition] {
   border: 2px solid #10B981 !important;
@@ -423,6 +540,28 @@ input.border-red-500:focus, select.border-red-500:focus, textarea.border-red-500
 
 /* Error summary styling */
 #validation-error-summary { animation: shake 0.5s ease-in-out; }
+#validation-error-summary .validation-error-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
+#validation-error-summary .validation-error-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+#validation-error-summary .validation-error-list li::before {
+  content: "•";
+  flex: 0 0 auto;
+  line-height: 1.25rem;
+}
+#validation-error-summary .error-link {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+}
 @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-5px);} 75%{transform:translateX(5px);} }
 
 /* Submitted page lock notice — above sections, pinned under the sticky top nav */

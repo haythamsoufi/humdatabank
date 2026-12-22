@@ -1,5 +1,12 @@
 {# Multiple-choice question field. Expects: field, existing_q_value, can_edit, _unique_opts; optional: is_prefilled, is_imputed #}
 {% set existing_q_value = existing_q_value | default('', true) %}
+{# Saved multiple-choice answers are stored as a JSON array string. #}
+{% if existing_q_value is string %}
+    {% set _parsed_multi = existing_q_value | fromjson(default=none) %}
+    {% if _parsed_multi is iterable and _parsed_multi is not string and _parsed_multi is not mapping %}
+        {% set existing_q_value = _parsed_multi %}
+    {% endif %}
+{% endif %}
 {% set current_q_multi = existing_q_value if existing_q_value is iterable and existing_q_value is not string else ([] if not existing_q_value else [existing_q_value]) %}
 {% set q_multi_allow_other = field.config.get('allow_other', false) if field.config else false %}
 {% set _ns3 = namespace(other_val='') %}

@@ -485,6 +485,180 @@ describe('form-validation', () => {
     expect(errorTypes(validator)).not.toContain('required');
   });
 
+  it('accepts a required matrix whose cells were converted to data-numeric text inputs', async () => {
+    const validator = await createValidator(`
+      <div class="form-item-block" data-item-id="50">
+        <label>People reached <span class="text-red-500">*</span></label>
+        <div class="matrix-container" data-field-id="50">
+          <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="1">
+          <input type="hidden" name="field_value[50]" value="">
+        </div>
+      </div>`);
+    expect(validator.validateForm()).toBe(true);
+    expect(errorTypes(validator)).not.toContain('required');
+  });
+
+  it('accepts a required matrix whose hidden field is b64-encoded JSON', async () => {
+    const payload = 'b64:' + btoa(JSON.stringify({ Male_m1_actual: 1 }));
+    const validator = await createValidator(`
+      <div class="form-item-block" data-item-id="51">
+        <label>People reached <span class="text-red-500">*</span></label>
+        <div class="matrix-container" data-field-id="51">
+          <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="">
+          <input type="hidden" name="field_value[51]" value="${payload}">
+        </div>
+      </div>`);
+    expect(validator.validateForm()).toBe(true);
+    expect(errorTypes(validator)).not.toContain('required');
+  });
+
+  it('still flags an empty required matrix', async () => {
+    const validator = await createValidator(`
+      <div class="form-item-block" data-item-id="52">
+        <label>People reached <span class="text-red-500">*</span></label>
+        <div class="matrix-container" data-field-id="52">
+          <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="">
+          <input type="hidden" name="field_value[52]" value="">
+        </div>
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    expect(errorTypes(validator)).toContain('required');
+  });
+
+  it('keeps matrix error messages on the item that failed, even when cell keys repeat', async () => {
+    const validator = await createValidator(`
+      <div class="form-item-block" data-item-id="60">
+        <label>First matrix <span class="text-red-500">*</span></label>
+        <div class="matrix-container" data-field-id="60">
+          <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="">
+        </div>
+      </div>
+      <div class="form-item-block" data-item-id="61">
+        <label>Second matrix <span class="text-red-500">*</span></label>
+        <div class="matrix-container" data-field-id="61">
+          <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="">
+        </div>
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    validator.displayErrors();
+    const first = document.querySelector('.form-item-block[data-item-id="60"]');
+    const second = document.querySelector('.form-item-block[data-item-id="61"]');
+    expect(first.textContent).toContain('First matrix');
+    expect(first.querySelector('[id^="error-matrix-60-"]')?.textContent).toMatch(/required/i);
+    expect(second.querySelector('[id^="error-matrix-61-"]')?.textContent).toMatch(/required/i);
+  });
+
+  it('still flags a required field inside a collapsed section', async () => {
+    const validator = await createValidator(`
+      <div id="section-container-590" data-section-type="standard" data-collapsible-id="590">
+        <h4>Health and MHPSS
+          <button type="button" class="collapse-toggle" aria-expanded="false">Collapse/Expand</button>
+        </h4>
+        <div data-collapsible-content style="display:none">
+          ${requiredBlock({ itemId: '3023', value: '' })}
+        </div>
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    expect(errorTypes(validator)).toContain('required');
+  });
+
+  it('keeps error-summary bullets on the same line as the message', async () => {
+    const validator = await createValidator(requiredBlock({ value: '' }));
+    expect(validator.validateForm()).toBe(false);
+    validator.displayErrors();
+    const list = document.querySelector('#validation-error-summary ul');
+    const link = document.querySelector('#validation-error-summary .error-link');
+    expect(list.classList.contains('validation-error-list')).toBe(true);
+    expect(list.classList.contains('list-inside')).toBe(false);
+    expect(link.tagName).toBe('BUTTON');
+    expect(link.closest('li')).toBeTruthy();
+  });
+
+  it('expands a collapsed section when displaying validation errors', async () => {
+    const validator = await createValidator(`
+      <div id="section-container-590" data-section-type="standard" data-collapsible-id="590" data-aes-id="1">
+        <h4>Health and MHPSS
+          <button type="button" class="collapse-toggle" aria-expanded="false">Collapse/Expand</button>
+        </h4>
+        <div data-collapsible-content style="display:none">
+          ${requiredBlock({ itemId: '3023', value: '' })}
+        </div>
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    validator.displayErrors();
+    const content = document.querySelector('[data-collapsible-content]');
+    const toggle = document.querySelector('.collapse-toggle');
+    expect(content.style.display).not.toBe('none');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('names the section and parent question in a sub-item required error', async () => {
+    const validator = await createValidator(`
+      <div id="section-container-590" data-section-type="standard">
+        <h4>↳ Health and MHPSS
+          <button type="button" class="collapse-toggle" aria-expanded="true">Collapse/Expand</button>
+        </h4>
+        <div data-collapsible-content>
+          <div class="form-item-block" data-item-id="3023">
+            <label>How many people completed a Mental Health training <span class="text-red-500">*</span></label>
+            <input id="field-3023" name="field_value[3023]" required value="1">
+          </div>
+          <div class="form-item-block border-l-blue-200" data-item-id="3065">
+            <label>↳ qweasd <span class="text-red-500">*</span></label>
+            <input id="field-3065" name="field_value[3065]" required value="">
+          </div>
+        </div>
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    expect(validator.errors[0].message).toContain('Health and MHPSS');
+    expect(validator.errors[0].message).toContain('How many people completed a Mental Health training');
+    expect(validator.errors[0].message).toContain('qweasd');
+  });
+
+  it('truncates long labels in the missing-fields summary and keeps the sub-item name', async () => {
+    const longLabel = 'How many people completed a Mental Health and Psychosocial Support training delivered or supported by the National Society during this quarter?';
+    const validator = await createValidator(`
+      <div id="section-container-590" data-section-type="standard">
+        <h4>Health and MHPSS</h4>
+        <div class="form-item-block" data-item-id="3023">
+          <label>${longLabel} <span class="text-red-500">*</span></label>
+          <input id="field-3023" name="field_value[3023]" required value="1">
+        </div>
+        <div class="form-item-block border-l-blue-200" data-item-id="3065">
+          <label>↳ qweasd <span class="text-red-500">*</span></label>
+          <input id="field-3065" name="field_value[3065]" required value="">
+        </div>
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    validator.displayErrors();
+    const link = document.querySelector('#validation-error-summary .error-link');
+    expect(link.textContent).toContain('Health and MHPSS:');
+    expect(link.textContent).toContain('...');
+    expect(link.textContent).toContain('qweasd');
+    expect(link.textContent).not.toContain('during this quarter');
+    expect(link.title).toContain(longLabel);
+  });
+
+  it('keeps the sum-rule result when truncating a long summary label', async () => {
+    window.matrixHandler = {
+      collectMatrixValidationErrors: vi.fn(() => ([
+        {
+          field: null,
+          container: null,
+          message: 'How many unique individuals were reached with award-funded WASH activities during this quarter? Count only people not reported in a previous month or quarter.\n*: the parts must add up to the total (parts 12, total 1).',
+          type: 'sum_rule',
+        },
+      ])),
+    };
+    const validator = await createValidator('');
+    expect(validator.validateForm()).toBe(false);
+    validator.displayErrors();
+    const link = document.querySelector('#validation-error-summary .error-link');
+    expect(link.textContent).toContain('...');
+    expect(link.textContent).toContain('the parts must add up to the total (parts 12, total 1).');
+    expect(link.textContent).not.toContain('Count only people');
+  });
+
   it('appends matrixHandler.collectMatrixValidationErrors to the error list', async () => {
     window.matrixHandler = {
       collectMatrixValidationErrors: vi.fn(() => ([

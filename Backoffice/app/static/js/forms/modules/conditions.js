@@ -976,6 +976,11 @@ function setupGlobalFieldListener() {
         debugLog(MODULE_NAME, `  📊 Element: ${element.tagName} name="${element.name}" id="${element.id}"`);
         debugLog(MODULE_NAME, `  📊 Current value: "${element.value}"`);
 
+        // Layout clones fields and drops the per-input listeners that would
+        // have asked for a full recheck. This document listener survives that
+        // clone, so a typed answer still re-evaluates section groups.
+        requestRelevanceRecheck(`global-field:${fieldId}`);
+
         // Find all fields that might be affected by this change
         const fieldsWithConditions = document.querySelectorAll('[data-relevance-condition]');
         fieldsWithConditions.forEach(field => {
@@ -1196,13 +1201,29 @@ export function checkAllRelevanceConditions(meta = {}) {
     }
 }
 
+function sectionIdFromContainer(element) {
+    if (!element || !element.id || !element.id.startsWith('section-container-')) return null;
+    return element.id.slice('section-container-'.length);
+}
+
 function checkFieldRelevance(fieldId) {
     const fields = document.querySelectorAll(`[data-item-id="${fieldId}"]`);
     if (!fields.length) {
         debugWarn(MODULE_NAME, `❌ Field ${fieldId} not found in DOM`);
         return;
     }
-    fields.forEach((field) => applyFieldRelevance(field));
+    fields.forEach((field) => {
+        // A subsection carries data-item-id equal to its section id. Layout
+        // clones drop per-input listeners, so a typed answer reaches this
+        // field check. Treat the container as a section so its display:none
+        // is cleared; field hiding would leave the group invisible.
+        const sectionId = sectionIdFromContainer(field);
+        if (sectionId) {
+            checkSectionRelevance(sectionId);
+            return;
+        }
+        applyFieldRelevance(field);
+    });
 }
 
 function applyFieldRelevance(field) {

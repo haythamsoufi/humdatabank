@@ -2,6 +2,8 @@
  * Client check for generic sum rules. Draft saves skip form validation entirely.
  */
 
+import { __deserializeMatrixData } from './matrix/formatting.js';
+
 function numeric(value) {
     if (value === null || value === undefined || value === '') return 0;
     const n = Number(String(value).replace(/,/g, ''));
@@ -22,8 +24,7 @@ function skipColumns(container) {
 function matrixTotal(block) {
     const hidden = block.querySelector('input[type="hidden"][id^="matrix-data-"]')
         || block.querySelector('input[type="hidden"][name*="field_"]');
-    let data = {};
-    try { data = JSON.parse(hidden?.value || '{}') || {}; } catch (_e) { data = {}; }
+    const data = __deserializeMatrixData(hidden?.value || '') || {};
     const skipped = skipColumns(block.querySelector('.matrix-container') || block);
     let total = 0;
     Object.entries(data).forEach(([key, raw]) => {
@@ -75,8 +76,9 @@ export function collectSumRuleErrors() {
         const parts = sources.reduce((sum, id) => sum + itemTotal(id), 0);
         if (Math.abs(parts - target) > 0.02) {
             const label = block.querySelector('label')?.textContent?.trim() || 'This field';
+            const field = block.querySelector('input[data-cell-key], input:not([type="hidden"]), select, textarea') || block;
             errors.push({
-                field: targetId,
+                field,
                 container: block,
                 message: `${label}: the parts must add up to the total (parts ${parts}, total ${target}).`,
                 type: 'sum_rule',

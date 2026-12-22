@@ -82,6 +82,80 @@ function animateHeight(element, expanded) {
   element.addEventListener('transitionend', onEnd, { once: true });
 }
 
+function getCollapsibleContent(container) {
+  return container.querySelector(':scope > [data-collapsible-content]');
+}
+
+function getCollapsibleButton(container) {
+  return container.querySelector(':scope > h3 > .collapse-toggle, :scope > h4 > .collapse-toggle');
+}
+
+function collapsibleAesId(container) {
+  return container.getAttribute('data-aes-id')
+    || container.closest('[data-aes-id]')?.getAttribute('data-aes-id')
+    || '0';
+}
+
+function isCollapsibleCollapsed(container) {
+  const content = getCollapsibleContent(container);
+  const button = getCollapsibleButton(container);
+  if (!content) return false;
+  if (button?.getAttribute('aria-expanded') === 'false') return true;
+  if (content.style.display === 'none') return true;
+  try {
+    return window.getComputedStyle(content).display === 'none';
+  } catch (_) {
+    return false;
+  }
+}
+
+function showCollapsible(container) {
+  const collapsibleId = container.getAttribute('data-collapsible-id');
+  const content = getCollapsibleContent(container);
+  const button = getCollapsibleButton(container);
+  if (!collapsibleId || !content) return;
+
+  content.style.display = '';
+  content.style.height = '';
+  content.style.overflow = '';
+  content.style.transition = '';
+
+  if (button) {
+    button.setAttribute('aria-expanded', 'true');
+    setIconExpanded(button, true);
+    const header = button.closest('h3, h4');
+    if (header) header.classList.add('border-b');
+  }
+  if (container.classList.contains('p-6')) {
+    container.style.paddingBottom = '';
+  }
+
+  persistState(collapsibleAesId(container), collapsibleId, true);
+  content.querySelectorAll('[data-collapsible-id]').forEach((child) => {
+    initCollapsible(child);
+  });
+}
+
+/**
+ * Expand every collapsed section/subsection that wraps `element`.
+ * Used when validation needs to reveal a required question the user collapsed.
+ */
+export function expandCollapsibleAncestors(element) {
+  if (!element || typeof element.closest !== 'function') return false;
+
+  const collapsed = [];
+  let node = element;
+  while (node && node !== document.body) {
+    if (node.hasAttribute?.('data-collapsible-id') && isCollapsibleCollapsed(node)) {
+      collapsed.push(node);
+    }
+    node = node.parentElement;
+  }
+
+  collapsed.reverse().forEach((container) => showCollapsible(container));
+  return collapsed.length > 0;
+}
+
 function setExpanded(container, content, button, expanded) {
   if (!content) return;
   if (expanded) {
@@ -123,18 +197,63 @@ function setExpanded(container, content, button, expanded) {
   }
 }
 
+const toggleTimeouts = new WeakMap();
+
+function toggleCollapsible(container) {
+  const collapsibleId = container.getAttribute('data-collapsible-id');
+  const aesId = container.getAttribute('data-aes-id') || container.closest('[data-aes-id]')?.getAttribute('data-aes-id') || '0';
+  const content = getCollapsibleContent(container);
+  const button = getCollapsibleButton(container);
+  if (!collapsibleId || !content || !button) return;
+
+  if (toggleTimeouts.get(button)) return; // ignore if animation in progress
+  toggleTimeouts.set(button, setTimeout(() => toggleTimeouts.delete(button), 250));
+
+  const isExpanded = button.getAttribute('aria-expanded') === 'true';
+  const next = !isExpanded;
+  setExpanded(container, content, button, next);
+  persistState(aesId, collapsibleId, next);
+}
+
+function onCollapseToggleClick(event) {
+  const button = event.target.closest?.('.collapse-toggle');
+  if (!button) return;
+  const container = button.closest('[data-collapsible-id]');
+  if (!container || getCollapsibleButton(container) !== button) return;
+  toggleCollapsible(container);
+}
+
+function onCollapseToggleKeydown(event) {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const button = event.target.closest?.('.collapse-toggle');
+  if (!button) return;
+  const container = button.closest('[data-collapsible-id]');
+  if (!container || getCollapsibleButton(container) !== button) return;
+  event.preventDefault();
+  toggleCollapsible(container);
+}
+
+function ensureDelegatedToggleHandler() {
+  if (typeof document === 'undefined' || window.__collapsibleToggleDelegated) return;
+  window.__collapsibleToggleDelegated = true;
+  document.addEventListener('click', onCollapseToggleClick);
+  document.addEventListener('keydown', onCollapseToggleKeydown);
+}
+
 function initCollapsible(container) {
   const collapsibleId = container.getAttribute('data-collapsible-id');
     const aesId = container.getAttribute('data-aes-id') || container.closest('[data-aes-id]')?.getAttribute('data-aes-id') || '0';
-  const content = container.querySelector('[data-collapsible-content]');
-  const button = container.querySelector('.collapse-toggle');
+  const content = getCollapsibleContent(container);
+  const button = getCollapsibleButton(container);
   if (!collapsibleId || !content || !button) return;
+
+  ensureDelegatedToggleHandler();
 
   // Prevent duplicate initialization
   if (button.hasAttribute('data-collapsible-initialized')) {
     return;
   }
-  // Mark initialized immediately to prevent duplicate event handlers when:
+  // Mark initialized immediately to prevent duplicate persisted-state work when:
   // - parent sections expand and re-init children
   // - MutationObserver re-inits when content becomes visible
   button.setAttribute('data-collapsible-initialized', 'true');
@@ -167,30 +286,7 @@ function initCollapsible(container) {
       container.style.paddingBottom = '';
     }
   }
-
-  // Prevent rapid toggling with debounce
-  let toggleTimeout = null;
-  const toggle = () => {
-    if (toggleTimeout) return; // ignore if animation in progress
-    toggleTimeout = setTimeout(() => toggleTimeout = null, 250);
-
-    const isExpanded = button.getAttribute('aria-expanded') === 'true';
-    const next = !isExpanded;
-    setExpanded(container, content, button, next);
-    persistState(aesId, collapsibleId, next);
-  };
-
-  button.addEventListener('click', toggle);
-  button.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      toggle();
-    }
-  });
 }
-
-// Make initCollapsible globally available for re-initialization of dynamically added sections
-window.initCollapsible = initCollapsible;
 
 // Function to initialize all collapsibles (can be called multiple times safely)
 function initializeAllCollapsibles() {
@@ -203,6 +299,11 @@ function initializeAllCollapsibles() {
     console.error('Error initializing collapsibles:', e);
   }
 }
+
+// Make initCollapsible globally available for re-initialization of dynamically added sections
+window.initCollapsible = initCollapsible;
+window.initializeAllCollapsibles = initializeAllCollapsibles;
+window.expandCollapsibleAncestors = expandCollapsibleAncestors;
 
 // Initialize collapsible when DOM is ready (handle both loading and already-loaded states)
 if (document.readyState === 'loading') {

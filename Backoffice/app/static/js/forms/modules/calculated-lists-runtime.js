@@ -637,7 +637,12 @@ function findStaleSavedIndicator(selectElement) {
     if (next?.classList?.contains(STALE_INDICATOR_CLASS)) {
         return next;
     }
-    return selectElement.parentElement?.querySelector(`.${STALE_INDICATOR_CLASS}`) || null;
+    const singleWrap = selectElement.closest('.single-select');
+    const wrapNext = singleWrap?.nextElementSibling;
+    if (wrapNext?.classList?.contains(STALE_INDICATOR_CLASS)) {
+        return wrapNext;
+    }
+    return (singleWrap || selectElement).parentElement?.querySelector(`.${STALE_INDICATOR_CLASS}`) || null;
 }
 
 function updateStaleSavedValueIndicator(selectElement) {
@@ -664,7 +669,8 @@ function updateStaleSavedValueIndicator(selectElement) {
         if (titleWrap) {
             titleWrap.appendChild(indicator);
         } else {
-            selectElement.insertAdjacentElement('afterend', indicator);
+            const singleWrap = selectElement.closest('.single-select');
+            (singleWrap || selectElement).insertAdjacentElement('afterend', indicator);
         }
     }
 

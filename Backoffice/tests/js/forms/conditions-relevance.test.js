@@ -297,6 +297,50 @@ describe('conditions relevance (hide/show + clear-on-hide)', () => {
     expect(input.value).toBe('typed-while-hidden');
   });
 
+  it('shows a hidden section when a text field input reaches the document listener', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `
+      ${sourceField('')}
+      <div id="section-container-99" class="relevance-hidden" data-item-id="99"
+           style="display: none !important"
+           data-relevance-condition='${EQUALS_YES}'>
+        <input name="field_value[50]" value="section-val">
+      </div>`;
+    const { initConditions } = await loadConditions();
+    const ready = initConditions();
+    await vi.runAllTimersAsync();
+    await ready;
+
+    const input = document.querySelector('input[name="field_value[1]"]');
+    input.value = 'yes';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.runAllTimersAsync();
+
+    const section = document.getElementById('section-container-99');
+    expect(section.classList.contains('relevance-visible')).toBe(true);
+    expect(section.style.display).not.toBe('none');
+    expect(section.querySelector('input').value).toBe('section-val');
+  });
+
+  it('shows a hidden section when the field check is asked for that section id', async () => {
+    document.body.innerHTML = `
+      ${sourceField('yes')}
+      <div id="section-container-99" class="relevance-hidden" data-item-id="99"
+           style="display: none !important"
+           data-relevance-condition='${EQUALS_YES}'>
+        <input name="field_value[50]" value="section-val">
+      </div>`;
+    await loadConditions();
+
+    window.checkFieldRelevance('99');
+
+    const section = document.getElementById('section-container-99');
+    expect(section.classList.contains('relevance-visible')).toBe(true);
+    expect(section.classList.contains('relevance-hidden')).toBe(false);
+    expect(section.style.display).not.toBe('none');
+    expect(section.querySelector('input').value).toBe('section-val');
+  });
+
   it('evaluateConditions returns true when equals matches and false when it does not', async () => {
     document.body.innerHTML = sourceField('yes');
     const { evaluateConditions } = await loadConditions();

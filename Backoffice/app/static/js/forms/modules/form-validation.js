@@ -2,6 +2,8 @@ import { debugLog } from './debug.js';
 import { evaluateConditions } from './conditions.js';
 import { closeEntryFormMobileNav } from './sidebar-collapse.js';
 import { collectSumRuleErrors } from './sum-rules.js';
+import { __deserializeMatrixData } from './matrix/formatting.js';
+import { expandCollapsibleAncestors } from './collapsible.js';
 
 const MODULE_NAME = 'form_validation';
 const _t = (k) => (typeof window.t === 'function' ? window.t(k) : k);
@@ -35,6 +37,91 @@ function parseNumericFieldValue(field) {
         ? window.__numericUnformat(raw)
         : String(raw).replace(/,/g, '').replace(/'/g, '');
     return parseFloat(unformatted);
+}
+
+function revealFieldForValidation(element) {
+    if (!element) return;
+    try {
+        expandCollapsibleAncestors(element);
+    } catch (_) { /* collapsible module may be unavailable in tests */ }
+}
+
+const SUMMARY_LABEL_MAX = 57;
+
+function truncateHead(text, max = SUMMARY_LABEL_MAX) {
+    const value = String(text || '').replace(/\s+/g, ' ').trim();
+    if (value.length <= max) return value;
+    return `${value.substring(0, max)}...`;
+}
+
+function truncateSummaryHead(text) {
+    const value = String(text || '').replace(/\s+/g, ' ').trim();
+    const splitAt = value.indexOf(': ');
+    if (splitAt > 0 && splitAt < 80) {
+        return `${value.slice(0, splitAt)}: ${truncateHead(value.slice(splitAt + 2))}`;
+    }
+    return truncateHead(value);
+}
+
+function truncateSummaryMessage(message) {
+    const raw = String(message || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return raw;
+
+    const subItem = raw.match(/^(.*) — (.+)$/);
+    if (subItem) {
+        return `${truncateSummaryHead(subItem[1])} — ${subItem[2]}`;
+    }
+
+    const required = raw.match(/^(.*)( is required(?: in entry \d+)?)$/);
+    if (required) {
+        return `${truncateSummaryHead(required[1])}${required[2]}`;
+    }
+
+    const sumRule = raw.match(/^(.*?)\s*\*?:\s*(the parts must add up to the total \(parts .+\)\.?)$/);
+    if (sumRule) {
+        return `${truncateSummaryHead(sumRule[1])}: ${sumRule[2]}`;
+    }
+
+    return truncateHead(raw, 90);
+}
+
+function headingText(heading) {
+    if (!heading) return '';
+    const clone = heading.cloneNode(true);
+    clone.querySelectorAll('button, i, svg').forEach((node) => node.remove());
+    return clone.textContent.replace(/\s+/g, ' ').replace(/↳\s*/g, '').trim();
+}
+
+function isSubItemBlock(block) {
+    if (!block) return false;
+    if (block.classList?.contains('border-l-blue-200')) return true;
+    const label = block.querySelector('label, .form-label, span');
+    return !!(label && /↳/.test(label.textContent || ''));
+}
+
+function parentQuestionLabel(block) {
+    const section = block?.closest?.('[data-section-type], [id^="section-container-"]');
+    if (!section) return '';
+    const blocks = Array.from(section.querySelectorAll('.form-item-block[data-item-id]'));
+    const index = blocks.indexOf(block);
+    for (let i = index - 1; i >= 0; i -= 1) {
+        const candidate = blocks[i];
+        if (candidate.classList.contains('relevance-hidden')) continue;
+        if (isSubItemBlock(candidate)) continue;
+        const labelEl = candidate.querySelector('label');
+        if (!labelEl) continue;
+        return labelEl.textContent.replace(/\*/g, '').replace(/^\d+\.\s*/, '').replace(/↳\s*/, '').replace(/\s+/g, ' ').trim();
+    }
+    return '';
+}
+
+function matrixErrorElementId(field) {
+    const cellKey = field?.getAttribute?.('data-cell-key');
+    if (!cellKey) return `error-${field?.id || field?.name || 'field'}`;
+    const itemId = field.closest?.('.form-item-block')?.getAttribute('data-item-id')
+        || field.closest?.('.matrix-container')?.getAttribute('data-field-id')
+        || 'matrix';
+    return `error-matrix-${itemId}-${cellKey.replace(/[^\w-]/g, '_')}`;
 }
 
 function percentageAllowsOver100(field) {
@@ -1219,14 +1306,10 @@ class FormValidator {
         // 1. Check for matrix containers (matrix tables)
         const matrixContainer = container.querySelector('.matrix-container');
         if (matrixContainer) {
-            // Check if matrix has at least one filled cell
-            // Check number inputs
-            const numberInputs = matrixContainer.querySelectorAll('input[type="number"]');
-            const hasNumberValue = Array.from(numberInputs).some(input => {
-                const value = input.value?.trim();
-                // Consider it filled if there's a value (even if it's 0, as 0 is a valid entry)
-                return value !== '' && !isNaN(parseFloat(value)) && isFinite(parseFloat(value));
-            });
+            // numeric-formatting.js converts type="number" cells to text and marks
+            // them data-numeric="true". 0 is a reported value.
+            const numberInputs = matrixContainer.querySelectorAll('input[type="number"], input[data-numeric="true"]');
+            const hasNumberValue = Array.from(numberInputs).some(input => Number.isFinite(parseNumericFieldValue(input)));
             if (hasNumberValue) return false;
 
             // Check checkboxes (tick columns)
@@ -1234,29 +1317,19 @@ class FormValidator {
             const hasCheckedBox = Array.from(checkboxes).some(cb => cb.checked);
             if (hasCheckedBox) return false;
 
-            // Also check the hidden field value as a fallback
+            // Hidden payload is raw JSON from the server or b64: from the client.
             const hiddenField = matrixContainer.querySelector('input[type="hidden"][name^="field_value"]');
-            if (hiddenField && hiddenField.value) {
-                try {
-                    const matrixData = JSON.parse(hiddenField.value);
-                    // Check if there's any actual data (excluding _table metadata)
-                    const dataKeys = Object.keys(matrixData).filter(key => key !== '_table');
-                    if (dataKeys.length > 0) {
-                        // Check if any value is non-zero/non-empty
-                        const hasData = dataKeys.some(key => {
-                            const value = matrixData[key];
-                            if (typeof value === 'object' && value !== null) {
-                                // For variable columns, check if they have values
-                                return value.value !== undefined && value.value !== null && value.value !== '';
-                            }
-                            // Consider it filled if there's a value (even if it's 0, as 0 is a valid entry)
-                            return value !== undefined && value !== null && value !== '';
-                        });
-                        if (hasData) return false;
+            const matrixData = hiddenField ? __deserializeMatrixData(hiddenField.value) : null;
+            if (matrixData) {
+                const dataKeys = Object.keys(matrixData).filter(key => key !== '_table');
+                const hasData = dataKeys.some(key => {
+                    const value = matrixData[key];
+                    if (typeof value === 'object' && value !== null) {
+                        return value.value !== undefined && value.value !== null && value.value !== '';
                     }
-                } catch (e) {
-                    // If JSON parsing fails, ignore and continue with other checks
-                }
+                    return value !== undefined && value !== null && value !== '';
+                });
+                if (hasData) return false;
             }
 
             // Matrix container exists but has no values
@@ -1348,7 +1421,10 @@ class FormValidator {
 
         // 2. Look for select dropdowns
         input = container.querySelector('select');
-        if (input) return input;
+        if (input) {
+            const customBtn = input.closest('.single-select--enhanced')?.querySelector('.single-select-btn');
+            return customBtn || input;
+        }
 
         // 3. Look for radio buttons
         input = container.querySelector('input[type="radio"]');
@@ -1481,6 +1557,9 @@ class FormValidator {
     getFieldLabel(field) {
         // Try to find label by various methods
         let label = '';
+        const block = field?.classList?.contains('form-item-block')
+            ? field
+            : field?.closest?.('.form-item-block, .form-group');
 
         // If field is a container, look for label inside it
         if (field.classList && field.classList.contains('form-item-block')) {
@@ -1498,13 +1577,10 @@ class FormValidator {
             }
 
             // Method 2: Parent container label
-            if (!label) {
-                const container = field.closest('.form-item-block, .form-group');
-                if (container) {
-                    const labelEl = container.querySelector('label');
-                    if (labelEl) {
-                        label = labelEl.textContent.trim();
-                    }
+            if (!label && block) {
+                const labelEl = block.querySelector('label');
+                if (labelEl) {
+                    label = labelEl.textContent.trim();
                 }
             }
 
@@ -1515,11 +1591,20 @@ class FormValidator {
         }
 
         // Clean up label (remove asterisks, numbers, arrows and extra whitespace)
-        label = label.replace(/\*/g, '').replace(/^\d+\.\s*/, '').replace(/↳\s*/, '').trim();
+        label = label.replace(/\*/g, '').replace(/^\d+\.\s*/, '').replace(/↳\s*/, '').replace(/\s+/g, ' ').trim();
 
-        // If label is too long, truncate it
-        if (label.length > 60) {
-            label = label.substring(0, 57) + '...';
+        const itemBlock = block?.classList?.contains('form-item-block') ? block : block?.closest?.('.form-item-block');
+        if (itemBlock && isSubItemBlock(itemBlock)) {
+            const parentLabel = parentQuestionLabel(itemBlock);
+            if (parentLabel) {
+                label = `${parentLabel} — ${label}`;
+            }
+        }
+
+        const section = itemBlock?.closest?.('[data-section-type], [id^="section-container-"]');
+        const sectionTitle = headingText(section?.querySelector(':scope > h3, :scope > h4'));
+        if (sectionTitle && label && !label.startsWith(sectionTitle)) {
+            label = `${sectionTitle}: ${label}`;
         }
 
         return label || _t('Field');
@@ -1548,6 +1633,11 @@ class FormValidator {
 
         // Show error summary at top
         this.showErrorSummary();
+
+        // Collapsed sections hide required questions and make error links land on a 0x0 target.
+        this.errors.forEach(error => {
+            revealFieldForValidation(error.container || error.field);
+        });
 
         // Highlight individual fields
         this.errors.forEach(error => {
@@ -1591,7 +1681,7 @@ class FormValidator {
         iconDiv.appendChild(icon);
 
         const contentDiv = document.createElement('div');
-        contentDiv.className = 'ml-3';
+        contentDiv.className = 'ml-3 min-w-0 flex-1';
 
         const heading = document.createElement('h3');
         heading.className = 'text-sm font-medium text-red-800';
@@ -1600,14 +1690,17 @@ class FormValidator {
         const listContainer = document.createElement('div');
         listContainer.className = 'mt-2 text-sm text-red-700';
         const ul = document.createElement('ul');
-        ul.className = 'list-disc list-inside space-y-1';
+        ul.className = 'validation-error-list space-y-1';
 
         this.errors.forEach(error => {
             const li = document.createElement('li');
             const errorBtn = document.createElement('button');
             errorBtn.type = 'button';
             errorBtn.className = 'text-red-600 hover:text-red-800 underline error-link text-left';
-            errorBtn.textContent = error.message;
+            errorBtn.textContent = truncateSummaryMessage(error.message);
+            if (error.message) {
+                errorBtn.title = error.message;
+            }
             if (error.field?.id) {
                 errorBtn.setAttribute('data-field-id', error.field.id);
             } else if (error.field?.name) {
@@ -1615,6 +1708,11 @@ class FormValidator {
             }
             if (error.field?.getAttribute?.('data-cell-key')) {
                 errorBtn.setAttribute('data-matrix-cell-key', error.field.getAttribute('data-cell-key'));
+            }
+            const itemId = error.container?.getAttribute?.('data-item-id')
+                || error.field?.closest?.('.form-item-block')?.getAttribute('data-item-id');
+            if (itemId) {
+                errorBtn.setAttribute('data-item-id', itemId);
             }
             li.appendChild(errorBtn);
             ul.appendChild(li);
@@ -1644,15 +1742,24 @@ class FormValidator {
                 const btn = e.currentTarget;
                 const fieldId = btn.dataset.fieldId;
                 const cellKey = btn.dataset.matrixCellKey;
+                const itemId = btn.dataset.itemId;
+                const itemBlock = itemId
+                    ? document.querySelector(`.form-item-block[data-item-id="${itemId}"]`)
+                    : null;
                 let field = fieldId
                     ? (document.getElementById(fieldId) || document.querySelector(`[name="${fieldId}"]`))
                     : null;
                 if (!field && cellKey) {
-                    field = document.querySelector(`input[data-cell-key="${cellKey}"]`);
+                    field = (itemBlock || document).querySelector(`input[data-cell-key="${cellKey}"]`);
+                }
+                if (!field && itemBlock) {
+                    field = itemBlock;
                 }
                 if (field) {
                     this.scrollToField(field);
-                    if (typeof field.focus === 'function') field.focus();
+                    if (typeof field.focus === 'function') {
+                        try { field.focus({ preventScroll: true }); } catch (_) { field.focus(); }
+                    }
                 } else if (summary) {
                     summary.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
@@ -1661,11 +1768,18 @@ class FormValidator {
     }
 
     highlightFieldError(error) {
-        const { field, container, message } = error;
+        let { field, container, message } = error;
 
         if (container && container.classList) {
             container.classList.add('border-red-500', 'bg-red-50');
             container.classList.remove('border-gray-200');
+        }
+
+        if (typeof field === 'string' || typeof field === 'number') {
+            field = container?.querySelector?.('input[data-cell-key], input:not([type="hidden"]), select, textarea')
+                || document.querySelector(`.form-item-block[data-item-id="${field}"] input:not([type="hidden"])`)
+                || container
+                || null;
         }
 
         if (!field || !field.classList) {
@@ -1679,8 +1793,7 @@ class FormValidator {
     }
 
     showFieldErrorMessage(field, message) {
-        const cellKey = field.getAttribute?.('data-cell-key');
-        const errorId = cellKey ? `error-matrix-${cellKey.replace(/[^\w-]/g, '_')}` : `error-${field.id || field.name}`;
+        const errorId = matrixErrorElementId(field);
         let errorDiv = document.getElementById(errorId);
 
         if (!errorDiv) {
@@ -1711,8 +1824,7 @@ class FormValidator {
         field.classList.add('border-gray-300', 'focus:border-blue-500', 'focus:ring-blue-500');
 
         // Hide error message
-        const cellKey = field.getAttribute?.('data-cell-key');
-        const errorId = cellKey ? `error-matrix-${cellKey.replace(/[^\w-]/g, '_')}` : `error-${field.id || field.name}`;
+        const errorId = matrixErrorElementId(field);
         const errorDiv = document.getElementById(errorId);
         if (errorDiv) {
             errorDiv.style.display = 'none';
@@ -1779,7 +1891,7 @@ class FormValidator {
 
         setTimeout(() => {
             if (typeof firstError.field.focus === 'function') {
-                firstError.field.focus();
+                try { firstError.field.focus({ preventScroll: true }); } catch (_) { firstError.field.focus(); }
             }
         }, 500);
     }
@@ -1802,6 +1914,8 @@ class FormValidator {
     scrollToField(field) {
         const container = field.closest('.form-item-block, .repeat-entry') || field;
 
+        revealFieldForValidation(container);
+
         // If paginated, ensure the field's page is visible before scrolling
         try {
             this.ensurePaginatedPageVisibleForElement(container);
@@ -1814,6 +1928,7 @@ class FormValidator {
         // Use CSS scroll-margin-top when present; fallback to 100px.
         // Also supports pages where <main> is the scroll container (not window).
         setTimeout(() => {
+            revealFieldForValidation(container);
             const scrollContainer = this.getScrollableContainer(container);
             const isMainContainer = scrollContainer !== window;
 

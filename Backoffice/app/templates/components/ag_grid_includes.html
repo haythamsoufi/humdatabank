@@ -4,17 +4,21 @@ AG Grid Centralized Includes
 Layout patterns (pick one):
 
 1. **Standard page grid** — card + toolbar + loading + grid (most admin list pages):
-     {{ ag_grid_container('usersGrid', loading_text=_('Loading...'), include_card=false) }}
+     {{ ag_grid_container('usersGrid', title=_('Users'), loading_text=_('Loading...'), include_card=false) }}
      AgGridHelper.create('usersGrid', ...)
 
 2. **Custom panel** — toolbar and grid body separate (filters/actions between them):
-     {{ ag_grid_header_toolbar(placeholder_id='myGrid-colvis') }}
-     ... custom filters / bulk actions ...
+     {{ ag_grid_header_toolbar(title=_('Users'), placeholder_id='myGrid-colvis') }}
+     ... optional collapsible filters ...
      {{ ag_grid_body_wrap('myGrid', placeholder_id='myGrid-colvis', grid_height='600px', show_loading_overlay=false) }}
      AgGridHelper.create('myGrid', ...) OR new AgGridHelper({ containerId: 'myGrid', ... })
 
 3. **Grid only** — bare element inside your own wrapper:
      {{ ag_grid_element('myGrid', placeholder_id='myGrid-colvis', height='600px') }}
+
+Standard container header (left to right):
+  section title | optional extra actions | Show filters (when the page has filters) | column visibility
+The grid sits directly under that header, full width of the container.
 
 Toolbar markup MUST use ag_grid_header_toolbar (or data-ag-grid-toolbar="true") so
 AgGridHelper.normalizeGridHeaderLayout never treats a whole tab panel as the toolbar.
@@ -55,15 +59,60 @@ IDs with ag_grid_container / ag_grid_body_wrap (matches AgGridHelper auto-reveal
 {% include "components/ag_grid_i18n_js.html" %}
 {% endmacro %}
 
-{# Column visibility + record count toolbar row (for custom layouts). #}
-{% macro ag_grid_header_toolbar(placeholder_id=none, wrapper_class='mb-4', meta=none) %}
-{% set placeholder = placeholder_id if placeholder_id else 'column-visibility-button-placeholder' %}
-<div class="ag-grid-header-toolbar {{ wrapper_class }}" data-ag-grid-toolbar="true">
-    {% if meta %}
-    <div class="ag-grid-header-meta min-w-0 flex-1">{{ meta }}</div>
+{# Show/Hide filters control for a collapsible pane inside the same grid container. #}
+{% macro ag_grid_filters_toggle(pane_id, expanded=false, toggle_id=none) %}
+<button type="button"
+        class="analytics-filter-card-toggle inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-gray-600 bg-white hover:bg-gray-100 border border-gray-300 rounded transition-colors shrink-0"
+        {% if toggle_id %}id="{{ toggle_id }}"{% endif %}
+        aria-expanded="{{ 'true' if expanded else 'false' }}"
+        aria-controls="{{ pane_id }}"
+        data-show-label="{{ _('Show filters')|forceescape }}"
+        data-hide-label="{{ _('Hide filters')|forceescape }}"
+        title="{{ _('Expand or collapse filters')|forceescape }}">
+    <span class="analytics-filter-card-toggle-label">{% if expanded %}{{ _('Hide filters') }}{% else %}{{ _('Show filters') }}{% endif %}</span>
+    <i class="analytics-filter-card-toggle-icon fas fa-chevron-down transition-transform {% if expanded %}rotate-180{% endif %}" aria-hidden="true"></i>
+</button>
+{% endmacro %}
+
+{# Collapsible filter pane. Parent container must have class analytics-filter-card. #}
+{% macro ag_grid_filter_pane(pane_id, expanded=false, form_id=none, method='GET', action=none, grid_cols='grid-cols-1 sm:grid-cols-2 lg:grid-cols-3', wrap_form=true) %}
+<div id="{{ pane_id }}"
+     class="analytics-filter-card-body ag-grid-filter-pane mb-4 rounded border border-gray-200 bg-gray-50 p-4{% if not expanded %} hidden{% endif %}">
+    {% if wrap_form %}
+    <form method="{{ method }}" class="grid {{ grid_cols }} gap-4 items-end"{% if action %} action="{{ action }}"{% endif %}{% if form_id %} id="{{ form_id }}"{% endif %}>
+        {{ caller() }}
+    </form>
+    {% else %}
+        {{ caller() }}
     {% endif %}
-    <div class="ag-grid-header-actions flex justify-end items-center gap-2{% if not meta %} w-full{% endif %}">
+</div>
+<script src="{{ static_url('js/core/filter-card.js') }}" defer></script>
+{% endmacro %}
+
+{# Standard grid header: title left; extra actions, filters toggle, column visibility right. #}
+{% macro ag_grid_header_toolbar(placeholder_id=none, wrapper_class='mb-4', meta=none, title=none, subtitle=none, filters_pane_id=none, filters_expanded=false, filters_toggle_id=none, show_placeholder=true) %}
+{% set placeholder = placeholder_id if placeholder_id else 'column-visibility-button-placeholder' %}
+{% set has_meta = title or meta %}
+<div class="ag-grid-header-toolbar {{ wrapper_class }}" data-ag-grid-toolbar="true">
+    {% if title %}
+    <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+        <h3 class="text-sm font-medium text-gray-900 m-0">{{ title }}</h3>
+        {% if subtitle %}
+        <p class="text-xs text-gray-500 mt-0.5 mb-0">{{ subtitle }}</p>
+        {% endif %}
+        {% if meta %}{{ meta }}{% endif %}
+    </div>
+    {% elif meta %}
+    <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>{{ meta }}</div>
+    {% endif %}
+    <div class="ag-grid-header-actions flex justify-end items-center gap-2{% if not has_meta %} w-full{% endif %}">
+        {% if caller %}{{ caller() }}{% endif %}
+        {% if filters_pane_id %}
+        {{ ag_grid_filters_toggle(filters_pane_id, expanded=filters_expanded, toggle_id=filters_toggle_id) }}
+        {% endif %}
+        {% if show_placeholder %}
         <div id="{{ placeholder }}"></div>
+        {% endif %}
     </div>
 </div>
 {% endmacro %}
@@ -148,12 +197,13 @@ Parameters:
   - include_card: Whether to wrap in the standard card div (optional, default true)
   - show_loading_overlay: When false, omit the grid loading overlay (use when parent supplies its own spinner, e.g. modal tabs)
 #}
-{% macro ag_grid_container(grid_id, loading_text=none, placeholder_id=none, show_placeholder=true, spinner_color='blue-600', empty_message=none, card_classes='', grid_height=none, include_card=true, show_loading_overlay=true, loading_variant='skeleton') %}
+{% macro ag_grid_container(grid_id, loading_text=none, placeholder_id=none, show_placeholder=true, spinner_color='blue-600', empty_message=none, card_classes='', grid_height=none, include_card=true, show_loading_overlay=true, loading_variant='skeleton', title=none, subtitle=none, filters_pane_id=none, filters_expanded=false) %}
 {% set placeholder = placeholder_id if placeholder_id else 'column-visibility-button-placeholder' %}
-{% if include_card %}<div class="bg-white p-4 sm:p-6 shadow-md border border-gray-200 relative {{ card_classes }}">{% endif %}
-    {% if show_placeholder %}
-    {{ ag_grid_header_toolbar(placeholder_id=placeholder) }}
+{% if include_card %}<div class="bg-white p-4 sm:p-6 shadow-md border border-gray-200 relative {{ card_classes }}{% if filters_pane_id %} analytics-filter-card{% endif %}"{% if filters_pane_id %} data-filter-card-expanded="{{ 'true' if filters_expanded else 'false' }}"{% endif %}>{% endif %}
+    {% if show_placeholder or title %}
+    {{ ag_grid_header_toolbar(placeholder_id=placeholder, title=title, subtitle=subtitle, filters_pane_id=filters_pane_id, filters_expanded=filters_expanded, show_placeholder=show_placeholder) }}
     {% endif %}
+    {% if caller %}{{ caller() }}{% endif %}
     {{ ag_grid_body_wrap(
         grid_id,
         loading_text=loading_text,

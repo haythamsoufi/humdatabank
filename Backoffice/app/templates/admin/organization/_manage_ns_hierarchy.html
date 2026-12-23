@@ -43,17 +43,16 @@
     <div id="branches" class="tab-content bg-white p-4 sm:p-6 shadow-md border border-gray-200">
         {% if branches %}
             <div id="branches-table-container" class="overflow-x-auto">
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                    <div class="flex items-center gap-2 flex-wrap min-w-0">
-                        <h3 class="text-lg font-semibold text-gray-800">{{ _('NS Branches') }}</h3>
+                <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                    <div class="ag-grid-header-meta min-w-0 flex-1 flex items-center gap-2 flex-wrap" data-ag-grid-title-group>
+                        <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('NS Branches') }}</h3>
                         {% if can_manage_org %}
                             <button type="button" id="auto-translate-all-ns-structure-btn" class="btn btn-sm btn-warning inline-flex items-center justify-center p-1.5 shrink-0" title="{{ _('Auto Translate All')|forceescape }}" aria-label="{{ _('Auto Translate All')|forceescape }}">
                                 <i class="fas fa-language text-sm" aria-hidden="true"></i>
                             </button>
                         {% endif %}
                     </div>
-                    <div class="flex gap-2 items-center flex-wrap">
-                        <div id="branches-column-visibility-button-placeholder"></div>
+                    <div class="ag-grid-header-actions">
                         {% if can_manage_org %}
                             <a href="{{ url_for('organization.new_ns_branch') }}"
                                class="btn btn-success">
@@ -61,6 +60,7 @@
                                 {{ _('Add New Branch') }}
                             </a>
                         {% endif %}
+                        <div id="branches-column-visibility-button-placeholder"></div>
                     </div>
                 </div>
                 {{ ag_grid_body_wrap('branchesGrid', loading_text=_('Loading branches...'), placeholder_id='branches-column-visibility-button-placeholder', grid_height='600px') }}
@@ -74,17 +74,16 @@
     <div id="subbranches" class="tab-content bg-white p-4 sm:p-6 shadow-md border border-gray-200" style="display: none;">
         {% if subbranches %}
             <div id="subbranches-table-container" class="overflow-x-auto">
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                    <div class="flex items-center gap-2 flex-wrap min-w-0">
-                        <h3 class="text-lg font-semibold text-gray-800">{{ _('NS Sub-Branches') }}</h3>
+                <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                    <div class="ag-grid-header-meta min-w-0 flex-1 flex items-center gap-2 flex-wrap" data-ag-grid-title-group>
+                        <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('NS Sub-Branches') }}</h3>
                         {% if can_manage_org %}
                             <button type="button" id="auto-translate-all-ns-structure-btn" class="btn btn-sm btn-warning inline-flex items-center justify-center p-1.5 shrink-0" title="{{ _('Auto Translate All')|forceescape }}" aria-label="{{ _('Auto Translate All')|forceescape }}">
                                 <i class="fas fa-language text-sm" aria-hidden="true"></i>
                             </button>
                         {% endif %}
                     </div>
-                    <div class="flex gap-2 items-center flex-wrap">
-                        <div id="subbranches-column-visibility-button-placeholder"></div>
+                    <div class="ag-grid-header-actions">
                         {% if can_manage_org %}
                             <a href="{{ url_for('organization.new_ns_subbranch') }}"
                                class="btn btn-success">
@@ -92,6 +91,7 @@
                                 {{ _('Add New Sub-Branch') }}
                             </a>
                         {% endif %}
+                        <div id="subbranches-column-visibility-button-placeholder"></div>
                     </div>
                 </div>
                 {{ ag_grid_body_wrap('subbranchesGrid', loading_text=_('Loading sub-branches...'), placeholder_id='subbranches-column-visibility-button-placeholder', grid_height='600px') }}
@@ -106,17 +106,16 @@
         {% set local_units_data = localunits if localunits is defined else local_units if local_units is defined else [] %}
         {% if local_units_data %}
             <div id="localunits-table-container" class="overflow-x-auto">
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                    <div class="flex items-center gap-2 flex-wrap min-w-0">
-                        <h3 class="text-lg font-semibold text-gray-800">{{ _('NS Local Units') }}</h3>
+                <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                    <div class="ag-grid-header-meta min-w-0 flex-1 flex items-center gap-2 flex-wrap" data-ag-grid-title-group>
+                        <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('NS Local Units') }}</h3>
                         {% if can_manage_org %}
                             <button type="button" id="auto-translate-all-ns-structure-btn" class="btn btn-sm btn-warning inline-flex items-center justify-center p-1.5 shrink-0" title="{{ _('Auto Translate All')|forceescape }}" aria-label="{{ _('Auto Translate All')|forceescape }}">
                                 <i class="fas fa-language text-sm" aria-hidden="true"></i>
                             </button>
                         {% endif %}
                     </div>
-                    <div class="flex gap-2 items-center flex-wrap">
-                        <div id="localunits-column-visibility-button-placeholder"></div>
+                    <div class="ag-grid-header-actions">
                         {% if can_manage_org %}
                             <a href="{{ url_for('organization.new_ns_localunit') }}"
                                class="btn btn-success">
@@ -124,6 +123,7 @@
                                 {{ _('Add New Local Unit') }}
                             </a>
                         {% endif %}
+                        <div id="localunits-column-visibility-button-placeholder"></div>
                     </div>
                 </div>
                 {{ ag_grid_body_wrap('localunitsGrid', loading_text=_('Loading local units...'), placeholder_id='localunits-column-visibility-button-placeholder', grid_height='600px') }}

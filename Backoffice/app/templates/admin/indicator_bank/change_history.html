@@ -101,7 +101,7 @@
     <!-- Main Table Card -->
     <div class="bg-white p-4 sm:p-6 shadow-md border border-gray-200 relative">
         {% if changes %}
-            {{ ag_grid_container('changeHistoryGrid', loading_text=_('Loading...'), include_card=false) }}
+            {{ ag_grid_container('changeHistoryGrid', title=_('Change history'), loading_text=_('Loading...'), include_card=false) }}
         {% else %}
             <p class="text-gray-700 text-center py-4">{{ _('No change history records found.') }}</p>
         {% endif %}

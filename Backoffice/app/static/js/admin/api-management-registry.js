@@ -33,8 +33,6 @@
     var surfaceBtns = document.querySelectorAll('.ep-surface-btn');
     var emptyMsg = document.getElementById('epEmpty');
     var matchFooter = document.getElementById('epRegistryFooter');
-    var matchCountEl = document.getElementById('epMatchCount');
-    var matchChipTotalEl = document.getElementById('epMatchChipTotal');
     var matchHintEl = document.getElementById('epMatchHint');
     var matchHintTextEl = document.getElementById('epMatchHintText');
     var clearColFiltersBtn = document.getElementById('epClearColFilters');
@@ -368,33 +366,14 @@
         var n = countVisibleDataRows();
         var chipN = countRowsMatchingActiveChip();
         if (emptyMsg) emptyMsg.classList.toggle('hidden', n > 0);
-        if (matchFooter && matchCountEl) {
-            if (n > 0) {
-                matchFooter.classList.remove('hidden');
-                matchCountEl.textContent = String(n);
-                if (matchChipTotalEl) {
-                    var showSplit = activeSurface !== 'all' && chipN > 0 && n < chipN;
-                    matchChipTotalEl.classList.toggle('hidden', !showSplit);
-                    matchChipTotalEl.textContent = showSplit ? ' / ' + String(chipN) : '';
-                }
-                if (matchHintEl && matchHintTextEl) {
-                    var showHint = activeSurface !== 'all' && chipN > 0 && n < chipN;
-                    matchHintEl.classList.toggle('hidden', !showHint);
-                    matchHintTextEl.textContent = showHint
-                        ? cfg.t.column_filters_are_hiding_some_rows_that_20419783
-                        : '';
-                }
-            } else {
-                matchFooter.classList.add('hidden');
-                matchCountEl.textContent = '';
-                if (matchChipTotalEl) {
-                    matchChipTotalEl.classList.add('hidden');
-                    matchChipTotalEl.textContent = '';
-                }
-                if (matchHintEl && matchHintTextEl) {
-                    matchHintEl.classList.add('hidden');
-                    matchHintTextEl.textContent = '';
-                }
+        if (matchFooter) {
+            var showHint = n > 0 && activeSurface !== 'all' && chipN > 0 && n < chipN;
+            matchFooter.classList.toggle('hidden', !showHint);
+            if (matchHintEl && matchHintTextEl) {
+                matchHintEl.classList.toggle('hidden', !showHint);
+                matchHintTextEl.textContent = showHint
+                    ? cfg.t.column_filters_are_hiding_some_rows_that_20419783
+                    : '';
             }
         }
     }

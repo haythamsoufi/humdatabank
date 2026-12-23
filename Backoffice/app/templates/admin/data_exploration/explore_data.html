@@ -135,11 +135,11 @@
 
     <!-- Main Grid Card -->
     <div id="grid-card" class="bg-white p-4 sm:p-6 shadow-md border border-gray-200 relative" style="display: none;">
-        <div class="flex flex-col gap-3 mb-4 sm:flex-row sm:justify-between sm:items-center">
-            <div id="data-info" class="text-sm text-gray-600 min-w-0" style="display: none;">
-                {{ _('Showing') }} <span id="data-count-filtered" class="font-semibold">0</span> {{ _('of') }} <span id="data-count-total" class="font-semibold">0</span> {{ _('records') }}
+        <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+            <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+                <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Data table') }}</h3>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="ag-grid-header-actions flex flex-wrap items-center gap-2">
                 {% if user_has_ai_beta_access(current_user) %}
                 <div id="ai-validation-run-group" class="inline-flex items-stretch">
                     <button id="run-ai-validation-btn"
@@ -545,18 +545,12 @@
         clearFiltersBtn: null,
         gridCard: null,
         tableLoading: null,
-        dataInfo: null,
-        dataCountFiltered: null,
-        dataCountTotal: null,
         initialPrompt: null,
         noDataMessage: null,
         errorMessage: null,
         errorText: null,
         emptyGridMessage: null
     };
-
-    // Track total row count for display
-    let totalRowCount = 0;
 
     // Track loading state and abort controller for cancellation
     let currentAbortController = null;
@@ -685,22 +679,6 @@
         if (domCache.gridCard) domCache.gridCard.style.display = 'none';
     }
 
-    // Helper function to format numbers with thousands separator
-    function formatNumber(num) {
-        if (num === null || num === undefined) return '0';
-        return Number(num).toLocaleString();
-    }
-
-    // Update the record count display (filtered vs total)
-    function updateRecordCountDisplay(filteredCount, totalCount) {
-        if (domCache.dataCountFiltered) {
-            domCache.dataCountFiltered.textContent = formatNumber(filteredCount);
-        }
-        if (domCache.dataCountTotal) {
-            domCache.dataCountTotal.textContent = formatNumber(totalCount);
-        }
-    }
-
     // Initialize DOM cache
     function initDOMCache() {
         domCache.templateFilter = document.getElementById('template-filter');
@@ -716,9 +694,6 @@
         domCache.includeNonReportedHelp = document.getElementById('include-non-reported-help');
         domCache.gridCard = document.getElementById('grid-card');
         domCache.tableLoading = document.getElementById('table-loading');
-        domCache.dataInfo = document.getElementById('data-info');
-        domCache.dataCountFiltered = document.getElementById('data-count-filtered');
-        domCache.dataCountTotal = document.getElementById('data-count-total');
         domCache.initialPrompt = document.getElementById('initial-prompt');
         domCache.noDataMessage = document.getElementById('no-data-message');
         domCache.errorMessage = document.getElementById('error-message');
@@ -1928,7 +1903,6 @@
             if (domCache.emptyGridMessage) domCache.emptyGridMessage.style.display = 'none';
             if (domCache.gridCard) domCache.gridCard.style.display = 'block';
             if (domCache.tableLoading) domCache.tableLoading.style.display = 'flex';
-            if (domCache.dataInfo) domCache.dataInfo.style.display = 'none';
             if (domCache.noDataMessage) domCache.noDataMessage.style.display = 'none';
             if (domCache.errorMessage) domCache.errorMessage.style.display = 'none';
         }
@@ -1972,11 +1946,10 @@
             const enrichedData = tablePayload.enrichedData;
 
             if (!disaggOnly) {
-                // Update data count (total and filtered - initially the same)
-                const apiTotalItems = tablePayload.totalItems;
-                totalRowCount = apiTotalItems;
-                updateRecordCountDisplay(enrichedData.length, totalRowCount);
-                if (domCache.dataInfo) domCache.dataInfo.style.display = 'block';
+                window.pendingResultCountTotal = tablePayload.totalItems;
+                if (gridHelper && typeof gridHelper.setResultCountTotal === 'function') {
+                    gridHelper.setResultCountTotal(tablePayload.totalItems);
+                }
             }
 
             if (enrichedData.length === 0) {
@@ -2197,14 +2170,6 @@
         window.gridHelper = gridHelper;
         window.columnVisibilityManager = gridHelper.columnVisibilityManager;
 
-        // Listen for filter changes to update the filtered row count
-        if (gridApi) {
-            gridApi.addEventListener('filterChanged', function() {
-                const filteredRowCount = gridApi.getDisplayedRowCount();
-                updateRecordCountDisplay(filteredRowCount, totalRowCount);
-            });
-        }
-
         // Ensure padding is applied to all cells after grid initialization
         // This ensures padding is included in autoHeight calculations
         requestAnimationFrame(() => {
@@ -2230,6 +2195,9 @@
         if (window.pendingData) {
             gridHelper.setRowData(window.pendingData);
             gridHelper.refresh();
+            if (window.pendingResultCountTotal != null && typeof gridHelper.setResultCountTotal === 'function') {
+                gridHelper.setResultCountTotal(window.pendingResultCountTotal);
+            }
             loadAiOpinionsForRows(window.pendingData);
             delete window.pendingData;
         }
@@ -2661,11 +2629,12 @@
                 }
 
                 // Reset UI state
-                totalRowCount = 0;
-                updateRecordCountDisplay(0, 0);
+                window.pendingResultCountTotal = null;
+                if (gridHelper && typeof gridHelper.setResultCountTotal === 'function') {
+                    gridHelper.setResultCountTotal(null);
+                }
                 if (domCache.gridCard) domCache.gridCard.style.display = 'none';
                 if (domCache.tableLoading) domCache.tableLoading.style.display = 'none';
-                if (domCache.dataInfo) domCache.dataInfo.style.display = 'none';
                 if (domCache.noDataMessage) domCache.noDataMessage.style.display = 'none';
                 if (domCache.errorMessage) domCache.errorMessage.style.display = 'none';
                 if (domCache.emptyGridMessage) domCache.emptyGridMessage.style.display = 'none';

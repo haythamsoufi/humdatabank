@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-{% from "components/ag_grid_includes.html" import ag_grid_loading_overlay %}
+{% from "components/ag_grid_includes.html" import ag_grid_loading_overlay, ag_grid_header_toolbar, ag_grid_filter_pane %}
 {{ page_header(
     title=_('Reasoning Traces'),
     icon='fas fa-project-diagram',
@@ -106,22 +106,8 @@
 </div>
 {% endif %}
 
-<!-- Filters -->
 <div class="bg-white shadow rounded-lg p-4 mb-6">
-    <form method="GET" class="flex flex-wrap items-center gap-4">
-        <input type="hidden" name="view" value="{{ view_mode or 'message' }}">
-        <select name="days" class="border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 text-sm">
-            <option value="7" {% if days_filter == 7 %}selected{% endif %}>{{ _('Last 7 days') }}</option>
-            <option value="30" {% if days_filter == 30 %}selected{% endif %}>{{ _('Last 30 days') }}</option>
-            <option value="90" {% if days_filter == 90 %}selected{% endif %}>{{ _('Last 90 days') }}</option>
-            <option value="0" {% if days_filter == 0 %}selected{% endif %}>{{ _('All time') }}</option>
-        </select>
-        <select name="status" class="border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 text-sm">
-            <option value="">{{ _('All Status') }}</option>
-            {% for status in statuses or [] %}
-            <option value="{{ status }}" {% if current_status == status %}selected{% endif %}>{{ status }}</option>
-            {% endfor %}
-        </select>
+    <div class="flex flex-wrap items-center gap-3">
         <span class="text-sm text-gray-600">{{ _('View') }}:</span>
         <a href="{{ url_for('ai_management.reasoning_traces', view='message', days=days_filter, status=current_status) }}" class="btn btn-sm {{ 'btn-purple' if (view_mode or 'message') == 'message' else 'btn-secondary' }}">
             <i class="fas fa-comment-alt mr-1"></i> {{ _('By message') }}
@@ -129,30 +115,52 @@
         <a href="{{ url_for('ai_management.reasoning_traces', view='conversation', days=days_filter, status=current_status) }}" class="btn btn-sm {{ 'btn-purple' if view_mode == 'conversation' else 'btn-secondary' }}">
             <i class="fas fa-comments mr-1"></i> {{ _('By conversation') }}
         </a>
-        <button type="submit" class="btn btn-primary">
-            <i class="fas fa-filter mr-2"></i> {{ _('Apply') }}
-        </button>
-        {% if current_status or days_filter != 0 %}
-        <a href="{{ url_for('ai_management.reasoning_traces', view=view_mode or 'message') }}" class="text-sm text-gray-500 hover:text-gray-700">
-            <i class="fas fa-times mr-1"></i> {{ _('Reset') }}
-        </a>
-        {% endif %}
-    </form>
+    </div>
 </div>
 
+{% set reasoning_filters_open = current_status or days_filter != 0 %}
+
 <!-- By message: Traces Grid -->
-<div class="bg-white shadow rounded-lg p-4 reasoning-traces-grid-wrapper relative" id="reasoning-traces-by-message" style="{{ 'display: none;' if view_mode == 'conversation' else '' }}">
-    <div class="flex justify-between items-center flex-wrap gap-3 mb-4">
-        <div class="flex-1 min-w-0">
-            <div id="reasoning-traces-bulk-actions" class="hidden flex items-center gap-3 flex-wrap p-3 bg-purple-50 border border-purple-200 rounded-lg">
-                <span id="reasoning-traces-selected-count" class="text-sm font-semibold text-gray-800">0 {{ _('selected') }}</span>
-                <button type="button" id="reasoning-traces-bulk-delete-btn" class="btn btn-danger">
-                    <i class="fas fa-trash mr-1"></i> {{ _('Delete selected') }}
-                </button>
-            </div>
+<div class="bg-white shadow rounded-lg p-4 reasoning-traces-grid-wrapper relative analytics-filter-card" id="reasoning-traces-by-message" data-filter-card-expanded="{{ 'true' if reasoning_filters_open else 'false' }}" style="{{ 'display: none;' if view_mode == 'conversation' else '' }}">
+    {% call ag_grid_header_toolbar(title=_('Traces'), placeholder_id='reasoning-traces-column-visibility-placeholder', filters_pane_id='reasoning-traces-filter-body', filters_expanded=reasoning_filters_open) %}
+        <div id="reasoning-traces-bulk-actions" class="hidden flex items-center gap-3 flex-wrap">
+            <span id="reasoning-traces-selected-count" class="text-sm font-semibold text-gray-800">0 {{ _('selected') }}</span>
+            <button type="button" id="reasoning-traces-bulk-delete-btn" class="btn btn-danger">
+                <i class="fas fa-trash mr-1"></i> {{ _('Delete selected') }}
+            </button>
         </div>
-        <div id="reasoning-traces-column-visibility-placeholder"></div>
-    </div>
+    {% endcall %}
+    {% call ag_grid_filter_pane('reasoning-traces-filter-body', expanded=reasoning_filters_open, grid_cols='grid-cols-1 sm:grid-cols-2 lg:grid-cols-4') %}
+        <input type="hidden" name="view" value="message" data-filter-ignore="true">
+        <div>
+            <label for="reasoning-traces-days" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Time range') }}</label>
+            <select id="reasoning-traces-days" name="days" data-filter-default="0" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 text-sm">
+                <option value="7" {% if days_filter == 7 %}selected{% endif %}>{{ _('Last 7 days') }}</option>
+                <option value="30" {% if days_filter == 30 %}selected{% endif %}>{{ _('Last 30 days') }}</option>
+                <option value="90" {% if days_filter == 90 %}selected{% endif %}>{{ _('Last 90 days') }}</option>
+                <option value="0" {% if days_filter == 0 %}selected{% endif %}>{{ _('All time') }}</option>
+            </select>
+        </div>
+        <div>
+            <label for="reasoning-traces-status" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Status') }}</label>
+            <select id="reasoning-traces-status" name="status" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 text-sm">
+                <option value="">{{ _('All Status') }}</option>
+                {% for status in statuses or [] %}
+                <option value="{{ status }}" {% if current_status == status %}selected{% endif %}>{{ status }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-filter mr-2"></i> {{ _('Apply') }}
+            </button>
+            {% if current_status or days_filter != 0 %}
+            <a href="{{ url_for('ai_management.reasoning_traces', view='message') }}" class="text-sm text-gray-500 hover:text-gray-700">
+                <i class="fas fa-times mr-1"></i> {{ _('Reset') }}
+            </a>
+            {% endif %}
+        </div>
+    {% endcall %}
     {{ ag_grid_loading_overlay('reasoningTracesGrid', loading_text=_('Loading...')) }}
     <div id="reasoningTracesGrid-container" class="overflow-x-auto" style="display: none;">
         <div id="reasoningTracesGrid" class="ag-theme-alpine" style="width: 100%;" data-placeholder-id="reasoning-traces-column-visibility-placeholder"></div>
@@ -160,7 +168,7 @@
 </div>
 
 <!-- By conversation: AG Grid (same pagination pattern as By message) -->
-<div class="bg-white shadow rounded-lg p-4 reasoning-traces-conv-grid-wrapper relative" id="reasoning-traces-by-conversation" style="{{ 'display: none;' if (view_mode or 'message') != 'conversation' else '' }}">
+<div class="bg-white shadow rounded-lg p-4 reasoning-traces-conv-grid-wrapper relative analytics-filter-card" id="reasoning-traces-by-conversation" data-filter-card-expanded="{{ 'true' if reasoning_filters_open else 'false' }}" style="{{ 'display: none;' if (view_mode or 'message') != 'conversation' else '' }}">
     {% if view_mode == 'conversation' and conversation_total and conversation_total > (conversations|length) %}
     <div class="bg-amber-50 border-l-4 border-amber-400 p-3 mb-4 rounded-r" role="status">
         <p class="text-sm text-amber-900">
@@ -168,9 +176,38 @@
         </p>
     </div>
     {% endif %}
-    <div class="flex justify-end items-center flex-wrap gap-3 mb-4">
-        <div id="reasoning-traces-conv-column-visibility-placeholder"></div>
-    </div>
+    {{ ag_grid_header_toolbar(title=_('Conversations'), placeholder_id='reasoning-traces-conv-column-visibility-placeholder', filters_pane_id='reasoning-traces-conv-filter-body', filters_expanded=reasoning_filters_open) }}
+    {% call ag_grid_filter_pane('reasoning-traces-conv-filter-body', expanded=reasoning_filters_open, grid_cols='grid-cols-1 sm:grid-cols-2 lg:grid-cols-4') %}
+        <input type="hidden" name="view" value="conversation" data-filter-ignore="true">
+        <div>
+            <label for="reasoning-traces-conv-days" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Time range') }}</label>
+            <select id="reasoning-traces-conv-days" name="days" data-filter-default="0" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 text-sm">
+                <option value="7" {% if days_filter == 7 %}selected{% endif %}>{{ _('Last 7 days') }}</option>
+                <option value="30" {% if days_filter == 30 %}selected{% endif %}>{{ _('Last 30 days') }}</option>
+                <option value="90" {% if days_filter == 90 %}selected{% endif %}>{{ _('Last 90 days') }}</option>
+                <option value="0" {% if days_filter == 0 %}selected{% endif %}>{{ _('All time') }}</option>
+            </select>
+        </div>
+        <div>
+            <label for="reasoning-traces-conv-status" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Status') }}</label>
+            <select id="reasoning-traces-conv-status" name="status" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-purple-500 focus:border-purple-500 text-sm">
+                <option value="">{{ _('All Status') }}</option>
+                {% for status in statuses or [] %}
+                <option value="{{ status }}" {% if current_status == status %}selected{% endif %}>{{ status }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-filter mr-2"></i> {{ _('Apply') }}
+            </button>
+            {% if current_status or days_filter != 0 %}
+            <a href="{{ url_for('ai_management.reasoning_traces', view='conversation') }}" class="text-sm text-gray-500 hover:text-gray-700">
+                <i class="fas fa-times mr-1"></i> {{ _('Reset') }}
+            </a>
+            {% endif %}
+        </div>
+    {% endcall %}
     {{ ag_grid_loading_overlay('reasoningTracesConversationsGrid', loading_text=_('Loading...')) }}
     <div id="reasoningTracesConversationsGrid-container" class="overflow-x-auto" style="display: none;">
         <div id="reasoningTracesConversationsGrid" class="ag-theme-alpine" style="width: 100%;" data-placeholder-id="reasoning-traces-conv-column-visibility-placeholder"></div>

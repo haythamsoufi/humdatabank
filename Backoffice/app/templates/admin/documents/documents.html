@@ -59,21 +59,31 @@
     <!-- Main Table Card -->
     <div class="bg-white p-4 sm:p-6 shadow-md border border-gray-200 relative">
         {% if user_entities is defined and user_entities %}
-        <div class="docs-grid-toolbar flex flex-wrap items-start sm:items-center justify-between gap-3 mb-4{% if not (show_entity_select is defined and show_entity_select) %} justify-end{% endif %}">
-            {% if show_entity_select is defined and show_entity_select and user_entities %}
-            <div class="min-w-0 flex-1 docs-entity-toolbar">
-                {% with form_action=url_for('main.documents_submit') %}
-                    {% include 'components/entity_dropdown.html' %}
-                {% endwith %}
+        <div class="docs-grid-toolbar ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+            <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+                <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Documents') }}</h3>
+                {% if show_entity_select is defined and show_entity_select and user_entities %}
+                <div class="docs-entity-toolbar mt-2">
+                    {% with form_action=url_for('main.documents_submit') %}
+                        {% include 'components/entity_dropdown.html' %}
+                    {% endwith %}
+                </div>
+                {% endif %}
             </div>
-            {% endif %}
             {% if documents_grid_enabled %}
-            <div id="{{ DOCUMENTS_GRID_COLVIS_PH }}" class="flex-shrink-0 self-start sm:self-center"></div>
+            <div class="ag-grid-header-actions">
+                <div id="{{ DOCUMENTS_GRID_COLVIS_PH }}" class="flex-shrink-0"></div>
+            </div>
             {% endif %}
         </div>
         {% elif documents_grid_enabled %}
-        <div class="flex justify-end mb-4">
-            <div id="{{ DOCUMENTS_GRID_COLVIS_PH }}" class="flex-shrink-0"></div>
+        <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+            <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+                <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Documents') }}</h3>
+            </div>
+            <div class="ag-grid-header-actions">
+                <div id="{{ DOCUMENTS_GRID_COLVIS_PH }}" class="flex-shrink-0"></div>
+            </div>
         </div>
         {% endif %}
         {% if documents_grid_enabled %}

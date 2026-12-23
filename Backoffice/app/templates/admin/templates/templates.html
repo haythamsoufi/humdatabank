@@ -55,7 +55,7 @@
     {% from "components/ag_grid_includes.html" import ag_grid_container %}
     <!-- Main Table Card -->
     <div class="bg-white p-4 sm:p-6 shadow-md border border-gray-200 relative">
-        {{ ag_grid_container('templatesGrid', loading_text=_('Loading templates data...'), include_card=false, empty_message=_('No form templates found.')) }}
+        {{ ag_grid_container('templatesGrid', title=_('Templates'), loading_text=_('Loading templates data...'), include_card=false, empty_message=_('No form templates found.')) }}
     </div>
 {% endblock %}
 

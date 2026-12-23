@@ -1,7 +1,7 @@
 {% extends "core/layout.html" %}
 {% from "components/_page_header.html" import page_header %}
 {% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes, admin_underline_tab_badge_classes %}
-{% from "components/ag_grid_includes.html" import ag_grid_container, ag_grid_js %}
+{% from "components/ag_grid_includes.html" import ag_grid_container, ag_grid_js, ag_grid_header_toolbar, ag_grid_filter_pane %}
 {% from "macros/part_of_filter_checkboxes.html" import part_of_filter_checkboxes %}
 
 {% block title %}{{ _('Governance') }}{% endblock %}
@@ -315,18 +315,19 @@ details.gov-decide > summary:hover { text-decoration:underline; }
                     </div>
                 </div>
             </div>
-            <div class="space-y-3">
-                <div class="flex items-center justify-between gap-3 flex-wrap">
-                    <p class="text-sm text-gray-500">
-                        {{ _('Coverage is split between %(org)s focal points and National Society focal points. Use Columns to show names, the FDS member, and programme membership. Excel export includes Country ID and ISO3.', org=ORG_SHORT_NAME | default('organization')) }}
-                    </p>
+            <div class="analytics-filter-card" data-filter-card-expanded="false">
+                <p class="text-sm text-gray-500 mb-4">
+                    {{ _('Coverage is split between %(org)s focal points and National Society focal points. Use Columns to show names, the FDS member, and programme membership. Excel export includes Country ID and ISO3.', org=ORG_SHORT_NAME | default('organization')) }}
+                </p>
+                {{ ag_grid_header_toolbar(title=_('Focal point register'), filters_pane_id='governance-focal-filter-body') }}
+                {% call ag_grid_filter_pane('governance-focal-filter-body', wrap_form=false) %}
                     <div id="category-filters-governance" class="flex items-center gap-3 flex-wrap">
                         <span class="text-sm font-bold text-gray-800">{{ _('Part of:') }}</span>
                         {{ part_of_filter_checkboxes(part_of_programs or [], text_groups=part_of_text_groups or []) }}
                     </div>
-                </div>
+                {% endcall %}
                 <script type="application/json" id="gov-part-of-map">{{ (part_of_category_to_countries or {})|tojson }}</script>
-                {{ ag_grid_container('countriesFocalGrid', loading_text=_('Loading country coverage…'), include_card=false, grid_height='440px') }}
+                {{ ag_grid_container('countriesFocalGrid', loading_text=_('Loading country coverage…'), include_card=false, grid_height='440px', show_placeholder=false) }}
             </div>
         </div>
     </div>

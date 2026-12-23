@@ -71,12 +71,6 @@
     function updateInboxCounts(pendingCount) {
         setCount(document.getElementById('glossary-pending-kpi'), pendingCount);
         setCount(document.getElementById('inbox-tab-badge'), pendingCount);
-        var pendingEl = document.querySelector('#glossary-inbox-summary [data-role="pending-count"]');
-        if (pendingEl) {
-            pendingEl.textContent = pendingCount === 1
-                ? (t.pendingOne || '1 pending')
-                : (t.pendingMany || '{count} pending').replace('{count}', String(pendingCount));
-        }
     }
 
     var termsApi = null;

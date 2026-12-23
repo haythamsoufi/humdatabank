@@ -44,7 +44,7 @@
     <input type="search" id="projectsGridSearch" class="form-control w-full max-w-xs" autocomplete="off"
            placeholder="{{ _('Search projects...')|forceescape }}" aria-label="{{ _('Search')|forceescape }}">
     {% endset %}
-    {{ ag_grid_header_toolbar(placeholder_id='projectsGrid-colvis', meta=search_box) }}
+    {{ ag_grid_header_toolbar(title=_('Projects'), placeholder_id='projectsGrid-colvis', meta=search_box) }}
     {{ ag_grid_body_wrap('projectsGrid', loading_text=_('Loading projects...'), placeholder_id='projectsGrid-colvis', empty_message=_('No projects yet.')) }}
   </div>
 

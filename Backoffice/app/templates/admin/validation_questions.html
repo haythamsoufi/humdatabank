@@ -1,7 +1,7 @@
 {% extends "core/layout.html" %}
 {% from "admin/_validation_admin_shell.html" import validation_admin_shell, validation_admin_styles with context %}
 {% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes %}
-{% from "components/ag_grid_includes.html" import ag_grid_js, ag_grid_container, ag_grid_page_config %}
+{% from "components/ag_grid_includes.html" import ag_grid_js, ag_grid_container, ag_grid_header_toolbar, ag_grid_page_config %}
 {% from "macros/excel_io_modal.html" import excel_io_modal %}
 {% from "macros/excel_import_dropzone.html" import excel_import_dropzone %}
 
@@ -35,23 +35,21 @@
 
     {# Tab: All questions #}
     <div id="panel-all-questions" class="vq-panel p-6">
-        <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
-            <p class="text-sm text-ifrc-gray-600 mb-0">
-                {{ _('Use column filters to narrow results. Click Edit on a row to change the question, answer, or status.') }}
-            </p>
-            <div class="flex flex-wrap gap-3">
-                <button type="button" id="vq-refresh" class="btn btn-secondary">
-                    <i class="fas fa-sync-alt mr-2" aria-hidden="true"></i>{{ _('Refresh') }}
-                </button>
-                <button type="button" id="vq-excel-io-btn" class="btn btn-secondary">
-                    <i class="fas fa-file-excel mr-2" aria-hidden="true"></i>{{ _('Excel Import/Export') }}
-                </button>
-                <a href="{{ url_for('admin.validation_questions_import_template') }}" class="btn btn-secondary">
-                    <i class="fas fa-file-download mr-2" aria-hidden="true"></i>{{ _('Import template') }}
-                </a>
-            </div>
-        </div>
-        {{ ag_grid_container('validationQuestionsGrid', loading_text=_('Loading validation questions…'), grid_height='640px', placeholder_id='vq-col-vis-placeholder', include_card=false) }}
+        <p class="text-sm text-ifrc-gray-600 mb-4">
+            {{ _('Use column filters to narrow results. Click Edit on a row to change the question, answer, or status.') }}
+        </p>
+        {% call ag_grid_header_toolbar(title=_('Validation questions'), placeholder_id='vq-col-vis-placeholder') %}
+            <button type="button" id="vq-refresh" class="btn btn-secondary">
+                <i class="fas fa-sync-alt mr-2" aria-hidden="true"></i>{{ _('Refresh') }}
+            </button>
+            <button type="button" id="vq-excel-io-btn" class="btn btn-secondary">
+                <i class="fas fa-file-excel mr-2" aria-hidden="true"></i>{{ _('Excel Import/Export') }}
+            </button>
+            <a href="{{ url_for('admin.validation_questions_import_template') }}" class="btn btn-secondary">
+                <i class="fas fa-file-download mr-2" aria-hidden="true"></i>{{ _('Import template') }}
+            </a>
+        {% endcall %}
+        {{ ag_grid_container('validationQuestionsGrid', loading_text=_('Loading validation questions…'), grid_height='640px', placeholder_id='vq-col-vis-placeholder', include_card=false, show_placeholder=false) }}
     </div>
 
     {# Tab: Country summary #}
@@ -102,7 +100,7 @@
                 <p id="vqs-chart-meta" class="text-xs text-ifrc-gray-500 mt-2 text-center"></p>
             </div>
             <div class="lg:col-span-2">
-                {{ ag_grid_container('validationCountrySummaryGrid', loading_text=_('Loading country summary…'), grid_height='320px', placeholder_id='vqs-col-vis-placeholder', include_card=false) }}
+                {{ ag_grid_container('validationCountrySummaryGrid', title=_('Country summary'), loading_text=_('Loading country summary…'), grid_height='320px', placeholder_id='vqs-col-vis-placeholder', include_card=false) }}
             </div>
         </div>
     </div>

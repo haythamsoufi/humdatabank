@@ -208,7 +208,7 @@
         ]
     ) }}
 
-    {% from "components/ag_grid_includes.html" import ag_grid_container %}
+    {% from "components/ag_grid_includes.html" import ag_grid_container, ag_grid_header_toolbar %}
     {% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes %}
     {# Expand filter pane when any filter is present in the query string (after Apply) #}
     {% set audit_filters_open = request.args.get('description') or request.args.get('date_from') or request.args.get('date_to')
@@ -342,26 +342,21 @@
     </div>
 
     <!-- Audit entries: title → collapsible filters → table -->
-    <div id="panel-entries" class="audit-trail-panel relative">
-        <div class="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
-            <h3 class="text-lg font-semibold text-gray-900 min-w-0">{{ _('Audit entries') }}</h3>
-            <div class="flex flex-wrap items-center gap-3 shrink-0">
-                <button type="button"
-                        id="auditTrailFiltersToggle"
-                        class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 border border-gray-300 transition-colors"
-                        aria-expanded="{{ 'true' if audit_filters_open else 'false' }}"
-                        aria-controls="auditTrailFiltersPane"
-                        title="{{ _('Expand or collapse filters')|forceescape }}">
-                    <span id="auditTrailFiltersToggleLabel">{% if audit_filters_open %}{{ _('Hide filters') }}{% else %}{{ _('Show filters') }}{% endif %}</span>
-                    <i id="auditTrailFiltersToggleIcon" class="fas fa-chevron-down transition-transform {% if audit_filters_open %}rotate-180{% endif %}"></i>
-                </button>
-                {# AG Grid column visibility control — filled by AgGridHelper into this id (see data-placeholder-id on #auditTrailGrid) #}
-                <div id="auditTrailColumnVisibilityPlaceholder" class="flex items-center justify-end"></div>
-            </div>
-        </div>
+    <div id="panel-entries" class="audit-trail-panel relative p-4 sm:p-6">
+        {% call ag_grid_header_toolbar(title=_('Audit entries'), placeholder_id='auditTrailColumnVisibilityPlaceholder') %}
+            <button type="button"
+                    id="auditTrailFiltersToggle"
+                    class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-gray-600 bg-white hover:bg-gray-100 border border-gray-300 rounded transition-colors shrink-0"
+                    aria-expanded="{{ 'true' if audit_filters_open else 'false' }}"
+                    aria-controls="auditTrailFiltersPane"
+                    title="{{ _('Expand or collapse filters')|forceescape }}">
+                <span id="auditTrailFiltersToggleLabel">{% if audit_filters_open %}{{ _('Hide filters') }}{% else %}{{ _('Show filters') }}{% endif %}</span>
+                <i id="auditTrailFiltersToggleIcon" class="fas fa-chevron-down transition-transform {% if audit_filters_open %}rotate-180{% endif %}"></i>
+            </button>
+        {% endcall %}
 
-        <div id="auditTrailFiltersPane" class="{% if not audit_filters_open %}hidden{% endif %} border-b border-gray-200 bg-gray-50">
-        <form id="auditTrailFiltersForm" method="GET" class="px-6 py-3">
+        <div id="auditTrailFiltersPane" class="{% if not audit_filters_open %}hidden{% endif %} mb-4 rounded border border-gray-200 bg-gray-50 p-4">
+        <form id="auditTrailFiltersForm" method="GET">
             <span class="text-sm font-medium text-gray-700 block mb-3">{{ _('Filters') }}:</span>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-4">
                 <div class="min-w-0">
@@ -418,13 +413,11 @@
         </form>
         </div>
 
-        <div class="p-4 sm:p-6 relative">
         {% if entries %}
             {{ ag_grid_container('auditTrailGrid', loading_text=_('Loading audit entries...'), grid_height='600px', include_card=false, show_placeholder=false, placeholder_id='auditTrailColumnVisibilityPlaceholder') }}
         {% else %}
             {{ empty_state(icon="fas fa-search", title=_('No audit entries found matching your criteria.')) }}
         {% endif %}
-        </div>
 
     </div>{# /panel-entries #}
     </div>{# /tabs card #}

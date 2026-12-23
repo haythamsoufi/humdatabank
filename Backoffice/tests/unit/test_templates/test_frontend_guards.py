@@ -309,3 +309,25 @@ def test_modal_utils_has_single_shared_keydown_handler_and_keeps_public_api():
 )
 def test_fe2_named_templates_stay_free_of_inline_handlers(rel):
     assert not _tags_with_inline_handlers(_read(BACKOFFICE / rel))
+
+
+def test_ag_grid_templates_do_not_duplicate_helper_record_counts():
+    """The AG Grid helper already paints the live record count under the title."""
+    explore = _read(TEMPLATES / "admin" / "data_exploration" / "explore_data.html")
+    assert 'id="data-info"' not in explore
+    security = _read(TEMPLATES / "admin" / "analytics" / "security_events.html")
+    assert "count=events.total" not in security
+    imputation = _read(TEMPLATES / "admin" / "templates" / "data_sync_imputation.html")
+    assert 'id="preview-results-count"' not in imputation
+    common_words = _read(TEMPLATES / "admin" / "common_words" / "manage_common_words.html")
+    assert 'id="total-count"' not in common_words
+    audit = _read(TEMPLATES / "admin" / "analytics" / "audit_trail.html")
+    assert 'audit-trail-panel relative p-4 sm:p-6' in audit
+    assert "px-6 pt-4" not in audit
+    eo = _read(PLUGINS / "emergency_operations" / "templates" / "settings.html")
+    assert "snapshot-filtered-count" not in eo
+    governance = _read(TEMPLATES / "admin" / "governance" / "dashboard.html")
+    assert 'class="analytics-filter-card"' in governance
+    assert "space-y-3 analytics-filter-card" not in governance
+    quality = _read(TEMPLATES / "admin" / "translations" / "quality_dashboard.html")
+    assert 'data-role="pending-count"' not in quality

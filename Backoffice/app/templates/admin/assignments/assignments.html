@@ -138,7 +138,7 @@
     <div class="bg-white shadow-md border border-gray-200 relative">
         <div class="p-4 sm:p-6">
         {% if assignments or project_rows %}
-            {{ ag_grid_container('assignmentsGrid', loading_text=_('Loading assignments data...'), grid_height='600px', include_card=false) }}
+            {{ ag_grid_container('assignmentsGrid', title=_('Assignments'), loading_text=_('Loading assignments data...'), grid_height='600px', include_card=false) }}
         {% else %}
             <p class="text-gray-700">{{ _('No form assignments found.') }}</p>
         {% endif %}

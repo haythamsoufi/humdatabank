@@ -169,17 +169,16 @@
 
         <!-- Divisions Tab Content -->
         <div id="divisions" class="tab-content bg-white p-4 sm:p-6 shadow-md border border-gray-200" style="display: none;">
-            <div class="ag-grid-header-toolbar flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4" data-ag-grid-toolbar="true">
-                <div class="flex items-center gap-2 flex-wrap min-w-0">
-                    <h3 class="text-lg font-semibold text-gray-800">{{ _('Secretariat Divisions') }}</h3>
+            <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                <div class="ag-grid-header-meta min-w-0 flex-1 flex items-center gap-2 flex-wrap" data-ag-grid-title-group>
+                    <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Secretariat Divisions') }}</h3>
                     {% if can_manage_org %}
                         <button type="button" class="auto-translate-secretariat-btn btn btn-sm btn-warning inline-flex items-center justify-center p-1.5 shrink-0" data-entity-type="secretariat_divisions" title="{{ _('Auto Translate All')|forceescape }}" aria-label="{{ _('Auto Translate All')|forceescape }}">
                             <i class="fas fa-language text-sm" aria-hidden="true"></i>
                         </button>
                     {% endif %}
                 </div>
-                <div class="flex gap-2 items-center flex-wrap">
-                    <div id="divisions-column-visibility-button-placeholder"></div>
+                <div class="ag-grid-header-actions">
                     {% if can_manage_org %}
                         <a href="{{ url_for('organization.new_secretariat_division') }}"
                            class="btn btn-success">
@@ -187,6 +186,7 @@
                             {{ _('Add New Division') }}
                         </a>
                     {% endif %}
+                    <div id="divisions-column-visibility-button-placeholder"></div>
                 </div>
             </div>
             {% if divisions %}
@@ -200,17 +200,16 @@
 
         <!-- Departments Tab Content -->
         <div id="departments" class="tab-content bg-white p-4 sm:p-6 shadow-md border border-gray-200" style="display: none;">
-            <div class="ag-grid-header-toolbar flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4" data-ag-grid-toolbar="true">
-                <div class="flex items-center gap-2 flex-wrap min-w-0">
-                    <h3 class="text-lg font-semibold text-gray-800">{{ _('Secretariat Departments') }}</h3>
+            <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                <div class="ag-grid-header-meta min-w-0 flex-1 flex items-center gap-2 flex-wrap" data-ag-grid-title-group>
+                    <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Secretariat Departments') }}</h3>
                     {% if can_manage_org %}
                         <button type="button" class="auto-translate-secretariat-btn btn btn-sm btn-warning inline-flex items-center justify-center p-1.5 shrink-0" data-entity-type="secretariat_departments" title="{{ _('Auto Translate All')|forceescape }}" aria-label="{{ _('Auto Translate All')|forceescape }}">
                             <i class="fas fa-language text-sm" aria-hidden="true"></i>
                         </button>
                     {% endif %}
                 </div>
-                <div class="flex gap-2 items-center flex-wrap">
-                    <div id="departments-column-visibility-button-placeholder"></div>
+                <div class="ag-grid-header-actions">
                     {% if can_manage_org %}
                         <a href="{{ url_for('organization.new_secretariat_department') }}"
                            class="btn btn-success">
@@ -218,6 +217,7 @@
                             {{ _('Add New Department') }}
                         </a>
                     {% endif %}
+                    <div id="departments-column-visibility-button-placeholder"></div>
                 </div>
             </div>
             {% if departments %}
@@ -231,17 +231,16 @@
 
         <!-- Regions Tab Content -->
         <div id="regions" class="tab-content bg-white p-4 sm:p-6 shadow-md border border-gray-200" style="display: none;">
-            <div class="ag-grid-header-toolbar flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4" data-ag-grid-toolbar="true">
-                <div class="flex items-center gap-2 flex-wrap min-w-0">
-                    <h3 class="text-lg font-semibold text-gray-800">{{ _('Secretariat Regional Offices') }}</h3>
+            <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                <div class="ag-grid-header-meta min-w-0 flex-1 flex items-center gap-2 flex-wrap" data-ag-grid-title-group>
+                    <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Secretariat Regional Offices') }}</h3>
                     {% if can_manage_org %}
                         <button type="button" class="auto-translate-secretariat-btn btn btn-sm btn-warning inline-flex items-center justify-center p-1.5 shrink-0" data-entity-type="secretariat_regions" title="{{ _('Auto Translate All')|forceescape }}" aria-label="{{ _('Auto Translate All')|forceescape }}">
                             <i class="fas fa-language text-sm" aria-hidden="true"></i>
                         </button>
                     {% endif %}
                 </div>
-                <div class="flex gap-2 items-center flex-wrap">
-                    <div id="regions-column-visibility-button-placeholder"></div>
+                <div class="ag-grid-header-actions">
                     {% if can_manage_org %}
                         <a href="{{ url_for('organization.new_secretariat_regional_office') }}"
                            class="btn btn-success">
@@ -249,6 +248,7 @@
                             {{ _('Add New Regional Office') }}
                         </a>
                     {% endif %}
+                    <div id="regions-column-visibility-button-placeholder"></div>
                 </div>
             </div>
             {% if regions %}
@@ -262,17 +262,16 @@
 
         <!-- Clusters Tab Content -->
         <div id="clusters" class="tab-content bg-white p-4 sm:p-6 shadow-md border border-gray-200" style="display: none;">
-            <div class="ag-grid-header-toolbar flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4" data-ag-grid-toolbar="true">
-                <div class="flex items-center gap-2 flex-wrap min-w-0">
-                    <h3 class="text-lg font-semibold text-gray-800">{{ _('Secretariat Cluster Offices') }}</h3>
+            <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                <div class="ag-grid-header-meta min-w-0 flex-1 flex items-center gap-2 flex-wrap" data-ag-grid-title-group>
+                    <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Secretariat Cluster Offices') }}</h3>
                     {% if can_manage_org %}
                         <button type="button" class="auto-translate-secretariat-btn btn btn-sm btn-warning inline-flex items-center justify-center p-1.5 shrink-0" data-entity-type="secretariat_clusters" title="{{ _('Auto Translate All')|forceescape }}" aria-label="{{ _('Auto Translate All')|forceescape }}">
                             <i class="fas fa-language text-sm" aria-hidden="true"></i>
                         </button>
                     {% endif %}
                 </div>
-                <div class="flex gap-2 items-center flex-wrap">
-                    <div id="clusters-column-visibility-button-placeholder"></div>
+                <div class="ag-grid-header-actions">
                     {% if can_manage_org %}
                         <a href="{{ url_for('organization.new_secretariat_cluster_office') }}"
                            class="btn btn-success">
@@ -280,6 +279,7 @@
                             {{ _('Add New Cluster Office') }}
                         </a>
                     {% endif %}
+                    <div id="clusters-column-visibility-button-placeholder"></div>
                 </div>
             </div>
             {% if clusters %}

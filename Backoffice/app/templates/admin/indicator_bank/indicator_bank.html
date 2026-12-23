@@ -410,7 +410,7 @@
     <div class="ib-tab-panel p-4 sm:p-6{% if active_tab != 'indicators' %} hidden{% endif %}" id="panel-indicators" role="tabpanel" aria-labelledby="tab-btn-indicators">
         {% from "components/ag_grid_includes.html" import ag_grid_container %}
         {% if indicators %}
-            {{ ag_grid_container('indicatorBankGrid', loading_text=_('Loading indicators...'), grid_height='600px', placeholder_id='indicatorBankGrid-colvis', include_card=false) }}
+            {{ ag_grid_container('indicatorBankGrid', title=_('Indicators'), loading_text=_('Loading indicators...'), grid_height='600px', placeholder_id='indicatorBankGrid-colvis', include_card=false) }}
         {% else %}
             <p class="text-gray-700">{{ _('No indicators found in the bank.') }}</p>
         {% endif %}

@@ -239,11 +239,16 @@
       </div>
 
       <div id="preview-table-container" class="hidden">
-        <div class="mb-3">
-          <div id="preview-results-count" class="text-sm text-gray-600"></div>
+        <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+          <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+            <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Imputation preview') }}</h3>
+          </div>
+          <div class="ag-grid-header-actions">
+            <div id="previewDataGrid-colvis"></div>
+          </div>
         </div>
         <div class="overflow-x-auto">
-          {{ ag_grid_body_wrap('previewDataGrid', loading_text=_('Loading preview...'), grid_height='600px', show_loading_overlay=false, use_container=false) }}
+          {{ ag_grid_body_wrap('previewDataGrid', loading_text=_('Loading preview...'), placeholder_id='previewDataGrid-colvis', grid_height='600px', show_loading_overlay=false, use_container=false) }}
         </div>
       </div>
 
@@ -637,7 +642,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const previewTableContainer = document.getElementById('preview-table-container');
     // previewTableBody removed - using AG Grid now
     const previewEmpty = document.getElementById('preview-empty');
-    const previewResultsCount = document.getElementById('preview-results-count');
     const clearFiltersBtn = document.getElementById('clear-filters-btn');
     const previewLoadingText = document.getElementById('preview-loading-text');
     const previewProgressBar = document.getElementById('preview-progress-bar');
@@ -1149,24 +1153,6 @@ document.addEventListener('DOMContentLoaded', function() {
             showPreviewEmpty();
             return;
         }
-
-        // Update results counter
-        const filteredRows = data.length;
-        const countryFilter = previewCountryFilter.value;
-        const itemFilter = previewItemFilter.value;
-        const typeFilter = previewTypeFilter.value;
-
-        let filterText = '';
-        const activeFilters = [];
-        if (countryFilter) activeFilters.push(`country "${countryFilter}"`);
-        if (itemFilter) activeFilters.push(`item "${itemFilter}"`);
-        if (typeFilter) activeFilters.push(`type "${typeFilter}"`);
-
-        if (activeFilters.length > 0) {
-            filterText = ` (filtered by ${activeFilters.join(', ')})`;
-        }
-
-        previewResultsCount.textContent = `Showing ${filteredRows} results${filterText}`;
 
         // Clear existing rows
         // Transform data for AG Grid

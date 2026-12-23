@@ -1,6 +1,5 @@
 {% extends "core/layout.html" %}
-{% from "macros/filter_card.html" import filter_card %}
-{% from "components/ag_grid_includes.html" import ag_grid_body_wrap %}
+{% from "components/ag_grid_includes.html" import ag_grid_body_wrap, ag_grid_header_toolbar, ag_grid_filter_pane %}
 
 {% from "components/_page_header.html" import page_header %}
 {% block title %}{{ _('Login Logs') }} - {{ _('Admin Panel') }}{% endblock %}
@@ -31,64 +30,60 @@
 ) }}
 
 <div class="container mx-auto px-4 py-6">
-    {% call filter_card(title=_('Filters'), grid_cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5") %}
-        <div>
-            <label for="user" class="block text-sm font-medium text-gray-700 mb-1">{{ _('User email') }}</label>
-            <input type="text" class="form-input w-full" id="user" name="user"
-                   value="{{ filters.user or '' }}" placeholder="{{ _('Search by email')|forceescape }}">
-        </div>
-        <div>
-            <label for="event_type" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Event type') }}</label>
-            <select class="form-select w-full" id="event_type" name="event_type">
-                <option value="">{{ _('All types') }}</option>
-                <option value="login_success" {% if filters.event_type == 'login_success' %}selected{% endif %}>{{ _('Login') }}</option>
-                <option value="logout" {% if filters.event_type == 'logout' %}selected{% endif %}>{{ _('Logout') }}</option>
-                <option value="login_failed" {% if filters.event_type == 'login_failed' %}selected{% endif %}>{{ _('Failed login') }}</option>
-            </select>
-        </div>
-        <div>
-            <label for="ip" class="block text-sm font-medium text-gray-700 mb-1">{{ _('IP address') }}</label>
-            <input type="text" class="form-input w-full" id="ip" name="ip"
-                   value="{{ filters.ip or '' }}" placeholder="{{ _('IP address')|forceescape }}">
-        </div>
-        <div>
-            <label for="date_from" class="block text-sm font-medium text-gray-700 mb-1">{{ _('From date') }}</label>
-            <input type="date" class="form-input w-full" id="date_from" name="date_from"
-                   value="{{ filters.date_from or '' }}">
-        </div>
-        <div>
-            <label for="date_to" class="block text-sm font-medium text-gray-700 mb-1">{{ _('To date') }}</label>
-            <input type="date" class="form-input w-full" id="date_to" name="date_to"
-                   value="{{ filters.date_to or '' }}">
-        </div>
-        <div class="flex items-center mt-2 sm:mt-0 col-span-1 sm:col-span-2 lg:col-span-3 xl:col-span-5">
-            <input class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 mr-2" type="checkbox" id="suspicious_only"
-                   name="suspicious_only" value="1" {% if filters.suspicious_only %}checked{% endif %}>
-            <label class="text-sm font-medium text-gray-700" for="suspicious_only">{{ _('Suspicious only') }}</label>
-        </div>
-        <div class="col-span-1 sm:col-span-2 lg:col-span-3 xl:col-span-5 flex flex-col sm:flex-row gap-3 sm:items-end justify-start pt-2">
-            <button type="submit" class="btn btn-primary w-full sm:w-auto">
-                <i class="fas fa-filter mr-2"></i>{{ _('Filter') }}
-            </button>
-            <a href="{{ url_for('analytics.login_logs') }}" class="btn btn-secondary w-full sm:w-auto inline-flex items-center justify-center">
-                {{ _('Clear filters') }}
-            </a>
-        </div>
-    {% endcall %}
-
-    <div class="admin-login-logs-container bg-white shadow-md border border-gray-200 admin-login-logs-wrap">
+    <div class="admin-login-logs-container bg-white shadow-md border border-gray-200 admin-login-logs-wrap analytics-filter-card"
+         data-filter-card-expanded="false">
         <div class="p-6">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 mb-4">
-                <div class="min-w-0 flex-1" data-ag-grid-title-group>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">{{ _('Login events') }}</label>
-                    <p class="text-xs text-gray-500">
-                        {{ _('Browse login, logout, and failed attempts. Pagination follows the filters in the address bar.') }}
-                    </p>
+            {{ ag_grid_header_toolbar(
+                title=_('Login events'),
+                subtitle=_('Browse login, logout, and failed attempts. Pagination follows the filters in the address bar.'),
+                placeholder_id='login-logs-column-visibility-placeholder',
+                filters_pane_id='login-logs-filter-body'
+            ) }}
+
+            {% call ag_grid_filter_pane('login-logs-filter-body', form_id='login-logs-filter-form', grid_cols='grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5') %}
+                <div>
+                    <label for="user" class="block text-sm font-medium text-gray-700 mb-1">{{ _('User email') }}</label>
+                    <input type="text" class="form-input w-full" id="user" name="user"
+                           value="{{ filters.user or '' }}" placeholder="{{ _('Search by email')|forceescape }}">
                 </div>
-                <div class="flex flex-shrink-0 justify-end sm:pt-0.5">
-                    <div id="login-logs-column-visibility-placeholder"></div>
+                <div>
+                    <label for="event_type" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Event type') }}</label>
+                    <select class="form-select w-full" id="event_type" name="event_type">
+                        <option value="">{{ _('All types') }}</option>
+                        <option value="login_success" {% if filters.event_type == 'login_success' %}selected{% endif %}>{{ _('Login') }}</option>
+                        <option value="logout" {% if filters.event_type == 'logout' %}selected{% endif %}>{{ _('Logout') }}</option>
+                        <option value="login_failed" {% if filters.event_type == 'login_failed' %}selected{% endif %}>{{ _('Failed login') }}</option>
+                    </select>
                 </div>
-            </div>
+                <div>
+                    <label for="ip" class="block text-sm font-medium text-gray-700 mb-1">{{ _('IP address') }}</label>
+                    <input type="text" class="form-input w-full" id="ip" name="ip"
+                           value="{{ filters.ip or '' }}" placeholder="{{ _('IP address')|forceescape }}">
+                </div>
+                <div>
+                    <label for="date_from" class="block text-sm font-medium text-gray-700 mb-1">{{ _('From date') }}</label>
+                    <input type="date" class="form-input w-full" id="date_from" name="date_from"
+                           value="{{ filters.date_from or '' }}">
+                </div>
+                <div>
+                    <label for="date_to" class="block text-sm font-medium text-gray-700 mb-1">{{ _('To date') }}</label>
+                    <input type="date" class="form-input w-full" id="date_to" name="date_to"
+                           value="{{ filters.date_to or '' }}">
+                </div>
+                <div class="flex items-center mt-2 sm:mt-0 col-span-1 sm:col-span-2 lg:col-span-3 xl:col-span-5">
+                    <input class="h-4 w-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500 me-2" type="checkbox" id="suspicious_only"
+                           name="suspicious_only" value="1" {% if filters.suspicious_only %}checked{% endif %}>
+                    <label class="text-sm font-medium text-gray-700" for="suspicious_only">{{ _('Suspicious only') }}</label>
+                </div>
+                <div class="col-span-1 sm:col-span-2 lg:col-span-3 xl:col-span-5 flex flex-col sm:flex-row gap-3 sm:items-end justify-start pt-2">
+                    <button type="submit" class="btn btn-primary w-full sm:w-auto">
+                        <i class="fas fa-filter me-2"></i>{{ _('Filter') }}
+                    </button>
+                    <a href="{{ url_for('analytics.login_logs') }}" class="btn btn-secondary w-full sm:w-auto inline-flex items-center justify-center">
+                        {{ _('Clear filters') }}
+                    </a>
+                </div>
+            {% endcall %}
 
             <div class="relative">
                 {{ ag_grid_body_wrap('loginLogsGrid', loading_text=_('Loading login logs…'), placeholder_id='login-logs-column-visibility-placeholder', grid_height='600px', use_container=false) }}

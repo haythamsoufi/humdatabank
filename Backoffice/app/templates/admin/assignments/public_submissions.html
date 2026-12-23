@@ -114,7 +114,7 @@
     <!-- Main Table Card -->
     <div class="bg-white p-4 sm:p-6 shadow-md border border-gray-200 relative">
         {% if submissions %}
-            {{ ag_grid_container('submissionsGrid', loading_text=_('Loading submissions data...'), grid_height='600px', include_card=false) }}
+            {{ ag_grid_container('submissionsGrid', title=_('Public submissions'), loading_text=_('Loading submissions data...'), grid_height='600px', include_card=false) }}
         {% else %}
             {{ empty_state(icon="fas fa-inbox", title=_('No public submissions found'), message=_('Public submissions will appear here once users start submitting data through the public URL.')) }}
         {% endif %}

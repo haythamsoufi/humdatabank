@@ -175,6 +175,14 @@ class TestSessionLogs:
     def test_get(self, logged_in_client, db_session):
         resp = logged_in_client.get("/admin/analytics/sessions")
         _assert_status(resp, 200, 302)
+        if resp.status_code == 200:
+            html = resp.get_data(as_text=True)
+            assert 'id="session-logs-filter-form"' in html
+            assert 'analytics-filter-card-toggle' in html
+            assert 'id="session-logs-column-visibility-placeholder"' in html
+            assert 'admin-sessions-logs-container' in html
+            assert html.find('admin-sessions-logs-container') < html.find('id="session-logs-filter-form"')
+            assert 'macros/filter_card' not in html
 
     def test_get_with_user_filter(self, logged_in_client, db_session):
         resp = logged_in_client.get("/admin/analytics/sessions?user=admin@example.com")
@@ -233,6 +241,10 @@ class TestSecurityEvents:
     def test_get(self, logged_in_client, db_session):
         resp = logged_in_client.get("/admin/analytics/security-events")
         _assert_status(resp, 200, 302)
+        if resp.status_code == 200:
+            html = resp.get_data(as_text=True)
+            assert 'id="securityEventsGrid"' in html or 'securityEventsGrid' in html
+            assert ' total</p>' not in html
 
     def test_get_with_severity_filter(self, logged_in_client, db_session):
         resp = logged_in_client.get("/admin/analytics/security-events?severity=high")
@@ -506,6 +518,21 @@ class TestAuditTrail:
     def test_get(self, logged_in_client, db_session):
         resp = logged_in_client.get("/admin/analytics/audit-trail")
         _assert_status(resp, 200, 302)
+        if resp.status_code == 200:
+            html = resp.get_data(as_text=True)
+            assert 'id="panel-entries"' in html
+            assert 'audit-trail-panel relative p-4 sm:p-6' in html
+            assert 'px-6 pt-4' not in html
+            assert 'id="auditTrailFiltersPane"' in html
+            pane_at = html.find('id="auditTrailFiltersPane"')
+            grid_at = html.find('id="auditTrailGrid"')
+            empty_at = html.find('No audit entries found matching your criteria.')
+            assert html.find('id="panel-entries"') < pane_at
+            if grid_at != -1:
+                assert pane_at < grid_at
+            else:
+                assert empty_at != -1
+                assert pane_at < empty_at
 
     def test_get_with_user_filter(self, logged_in_client, db_session):
         resp = logged_in_client.get(

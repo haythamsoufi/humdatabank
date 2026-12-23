@@ -394,7 +394,15 @@
         </div>
 
         <div id="preview-grid-wrapper" class="hidden">
-            {{ ag_grid_body_wrap('previewGrid', grid_height='480px', show_loading_overlay=false, use_container=false) }}
+            <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+                    <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Import preview') }}</h3>
+                </div>
+                <div class="ag-grid-header-actions">
+                    <div id="previewGrid-colvis"></div>
+                </div>
+            </div>
+            {{ ag_grid_body_wrap('previewGrid', placeholder_id='previewGrid-colvis', grid_height='480px', show_loading_overlay=false, use_container=false) }}
         </div>
 
         <div id="preview-error" class="hidden text-sm text-red-600 py-4"></div>
@@ -1663,6 +1671,13 @@ document.addEventListener('DOMContentLoaded', function() {
         previewGridApi = agGrid.createGrid(gridEl, gridOptions);
         if (typeof AgGridHelper !== 'undefined' && typeof AgGridHelper.enablePageScrollChaining === 'function') {
             AgGridHelper.enablePageScrollChaining(previewGridApi);
+        }
+        if (typeof ColumnVisibilityManager === 'function') {
+            window.previewColumnVisibilityManager = new ColumnVisibilityManager(previewGridApi, 'kobo-import-preview', {
+                buttonPlaceholderId: 'previewGrid-colvis',
+                enableExport: false,
+                enableReset: true
+            });
         }
     }
 

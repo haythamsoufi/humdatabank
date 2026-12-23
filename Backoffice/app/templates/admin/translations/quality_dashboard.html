@@ -203,14 +203,9 @@
     <div class="settings-panel{% if active_tab != 'glossary' %} hidden{% endif %}" id="panel-glossary">
 <div id="glossary-terms">
     <div class="mb-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-            <div>
-                <h2 class="text-lg font-semibold text-gray-900">
-                    <i class="fas fa-book text-gray-500 mr-2" aria-hidden="true"></i>{{ _('Approved glossary') }}
-                </h2>
-                <p class="text-sm text-gray-500 mt-1">
-                    {{ _('Must terms are forced in auto-translate. Preferred terms are guidance only.') }}
-                </p>
-            </div>
+            <p class="text-sm text-gray-500 mt-1 mb-0">
+                {{ _('Must terms are forced in auto-translate. Preferred terms are guidance only.') }}
+            </p>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
                 <button type="button" id="glossary-add-open" class="btn btn-success btn-sm">
                     <i class="fas fa-plus mr-1" aria-hidden="true"></i>{{ _('Add term') }}
@@ -231,7 +226,7 @@
             <button type="button" class="btn btn-secondary btn-sm" data-bulk="tier-must">{{ _('Set Must') }}</button>
             <button type="button" class="btn btn-secondary btn-sm" data-bulk="tier-preferred">{{ _('Set Preferred') }}</button>
         </div>
-        {{ ag_grid_container('glossaryTermsGrid', loading_text=_('Loading glossary…'), include_card=false, grid_height='560px', placeholder_id='glossaryTermsGrid-colvis', empty_message=_('No approved glossary terms yet.')) }}
+        {{ ag_grid_container('glossaryTermsGrid', title=_('Approved glossary'), loading_text=_('Loading glossary…'), include_card=false, grid_height='560px', placeholder_id='glossaryTermsGrid-colvis', empty_message=_('No approved glossary terms yet.')) }}
 </div>
     </div>{# /panel-glossary #}
 
@@ -285,23 +280,15 @@
 
     <div class="settings-panel{% if active_tab != 'inbox' %} hidden{% endif %}" id="panel-inbox">
     <div class="flex flex-col">
-        <div class="mb-4 flex items-start justify-between gap-3">
-            <div class="min-w-0">
-                <h2 class="text-lg font-semibold text-gray-900">
-                    <i class="fas fa-spell-check text-gray-500 mr-2" aria-hidden="true"></i>{{ _('Glossary candidate inbox') }}
-                </h2>
-                <p class="text-sm text-gray-500 mt-0.5">{{ _('Edit if needed, then accept.') }}</p>
-            </div>
-            <div class="text-sm text-right shrink-0" id="glossary-inbox-summary">
-                <div class="font-medium text-gray-900" data-role="pending-count">{{ ngettext('%(count)s pending', '%(count)s pending', candidate_total or 0, count=candidate_total or 0) }}</div>
-            </div>
+        <div class="mb-4">
+            <p class="text-sm text-gray-500 mt-0.5 mb-0">{{ _('Edit if needed, then accept.') }}</p>
         </div>
         <div id="glossary-inbox-bulk" class="hidden items-center gap-2 flex-wrap mb-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
             <span data-role="selected-count" class="text-sm font-semibold text-gray-800">{{ _('0 selected') }}</span>
             <button type="button" class="btn btn-success btn-sm" data-bulk="accept">{{ _('Accept') }}</button>
             <button type="button" class="btn btn-danger btn-sm" data-bulk="reject">{{ _('Reject') }}</button>
         </div>
-        {{ ag_grid_container('glossaryInboxGrid', loading_text=_('Loading candidates…'), include_card=false, grid_height='560px', placeholder_id='glossaryInboxGrid-colvis', empty_message=_('No pending candidates.')) }}
+        {{ ag_grid_container('glossaryInboxGrid', title=_('Glossary candidate inbox'), loading_text=_('Loading candidates…'), include_card=false, grid_height='560px', placeholder_id='glossaryInboxGrid-colvis', empty_message=_('No pending candidates.')) }}
     </div>
     </div>{# /panel-inbox #}
     </div>
@@ -380,8 +367,6 @@
         'saveFailed': _('Could not save this glossary term. Try again.'),
         'decideFailed': _('Could not update this candidate. Try again.'),
         'emptyTerm': _('Enter both the English source and the translation.'),
-        'pendingOne': _('1 pending'),
-        'pendingMany': _('{count} pending'),
         'selectedOne': _('1 selected'),
         'selectedMany': _('{count} selected'),
         'bulkFailed': _('Could not update the selected rows. Try again.'),

@@ -474,7 +474,7 @@ function ensureIfrcDocumentsGrid(rowData) {
                         cellStyle: { display: 'flex', alignItems: 'center', justifyContent: 'flex-start' },
                     },
                 },
-                columnVisibilityOptions: { showPanelButton: false, enableExport: false, enableReset: true },
+                columnVisibilityOptions: { showPanelButton: true, buttonPlaceholderId: 'ifrcDocumentsGrid-colvis-placeholder', enableExport: false, enableReset: true },
                 heightOptions: {
                     useParentContainerHeight: true,
                     minHeight: 280,

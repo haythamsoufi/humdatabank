@@ -268,7 +268,7 @@
         </div>
         {% endif %}
         {% if translation_data %}
-            {{ ag_grid_container('translationsGrid', loading_text=_('Loading translations...'), grid_height='600px', include_card=false) }}
+            {{ ag_grid_container('translationsGrid', title=_('Translations'), loading_text=_('Loading translations...'), grid_height='600px', include_card=false) }}
         {% else %}
         <div class="text-center py-12">
             <i class="fas fa-language text-gray-400 text-4xl mb-4"></i>

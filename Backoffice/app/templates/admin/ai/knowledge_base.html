@@ -6,7 +6,7 @@
 {% from "components/_profile_icon.html" import profile_icon %}
 {% from "components/_floating_progress_banner.html" import floating_progress_banner %}
 {% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes %}
-{% from "components/ag_grid_includes.html" import ag_grid_container %}
+{% from "components/ag_grid_includes.html" import ag_grid_container, ag_grid_header_toolbar, ag_grid_filter_pane %}
 {% from "macros/excel_import_dropzone.html" import excel_import_dropzone %}
 
 {% block title %}{{ _('Knowledge Base') }}{% endblock %}
@@ -350,12 +350,17 @@
                         <p class="text-xs text-gray-500 mb-4">
                             {{ _('Documents with unreachable FDRS file URLs (tagged during FDRS sync) are excluded from selection until IFRC fixes the URL and you re-run sync.') }}
                         </p>
-                        <div class="flex gap-3 mb-4">
-                            <input type="text" id="importSearch" placeholder="{{ _('Search documents...')|forceescape }}" class="flex-1 border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
-                            <button type="button" id="importRefreshBtn" class="btn btn-secondary btn-sm">
-                                <i class="fas fa-sync-alt mr-2"></i> {{ _('Refresh') }}
-                            </button>
-                            <div id="importDocumentsGrid-colvis-placeholder" class="flex-shrink-0"></div>
+                        <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                            <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+                                <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('System documents') }}</h3>
+                                <input type="text" id="importSearch" placeholder="{{ _('Search documents...')|forceescape }}" class="mt-2 w-full max-w-sm border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm">
+                            </div>
+                            <div class="ag-grid-header-actions">
+                                <button type="button" id="importRefreshBtn" class="btn btn-secondary btn-sm">
+                                    <i class="fas fa-sync-alt mr-2"></i> {{ _('Refresh') }}
+                                </button>
+                                <div id="importDocumentsGrid-colvis-placeholder" class="flex-shrink-0"></div>
+                            </div>
                         </div>
                     </div>
                     <div id="importBodyArea" class="flex flex-col flex-1 min-h-0 overflow-hidden px-6 pb-6">
@@ -368,7 +373,7 @@
                         <div id="importDocumentsFetchError" class="hidden flex-shrink-0 mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert"></div>
                         <div id="importDocumentsTruncationHint" class="hidden flex-shrink-0 mb-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status"></div>
                         <div id="importDocumentsGridShell" class="relative flex flex-col flex-1 min-h-0 overflow-hidden">
-                            {{ ag_grid_container('importDocumentsGrid', show_placeholder=false, include_card=false) }}
+                            {{ ag_grid_container('importDocumentsGrid', show_placeholder=false, include_card=false, placeholder_id='importDocumentsGrid-colvis-placeholder') }}
                         </div>
                     </div>
                 </div>
@@ -408,13 +413,19 @@
                                 </select>
                             </div>
                         </div>
-                        <div class="flex gap-3 mb-4">
-                            <button id="ifrcSearchBtn" class="btn btn-primary">
-                                <i class="fas fa-search mr-2"></i> {{ _('Search') }}
-                            </button>
-                            <button type="button" id="ifrcRefreshBtn" class="btn btn-secondary btn-sm">
-                                <i class="fas fa-sync-alt mr-2"></i> {{ _('Refresh') }}
-                            </button>
+                        <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                            <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+                                <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('External API documents') }}</h3>
+                            </div>
+                            <div class="ag-grid-header-actions">
+                                <button id="ifrcSearchBtn" class="btn btn-primary">
+                                    <i class="fas fa-search mr-2"></i> {{ _('Search') }}
+                                </button>
+                                <button type="button" id="ifrcRefreshBtn" class="btn btn-secondary btn-sm">
+                                    <i class="fas fa-sync-alt mr-2"></i> {{ _('Refresh') }}
+                                </button>
+                                <div id="ifrcDocumentsGrid-colvis-placeholder" class="flex-shrink-0"></div>
+                            </div>
                         </div>
                     </div>
                     <div id="ifrcApiScrollArea" class="flex flex-col flex-1 min-h-0 min-w-0 overflow-x-hidden overflow-y-auto px-6 pb-6">
@@ -427,7 +438,7 @@
                         <p id="ifrcDocumentsEmptyHint" class="text-sm text-gray-500 py-2 pr-2 flex-shrink-0">{{ _('Click Search or Refresh to load documents from the IFRC API.') }}</p>
                         <div id="ifrcDocumentsFetchError" class="hidden flex-shrink-0 mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert"></div>
                         <div id="ifrcDocumentsGridShell" class="hidden relative flex flex-col flex-1 min-h-0 overflow-hidden">
-                            {{ ag_grid_container('ifrcDocumentsGrid', show_placeholder=false, include_card=false, grid_height='480px') }}
+                            {{ ag_grid_container('ifrcDocumentsGrid', show_placeholder=false, include_card=false, grid_height='480px', placeholder_id='ifrcDocumentsGrid-colvis-placeholder') }}
                         </div>
                     </div>
                 </div>
@@ -527,7 +538,8 @@
 {% endcall %}
 
 <!-- Documents Table -->
-<div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6 min-w-0 overflow-hidden">
+{% set kb_filters_open = current_status or current_file_type or current_category or current_language or search_query %}
+<div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6 min-w-0 overflow-hidden analytics-filter-card" data-filter-card-expanded="{{ 'true' if kb_filters_open else 'false' }}">
     <div id="documentsDuplicatesBanner" class="hidden px-4 sm:px-6 py-3 border-b border-amber-200 bg-amber-50">
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div class="flex items-start gap-2 min-w-0">
@@ -542,10 +554,9 @@
             </div>
         </div>
     </div>
-    <div class="px-4 sm:px-6 py-4 border-b border-gray-200 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between min-w-0">
-        <h3 class="text-lg font-semibold text-gray-900 shrink-0">{{ _('Documents') }}</h3>
-        <div class="flex flex-col gap-2 w-full min-w-0 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            <div id="documentsBulkActions" class="hidden flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end">
+    <div class="p-4 sm:p-6 relative min-w-0 overflow-hidden">
+        {% call ag_grid_header_toolbar(title=_('Documents'), placeholder_id='column-visibility-button-placeholder', filters_pane_id='kb-documents-filter-body', filters_expanded=kb_filters_open) %}
+            <div id="documentsBulkActions" class="hidden flex-wrap items-center gap-2">
                 <button type="button" id="bulkDownloadBtn" class="btn btn-success btn-sm" disabled>
                     <i class="fas fa-download"></i>
                     <span id="bulkDownloadBtnLabel">{{ _('Download') }}</span>
@@ -579,55 +590,62 @@
                     <span id="bulkDeleteBtnLabel">{{ _('Delete') }}</span>
                 </button>
             </div>
-            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end">
-                <button type="button" id="openUploadModalBtn" class="btn btn-success btn-sm w-full sm:w-auto justify-center">
-                    <i class="fas fa-plus"></i>
-                    <span>{{ _('Upload/Import') }}</span>
-                </button>
-                <div id="column-visibility-button-placeholder" class="w-full sm:w-auto flex justify-end"></div>
+            <button type="button" id="openUploadModalBtn" class="btn btn-success btn-sm">
+                <i class="fas fa-plus"></i>
+                <span>{{ _('Upload/Import') }}</span>
+            </button>
+        {% endcall %}
+        {% call ag_grid_filter_pane('kb-documents-filter-body', expanded=kb_filters_open, action=url_for('ai_management.knowledge_base'), grid_cols='grid-cols-1 sm:grid-cols-2 lg:grid-cols-3') %}
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">{{ _('Status') }}</label>
+                <select name="status" class="ai-docs-filter-control w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
+                    <option value="">{{ _('All statuses') }}</option>
+                    <option value="completed" {% if current_status == 'completed' %}selected{% endif %}>{{ _('Completed') }}</option>
+                    <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>{{ _('Pending') }}</option>
+                    <option value="processing" {% if current_status == 'processing' %}selected{% endif %}>{{ _('Processing') }}</option>
+                    <option value="failed" {% if current_status == 'failed' %}selected{% endif %}>{{ _('Failed') }}</option>
+                </select>
             </div>
-        </div>
-    </div>
-
-    <form method="get" action="{{ url_for('ai_management.knowledge_base') }}" class="ai-docs-filters px-4 sm:px-6 py-3 border-b border-gray-200 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3 bg-gray-50">
-        <span class="text-sm font-medium text-gray-700 w-full sm:w-auto">{{ _('Filters') }}:</span>
-        <select name="status" class="ai-docs-filter-control border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
-            <option value="">{{ _('All statuses') }}</option>
-            <option value="completed" {% if current_status == 'completed' %}selected{% endif %}>{{ _('Completed') }}</option>
-            <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>{{ _('Pending') }}</option>
-            <option value="processing" {% if current_status == 'processing' %}selected{% endif %}>{{ _('Processing') }}</option>
-            <option value="failed" {% if current_status == 'failed' %}selected{% endif %}>{{ _('Failed') }}</option>
-        </select>
-        <select name="file_type" class="ai-docs-filter-control border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
-            <option value="">{{ _('All types') }}</option>
-            {% for ft in file_types or [] %}
-            <option value="{{ ft }}" {% if current_file_type == ft %}selected{% endif %}>{{ ft|upper }}</option>
-            {% endfor %}
-        </select>
-        <select name="category" class="ai-docs-filter-control border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
-            <option value="">{{ _('All categories') }}</option>
-            {% for c in categories or [] %}
-            <option value="{{ c }}" {% if current_category == c %}selected{% endif %}>{{ c.replace('_', ' ') }}</option>
-            {% endfor %}
-        </select>
-        <select name="language" class="ai-docs-filter-control border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
-            <option value="">{{ _('All languages') }}</option>
-            {% for la in languages or [] %}
-            <option value="{{ la }}" {% if current_language == la %}selected{% endif %}>{{ la|upper }}</option>
-            {% endfor %}
-        </select>
-        <input type="text" name="q" value="{{ search_query or '' }}" placeholder="{{ _('Search title/filename...')|forceescape }}" class="ai-docs-filter-control ai-docs-filter-search border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
-        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-        <button type="submit" class="btn btn-primary btn-sm flex-1 sm:flex-none justify-center">
-            <i class="fas fa-filter mr-1"></i>{{ _('Apply') }}
-        </button>
-        {% if current_status or current_file_type or current_category or current_language or search_query %}
-        <a href="{{ url_for('ai_management.knowledge_base') }}" class="text-sm text-gray-600 hover:text-gray-900 py-2 px-1">{{ _('Clear') }}</a>
-        {% endif %}
-        </div>
-    </form>
-
-    <div class="p-3 sm:p-4 md:p-6 relative min-w-0 overflow-hidden">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">{{ _('Type') }}</label>
+                <select name="file_type" class="ai-docs-filter-control w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
+                    <option value="">{{ _('All types') }}</option>
+                    {% for ft in file_types or [] %}
+                    <option value="{{ ft }}" {% if current_file_type == ft %}selected{% endif %}>{{ ft|upper }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">{{ _('Category') }}</label>
+                <select name="category" class="ai-docs-filter-control w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
+                    <option value="">{{ _('All categories') }}</option>
+                    {% for c in categories or [] %}
+                    <option value="{{ c }}" {% if current_category == c %}selected{% endif %}>{{ c.replace('_', ' ') }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">{{ _('Language') }}</label>
+                <select name="language" class="ai-docs-filter-control w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
+                    <option value="">{{ _('All languages') }}</option>
+                    {% for la in languages or [] %}
+                    <option value="{{ la }}" {% if current_language == la %}selected{% endif %}>{{ la|upper }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">{{ _('Search') }}</label>
+                <input type="text" name="q" value="{{ search_query or '' }}" placeholder="{{ _('Search title/filename...')|forceescape }}" class="ai-docs-filter-control ai-docs-filter-search w-full border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 text-sm py-1.5">
+            </div>
+            <div class="flex flex-wrap items-end gap-2">
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="fas fa-filter mr-1"></i>{{ _('Apply') }}
+                </button>
+                {% if kb_filters_open %}
+                <a href="{{ url_for('ai_management.knowledge_base') }}" class="text-sm text-gray-600 hover:text-gray-900 py-2 px-1">{{ _('Clear') }}</a>
+                {% endif %}
+            </div>
+        {% endcall %}
         {{ ag_grid_container('documentsGrid', loading_text=_('Loading documents...'), show_placeholder=false, grid_height='600px', include_card=false, empty_message=_('No documents found. Upload a document to get started.')) }}
     </div>
 </div>

@@ -1,7 +1,7 @@
 {% extends "core/layout.html" %}
 {% from "admin/_validation_admin_shell.html" import validation_admin_shell, validation_admin_styles with context %}
 {% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes %}
-{% from "components/ag_grid_includes.html" import ag_grid_js, ag_grid_container, ag_grid_page_config %}
+{% from "components/ag_grid_includes.html" import ag_grid_js, ag_grid_container, ag_grid_header_toolbar, ag_grid_page_config %}
 
 {% block title %}{{ _('Validation Rules Registry') }} — {{ _('Admin') }}{% endblock %}
 
@@ -65,38 +65,38 @@
         <p class="text-sm text-ifrc-gray-600 mb-4">
             {{ _('Automatic checks run when validation is enabled on a template. Variation rules require both a check type and a country threshold.') }}
         </p>
-        {{ ag_grid_container('validationRulesCatalogGrid', loading_text=_('Loading rule catalog…'), grid_height='520px', placeholder_id='vr-catalog-col-vis', include_card=false) }}
+        {{ ag_grid_container('validationRulesCatalogGrid', title=_('Rule catalog'), loading_text=_('Loading rule catalog…'), grid_height='520px', placeholder_id='vr-catalog-col-vis', include_card=false) }}
     </div>
 
     <div id="panel-thresholds" class="vr-panel hidden p-6">
-        <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
-            <p class="text-sm text-ifrc-gray-600 mb-0">
-                {{ _('Per-country KPI variation limits. Threshold is stored as a fraction (e.g. 0.25 = 25%%).') }}
-            </p>
+        <p class="text-sm text-ifrc-gray-600 mb-4">
+            {{ _('Per-country KPI variation limits. Threshold is stored as a fraction (e.g. 0.25 = 25%%).') }}
+        </p>
+        {% call ag_grid_header_toolbar(title=_('Variation thresholds'), placeholder_id='vr-threshold-col-vis') %}
             <button type="button" id="vr-threshold-add" class="btn btn-success">
                 <i class="fas fa-plus mr-2" aria-hidden="true"></i>{{ _('Add threshold') }}
             </button>
-        </div>
-        {{ ag_grid_container('validationThresholdsGrid', loading_text=_('Loading thresholds…'), grid_height='480px', placeholder_id='vr-threshold-col-vis', include_card=false) }}
+        {% endcall %}
+        {{ ag_grid_container('validationThresholdsGrid', loading_text=_('Loading thresholds…'), grid_height='480px', placeholder_id='vr-threshold-col-vis', include_card=false, show_placeholder=false) }}
     </div>
 
     <div id="panel-check-types" class="vr-panel hidden p-6">
-        <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
-            <p class="text-sm text-ifrc-gray-600 mb-0">
-                {{ _('How each KPI baseline is computed for variation checks (prior year vs three-year average).') }}
-            </p>
+        <p class="text-sm text-ifrc-gray-600 mb-4">
+            {{ _('How each KPI baseline is computed for variation checks (prior year vs three-year average).') }}
+        </p>
+        {% call ag_grid_header_toolbar(title=_('KPI check types'), placeholder_id='vr-check-type-col-vis') %}
             <button type="button" id="vr-check-type-add" class="btn btn-success">
                 <i class="fas fa-plus mr-2" aria-hidden="true"></i>{{ _('Add check type') }}
             </button>
-        </div>
-        {{ ag_grid_container('validationCheckTypesGrid', loading_text=_('Loading check types…'), grid_height='480px', placeholder_id='vr-check-type-col-vis', include_card=false) }}
+        {% endcall %}
+        {{ ag_grid_container('validationCheckTypesGrid', loading_text=_('Loading check types…'), grid_height='480px', placeholder_id='vr-check-type-col-vis', include_card=false, show_placeholder=false) }}
     </div>
 
     <div id="panel-question-templates" class="vr-panel hidden p-6">
         <p class="text-sm text-ifrc-gray-600 mb-4">
             {{ _('Localized question text shown to focal points when a rule fires. Click Edit to change wording.') }}
         </p>
-        {{ ag_grid_container('validationQuestionTemplatesGrid', loading_text=_('Loading question templates…'), grid_height='480px', placeholder_id='vr-qt-col-vis', include_card=false) }}
+        {{ ag_grid_container('validationQuestionTemplatesGrid', title=_('Question templates'), loading_text=_('Loading question templates…'), grid_height='480px', placeholder_id='vr-qt-col-vis', include_card=false) }}
     </div>
 </div>
 

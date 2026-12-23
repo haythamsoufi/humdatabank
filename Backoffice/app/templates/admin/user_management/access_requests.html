@@ -188,8 +188,8 @@
 </div>
 {% endif %}
 
-{% from "components/ag_grid_includes.html" import ag_grid_container %}
-<div class="bg-white shadow-md border border-gray-200">
+{% from "components/ag_grid_includes.html" import ag_grid_container, ag_grid_filters_toggle, ag_grid_filter_pane %}
+<div class="bg-white shadow-md border border-gray-200 analytics-filter-card" data-filter-card-expanded="false">
   <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-gray-200">
     <div class="min-w-0 flex-1">
       {% call scroll_tab_bar(inner_id='access-requests-tabs', aria_label=_('Access request sections'), border_bottom=false, wrapper_class='mb-0') %}
@@ -203,48 +203,53 @@
         </button>
       {% endcall %}
     </div>
-    <div class="flex shrink-0 flex-row flex-wrap items-center gap-3 px-4 pb-3 sm:px-6 sm:pb-3">
-      {% if fds_member_options %}
-      <label for="fdsMemberFilterTrigger" class="inline-flex shrink-0 items-center gap-2.5 text-sm text-gray-700">
-        <span class="whitespace-nowrap">{{ _('Team member') }}</span>
-        <span class="access-req-fds-filter shrink min-w-0">
-          <button type="button"
-                  id="fdsMemberFilterTrigger"
-                  class="access-req-fds-filter-trigger"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                  aria-controls="fdsMemberFilterMenu">
-            <span id="fdsMemberFilterLabel" class="access-req-fds-filter-label">{{ _('All team members') }}</span>
-            <i class="fas fa-chevron-down access-req-fds-filter-chevron" aria-hidden="true"></i>
-          </button>
-          <select id="fdsMemberFilter" class="sr-only" tabindex="-1" aria-hidden="true">
-            <option value="">{{ _('All team members') }}</option>
-            {% for option in fds_member_options %}
-            <option value="{{ option.id }}"{% if default_fds_member_user_id == option.id %} selected{% endif %}>{{ option.label }}</option>
-            {% endfor %}
-          </select>
-        </span>
-      </label>
-      {% endif %}
-      <label for="groupByRequestToggle" class="inline-flex shrink-0 items-center gap-2.5 cursor-pointer select-none whitespace-nowrap text-sm text-gray-700">
-        <span>{{ _('Group by request') }}</span>
-        <span class="relative inline-flex shrink-0 items-center">
-          <input type="checkbox" id="groupByRequestToggle" class="sr-only peer" aria-describedby="groupByRequestToggleHint" />
-          <div class="relative w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-        </span>
-      </label>
-      <span id="groupByRequestToggleHint" class="sr-only">{{ _('Combine requests from the same user into one row') }}</span>
-    </div>
   </div>
 
   <div class="p-4 sm:p-6">
     <div id="panel-pending" class="access-requests-panel">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 mb-4">
-        <div class="min-w-0 flex-1 flex items-baseline gap-2 flex-wrap" data-ag-grid-title-group></div>
-        <div class="flex flex-shrink-0 justify-end">
+      <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+        <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+          <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Pending Requests') }}</h3>
+        </div>
+        <div class="ag-grid-header-actions">
+          {{ ag_grid_filters_toggle('access-requests-filter-body') }}
           <div id="pending-column-visibility-button-placeholder"></div>
         </div>
       </div>
+    {% call ag_grid_filter_pane('access-requests-filter-body', wrap_form=false) %}
+      <div class="flex flex-wrap items-center gap-4">
+        {% if fds_member_options %}
+        <label for="fdsMemberFilterTrigger" class="inline-flex shrink-0 items-center gap-2.5 text-sm text-gray-700">
+          <span class="whitespace-nowrap">{{ _('Team member') }}</span>
+          <span class="access-req-fds-filter shrink min-w-0">
+            <button type="button"
+                    id="fdsMemberFilterTrigger"
+                    class="access-req-fds-filter-trigger"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                    aria-controls="fdsMemberFilterMenu">
+              <span id="fdsMemberFilterLabel" class="access-req-fds-filter-label">{{ _('All team members') }}</span>
+              <i class="fas fa-chevron-down access-req-fds-filter-chevron" aria-hidden="true"></i>
+            </button>
+            <select id="fdsMemberFilter" class="sr-only" tabindex="-1" aria-hidden="true" data-filter-default="{{ default_fds_member_user_id or '' }}">
+              <option value="">{{ _('All team members') }}</option>
+              {% for option in fds_member_options %}
+              <option value="{{ option.id }}"{% if default_fds_member_user_id == option.id %} selected{% endif %}>{{ option.label }}</option>
+              {% endfor %}
+            </select>
+          </span>
+        </label>
+        {% endif %}
+        <label for="groupByRequestToggle" class="inline-flex shrink-0 items-center gap-2.5 cursor-pointer select-none whitespace-nowrap text-sm text-gray-700">
+          <span>{{ _('Group by request') }}</span>
+          <span class="relative inline-flex shrink-0 items-center">
+            <input type="checkbox" id="groupByRequestToggle" class="sr-only peer" aria-describedby="groupByRequestToggleHint" />
+            <div class="relative w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-blue-300 rounded-full peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+          </span>
+        </label>
+        <span id="groupByRequestToggleHint" class="sr-only">{{ _('Combine requests from the same user into one row') }}</span>
+      </div>
+    {% endcall %}
       {% if pending_requests %}
         {{ ag_grid_container('pendingRequestsGrid', loading_text=_('Loading requests...'), placeholder_id='pending-column-visibility-button-placeholder', show_placeholder=false, grid_height='600px', include_card=false) }}
       {% else %}
@@ -258,9 +263,12 @@
         {{ _('Showing the %(loaded)d most recent of %(total)d processed requests.', loaded=processed_requests|length, total=processed_requests_total) }}
       </p>
       {% endif %}
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 mb-4">
-        <div class="min-w-0 flex-1 flex items-baseline gap-2 flex-wrap" data-ag-grid-title-group></div>
-        <div class="flex flex-shrink-0 justify-end">
+      <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+        <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+          <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Recently Processed') }}</h3>
+        </div>
+        <div class="ag-grid-header-actions">
+          {{ ag_grid_filters_toggle('access-requests-filter-body') }}
           <div id="processed-column-visibility-button-placeholder"></div>
         </div>
       </div>
@@ -1669,6 +1677,12 @@
             A.activateStripTab('#access-requests-tabs', tabId, {
                 panelSelector: '.access-requests-panel'
             });
+            var filterPane = document.getElementById('access-requests-filter-body');
+            var panel = document.getElementById(tabId === 'processed' ? 'panel-processed' : 'panel-pending');
+            var toolbar = panel ? panel.querySelector('.ag-grid-header-toolbar') : null;
+            if (filterPane && toolbar && toolbar.parentNode) {
+                toolbar.parentNode.insertBefore(filterPane, toolbar.nextSibling);
+            }
             refreshAccessRequestsGridForTab(tabId);
         }
 
@@ -1690,6 +1704,8 @@
         const hash = (location.hash || '').replace('#', '');
         if (hash === 'processed' && document.getElementById('panel-processed')) {
             activate('processed');
+        } else {
+            activate(activeAccessRequestsTab || 'pending');
         }
     }
 

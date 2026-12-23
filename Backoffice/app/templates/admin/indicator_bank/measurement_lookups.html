@@ -57,11 +57,16 @@
       {# TAB: Types #}
       <div class="settings-panel" id="panel-types" role="tabpanel" aria-labelledby="tab-btn-types">
         <div class="relative">
-          <div class="flex flex-wrap items-center justify-end gap-3 mb-3">
-            <button type="button" class="btn btn-sm btn-success" id="mlAddTypeBtn">
-              <i class="fas fa-plus mr-1"></i>{{ _('Add type') }}
-            </button>
-            <div id="measurementTypesGrid-colvis" class="flex-shrink-0"></div>
+          <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+            <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+              <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Measurement types') }}</h3>
+            </div>
+            <div class="ag-grid-header-actions">
+              <button type="button" class="btn btn-sm btn-success" id="mlAddTypeBtn">
+                <i class="fas fa-plus mr-1"></i>{{ _('Add type') }}
+              </button>
+              <div id="measurementTypesGrid-colvis" class="flex-shrink-0"></div>
+            </div>
           </div>
           {{ ag_grid_container('measurementTypesGrid', loading_text=_('Loading...'), placeholder_id='measurementTypesGrid-colvis', include_card=false, show_placeholder=False, empty_message=_('No types found. Run database migrations, then refresh.')) }}
         </div>
@@ -70,11 +75,16 @@
       {# TAB: Units #}
       <div class="settings-panel hidden" id="panel-units" role="tabpanel" aria-labelledby="tab-btn-units">
         <div class="relative">
-          <div class="flex flex-wrap items-center justify-end gap-3 mb-3">
-            <button type="button" class="btn btn-sm btn-success" id="mlAddUnitBtn">
-              <i class="fas fa-plus mr-1"></i>{{ _('Add unit') }}
-            </button>
-            <div id="measurementUnitsGrid-colvis" class="flex-shrink-0"></div>
+          <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+            <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+              <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Units') }}</h3>
+            </div>
+            <div class="ag-grid-header-actions">
+              <button type="button" class="btn btn-sm btn-success" id="mlAddUnitBtn">
+                <i class="fas fa-plus mr-1"></i>{{ _('Add unit') }}
+              </button>
+              <div id="measurementUnitsGrid-colvis" class="flex-shrink-0"></div>
+            </div>
           </div>
           {{ ag_grid_container('measurementUnitsGrid', loading_text=_('Loading...'), placeholder_id='measurementUnitsGrid-colvis', include_card=false, show_placeholder=False, empty_message=_('No units found. Run database migrations, then refresh.')) }}
         </div>

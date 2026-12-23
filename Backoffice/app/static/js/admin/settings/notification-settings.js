@@ -255,7 +255,7 @@ function setupNotificationSettingsGrid(cfg) {
     columnDefs,
     rows,
     {
-      columnVisibility: { enableExport: false, showPanelButton: false, persistOnChange: false },
+      columnVisibility: { enableExport: false, showPanelButton: true, persistOnChange: false, buttonPlaceholderId: 'notificationSettingsGrid-colvis' },
       autoDetectFilters: false,
       gridOptions: {
         suppressRowVirtualisation: true,

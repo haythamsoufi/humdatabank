@@ -1,7 +1,7 @@
 {% extends "core/layout.html" %}
 {% from "macros/breadcrumbs.html" import breadcrumb %}
 {% from "macros/translation_modal.html" import translation_modal, translation_matrix_modal %}
-{% from "components/ag_grid_includes.html" import ag_grid_js, ag_grid_loading %}
+{% from "components/ag_grid_includes.html" import ag_grid_js, ag_grid_loading, ag_grid_header_toolbar %}
 
 {% block content %}
 {% from "components/_page_header.html" import page_header %}
@@ -1314,11 +1314,15 @@
         }
       </style>
       <script type="application/json" id="notification-settings-grid-rows">{{ notification_delivery_catalog | tojson }}</script>
-      <div id="notificationSettingsGridWrap" class="relative w-full min-w-0 bg-white border-t border-gray-100" style="min-height: 14rem;">
-        {{ ag_grid_loading('notificationSettingsGrid', loading_text=_('Loading notification settings…')) }}
-        <div id="notificationSettingsGrid-container" class="w-full min-w-0" style="display: none;">
-          <div id="notificationSettingsGrid" class="ag-theme-alpine ag-grid-container"
-               style="width: 100%; height: min(70vh, 36rem);"></div>
+      <div class="p-4 sm:p-6 bg-white border-t border-gray-100">
+        {{ ag_grid_header_toolbar(title=_('Notification delivery'), placeholder_id='notificationSettingsGrid-colvis') }}
+        <div id="notificationSettingsGridWrap" class="relative w-full min-w-0 bg-white" style="min-height: 14rem;">
+          {{ ag_grid_loading('notificationSettingsGrid', loading_text=_('Loading notification settings…')) }}
+          <div id="notificationSettingsGrid-container" class="w-full min-w-0" style="display: none;">
+            <div id="notificationSettingsGrid" class="ag-theme-alpine ag-grid-container"
+                 style="width: 100%; height: min(70vh, 36rem);"
+                 data-placeholder-id="notificationSettingsGrid-colvis"></div>
+          </div>
         </div>
       </div>
     </div>

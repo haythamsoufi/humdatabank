@@ -1,4 +1,4 @@
-{% from "components/ag_grid_includes.html" import ag_grid_body_wrap, ag_grid_skeleton_inner %}
+{% from "components/ag_grid_includes.html" import ag_grid_body_wrap, ag_grid_skeleton_inner, ag_grid_header_toolbar %}
 <style nonce="{{ csp_nonce() }}">
         /* Compliance grid styling */
         #complianceGrid-container {
@@ -160,8 +160,8 @@
             </div>
 
             <!-- Compliance Grid -->
-            <div id="compliance-grid-toolbar" class="flex justify-end items-center mb-4" style="display: none;">
-                <div id="compliance-column-visibility-placeholder"></div>
+            <div id="compliance-grid-toolbar" class="mb-4" style="display: none;">
+                {{ ag_grid_header_toolbar(title=_('Compliance'), placeholder_id='compliance-column-visibility-placeholder', wrapper_class='mb-0') }}
             </div>
             <div id="complianceGrid-container" class="overflow-x-auto" style="display: none;">
                 {{ ag_grid_body_wrap('complianceGrid', placeholder_id='compliance-column-visibility-placeholder', grid_height='600px', show_loading_overlay=false, use_container=false, wrapper_class='ag-grid-body-wrap relative') }}

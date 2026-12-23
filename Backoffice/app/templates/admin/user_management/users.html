@@ -165,7 +165,7 @@
     <!-- Main Table Card -->
     <div class="bg-white p-4 sm:p-6 shadow-md border border-gray-200 relative">
         {% if users %}
-            {{ ag_grid_container('usersGrid', loading_text=_('Loading users data...'), include_card=false) }}
+            {{ ag_grid_container('usersGrid', title=_('Users'), loading_text=_('Loading users data...'), include_card=false) }}
         {% else %}
             <p class="text-gray-700">{{ _('No users found.') }}</p>
         {% endif %}

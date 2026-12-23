@@ -9,17 +9,16 @@
     <div class="bg-white p-4 sm:p-6 shadow-md border border-gray-200">
         {% if nss %}
             <div id="nss-table-container" class="overflow-x-auto">
-                <div class="ag-grid-header-toolbar flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4" data-ag-grid-toolbar="true">
-                    <div class="flex items-center gap-2 flex-wrap min-w-0">
-                        <h3 class="text-lg font-semibold text-gray-800">{{ _('National Societies') }}</h3>
+                <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                    <div class="ag-grid-header-meta min-w-0 flex-1 flex items-center gap-2 flex-wrap" data-ag-grid-title-group>
+                        <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('National Societies') }}</h3>
                         {% if can_manage_org %}
                             <button type="button" id="auto-translate-all-nss-btn" class="btn btn-sm btn-warning inline-flex items-center justify-center p-1.5 shrink-0" title="{{ _('Auto Translate All')|forceescape }}" aria-label="{{ _('Auto Translate All')|forceescape }}">
                                 <i class="fas fa-language text-sm" aria-hidden="true"></i>
                             </button>
                         {% endif %}
                     </div>
-                    <div class="flex gap-2 items-center flex-wrap">
-                        <div id="nss-column-visibility-button-placeholder"></div>
+                    <div class="ag-grid-header-actions">
                         {% if can_manage_org %}
                             <button type="button" id="nss-excel-btn" class="btn btn-secondary">
                                 <i class="fas fa-file-excel mr-2"></i>
@@ -35,6 +34,7 @@
                                 {{ _('Add New National Society') }}
                             </a>
                         {% endif %}
+                        <div id="nss-column-visibility-button-placeholder"></div>
                     </div>
                 </div>
                 {{ ag_grid_body_wrap('nssGrid', loading_text=_('Loading national societies...'), placeholder_id='nss-column-visibility-button-placeholder', grid_height='600px') }}

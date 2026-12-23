@@ -152,19 +152,6 @@
     ) }}
 
     <div class="bg-white p-6 shadow-md border border-gray-200">
-        <!-- Search Bar -->
-        <div class="search-container">
-            <form method="GET" action="{{ url_for('system_admin.manage_common_words') }}">
-                <input
-                    type="text"
-                    name="search"
-                    value="{{ search }}"
-                    placeholder="{{ _('Search terms or meanings...')|forceescape }}"
-                    class="search-input"
-                >
-            </form>
-        </div>
-
         <!-- Import/Export Section -->
         <div class="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
             <div class="flex flex-wrap items-center justify-between gap-4">
@@ -188,15 +175,42 @@
         </div>
 
         {% if common_words %}
-            {% from "components/ag_grid_includes.html" import ag_grid_container %}
-            <div class="relative">
-                {{ ag_grid_container('commonWordsGrid', loading_text=_('Loading common words...'), grid_height='600px', include_card=false) }}
-            </div>
-
-            <div class="mt-6 text-sm text-gray-600" id="total-count" style="display: none;">
-                {{ _('Total: %(count)s common words', count=span(common_words|length, 'total-words-count')) }}
+            {% from "components/ag_grid_includes.html" import ag_grid_container, ag_grid_header_toolbar, ag_grid_filter_pane %}
+            {% set cw_filters_open = search %}
+            <div class="relative analytics-filter-card" data-filter-card-expanded="{{ 'true' if cw_filters_open else 'false' }}">
+                {{ ag_grid_header_toolbar(title=_('Common words'), filters_pane_id='common-words-filter-body', filters_expanded=cw_filters_open) }}
+                {% call ag_grid_filter_pane('common-words-filter-body', expanded=cw_filters_open, action=url_for('system_admin.manage_common_words'), grid_cols='grid-cols-1 sm:grid-cols-2') %}
+                    <div>
+                        <label for="common-words-search" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Search') }}</label>
+                        <input id="common-words-search" type="text" name="search" value="{{ search }}"
+                               placeholder="{{ _('Search terms or meanings...')|forceescape }}"
+                               class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" class="btn btn-primary">{{ _('Apply') }}</button>
+                    </div>
+                {% endcall %}
+                {{ ag_grid_container('commonWordsGrid', loading_text=_('Loading common words...'), grid_height='600px', include_card=false, show_placeholder=false) }}
             </div>
         {% else %}
+            {% if search %}
+            {% from "components/ag_grid_includes.html" import ag_grid_header_toolbar, ag_grid_filter_pane %}
+            <div class="relative analytics-filter-card" data-filter-card-expanded="true">
+                {{ ag_grid_header_toolbar(title=_('Common words'), filters_pane_id='common-words-filter-body', filters_expanded=true, show_placeholder=false) }}
+                {% call ag_grid_filter_pane('common-words-filter-body', expanded=true, action=url_for('system_admin.manage_common_words'), grid_cols='grid-cols-1 sm:grid-cols-2') %}
+                    <div>
+                        <label for="common-words-search" class="block text-sm font-medium text-gray-700 mb-1">{{ _('Search') }}</label>
+                        <input id="common-words-search" type="text" name="search" value="{{ search }}"
+                               placeholder="{{ _('Search terms or meanings...')|forceescape }}"
+                               class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md">
+                    </div>
+                    <div class="flex items-end gap-3">
+                        <button type="submit" class="btn btn-primary">{{ _('Apply') }}</button>
+                        <a href="{{ url_for('system_admin.manage_common_words') }}" class="text-sm text-gray-600 hover:text-gray-900">{{ _('Clear') }}</a>
+                    </div>
+                {% endcall %}
+            </div>
+            {% endif %}
             <div class="text-center py-12">
                 <i class="fas fa-book text-4xl text-gray-300 mb-4"></i>
                 <h3 class="text-lg font-medium text-gray-900 mb-2">{{ _('No common words found') }}</h3>
@@ -847,12 +861,7 @@
     // Initialize grid using helper
     function initializeGrid() {
         {% if common_words %}
-        var result = AgGridHelper.create('commonWordsGrid', 'common-words', columnDefs, commonWordsData, {
-            onReady: function() {
-                var totalCountEl = document.getElementById('total-count');
-                if (totalCountEl) totalCountEl.style.display = 'block';
-            }
-        });
+        var result = AgGridHelper.create('commonWordsGrid', 'common-words', columnDefs, commonWordsData);
         gridHelper = result.helper;
         gridApi = result.api;
         window.gridApi = gridApi;

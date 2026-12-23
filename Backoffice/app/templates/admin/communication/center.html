@@ -127,11 +127,11 @@
                         </button>
                     </div>
                 </div>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 mb-4">
-                    <div class="min-w-0 flex-1 flex flex-col gap-0.5" data-ag-grid-title-group>
+                <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                    <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
                         <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Notifications and email delivery') }}</h3>
                     </div>
-                    <div class="flex flex-shrink-0 justify-end sm:pt-0.5">
+                    <div class="ag-grid-header-actions">
                         <div id="column-visibility-button-placeholder" class="flex-shrink-0"></div>
                     </div>
                 </div>
@@ -877,22 +877,27 @@
                 </p>
             </div>
 
-            <div class="mb-4 flex justify-between items-center">
-                <button id="create-campaign-btn" class="btn btn-success">
-                    <i class="fas fa-plus mr-2"></i>
-                    {{ _('Create Campaign') }}
-                </button>
-            </div>
-
             {% if campaigns %}
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 mb-4">
-                    <div class="min-w-0 flex-1 flex flex-col gap-0.5" data-ag-grid-title-group></div>
-                    <div class="flex flex-shrink-0 justify-end sm:pt-0.5">
+                <div class="ag-grid-header-toolbar mb-4" data-ag-grid-toolbar="true">
+                    <div class="ag-grid-header-meta min-w-0 flex-1" data-ag-grid-title-group>
+                        <h3 class="text-sm font-medium text-gray-900 m-0">{{ _('Campaigns') }}</h3>
+                    </div>
+                    <div class="ag-grid-header-actions">
+                        <button id="create-campaign-btn" class="btn btn-success">
+                            <i class="fas fa-plus mr-2"></i>
+                            {{ _('Create Campaign') }}
+                        </button>
                         <div id="campaigns-column-visibility-button-placeholder"></div>
                     </div>
                 </div>
                 {{ ag_grid_body_wrap('campaignsGrid', loading_text=_('Loading campaigns...'), placeholder_id='campaigns-column-visibility-button-placeholder', grid_height='600px', use_container=false) }}
             {% else %}
+                <div class="mb-4 flex justify-between items-center">
+                    <button id="create-campaign-btn" class="btn btn-success">
+                        <i class="fas fa-plus mr-2"></i>
+                        {{ _('Create Campaign') }}
+                    </button>
+                </div>
                 <p class="text-sm text-gray-700">{{ _('No campaigns found.') }}</p>
             {% endif %}
         </div>

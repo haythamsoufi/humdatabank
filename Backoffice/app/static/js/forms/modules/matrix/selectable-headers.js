@@ -22,6 +22,7 @@
 import { debugLog, debugWarn } from '../debug.js';
 import { _t, __canEditMatrixContainer } from './shared.js';
 import { __serializeMatrixData } from './formatting.js';
+import { liveMatrixHeaderControl, visibleMatrixHeaderPickerTrigger } from './sticky-header.js';
 
 const HEADER_KEY_PREFIX = 'col_header|';
 const HEADER_GO_UNMATCHED_PREFIX = 'col_header_go_unmatched|';
@@ -648,7 +649,8 @@ _closeAllHeaderPickers(exceptPicker = null) {
  * The sizes mirror .matrix-header-picker-menu in forms.css — keep both in sync.
  */
 _positionHeaderPickerMenu(picker) {
-    const trigger = picker?.querySelector('.matrix-header-picker-trigger');
+    const trigger = visibleMatrixHeaderPickerTrigger(picker)
+        || picker?.querySelector('.matrix-header-picker-trigger');
     const menu = picker?.querySelector('.matrix-header-picker-menu');
     if (!trigger || !menu) return;
 
@@ -708,6 +710,7 @@ repositionOpenHeaderPickers() {
 
 /** Toggle the custom header picker menu open/closed. */
 handleHeaderPickerToggle(triggerEl) {
+    triggerEl = liveMatrixHeaderControl(triggerEl) || triggerEl;
     const picker = triggerEl?.closest('.matrix-header-picker');
     const selectEl = picker?.querySelector('.matrix-header-select');
     if (!picker || !selectEl || selectEl.disabled) return;
@@ -740,9 +743,10 @@ handleHeaderPickerToggle(triggerEl) {
  * to provide the whole listbox interaction.
  */
 handleHeaderPickerKeydown(event) {
-    const trigger = event.target?.closest?.('.matrix-header-picker-trigger');
-    if (!trigger) return;
+    const visibleTrigger = event.target?.closest?.('.matrix-header-picker-trigger');
+    if (!visibleTrigger) return;
 
+    const trigger = liveMatrixHeaderControl(visibleTrigger) || visibleTrigger;
     const picker = trigger.closest('.matrix-header-picker');
     const selectEl = picker?.querySelector('.matrix-header-select');
     if (!picker || !selectEl || selectEl.disabled) return;
@@ -782,12 +786,12 @@ handleHeaderPickerKeydown(event) {
         case ' ':
             event.preventDefault();
             if (options[active]) this.handleHeaderPickerOptionClick(options[active]);
-            trigger.focus();
+            visibleTrigger.focus();
             break;
         case 'Escape':
             event.preventDefault();
             this._closeAllHeaderPickers();
-            trigger.focus();
+            visibleTrigger.focus();
             break;
         case 'Tab':
             this._closeAllHeaderPickers();
@@ -830,6 +834,7 @@ _updateHeaderOtherVisibility(selectEl) {
 
 /** Called when a .matrix-header-select changes. */
 handleHeaderSelectChange(selectEl) {
+    selectEl = liveMatrixHeaderControl(selectEl) || selectEl;
     const fieldId = String(selectEl.dataset.fieldId || '');
     const colName = selectEl.dataset.colName;
     if (!fieldId || !colName) return;
@@ -861,6 +866,12 @@ handleHeaderSelectChange(selectEl) {
  * @param {{immediate?: boolean}} [options] - immediate on blur/change/submit
  */
 handleHeaderOtherInputChange(inputEl, { immediate = false } = {}) {
+    const visibleInput = inputEl;
+    const liveInput = liveMatrixHeaderControl(inputEl) || inputEl;
+    if (liveInput !== visibleInput) {
+        liveInput.value = visibleInput.value;
+        inputEl = liveInput;
+    }
     const fieldId = String(inputEl.dataset.fieldId || '');
     const colName = inputEl.dataset.colName;
     if (!fieldId || !colName) return;

@@ -1,0 +1,340 @@
+/* Compact entry-form sections and navigation pane.
+   Matches the New theme toolbar, editor modal, and dashboard panel palette.
+   Preview themes (ifrc / go / erp / legacy) and public form themes stay unchanged. */
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] {
+    --ef-bg: #f4f6f8;
+    --ef-surface: #ffffff;
+    --ef-border: #dfe2e6;
+    --ef-border-soft: #eceef1;
+    --ef-text: #20252c;
+    --ef-muted: #6b7280;
+    --ef-teal: #146f69;
+    --ef-teal-soft: rgba(20, 111, 105, 0.08);
+    --ef-radius: 6px;
+    color: var(--ef-text);
+}
+
+body:not(.public-form-themed) main:has(.entry-form-root[data-ui-style="new"]) {
+    background: #f4f6f8;
+}
+
+/* Navigation pane */
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .entry-form-sections-pane {
+    background: var(--ef-surface);
+    border-color: var(--ef-border);
+    box-shadow: none;
+}
+
+@media (min-width: 1100px) {
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .entry-form-sections-pane {
+        border: 1px solid var(--ef-border);
+        border-radius: var(--ef-radius);
+        box-shadow: none;
+        padding-top: 0;
+    }
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .entry-form-sections-pane__header {
+    margin-bottom: 0;
+    min-height: 0;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--ef-border);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sidebar-title,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sidebar-discussion-title {
+    font-size: 0.9375rem;
+    font-weight: 650;
+    line-height: 1.3;
+    color: var(--ef-text);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .sidebar-nav-list {
+    padding: 0.65rem 0.75rem 0.85rem;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .sidebar-page-label {
+    padding: 0.55rem 0.5rem 0.2rem;
+    color: var(--ef-muted);
+    letter-spacing: 0.04em;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .sidebar-scope-group--page {
+    margin: 0 0 0.55rem;
+    padding: 0.45rem 0.35rem 0.4rem;
+    border-color: var(--ef-border);
+    border-radius: var(--ef-radius);
+    background: #f8f9fa;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar .section-link {
+    border-radius: 4px;
+    color: var(--ef-text);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar .section-link:hover {
+    background: #f8f9fa;
+    color: var(--ef-teal);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar .section-link.is-active,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar ul ul .section-link.is-active {
+    background: var(--ef-teal-soft);
+    color: var(--ef-teal);
+    font-weight: 650;
+    border-left: 0;
+    border-inline-start: 3px solid var(--ef-teal);
+    padding-inline-start: calc(0.75rem - 3px);
+    box-shadow: none;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar ul ul .section-link.is-active {
+    padding-inline-start: calc(0.5rem - 3px);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar .section-link.is-active:hover,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar ul ul .section-link.is-active:hover {
+    background: rgba(20, 111, 105, 0.12);
+    color: #115e59;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar .section-link.is-active span,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #section-navigation-sidebar ul ul .section-link.is-active span {
+    color: var(--ef-teal);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .entry-form-sections-pane__footer {
+    padding: 0.75rem 1rem 0.9rem;
+    border-top: 1px solid var(--ef-border);
+    background: var(--ef-surface);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sidebar-action-buttons {
+    padding-top: 0;
+    border-top: 0;
+    background: transparent;
+}
+
+@media (min-width: 1100px) {
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .entry-form-sidebar-resizer:hover .entry-form-sidebar-resizer__line,
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .entry-form-sidebar-resizer:focus-visible .entry-form-sidebar-resizer__line,
+    body:not(.public-form-themed).entry-form-sidebar-resizing .entry-form-root[data-ui-style="new"] .entry-form-sidebar-resizer__line {
+        background-color: var(--ef-teal);
+        box-shadow: 0 0 0 1px rgba(20, 111, 105, 0.15);
+    }
+
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .entry-form-sidebar-resizer:focus-visible {
+        outline-color: var(--ef-teal);
+    }
+}
+
+/* Top-level sections */
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container {
+    gap: 0;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"],
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #submitter-information-section,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #entry-form-skeleton-main .bg-gray-50.rounded-lg {
+    background: var(--ef-surface) !important;
+    border: 1px solid var(--ef-border) !important;
+    border-radius: var(--ef-radius) !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin-bottom: 0.75rem !important;
+    overflow: visible;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #submitter-information-section > h3,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #entry-form-skeleton-main .bg-gray-50.rounded-lg > .border-b {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 !important;
+    padding: 0.7rem 1rem !important;
+    border-bottom: 1px solid var(--ef-border) !important;
+    font-size: 0.9375rem !important;
+    font-weight: 650;
+    line-height: 1.35;
+    color: var(--ef-text) !important;
+    border-start-start-radius: calc(var(--ef-radius) - 1px);
+    border-start-end-radius: calc(var(--ef-radius) - 1px);
+    background: var(--ef-surface);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3 > i,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #submitter-information-section > h3 > i {
+    width: 0.95rem;
+    height: 0.95rem;
+    margin-inline-end: 0;
+    color: var(--ef-muted);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3 .text-gray-700,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3 span {
+    color: var(--ef-text);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > [data-collapsible-content],
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #submitter-information-section > .grid,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #entry-form-skeleton-main .bg-gray-50.rounded-lg > .grid,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #entry-form-skeleton-main .bg-gray-50.rounded-lg > .mt-4 {
+    padding: 0.85rem 1rem 1rem;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"].section-container--no-header > [data-collapsible-content] {
+    padding-top: 1rem;
+}
+
+/* Nested subsections sit inside the parent panel */
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] {
+    margin-top: 0.9rem !important;
+    padding-top: 0.85rem !important;
+    border-top: 1px solid var(--ef-border-soft) !important;
+    background: transparent;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 {
+    margin: 0 0 0.7rem !important;
+    padding: 0 0 0.55rem !important;
+    border-bottom: 1px solid var(--ef-border-soft) !important;
+    font-size: 0.875rem !important;
+    font-weight: 650;
+    color: var(--ef-text) !important;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 > i {
+    color: var(--ef-muted);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 span,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 .text-gray-600,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 .text-gray-700 {
+    color: var(--ef-text) !important;
+    font-weight: 650;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > [data-collapsible-content] {
+    padding-inline-start: 0.35rem;
+}
+
+/* Field tiles stay readable on the white section surface */
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .form-item-block.border,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .form-group.form-item-block {
+    border-color: var(--ef-border) !important;
+    border-radius: var(--ef-radius) !important;
+    background: var(--ef-surface);
+    box-shadow: none;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .page-locked-banner {
+    border-radius: var(--ef-radius);
+    border-color: var(--ef-border);
+    margin-bottom: 0.75rem;
+}
+
+@media (max-width: 639px) {
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3,
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #submitter-information-section > h3 {
+        padding: 0.65rem 0.8rem !important;
+    }
+
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > [data-collapsible-content],
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #submitter-information-section > .grid {
+        padding: 0.75rem 0.8rem 0.85rem;
+    }
+}
+
+/* Matrix tables */
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-table-scroll {
+    border: 1px solid var(--ef-border);
+    border-radius: var(--ef-radius);
+    background: var(--ef-surface);
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container table {
+    border: 0 !important;
+    color: var(--ef-text);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container th,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container td,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinned-header th,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinned-header td {
+    border-color: var(--ef-border) !important;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container thead th:not(.matrix-group-colored),
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinned-header th:not(.matrix-group-colored) {
+    background: #f8f9fa !important;
+    color: var(--ef-muted) !important;
+    font-weight: 600;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container table td[role="rowheader"]:not(.matrix-duplicate-row-header):not(.matrix-go-unmatched-row-header) {
+    background: #f8f9fa !important;
+    color: var(--ef-text) !important;
+    font-weight: 550;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container td.bg-gray-100:not(.matrix-group-colored):not(.bg-yellow-50):not(.bg-red-50),
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container td.bg-gray-50:not(.matrix-group-colored) {
+    background: #f8f9fa !important;
+    color: var(--ef-text);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container tr.matrix-group-header-row td {
+    background: #f4f6f8 !important;
+    color: var(--ef-text);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container .matrix-group-boundary-start,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinned-header .matrix-group-boundary-start {
+    border-left-color: #c5cbd3 !important;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container .matrix-group-boundary,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinned-header .matrix-group-boundary {
+    border-right-color: #c5cbd3 !important;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container .matrix-subgroup-boundary-start,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinned-header .matrix-subgroup-boundary-start {
+    border-left-color: var(--ef-border) !important;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container .matrix-subgroup-boundary,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinned-header .matrix-subgroup-boundary {
+    border-right-color: var(--ef-border) !important;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinned-header {
+    background: #f8f9fa;
+    box-shadow: 0 1px 0 var(--ef-border), 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container input[type="number"]:focus,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container input[type="text"]:focus,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container textarea:focus,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container select:focus,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .disaggregation-inputs table input[type="number"]:focus,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .disaggregation-inputs table input[type="text"]:focus {
+    background-color: #f8f9fa !important;
+    box-shadow: inset 0 0 0 2px var(--ef-teal) !important;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .disaggregation-inputs[data-mode="sex_age"] table td:first-child {
+    background-color: #f8f9fa;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-header-picker-trigger:focus-visible .matrix-header-picker-label {
+    outline-color: var(--ef-teal);
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container td.matrix-cell-header-gated {
+    background-color: #f4f6f8;
+}

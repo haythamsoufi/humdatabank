@@ -19,6 +19,11 @@
      * @param {string} defaultValue - Default English value
      * @returns {string} Translated string
      */
+    function usesCompactGridChrome() {
+        return document.documentElement.getAttribute('data-fb-header-style') === 'toolbar'
+            && !document.body.classList.contains('public-form-themed');
+    }
+
     function getTranslation(key, defaultValue) {
         if (typeof AgGridUtils !== 'undefined' && typeof AgGridUtils.getTranslation === 'function') {
             return AgGridUtils.getTranslation(key, defaultValue);
@@ -379,6 +384,14 @@
         container.className = 'ag-custom-set-filter';
 
         // Apply inline styles as fallback to ensure formatting
+        const compactChrome = usesCompactGridChrome();
+        const chromeBorder = compactChrome ? '#dfe2e6' : '#d3d3d3';
+        const chromeRadius = compactChrome ? '6px' : '4px';
+        const chromeMutedBorder = compactChrome ? '#eceef1' : '#e0e0e0';
+        const chromePrimary = compactChrome ? '#146f69' : '#4a90e2';
+        const chromeHeaderBg = compactChrome ? '#f8f9fa' : '#f8f9fa';
+        const chromeMutedText = compactChrome ? '#6b7280' : '#666';
+        const chromeText = compactChrome ? '#20252c' : '#000';
         container.style.cssText = `
             width: 240px !important;
             max-width: 280px !important;
@@ -388,8 +401,8 @@
             font-family: inherit !important;
             font-size: 13px !important;
             background: #fff !important;
-            border: 1px solid #d3d3d3 !important;
-            border-radius: 4px !important;
+            border: 1px solid ${chromeBorder} !important;
+            border-radius: ${chromeRadius} !important;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
             display: flex !important;
             flex-direction: column !important;
@@ -405,7 +418,7 @@
             flex-direction: column !important;
             gap: 6px !important;
             padding-bottom: 8px !important;
-            border-bottom: 1px solid #e0e0e0 !important;
+            border-bottom: 1px solid ${chromeMutedBorder} !important;
         `;
 
         // Condition dropdown
@@ -416,11 +429,11 @@
         conditionSelect.style.cssText = `
             width: 100% !important;
             padding: 6px 28px 6px 8px !important;
-            border: 1px solid #d3d3d3 !important;
-            border-radius: 4px !important;
+            border: 1px solid ${chromeBorder} !important;
+            border-radius: ${chromeRadius} !important;
             font-size: 13px !important;
             background: #fff !important;
-            color: #000 !important;
+            color: ${chromeText} !important;
             cursor: pointer !important;
             box-sizing: border-box !important;
             appearance: none !important;
@@ -453,12 +466,12 @@
         filterInput.style.cssText = `
             width: 100% !important;
             padding: 6px 8px !important;
-            border: 1px solid #d3d3d3 !important;
-            border-radius: 4px !important;
+            border: 1px solid ${chromeBorder} !important;
+            border-radius: ${chromeRadius} !important;
             font-size: 13px !important;
             box-sizing: border-box !important;
             background: #fff !important;
-            color: #000 !important;
+            color: ${chromeText} !important;
         `;
         filterInput.placeholder = getTranslation('filterByConditionOrSearch', 'Filter by condition or search values...');
         filterInput.value = this.filterValue;
@@ -474,14 +487,14 @@
         selectAllContainer.className = 'ag-custom-set-filter-select-all';
         selectAllContainer.style.cssText = `
             padding: 6px 8px !important;
-            border-bottom: 1px solid #e0e0e0 !important;
+            border-bottom: 1px solid ${chromeMutedBorder} !important;
             display: flex !important;
             align-items: center !important;
             gap: 4px !important;
             font-weight: 600 !important;
             font-size: 12px !important;
-            background: #f8f9fa !important;
-            border-radius: 4px 4px 0 0 !important;
+            background: ${chromeHeaderBg} !important;
+            border-radius: ${chromeRadius} ${chromeRadius} 0 0 !important;
         `;
         const selectAllCheckbox = document.createElement('input');
         selectAllCheckbox.type = 'checkbox';
@@ -514,9 +527,9 @@
             max-height: 200px !important;
             overflow-y: auto !important;
             overflow-x: hidden !important;
-            border: 1px solid #e0e0e0 !important;
+            border: 1px solid ${chromeMutedBorder} !important;
             border-top: none !important;
-            border-radius: 0 0 4px 4px !important;
+            border-radius: 0 0 ${chromeRadius} ${chromeRadius} !important;
             background: #fff !important;
         `;
         this.valuesContainer = valuesContainer;
@@ -535,9 +548,9 @@
         applyButton.className = 'ag-custom-set-filter-button ag-custom-set-filter-button-primary';
         applyButton.style.cssText = `
             padding: 6px 12px !important;
-            border: 1px solid #4a90e2 !important;
-            border-radius: 4px !important;
-            background: #4a90e2 !important;
+            border: 1px solid ${chromePrimary} !important;
+            border-radius: ${chromeRadius} !important;
+            background: ${chromePrimary} !important;
             color: #fff !important;
             cursor: pointer !important;
             font-size: 12px !important;
@@ -551,10 +564,10 @@
         clearButton.className = 'ag-custom-set-filter-button';
         clearButton.style.cssText = `
             padding: 6px 12px !important;
-            border: 1px solid #d3d3d3 !important;
-            border-radius: 4px !important;
+            border: 1px solid ${chromeBorder} !important;
+            border-radius: ${chromeRadius} !important;
             background: #fff !important;
-            color: #000 !important;
+            color: ${chromeText} !important;
             cursor: pointer !important;
             font-size: 12px !important;
             font-weight: 500 !important;
@@ -567,10 +580,10 @@
         resetButton.className = 'ag-custom-set-filter-button';
         resetButton.style.cssText = `
             padding: 6px 12px !important;
-            border: 1px solid #d3d3d3 !important;
-            border-radius: 4px !important;
+            border: 1px solid ${chromeBorder} !important;
+            border-radius: ${chromeRadius} !important;
             background: #fff !important;
-            color: #000 !important;
+            color: ${chromeText} !important;
             cursor: pointer !important;
             font-size: 12px !important;
             font-weight: 500 !important;
@@ -591,11 +604,11 @@
             padding: 4px 8px !important;
             font-size: 11px !important;
             font-weight: 500 !important;
-            color: #666 !important;
+            color: ${chromeMutedText} !important;
             text-align: center !important;
-            background: #f8f9fa !important;
-            border-radius: 4px !important;
-            border: 1px solid #e0e0e0 !important;
+            background: ${chromeHeaderBg} !important;
+            border-radius: ${chromeRadius} !important;
+            border: 1px solid ${chromeMutedBorder} !important;
             margin-top: 2px !important;
         `;
         this.countDisplay = countDisplay;
@@ -676,6 +689,7 @@
                 height: 14px !important;
                 flex-shrink: 0 !important;
                 opacity: ${isAvailable ? '1' : '0.5'} !important;
+                ${usesCompactGridChrome() ? 'accent-color: #146f69 !important;' : ''}
             `;
             checkbox.id = 'filter-checkbox-' + index;
             checkbox.checked = this.selectedValues.has(value);
@@ -853,17 +867,32 @@
         }, 10);
     };
 
+    CustomSetFilter.prototype.focusFilterInput = function() {
+        if (!this.filterInput || !this.eGui || !document.body.contains(this.eGui)) {
+            return;
+        }
+        this.filterInput.focus();
+    };
+
     CustomSetFilter.prototype.afterGuiAttached = function(params) {
         if (params && typeof params.hidePopup === 'function') {
             this.hidePopup = params.hidePopup;
         }
+        const suppressFocus = !!(params && params.suppressFocus);
         // Called when filter UI is attached/opened - refresh available values
         // This ensures values are updated when user opens the filter
+        if (!suppressFocus) {
+            this.focusFilterInput();
+        }
         setTimeout(() => {
             this.extractUniqueValues();
             this.renderValues();
             this.updateSelectAllState();
             this.updateCount();
+            // Re-focus after the list refresh in case the popup finished attaching later.
+            if (!suppressFocus) {
+                this.focusFilterInput();
+            }
         }, 10);
     };
 

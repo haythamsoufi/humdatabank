@@ -37,5 +37,6 @@ def test_deployed_login_page_loads_new_style_without_dev_tools(app, client, monk
     assert response.status_code == 200
     assert 'data-ui-style-default="new"' in html
     assert "page-header-toolbar.css" in html
+    assert "ag-grid-compact.css" in html
     assert "dashboard-style-preview.js" in html
     assert 'id="dev-tools"' not in html

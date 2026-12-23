@@ -75,6 +75,141 @@ function applyRowWidths(row, widths) {
     }
 }
 
+/** Visual copy of the live thead. Ids/names are stripped so the clone cannot steal form fields. */
+function cloneMatrixThead(thead) {
+    const clone = thead.cloneNode(true);
+    clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+    clone.querySelectorAll('[name]').forEach((el) => el.removeAttribute('name'));
+    return clone;
+}
+
+/**
+ * Selectable headers finish loading after the pin is created, and later change
+ * when a column value is chosen. The pinned bar is a snapshot, so recopy the
+ * live thead whenever that markup changes.
+ */
+function refreshPinClone(pin) {
+    if (!pin?.thead?.isConnected || !pin.clone?.parentElement) return;
+
+    const active = document.activeElement;
+    const focusedInPin = !!(active && pin.bar.contains(active));
+    const focusedCol = focusedInPin ? headerSelectForControl(active)?.dataset?.colName : null;
+    const focusedOther = focusedInPin && active.classList?.contains('matrix-header-other-input');
+
+    const next = cloneMatrixThead(pin.thead);
+    pin.clone.parentElement.replaceChild(next, pin.clone);
+    pin.clone = next;
+    pin.widthsDirty = true;
+    pin.cloneRefreshPending = false;
+
+    if (focusedCol && !focusedOther) {
+        liveSelectForCol(pin.clone, focusedCol)
+            ?.closest('.matrix-header-picker')
+            ?.querySelector('.matrix-header-picker-trigger')
+            ?.focus();
+    }
+}
+
+function pinForBar(bar) {
+    if (!bar) return null;
+    for (const pin of pins) {
+        if (pin.bar === bar) return pin;
+    }
+    return null;
+}
+
+function pinForLiveNode(node) {
+    if (!node) return null;
+    for (const pin of pins) {
+        if (pin.thead.contains(node)) return pin;
+    }
+    return null;
+}
+
+function headerSelectForControl(el) {
+    if (!el) return null;
+    if (el.classList?.contains('matrix-header-select')) return el;
+    return el.closest?.('.matrix-header-picker')?.querySelector('.matrix-header-select')
+        || el.closest?.('th')?.querySelector('.matrix-header-select')
+        || null;
+}
+
+function liveSelectForCol(thead, colName) {
+    if (!thead || !colName) return null;
+    return Array.from(thead.querySelectorAll('.matrix-header-select'))
+        .find((select) => select.dataset.colName === colName) || null;
+}
+
+/**
+ * True while a pinned header is being edited. Recopying the clone then would
+ * drop focus, close the in-progress Other field, or fight an open live menu.
+ */
+export function pinnedMatrixHeaderCloneLocked() {
+    if (document.querySelector('.matrix-container thead .matrix-header-picker.is-open')) return true;
+    const active = document.activeElement;
+    return !!(active?.classList?.contains('matrix-header-other-input')
+        && active.closest?.('.matrix-pinned-header'));
+}
+
+function flushPinCloneRefresh(pin) {
+    if (!pin?.cloneRefreshPending) return;
+    if (pinnedMatrixHeaderCloneLocked()) return;
+    refreshPinClone(pin);
+}
+
+/**
+ * Map a control inside the pinned clone back to the live header control.
+ * Persistence and picker state stay on the real thead.
+ */
+export function liveMatrixHeaderControl(el) {
+    if (!el) return el;
+    const bar = el.closest?.('.matrix-pinned-header');
+    if (!bar) return el;
+
+    const pin = pinForBar(bar);
+    if (!pin?.thead) return el;
+
+    const cloneSelect = headerSelectForControl(el);
+    const colName = cloneSelect?.dataset?.colName || el.dataset?.colName;
+    const liveSelect = liveSelectForCol(pin.thead, colName);
+    if (!liveSelect) return el;
+
+    if (el.classList?.contains('matrix-header-other-input')) {
+        return Array.from(pin.thead.querySelectorAll('.matrix-header-other-input'))
+            .find((input) => input.dataset.colName === colName) || el;
+    }
+    if (el.classList?.contains('matrix-header-select')) return liveSelect;
+    if (el.classList?.contains('matrix-header-picker-trigger') || el.closest?.('.matrix-header-picker-trigger')) {
+        return liveSelect.closest('.matrix-header-picker')
+            ?.querySelector('.matrix-header-picker-trigger') || el;
+    }
+    return liveSelect.closest('.matrix-header-picker') || el;
+}
+
+/** Visible trigger for an open picker: the pinned clone while the header is pinned. */
+export function visibleMatrixHeaderPickerTrigger(picker) {
+    const liveTrigger = picker?.querySelector('.matrix-header-picker-trigger') || null;
+    const pin = pinForLiveNode(picker);
+    if (!pin?.bar.classList.contains('is-active')) return liveTrigger;
+
+    const colName = picker.querySelector('.matrix-header-select')?.dataset?.colName;
+    const cloneSelect = liveSelectForCol(pin.clone, colName);
+    return cloneSelect?.closest('.matrix-header-picker')
+        ?.querySelector('.matrix-header-picker-trigger') || liveTrigger;
+}
+
+function setPinAccessibility(pin, active) {
+    if (active) {
+        pin.bar.removeAttribute('aria-hidden');
+        pin.thead.setAttribute('aria-hidden', 'true');
+        pin.thead.inert = true;
+    } else {
+        pin.bar.setAttribute('aria-hidden', 'true');
+        pin.thead.removeAttribute('aria-hidden');
+        pin.thead.inert = false;
+    }
+}
+
 function measurePin(pin, { top, hasPinnedPageHeader }) {
     const { scrollEl, table, thead } = pin;
     if (!scrollEl.isConnected || !thead.isConnected) {
@@ -118,6 +253,7 @@ function applyPin(measurement) {
     if (!measurement.visible) {
         if (pin.bar.classList.contains('is-active')) {
             pin.bar.classList.remove('is-active');
+            setPinAccessibility(pin, false);
         }
         return;
     }
@@ -126,6 +262,7 @@ function applyPin(measurement) {
     pin.bar.style.left = `${measurement.left}px`;
     pin.bar.style.width = `${measurement.width}px`;
     pin.bar.classList.add('is-active');
+    setPinAccessibility(pin, true);
     pin.shift.style.width = `${measurement.tableWidth}px`;
     pin.shift.style.transform = `translateX(${-measurement.scrollLeft}px)`;
 
@@ -142,6 +279,7 @@ function updateAllPins() {
     const boundary = pinBoundary();
     const measurements = [];
     pins.forEach((pin) => {
+        flushPinCloneRefresh(pin);
         measurements.push(measurePin(pin, boundary));
     });
     for (let i = 0; i < measurements.length; i += 1) {
@@ -195,9 +333,7 @@ export function pinMatrixColumnHeaders(container) {
     const shift = document.createElement('div');
     const cloneTable = document.createElement('table');
     cloneTable.className = table.className;
-    const clone = thead.cloneNode(true);
-    clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
-    clone.querySelectorAll('[name]').forEach((el) => el.removeAttribute('name'));
+    const clone = cloneMatrixThead(thead);
     cloneTable.appendChild(clone);
     shift.appendChild(cloneTable);
     bar.appendChild(shift);
@@ -206,6 +342,31 @@ export function pinMatrixColumnHeaders(container) {
     const pin = { scrollEl, table, thead, bar, shift, clone, widthsDirty: true };
     pins.add(pin);
     ensureListening();
+
+    if (typeof MutationObserver === 'function') {
+        const headerObserver = new MutationObserver(() => {
+            if (pinnedMatrixHeaderCloneLocked()) {
+                pin.cloneRefreshPending = true;
+                return;
+            }
+            refreshPinClone(pin);
+            scheduleFromResize();
+        });
+        headerObserver.observe(thead, {
+            subtree: true,
+            childList: true,
+            characterData: true,
+            attributes: true,
+        });
+        pin.headerObserver = headerObserver;
+    }
+
+    bar.addEventListener('focusout', () => {
+        requestAnimationFrame(() => {
+            flushPinCloneRefresh(pin);
+            scheduleFromResize();
+        });
+    });
 
     if (typeof ResizeObserver === 'function') {
         const observer = new ResizeObserver(scheduleFromResize);

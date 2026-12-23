@@ -984,7 +984,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 
 /* Column headers pinned to the viewport once the real header has scrolled away.
-   The bar is a visual copy; it does not take part in the form. */
+   Static labels stay click-through; selectable pickers on the clone are usable
+   and drive the live header controls. */
 .matrix-pinned-header {
     display: none;
     position: fixed;
@@ -993,6 +994,10 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
     pointer-events: none;
     background-color: #f3f4f6;
     box-shadow: 0 1px 0 #d1d5db, 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+.matrix-pinned-header.is-active .matrix-header-picker,
+.matrix-pinned-header.is-active .matrix-header-other-input {
+    pointer-events: auto;
 }
 .matrix-pinned-header.is-active {
     display: block;

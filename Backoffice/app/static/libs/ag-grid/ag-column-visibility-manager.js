@@ -18,6 +18,38 @@
      * by checking if they exist in the page's translation system
      * IMPORTANT: This function only adds missing keys and never overwrites existing translations
      */
+    function usesCompactGridChrome() {
+        return document.documentElement.getAttribute('data-fb-header-style') === 'toolbar'
+            && !document.body.classList.contains('public-form-themed');
+    }
+
+    function columnPanelChrome() {
+        if (usesCompactGridChrome()) {
+            return {
+                border: '#dfe2e6',
+                radius: '6px',
+                headerBorder: '#eceef1',
+                title: '#20252c',
+                muted: '#6b7280',
+                hover: '#f8f9fa',
+                primary: '#146f69',
+                primaryHover: '#115e59',
+                text: '#20252c'
+            };
+        }
+        return {
+            border: '#d3d3d3',
+            radius: '8px',
+            headerBorder: '#e0e0e0',
+            title: '#000',
+            muted: '#666',
+            hover: '#f0f0f0',
+            primary: '#4a90e2',
+            primaryHover: '#357abd',
+            text: '#000'
+        };
+    }
+
     function ensureCommonTranslations() {
         try {
             const i18nEl = document.getElementById('i18n-json');
@@ -1122,34 +1154,35 @@
         document.body.appendChild(backdrop);
 
         // Create panel
+        const chrome = columnPanelChrome();
         const panel = document.createElement('div');
         panel.className = 'ag-column-visibility-panel';
-        panel.style.cssText = 'position: fixed !important; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) !important; width: 400px !important; max-width: 90vw !important; max-height: 80vh !important; background: #fff !important; border: 1px solid #d3d3d3 !important; border-radius: 8px !important; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3) !important; z-index: 10001 !important; display: none !important; flex-direction: column !important; overflow: hidden !important;';
+        panel.style.cssText = 'position: fixed !important; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) !important; width: 400px !important; max-width: 90vw !important; max-height: 80vh !important; background: #fff !important; border: 1px solid ' + chrome.border + ' !important; border-radius: ' + chrome.radius + ' !important; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3) !important; z-index: 10001 !important; display: none !important; flex-direction: column !important; overflow: hidden !important;';
 
         const header = document.createElement('div');
         header.className = 'ag-column-visibility-panel-header';
-        header.style.cssText = 'padding: 12px 16px !important; border-bottom: 1px solid #e0e0e0 !important; display: flex !important; justify-content: space-between !important; align-items: center !important; background: #f8f9fa !important;';
+        header.style.cssText = 'padding: 12px 16px !important; border-bottom: 1px solid ' + chrome.headerBorder + ' !important; display: flex !important; justify-content: space-between !important; align-items: center !important; background: #f8f9fa !important;';
         const headerTitle = document.createElement('h3');
         headerTitle.textContent = getTranslation('columnVisibility', 'Column Visibility');
-        headerTitle.style.cssText = 'margin: 0 !important; font-size: 16px !important; font-weight: 600 !important; color: #000 !important;';
+        headerTitle.style.cssText = 'margin: 0 !important; font-size: 16px !important; font-weight: 600 !important; color: ' + chrome.title + ' !important;';
         const closeBtn = document.createElement('button');
         closeBtn.className = 'ag-column-visibility-close';
         closeBtn.innerHTML = '&times;';
-        closeBtn.style.cssText = 'background: none !important; border: none !important; font-size: 24px !important; cursor: pointer !important; color: #666 !important; padding: 0 !important; width: 24px !important; height: 24px !important; display: flex !important; align-items: center !important; justify-content: center !important; border-radius: 4px !important; transition: all 0.2s ease !important;';
+        closeBtn.style.cssText = 'background: none !important; border: none !important; font-size: 24px !important; cursor: pointer !important; color: ' + chrome.muted + ' !important; padding: 0 !important; width: 24px !important; height: 24px !important; display: flex !important; align-items: center !important; justify-content: center !important; border-radius: 4px !important; transition: all 0.2s ease !important;';
         closeBtn.addEventListener('click', this.hidePanel.bind(this));
-        closeBtn.addEventListener('mouseenter', function() { this.style.background = '#f0f0f0'; this.style.color = '#000'; });
-        closeBtn.addEventListener('mouseleave', function() { this.style.background = 'none'; this.style.color = '#666'; });
+        closeBtn.addEventListener('mouseenter', function() { this.style.background = chrome.hover; this.style.color = chrome.title; });
+        closeBtn.addEventListener('mouseleave', function() { this.style.background = 'none'; this.style.color = chrome.muted; });
         header.appendChild(headerTitle);
         header.appendChild(closeBtn);
 
         const search = document.createElement('div');
         search.className = 'ag-column-visibility-search';
-        search.style.cssText = 'padding: 12px 16px !important; border-bottom: 1px solid #e0e0e0 !important;';
+        search.style.cssText = 'padding: 12px 16px !important; border-bottom: 1px solid ' + chrome.headerBorder + ' !important;';
         const searchInput = document.createElement('input');
         searchInput.type = 'text';
         searchInput.placeholder = getTranslation('searchColumns', 'Search columns...');
         searchInput.className = 'ag-column-visibility-search-input';
-        searchInput.style.cssText = 'width: 100% !important; padding: 8px 12px !important; border: 1px solid #d3d3d3 !important; border-radius: 4px !important; font-size: 14px !important; box-sizing: border-box !important; background: #fff !important; color: #000 !important;';
+        searchInput.style.cssText = 'width: 100% !important; padding: 8px 12px !important; border: 1px solid ' + chrome.border + ' !important; border-radius: ' + (usesCompactGridChrome() ? '6px' : '4px') + ' !important; font-size: 14px !important; box-sizing: border-box !important; background: #fff !important; color: ' + chrome.text + ' !important;';
         search.appendChild(searchInput);
 
         const list = document.createElement('div');
@@ -1158,10 +1191,11 @@
 
         const actions = document.createElement('div');
         actions.className = 'ag-column-visibility-actions';
-        actions.style.cssText = 'padding: 12px 16px !important; border-top: 1px solid #e0e0e0 !important; display: flex !important; gap: 8px !important; flex-wrap: wrap !important; background: #f8f9fa !important;';
+        actions.style.cssText = 'padding: 12px 16px !important; border-top: 1px solid ' + chrome.headerBorder + ' !important; display: flex !important; gap: 8px !important; flex-wrap: wrap !important; background: #f8f9fa !important;';
 
-        const buttonStyle = 'padding: 6px 12px !important; border: 1px solid #d3d3d3 !important; border-radius: 4px !important; background: #fff !important; color: #000 !important; cursor: pointer !important; font-size: 13px !important; transition: all 0.15s ease !important; flex: 1 !important; min-width: 80px !important;';
-        const primaryButtonStyle = 'padding: 6px 12px !important; border: 1px solid #4a90e2 !important; border-radius: 4px !important; background: #4a90e2 !important; color: #fff !important; cursor: pointer !important; font-size: 13px !important; transition: all 0.15s ease !important; flex: 1 !important; min-width: 80px !important;';
+        const controlRadius = usesCompactGridChrome() ? '6px' : '4px';
+        const buttonStyle = 'padding: 6px 12px !important; border: 1px solid ' + chrome.border + ' !important; border-radius: ' + controlRadius + ' !important; background: #fff !important; color: ' + chrome.text + ' !important; cursor: pointer !important; font-size: 13px !important; transition: all 0.15s ease !important; flex: 1 !important; min-width: 80px !important;';
+        const primaryButtonStyle = 'padding: 6px 12px !important; border: 1px solid ' + chrome.primary + ' !important; border-radius: ' + controlRadius + ' !important; background: ' + chrome.primary + ' !important; color: #fff !important; cursor: pointer !important; font-size: 13px !important; transition: all 0.15s ease !important; flex: 1 !important; min-width: 80px !important;';
 
         if (this.options.enableReset) {
             const resetBtn = document.createElement('button');
@@ -1169,7 +1203,7 @@
             resetBtn.textContent = getTranslation('resetToDefault', 'Reset to Default');
             resetBtn.style.cssText = buttonStyle;
             resetBtn.addEventListener('click', this.resetToDefault.bind(this));
-            resetBtn.addEventListener('mouseenter', function() { this.style.background = '#f0f0f0'; });
+            resetBtn.addEventListener('mouseenter', function() { this.style.background = chrome.hover; });
             resetBtn.addEventListener('mouseleave', function() { this.style.background = '#fff'; });
             actions.appendChild(resetBtn);
         }
@@ -1181,8 +1215,8 @@
         showAllBtn.textContent = getTranslation('showAll', 'Show All');
         showAllBtn.style.cssText = primaryButtonStyle;
         showAllBtn.addEventListener('click', this.showAllColumns.bind(this));
-        showAllBtn.addEventListener('mouseenter', function() { this.style.background = '#357abd'; });
-        showAllBtn.addEventListener('mouseleave', function() { this.style.background = '#4a90e2'; });
+        showAllBtn.addEventListener('mouseenter', function() { this.style.background = chrome.primaryHover; });
+        showAllBtn.addEventListener('mouseleave', function() { this.style.background = chrome.primary; });
         actions.appendChild(showAllBtn);
 
         panel.appendChild(header);
@@ -1240,7 +1274,8 @@
             item.className = 'ag-column-visibility-item' + (isLocked ? ' ag-column-visibility-item-locked' : '');
             item.style.cssText = 'display: flex !important; align-items: center !important; padding: 8px 16px !important; cursor: ' + (isLocked ? 'not-allowed' : 'pointer') + ' !important; transition: background-color 0.15s ease !important;';
             if (!isLocked) {
-                item.addEventListener('mouseenter', function() { this.style.background = '#f0f0f0'; });
+                const hover = columnPanelChrome().hover;
+                item.addEventListener('mouseenter', function() { this.style.background = hover; });
                 item.addEventListener('mouseleave', function() { this.style.background = ''; });
             }
 
@@ -1249,7 +1284,7 @@
             checkbox.id = 'col-vis-' + field;
             checkbox.checked = isVisible;
             checkbox.disabled = isLocked;
-            checkbox.style.cssText = 'margin-right: 10px !important; cursor: ' + (isLocked ? 'not-allowed' : 'pointer') + ' !important; width: 16px !important; height: 16px !important; flex-shrink: 0 !important;';
+            checkbox.style.cssText = 'margin-right: 10px !important; cursor: ' + (isLocked ? 'not-allowed' : 'pointer') + ' !important; width: 16px !important; height: 16px !important; flex-shrink: 0 !important;' + (usesCompactGridChrome() ? ' accent-color: #146f69 !important;' : '');
             checkbox.addEventListener('change', function() {
                 this.setColumnVisible(field, checkbox.checked);
                 // Update panel to reflect changes
@@ -1261,7 +1296,7 @@
             const label = document.createElement('label');
             label.htmlFor = 'col-vis-' + field;
             label.textContent = headerName;
-            label.style.cssText = 'cursor: ' + (isLocked ? 'not-allowed' : 'pointer') + ' !important; user-select: none !important; flex: 1 !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; color: ' + (isLocked ? '#999' : '#000') + ' !important; font-size: 14px !important;';
+            label.style.cssText = 'cursor: ' + (isLocked ? 'not-allowed' : 'pointer') + ' !important; user-select: none !important; flex: 1 !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; color: ' + (isLocked ? '#999' : columnPanelChrome().text) + ' !important; font-size: 14px !important;';
             if (isLocked) {
                 label.title = getTranslation('columnCannotBeHidden', 'This column cannot be hidden');
                 item.style.opacity = '0.6';

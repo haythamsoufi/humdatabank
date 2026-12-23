@@ -159,13 +159,39 @@
         });
     }
 
+    function isToolbarActionSlot(el) {
+        return el.matches('a, button, form, .upr-scope');
+    }
+
+    function isVisibleToolbarControl(el) {
+        return el && !el.classList.contains('hidden') && !el.hidden;
+    }
+
+    function toolbarActionSlotCount(toolbar) {
+        var count = 0;
+        Array.prototype.forEach.call(toolbar.children, function (el) {
+            if (el.matches('form')) {
+                Array.prototype.forEach.call(el.children, function (child) {
+                    if (child.matches('a, button') && isVisibleToolbarControl(child)) {
+                        count += 1;
+                    }
+                });
+                return;
+            }
+            if ((el.matches('a, button, .upr-scope')) && isVisibleToolbarControl(el)) {
+                count += 1;
+            }
+        });
+        return count;
+    }
+
     function syncFbHeaderDividers(toolbar, enabled) {
         if (!toolbar) {
             return;
         }
         var mixed = false;
         Array.prototype.forEach.call(toolbar.children, function (el) {
-            if (!el.matches('a, button, form')) {
+            if (!isToolbarActionSlot(el)) {
                 mixed = true;
             }
         });
@@ -174,7 +200,7 @@
         actions.forEach(function (el, index) {
             el.classList.toggle('action-divider', enabled && index > 0);
         });
-        toolbar.style.setProperty('--fb-header-action-count', String(Math.max(actions.length, 1)));
+        toolbar.style.setProperty('--fb-header-action-count', String(Math.max(toolbarActionSlotCount(toolbar), 1)));
     }
 
     function syncFbTranslateIcon(toolbarMode) {

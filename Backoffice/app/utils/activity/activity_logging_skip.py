@@ -93,6 +93,10 @@ SKIP_ACTIVITY_ENDPOINTS: frozenset[str] = frozenset(
         # Read-only / UI plumbing POSTs.
         "data_exploration.get_ai_opinions_for_rows",
         "plugin_management.render_plugin_field_builder",
+        # Dashboard cards/list preference — UI state, not an accountability event.
+        "main.save_dashboard_assignment_view",
+        # Chunked preview table for data sync; nothing is saved.
+        "data_sync_imputation.preview_data_chunked",
         # Middleware skip only — assignment_narrative writes via _log_upr_generation.
         "upr.assignment_narrative",
         "upr.cancel",

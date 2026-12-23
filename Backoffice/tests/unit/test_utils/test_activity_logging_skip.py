@@ -113,6 +113,8 @@ class TestShouldSkipActivityEndpoint:
         assert should_skip_activity_endpoint("excel.validate_unified_country_plan_import") is True
         assert should_skip_activity_endpoint("analytics.end_session") is True
         assert should_skip_activity_endpoint("data_exploration.get_ai_opinions_for_rows") is True
+        assert should_skip_activity_endpoint("main.save_dashboard_assignment_view") is True
+        assert should_skip_activity_endpoint("data_sync_imputation.preview_data_chunked") is True
         assert should_skip_activity_endpoint("excel.import_upr_country_reporting_template") is False
         assert should_skip_activity_endpoint("upr.assignment_narrative") is True
         assert should_skip_activity_endpoint("auth.complete_profile") is True

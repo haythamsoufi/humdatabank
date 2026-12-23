@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Plugin development contract (enforced by CI)
 
-Full table: [`Backoffice/plugins/README.md`](../../Backoffice/plugins/README.md#plugin-contract-enforced). CI (`Plugin contract` workflow + `test_plugin_contract.py`) fails any PR or push to `main`/`develop` that breaks it. Do not report plugin work as done until every step below passed.
+Agent file: [`Backoffice/plugins/AGENTS.md`](../../Backoffice/plugins/AGENTS.md). Full table: [`Backoffice/plugins/README.md`](../../Backoffice/plugins/README.md#plugin-contract-enforced). CI (`Plugin contract` workflow + `test_plugin_contract.py`) fails any PR or push to `main`/`develop` that breaks it. Do not report plugin work as done until every step below passed.
 
 ## When creating a plugin
 

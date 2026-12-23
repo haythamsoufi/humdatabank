@@ -68,7 +68,7 @@ python -m pytest tests/unit/test_plugins/test_plugin_contract.py tests/unit/test
 
 ### Instructions for AI agents
 
-`.cursor/rules/plugin-development.mdc` attaches these rules whenever a file under `Backoffice/plugins/` or `Backoffice/app/plugins/` is touched. An agent creating or changing a plugin must: copy the starter, add the settings page first, run the commands above, and open the settings URL in the browser (log in with the dev "Act as Admin" preset) before reporting the work as done. Activate the plugin in Admin > Plugins and restart the dev server: blueprints register at application start, so a new plugin's routes return 404 until restart.
+Coding agents read [`AGENTS.md`](AGENTS.md) in this folder (and the repo-root [`AGENTS.md`](../../AGENTS.md)). `.cursor/rules/plugin-development.mdc` attaches the same contract in Cursor whenever a file under `Backoffice/plugins/` or `Backoffice/app/plugins/` is touched. An agent creating or changing a plugin must: copy the starter, add the settings page first, run the commands above, and open the settings URL in the browser (log in with the dev "Act as Admin" preset) before reporting the work as done. Activate the plugin in Admin > Plugins and restart the dev server: blueprints register at application start, so a new plugin's routes return 404 until restart.
 
 ## Plugin Directory Structure
 

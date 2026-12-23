@@ -18,7 +18,7 @@ Minimal starter plugin for the Humanitarian Databank.
 
 ## Plugin contract
 
-This package is checked by CI. Keep the settings page when you copy it: every plugin must serve `/admin/plugins/<plugin_id>/settings`. Also add a `tests/` folder and register the id in `plugins/metadata.py::BUNDLED_PLUGIN_IDS`. The full enforced list is in `Backoffice/plugins/README.md` ("Plugin contract (enforced)"); run `python scripts/ci/check_plugin_contract.py` from `Backoffice/`.
+This package is checked by CI. Keep the settings page when you copy it: every plugin must serve `/admin/plugins/<plugin_id>/settings`. Also add a `tests/` folder and register the id in `plugins/metadata.py::BUNDLED_PLUGIN_IDS`. Agent instructions: `Backoffice/plugins/AGENTS.md`. The full enforced list is in `Backoffice/plugins/README.md` ("Plugin contract (enforced)"); run `python scripts/ci/check_plugin_contract.py` from `Backoffice/`.
 
 - The folder name under `plugins/` must equal the plugin id and be a valid Python identifier (lowercase letters, digits, underscores).
 - `plugin.json` needs a `plugin_id` (or `name`) with that id.

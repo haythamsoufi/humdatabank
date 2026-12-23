@@ -2,7 +2,7 @@
 
 Humanitarian Databank exists to help humanitarian actors collect, steward, and share **indicator and form data** responsibly—across languages, countries, and teams. Contributions should make that easier for **focal points, analysts, and the public**, not only for other developers.
 
-This repo is a **monorepo**: **Backoffice** (Flask), **Website** (Next.js), and **MobileApp** (Flutter). Day-to-day setup, conventions, and “where to change things” live in the **[Developer handbook](docs/DEVELOPER-HANDBOOK.md)** and each app’s README.
+This repo is a **monorepo**: **Backoffice** (Flask), **Website** (Next.js), and **MobileApp** (Flutter). Day-to-day setup, conventions, and “where to change things” live in the **[Developer handbook](docs/DEVELOPER-HANDBOOK.md)** and each app’s README. Coding agents should read **[`AGENTS.md`](AGENTS.md)** (plugins: **[`Backoffice/plugins/AGENTS.md`](Backoffice/plugins/AGENTS.md)**).
 
 ## How we like to work
 

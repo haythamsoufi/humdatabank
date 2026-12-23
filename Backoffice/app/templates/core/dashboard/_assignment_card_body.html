@@ -176,8 +176,6 @@
             {% endif %}
         {% elif item.type != 'assigned' and item.period %}
             <span class="dash-due">{{ item.period }}</span>
-        {% else %}
-            <span class="dash-due">{{ _('N/A') }}</span>
         {% endif %}
     </td>
     <td class="dash-assignment-row__completion" data-label="{{ _('Completion')|forceescape }}">

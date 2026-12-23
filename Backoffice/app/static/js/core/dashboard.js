@@ -41,6 +41,88 @@ function sanitizeTextContent(text) {
 }
 
 const DASHBOARD_CARD_ACTIONS_OVERFLOW_BTN_WIDTH = 40;
+const DASHBOARD_CARD_BASE_WIDTH_REM = 22;
+const DASHBOARD_CARD_MAX_WIDTH_REM = 26.5;
+
+function dashboardCssRemPx() {
+    return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+}
+
+function resetCurrentAssignmentCardWidths() {
+    document.querySelectorAll('#current-assignments-section .dash-assignment-row').forEach((row) => {
+        row.style.width = '';
+    });
+}
+
+function fitCurrentAssignmentCards() {
+    const section = document.getElementById('current-assignments-section');
+    resetCurrentAssignmentCardWidths();
+    if (!section || section.getAttribute('data-assignment-view') !== 'cards') {
+        return;
+    }
+    if (window.matchMedia('(max-width: 767px)').matches) {
+        return;
+    }
+
+    const wrap = section.querySelector('.dash-assignments tbody');
+    if (!wrap) {
+        return;
+    }
+
+    const rem = dashboardCssRemPx();
+    const baseWidth = DASHBOARD_CARD_BASE_WIDTH_REM * rem;
+    const maxWidth = Math.min(DASHBOARD_CARD_MAX_WIDTH_REM * rem, wrap.clientWidth);
+
+    section.querySelectorAll('[data-dashboard-card-actions]').forEach((container) => {
+        const inline = container.querySelector('.dashboard-card-actions-inline');
+        const overflowMenu = container.querySelector('.dashboard-card-actions-overflow-menu');
+        const overflowWrap = container.querySelector('.dashboard-card-actions-overflow');
+        if (!inline || !overflowMenu) {
+            return;
+        }
+        while (overflowMenu.firstElementChild) {
+            inline.appendChild(overflowMenu.firstElementChild);
+        }
+        if (overflowWrap) {
+            overflowWrap.classList.add('hidden');
+        }
+    });
+
+    section.querySelectorAll('.dash-assignment-row').forEach((row) => {
+        const completion = row.querySelector('.dash-assignment-row__completion');
+        const actions = row.querySelector('.dash-assignment-row__actions');
+        if (!completion || !actions) {
+            return;
+        }
+
+        const styles = getComputedStyle(row);
+        const padding = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+        const gap = parseFloat(styles.columnGap) || 0;
+        const value = completion.querySelector('.dash-progress__value');
+        const track = completion.querySelector('.dash-progress__track');
+        const trackMin = track ? (parseFloat(getComputedStyle(track).minWidth) || 0) : 0;
+        let labelWidth = 0;
+        if (value) {
+            const range = document.createRange();
+            range.selectNodeContents(value);
+            labelWidth = range.getBoundingClientRect().width;
+        }
+        const completionNeed = Math.ceil(Math.max(labelWidth, trackMin));
+        const actionsInner = actions.querySelector('[data-dashboard-card-actions]') || actions;
+        const previousWidth = actionsInner.style.width;
+        actionsInner.style.width = 'max-content';
+        const actionsNeed = Math.ceil(actionsInner.getBoundingClientRect().width);
+        actionsInner.style.width = previousWidth;
+        const needed = Math.ceil(padding + completionNeed + gap + actionsNeed + 2);
+        const current = row.getBoundingClientRect().width;
+
+        if (needed <= current + 1 || maxWidth <= baseWidth + 1) {
+            return;
+        }
+
+        row.style.width = Math.min(needed, maxWidth) + 'px';
+    });
+}
 
 function getDashboardStyleId() {
     const root = document.getElementById('dashboard-root') || document.querySelector('.ui-style-root');
@@ -144,6 +226,7 @@ function initializeDashboardCardActionsOverflow() {
     }
 
     const relayoutAll = () => {
+        fitCurrentAssignmentCards();
         containers.forEach((container) => layoutDashboardCardActions(container));
     };
 
@@ -156,6 +239,10 @@ function initializeDashboardCardActionsOverflow() {
     if (typeof ResizeObserver !== 'undefined') {
         const observer = new ResizeObserver(relayoutAll);
         containers.forEach((container) => observer.observe(container));
+        const wrap = document.querySelector('#current-assignments-section .dash-assignments-wrap');
+        if (wrap) {
+            observer.observe(wrap);
+        }
     } else {
         window.addEventListener('resize', relayoutAll);
     }
@@ -1367,6 +1454,7 @@ function applyAssignmentView(view) {
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         btn.classList.toggle('is-active', active);
     });
+    fitCurrentAssignmentCards();
     document.querySelectorAll('#current-assignments-section [data-dashboard-card-actions]').forEach((container) => {
         layoutDashboardCardActions(container);
     });

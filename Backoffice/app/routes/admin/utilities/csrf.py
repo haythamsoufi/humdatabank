@@ -80,7 +80,7 @@ def api_translation_services():
             verified = auto_translator.has_status_cache()
 
         service_display_names = {
-            'ifrc': 'Hosted translation API',
+            'ifrc': 'IFRC',
             'libre': 'LibreTranslate AI',
             'google': 'Google Translate',
             'nllb': 'NLLB',

@@ -118,7 +118,8 @@ export function confirmMatrixColumnMigration(preview) {
         const buttons = _el('div', 'flex justify-end space-x-3');
         const cancelBtn = _el('button', 'btn btn-secondary', _t('Cancel'));
         cancelBtn.type = 'button';
-        const skipBtn = _el('button', 'btn btn-secondary', _t('Save without migrating'));
+        const skipBtn = _el('button', 'btn btn-success', '');
+        skipBtn.innerHTML = '<i class="fas fa-save mr-2" aria-hidden="true"></i>' + _t('Save without migrating');
         skipBtn.type = 'button';
         const migrateBtn = _el('button', 'btn btn-success', _t('Migrate and save'));
         migrateBtn.type = 'button';

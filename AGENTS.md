@@ -71,8 +71,9 @@ See [`MobileApp/README.md`](MobileApp/README.md). iOS `Podfile.lock` cannot be r
 
 ## Dev environment tips
 
+- Verify UI in Cursor's in-app browser (`cursor-ide-browser`). Do not use Playwright MCP as the default verification browser. See `.cursor/rules/cursor-browser-verification.mdc`.
 - Local Backoffice login in `DEBUG` on loopback: open `/login` and use the yellow **Act as (dev only)** presets (`sys_manager`, `admin`, `focal`). Do not ask for credentials when those presets are available. Switch roles via `/logout` first.
-- After JS/CSS/template changes, a normal reload can still serve stale assets. Close the browser context, then open the page again.
+- After JS/CSS/template changes, a normal reload can still serve stale assets. Clear the service worker and Cache API, then reload.
 - Chatbot prompts go through `flask ai-chat` from `Backoffice/`, not `POST /api/ai/v1/chat`:
 
 ```powershell
@@ -126,7 +127,7 @@ npm run lint
 
 ### Before you call UI work done
 
-Exercise the changed flow in the browser: click, type, submit, navigate. Check related routes that share the same state. Hunt for regressions on neighbouring screens. A single screenshot is not verification.
+Exercise the changed flow in Cursor's in-app browser: click, type, submit, navigate. Check related routes that share the same state. Hunt for regressions on neighbouring screens. A single screenshot is not verification. Do not substitute Playwright MCP while Cursor browser tools are available.
 
 ## Code style and conventions
 

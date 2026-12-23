@@ -36,7 +36,7 @@ Auto-translate dialogs (form builder, indicator bank, manage translations, organ
 
 1. Open the translate action on the screen you are editing.
 2. Choose **NLLB** when you want the self-hosted engine, including for French, Spanish, Arabic, Russian, Chinese, or Hindi.
-3. Leave the default (**Hosted translation API**) when you want Azure for languages it supports.
+3. Leave the default (**IFRC**) when you want Azure for languages it supports.
 4. Run the translation and read the result before you save. The response records the engine that actually produced the text.
 
 A large batch (many catalog strings at once) can take a few minutes on CPU. A result that would have been cut off mid-sentence is discarded instead of saved as a complete translation. Split very long definitions into shorter sentences and run them again if a field comes back empty.

@@ -67,7 +67,6 @@ html[data-modal-style="editor"] .item-modal-panel .btn {
     box-shadow: none;
 }
 
-html[data-modal-style="editor"] .modal-shell-content .btn-success,
 html[data-modal-style="editor"] .modal-shell-content .btn-primary,
 html[data-modal-style="editor"] #auto-translate-start-btn,
 html[data-modal-style="editor"] #auto-translate-close-btn {
@@ -76,12 +75,22 @@ html[data-modal-style="editor"] #auto-translate-close-btn {
     color: #fff;
 }
 
-html[data-modal-style="editor"] .modal-shell-content .btn-success:hover,
+html[data-modal-style="editor"] .modal-shell-content .btn-success {
+    background: var(--btn-success);
+    border-color: var(--btn-success);
+    color: #fff;
+}
+
 html[data-modal-style="editor"] .modal-shell-content .btn-primary:hover,
 html[data-modal-style="editor"] #auto-translate-start-btn:hover,
 html[data-modal-style="editor"] #auto-translate-close-btn:hover {
     background: #115e59;
     border-color: #115e59;
+}
+
+html[data-modal-style="editor"] .modal-shell-content .btn-success:hover {
+    background: var(--btn-success-hover);
+    border-color: var(--btn-success-hover);
 }
 
 html[data-modal-style="editor"] .hd-modal-panel {

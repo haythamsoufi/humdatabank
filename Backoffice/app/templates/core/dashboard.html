@@ -58,14 +58,20 @@
 {% block content %}
 {% set _dash_header_controls = (show_entity_select and user_entities) or (show_country_select and user_countries) or ((selected_entity or selected_country) and self_report_templates) %}
 <div id="dashboard-root"
-     class="ui-style-root sharp-ui {% if not user_countries %}dashboard-no-access dashboard-no-access-bleed{% else %}py-2{% endif %}"
+     class="ui-style-root sharp-ui dashboard-compact {% if not user_countries %}dashboard-no-access dashboard-no-access-bleed{% else %}py-2{% endif %}"
      data-ui-style="{{ shipped_ui_style|default('legacy') }}"
      data-style-preview="{{ '1' if show_ui_style_preview|default(false) else '0' }}">
 {% set ui_style_root_id = 'dashboard-root' %}
 {% include "components/_ui_style_boot.html" %}
 
+    {% set dash_header_title = title %}
+    {% if selected_country %}
+        {% set dash_header_title = get_localized_national_society_name(selected_country) %}
+    {% elif selected_entity_display_name %}
+        {% set dash_header_title = selected_entity_display_name %}
+    {% endif %}
     {% if _dash_header_controls %}
-    {% call page_header(title=title, icon='fas fa-th-list', toolbar_collapse=False) %}
+    {% call page_header(title=dash_header_title, icon='fas fa-th-list', toolbar_collapse=False) %}
         {% if show_entity_select and user_entities %}
             <div class="control-group" data-fb-header-heading>
                 <div class="control-wrapper">
@@ -117,13 +123,14 @@
         {% endif %}
     {% endcall %}
     {% else %}
-    {{ page_header(title=title, icon='fas fa-th-list', toolbar_collapse=False) }}
+    {{ page_header(title=dash_header_title, icon='fas fa-th-list', toolbar_collapse=False) }}
     {% endif %}
 
     {# Flash messages are handled in layout.html #}
 
     {# Periodic bounce on overdue assignment cards (respect reduced motion) #}
     <link rel="stylesheet" href="{{ static_url('css/pages/core-dashboard.css') }}">
+    <link rel="stylesheet" href="{{ static_url('css/pages/dashboard-compact.css') }}">
 
     {% if selected_entity or selected_country %}
         {% include "core/dashboard/_assignments_tab.html" %}
@@ -168,6 +175,8 @@
      data-pillar-timeliness-desc="{{ _('Whether sections were submitted before the cutoff')|forceescape }}"
      data-pillar-validation-desc="{{ _('Responses to automatic data checks')|forceescape }}"
      data-score-pillars="{{ _('Score pillars')|forceescape }}"
+     data-pillar-label="{{ _('Pillar')|forceescape }}"
+     data-score-label="{{ _('Score')|forceescape }}"
      data-score-trend="{{ _('Score trend')|forceescape }}"
      data-trend-overall="{{ _('Overall')|forceescape }}"
      data-trend-by-pillar="{{ _('By pillar')|forceescape }}"
@@ -246,6 +255,8 @@
         pillarTimelinessDesc: translationsEl.dataset.pillarTimelinessDesc,
         pillarValidationDesc: translationsEl.dataset.pillarValidationDesc,
         scorePillars: translationsEl.dataset.scorePillars,
+        pillarLabel: translationsEl.dataset.pillarLabel,
+        scoreLabel: translationsEl.dataset.scoreLabel,
         scoreTrend: translationsEl.dataset.scoreTrend,
         trendOverall: translationsEl.dataset.trendOverall,
         trendByPillar: translationsEl.dataset.trendByPillar,

@@ -348,6 +348,33 @@ export const DynamicSections = {
         });
     },
 
+    setSaveButtonLabel(saveBtn, text) {
+        if (!saveBtn) return;
+        let icon = saveBtn.querySelector('i.fa-save');
+        if (!icon) {
+            icon = document.createElement('i');
+            icon.className = 'fas fa-save mr-2';
+            icon.setAttribute('aria-hidden', 'true');
+            saveBtn.prepend(icon);
+        }
+        let label = saveBtn.querySelector('[data-save-label]');
+        if (!label) {
+            label = document.createElement('span');
+            label.setAttribute('data-save-label', '');
+            saveBtn.appendChild(label);
+        }
+        Array.from(saveBtn.childNodes).forEach((node) => {
+            if (node.nodeType === Node.TEXT_NODE) node.remove();
+        });
+        label.textContent = text;
+    },
+
+    getSaveButtonLabel(saveBtn) {
+        if (!saveBtn) return _t('Save');
+        const label = saveBtn.querySelector('[data-save-label]');
+        return ((label && label.textContent) || saveBtn.textContent || _t('Save')).trim();
+    },
+
     setupSaveButtons() {
         document.querySelectorAll('.configure-dynamic-section-form').forEach(form => {
             if (form.dataset && form.dataset.dynamicSaveWired === 'true') {
@@ -359,8 +386,8 @@ export const DynamicSections = {
             if (!saveBtn) {
                 saveBtn = document.createElement('button');
                 saveBtn.type = 'button';
-                saveBtn.className = 'save-dynamic-config-btn bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-3 py-1 rounded text-xs disabled:opacity-50';
-                saveBtn.textContent = _t('Save');
+                saveBtn.className = 'save-dynamic-config-btn btn btn-success btn-sm';
+                this.setSaveButtonLabel(saveBtn, _t('Save'));
                 this.setBtnDisabled(saveBtn, true);
                 Utils.debugLog('[DynamicSections] Injected Save button (new) for form', form.id);
 
@@ -399,12 +426,12 @@ export const DynamicSections = {
         Utils.debugLog('[DynamicSections] Saving dynamic config via AJAX', form.id);
 
         const saveBtn = form.querySelector('.save-dynamic-config-btn');
-        const originalText = saveBtn ? (saveBtn.textContent || _t('Save')) : _t('Save');
+        const originalText = this.getSaveButtonLabel(saveBtn);
 
         // Show loading state
         if (saveBtn) {
             saveBtn.disabled = true;
-            saveBtn.textContent = _t('Saving...');
+            this.setSaveButtonLabel(saveBtn, _t('Saving...'));
         }
 
         const body = new FormData(form);
@@ -433,13 +460,13 @@ export const DynamicSections = {
                 } catch (_e) { /* no-op */ }
 
                 if (saveBtn) {
-                    saveBtn.textContent = _t('Saved');
+                    this.setSaveButtonLabel(saveBtn, _t('Saved'));
                     // Keep it disabled until another change occurs.
                     this.setBtnDisabled(saveBtn, true);
                     setTimeout(() => {
                         // Only restore if it still shows "Saved" (avoid clobbering future saves)
-                        if (saveBtn.textContent === _t('Saved')) {
-                            saveBtn.textContent = originalText;
+                        if (this.getSaveButtonLabel(saveBtn) === _t('Saved')) {
+                            this.setSaveButtonLabel(saveBtn, originalText);
                         }
                     }, 1200);
                 }
@@ -453,7 +480,7 @@ export const DynamicSections = {
                 } catch (_e) { /* no-op */ }
                 // Re-enable so user can retry
                 if (saveBtn) {
-                    saveBtn.textContent = originalText;
+                    this.setSaveButtonLabel(saveBtn, originalText);
                     this.setBtnDisabled(saveBtn, false);
                 }
                 throw err;

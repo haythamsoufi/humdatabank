@@ -517,7 +517,14 @@ export const ItemTypeUIMixin = {
         if (submitBtn) {
             const action = this.currentMode === 'add' ? 'Add' : 'Save';
             const typeName = this.getItemTypeName(itemType);
-            submitBtn.textContent = `${action} ${typeName}`;
+            submitBtn.replaceChildren();
+            if (this.currentMode !== 'add') {
+                const icon = document.createElement('i');
+                icon.className = 'fas fa-save mr-2';
+                icon.setAttribute('aria-hidden', 'true');
+                submitBtn.appendChild(icon);
+            }
+            submitBtn.appendChild(document.createTextNode(`${action} ${typeName}`));
             submitBtn.disabled = false;
             submitBtn.removeAttribute('disabled');
             try { delete submitBtn.dataset.loadingApplied; } catch (_e) {}

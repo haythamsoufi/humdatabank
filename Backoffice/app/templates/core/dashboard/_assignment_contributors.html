@@ -1,0 +1,40 @@
+{% if item.last_modified_user %}
+    <div class="relative profile-icon-tooltip-container dashboard-assignment-contributors">
+        {% set contributors = item.contributors if item.contributors is defined else [] %}
+        {% if not contributors %}
+            {% set contributors = [item.last_modified_user] %}
+        {% endif %}
+        <div class="contributor-avatar-stack flex items-center">
+            {% for u in contributors|reverse %}
+                <div class="contributor-avatar" style="z-index: {{ loop.index }};">
+                    {{ profile_icon(u, 'md', false, false, false, 'shadow-sm avatar-circle') }}
+                </div>
+            {% endfor %}
+        </div>
+        <div class="profile-icon-tooltip dashboard-contributor-tooltip absolute top-full mt-2 opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+            {% if contributors|length <= 1 %}
+                <div class="dashboard-contributor-tooltip__kicker">{{ _('Last modified by') }}</div>
+                <div class="dashboard-contributor-tooltip__person">
+                    <div class="dashboard-contributor-tooltip__name">{{ item.last_modified_user.name or _('Unknown') }}</div>
+                    <a href="mailto:{{ item.last_modified_user.email }}" class="dashboard-contributor-tooltip__email">{{ item.last_modified_user.email }}</a>
+                </div>
+            {% else %}
+                <div class="dashboard-contributor-tooltip__kicker">{{ _('Contributors') }}</div>
+                <ul class="dashboard-contributor-tooltip__list">
+                    {% for u in contributors %}
+                        <li class="dashboard-contributor-tooltip__person">
+                            <div class="dashboard-contributor-tooltip__name-row">
+                                <span class="dashboard-contributor-tooltip__name">{{ u.name or _('Unknown') }}</span>
+                                {% if item.last_modified_user and u.id == item.last_modified_user.id %}
+                                    <span class="dashboard-contributor-tooltip__badge">{{ _('Last modified') }}</span>
+                                {% endif %}
+                            </div>
+                            <a href="mailto:{{ u.email }}" class="dashboard-contributor-tooltip__email">{{ u.email }}</a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            <div class="profile-icon-tooltip-arrow absolute bottom-full w-0 h-0 border-l-4 border-r-4 border-b-4 border-transparent"></div>
+        </div>
+    </div>
+{% endif %}

@@ -499,6 +499,29 @@ def test_language_has_machine_translation_skips_romansh():
     assert language_has_machine_translation("en", "rm") is False
 
 
+def test_nllb_short_label_expands_ea_and_opens_hyphen():
+    from app.services.translation.auto_translator import _nllb_source_for_short_label
+
+    assert _nllb_source_for_short_label("EA rolling-over (manual)") == (
+        "Emergency Appeal rolling over (manual)"
+    )
+    assert _nllb_source_for_short_label("Save the form") == "Save the form"
+
+
+def test_unrelated_short_label_hallucination_is_rejected():
+    from app.services.translation.auto_translator import _is_unrelated_short_label_translation
+
+    source = "EA rolling-over (manual)"
+    hallucination = (
+        "En el caso de los sistemas de control de velocidad, la velocidad de rotación "
+        "de los sistemas de control de velocidad es igual a:"
+    )
+    assert _is_unrelated_short_label_translation(source, hallucination) is True
+    assert _is_unrelated_short_label_translation(source, "Roulement EA (manuel)") is False
+    assert _is_unrelated_short_label_translation(source, "Apelación de emergencia (manual)") is False
+    assert _is_unrelated_short_label_translation("Save", "Guardar") is False
+
+
 def test_unchanged_non_english_prose_is_rejected():
     from app.services.translation.auto_translator import _is_likely_untranslated_output
 

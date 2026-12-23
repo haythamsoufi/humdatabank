@@ -29,7 +29,7 @@ from app.forms.auth_forms import RequestCountryAccessForm
 from flask_babel import _
 from app.utils.organization.entity_groups import get_allowed_entity_type_codes, get_enabled_entity_groups
 from contextlib import suppress
-from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, PAST_ASSIGNMENT_DAYS
+from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, PAST_ASSIGNMENT_DAYS, get_json_safe
 from app.utils.api.api_responses import json_bad_request, json_ok, json_server_error
 from app.utils.http.request_utils import is_top_level_navigation
 from app.utils.common.error_handling import handle_json_view_exception
@@ -58,6 +58,14 @@ from app.routes.main.helpers import (
     dashboard_assignment_entity_filter,
     group_dashboard_project_assignments,
 )
+
+DASHBOARD_ASSIGNMENT_VIEWS = frozenset({"cards", "list"})
+
+
+def resolved_dashboard_assignment_view(user):
+    """Return the layout to render. Unset preference defaults to cards."""
+    value = getattr(user, "dashboard_assignment_view", None)
+    return value if value in DASHBOARD_ASSIGNMENT_VIEWS else "cards"
 
 
 def _first_accessible_admin_url_for_user(user):
@@ -1058,7 +1066,29 @@ def dashboard():
                        enabled_entity_types=enabled_entity_groups,
                        get_localized_country_name=get_localized_country_name,
                        get_localized_national_society_name=_get_localized_national_society_name,
-                       selected_entity_display_name=selected_entity_display_name)
+                       selected_entity_display_name=selected_entity_display_name,
+                       dashboard_assignment_view=resolved_dashboard_assignment_view(current_user),
+                       dashboard_assignment_view_chosen=(
+                           getattr(current_user, "dashboard_assignment_view", None)
+                           in DASHBOARD_ASSIGNMENT_VIEWS
+                       ))
+
+
+@bp.route("/dashboard/assignment-view", methods=["POST"])
+@login_required
+def save_dashboard_assignment_view():
+    """Persist the current user's cards/list preference for current assignments."""
+    payload = get_json_safe()
+    view = payload.get("view")
+    if view not in DASHBOARD_ASSIGNMENT_VIEWS:
+        return json_bad_request("Invalid assignment view.")
+    try:
+        if current_user.dashboard_assignment_view != view:
+            current_user.dashboard_assignment_view = view
+            db.session.flush()
+        return json_ok(view=view)
+    except Exception as e:
+        return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
 
 @bp.route("/load_more_activities", methods=["POST"])

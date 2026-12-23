@@ -11,7 +11,8 @@
 {% set __ = header_actions.items.append({
     'type': 'submit',
     'text': _('Save settings'),
-    'classes': 'professional-action-btn professional-action-btn-blue' ~ ('' if settings_tab_first else ' hidden'),
+    'icon': 'fas fa-save',
+    'classes': 'professional-action-btn professional-action-btn-green' ~ ('' if settings_tab_first else ' hidden'),
     'attributes': {'form': 'portfolioSettingsForm', 'id': 'portfolioSaveSettingsBtn'}
 }) %}
 {% endif %}

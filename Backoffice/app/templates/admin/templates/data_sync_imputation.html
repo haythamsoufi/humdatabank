@@ -278,9 +278,7 @@
                 id="save-all-methods-btn"
                 class="btn btn-success"
                 disabled>
-          <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-          </svg>
+          <i class="fas fa-save mr-2" aria-hidden="true"></i>
           {{ _('Save All Changes') }}
         </button>
       </div>
@@ -348,15 +346,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function updateSaveAllButton() {
         if (!saveAllBtn) return;
-        const svgCheck = '<svg class="h-4 w-4 mr-2 inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
+        const saveIcon = '<i class="fas fa-save mr-2" aria-hidden="true"></i>';
         if (pendingChanges.size > 0) {
             saveAllBtn.disabled = false;
             saveAllBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-            saveAllBtn.innerHTML = svgCheck + `Save All Changes (${pendingChanges.size})`;
+            saveAllBtn.innerHTML = saveIcon + `Save All Changes (${pendingChanges.size})`;
         } else {
             saveAllBtn.disabled = true;
             saveAllBtn.classList.add('opacity-50', 'cursor-not-allowed');
-            saveAllBtn.innerHTML = svgCheck + 'Save All Changes';
+            saveAllBtn.innerHTML = saveIcon + 'Save All Changes';
         }
     }
 
@@ -620,7 +618,7 @@ document.addEventListener('DOMContentLoaded', function() {
         .finally(() => {
             saveAllBtn.disabled = false;
             saveAllBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-            saveAllBtn.innerHTML = '<svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Save All Changes';
+            saveAllBtn.innerHTML = '<i class="fas fa-save mr-2" aria-hidden="true"></i>Save All Changes';
         });
     });
 

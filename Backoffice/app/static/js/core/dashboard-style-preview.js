@@ -203,8 +203,12 @@
         var currentActions = currentHeader ? currentHeader.querySelector('.action-controls') : null;
         var toolbar = toolbarHeader ? toolbarHeader.querySelector('[data-fb-header-actions-slot]') : null;
         var versionBtn = document.getElementById('versions-modal-btn');
+        var versionBadge = document.getElementById('version-badge');
         var versionSlot = toolbarHeader ? toolbarHeader.querySelector('[data-fb-header-version-slot]') : null;
         var titleHome = currentHeader ? currentHeader.querySelector('.main-title') : null;
+        if (versionBadge) {
+            rememberHome(versionBadge);
+        }
 
         root.setAttribute('data-fb-header-style', next);
         document.documentElement.setAttribute('data-fb-header-style', next);
@@ -221,6 +225,9 @@
             if (versionBtn && versionSlot && versionBtn.parentNode !== versionSlot) {
                 versionSlot.appendChild(versionBtn);
             }
+            if (versionBadge && versionSlot && versionBadge.parentNode !== versionSlot) {
+                versionSlot.appendChild(versionBadge);
+            }
             syncFbHeaderDividers(toolbar, true);
             syncFbTranslateIcon(true);
         } else {
@@ -231,6 +238,7 @@
             if (versionBtn && titleHome && versionBtn.parentNode !== titleHome) {
                 titleHome.appendChild(versionBtn);
             }
+            restoreHome(versionBadge);
             syncFbHeaderDividers(toolbar, false);
             syncFbTranslateIcon(false);
             if (toolbarHeader) {

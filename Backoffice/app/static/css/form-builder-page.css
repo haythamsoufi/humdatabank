@@ -855,13 +855,13 @@ body.has-staging-banner #item-modal.item-modal--fill-content {
 
 html[dir="rtl"] body:has(#mainContent.content-with-sidebar) #item-modal.item-modal--fill-content {
     left: 0;
-    right: 270px;
+    right: 240px;
 }
 
 html[dir="rtl"] body:has(#mainContent.content-with-collapsed-sidebar) #item-modal.item-modal--fill-content,
 html[dir="rtl"].sidebar-initially-collapsed body:has(#mainContent.content-with-sidebar) #item-modal.item-modal--fill-content {
     left: 0;
-    right: 80px;
+    right: 72px;
 }
 
 @media (max-width: 768px) {

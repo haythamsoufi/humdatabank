@@ -70,7 +70,9 @@
         {% endif %}
       </div>
       <div class="flex flex-wrap gap-2">
-        {{ form.submit(class="btn btn-success") }}
+        <button type="submit" name="{{ form.submit.name }}" id="{{ form.submit.id }}" class="btn btn-success">
+          <i class="fas fa-save mr-2" aria-hidden="true"></i>{{ form.submit.label.text }}
+        </button>
         {% if modal|default(true) %}
         <button type="button" class="btn btn-secondary ml-unit-cancel" data-ml-modal-dismiss>{{ _('Cancel') }}</button>
         {% else %}

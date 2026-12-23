@@ -112,7 +112,7 @@ describe('AutoTranslateService preferred service picker', () => {
           success: true,
           default_service: 'ifrc',
           services: [
-            { value: 'ifrc', label: 'Hosted translation API', is_default: true, is_available: true },
+            { value: 'ifrc', label: 'IFRC', is_default: true, is_available: true },
             { value: 'google', label: 'Google Translate', is_default: false, is_available: true }
           ]
         });
@@ -150,7 +150,7 @@ describe('AutoTranslateService preferred service picker', () => {
       verified: true,
       services: [
         { value: 'libre', label: 'LibreTranslate AI', is_default: false, is_available: false },
-        { value: 'ifrc', label: 'Hosted translation API', is_default: true, is_available: true }
+        { value: 'ifrc', label: 'IFRC', is_default: true, is_available: true }
       ]
     }));
 
@@ -176,7 +176,7 @@ describe('AutoTranslateService preferred service picker', () => {
           default_service: 'ifrc',
           services: [
             { value: 'libre', label: 'LibreTranslate AI', is_default: false, is_available: false },
-            { value: 'ifrc', label: 'Hosted translation API', is_default: true, is_available: true }
+            { value: 'ifrc', label: 'IFRC', is_default: true, is_available: true }
           ]
         });
       }
@@ -211,7 +211,7 @@ describe('AutoTranslateService preferred service picker', () => {
       default_service: 'ifrc',
       services: [
         { value: 'libre', label: 'LibreTranslate AI', is_default: false, is_available: false },
-        { value: 'ifrc', label: 'Hosted translation API', is_default: true, is_available: true }
+        { value: 'ifrc', label: 'IFRC', is_default: true, is_available: true }
       ]
     });
     await window.AutoTranslateService.loadServices();

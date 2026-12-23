@@ -1373,7 +1373,7 @@ button.entity-status-chip.status-label,
     position: relative;
     display: inline-flex;
     align-items: center;
-    margin-left: 0.25rem;
+    margin-inline-start: 0.3rem;
     color: #9ca3af;
     cursor: help;
     vertical-align: middle;
@@ -1385,6 +1385,12 @@ button.entity-status-chip.status-label,
     outline: none;
 }
 
+.assignment-due-dates-info:focus-visible {
+    outline: 2px solid #146f69;
+    outline-offset: 2px;
+    border-radius: 999px;
+}
+
 .assignment-due-dates-info .fas {
     font-size: 0.75rem;
 }
@@ -1392,19 +1398,23 @@ button.entity-status-chip.status-label,
 .assignment-due-dates-info-tooltip {
     display: none;
     position: absolute;
-    top: calc(100% + 0.375rem);
-    left: 0;
+    top: calc(100% + 0.45rem);
+    inset-inline-start: 0;
     z-index: 210;
-    min-width: 14.5rem;
-    max-width: min(18rem, calc(100vw - 1.5rem));
-    padding: 0.5rem 0.625rem 0.5625rem;
-    background: #ffffff;
-    border: 1px solid #e1e5e9;
-    border-radius: 2px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
-    color: #1f2937;
-    text-align: left;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: min(16.5rem, calc(100vw - 1.5rem));
+    max-width: min(20rem, calc(100vw - 1.5rem));
+    padding: 0.7rem 0.8rem 0.75rem;
+    background: #1f2937;
+    border: 1px solid #374151;
+    border-radius: 8px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.28);
+    color: #f9fafb;
+    text-align: start;
     font-weight: 400;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .assignment-due-dates-info:hover > .assignment-due-dates-info-tooltip,
@@ -1414,21 +1424,22 @@ button.entity-status-chip.status-label,
 
 .assignment-due-dates-info-title {
     display: block;
-    margin-bottom: 0.25rem;
-    font-size: 0.625rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
+    margin-bottom: 0.35rem;
+    font-size: 0.6875rem;
+    font-weight: 650;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
-    color: #64748b;
-    line-height: 1.2;
+    color: #d1d5db;
+    line-height: 1.3;
 }
 
 .assignment-due-dates-info-lead {
     display: block;
-    margin-bottom: 0.375rem;
-    font-size: 0.6875rem;
-    color: #4b5563;
-    line-height: 1.35;
+    margin-bottom: 0.55rem;
+    font-size: 0.75rem;
+    color: #d1d5db;
+    line-height: 1.4;
+    white-space: normal;
 }
 
 .assignment-due-dates-info-list {
@@ -1438,18 +1449,28 @@ button.entity-status-chip.status-label,
 .assignment-due-dates-info-row {
     display: flex;
     justify-content: space-between;
-    gap: 0.75rem;
-    font-size: 0.6875rem;
-    line-height: 1.45;
+    align-items: baseline;
+    gap: 0.85rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid #374151;
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+
+.assignment-due-dates-info-row:first-child {
+    padding-top: 0;
+    border-top: 0;
 }
 
 .assignment-due-dates-info-label {
-    font-weight: 600;
-    color: #1e293b;
+    min-width: 0;
+    font-weight: 650;
+    color: #f9fafb;
 }
 
 .assignment-due-dates-info-date {
-    color: #475569;
+    flex-shrink: 0;
+    color: #d1d5db;
     white-space: nowrap;
 }
 

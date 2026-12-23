@@ -764,7 +764,7 @@
                     {% if is_preview_mode %}
                         <div class="flex gap-2">
                             <button type="button" disabled
-                                    class="btn btn-primary flex-1 btn-disabled opacity-60 cursor-not-allowed">
+                                    class="btn btn-success flex-1 btn-disabled opacity-60 cursor-not-allowed">
                                 <i class="fas fa-save w-4 h-4 mr-2"></i>
                                 {{ _('Save') }}
                             </button>
@@ -778,7 +778,7 @@
                         <div class="flex flex-wrap gap-2">
                             {% if not is_public_submission %}
                             <button type="submit" name="action" value="save"
-                                    class="btn btn-primary flex-1">
+                                    class="btn btn-success flex-1">
                                 <i class="fas fa-save w-4 h-4 mr-2"></i>
                                 {{ _('Save') }}
                             </button>
@@ -2961,7 +2961,7 @@
                     <span class="tooltip-text">{{ _('Pin Sections Pane') }}</span>
                 </button>
                 <button type="button" id="fab-save-btn"
-                        class="fab-tooltip w-12 h-12 rounded-full bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center border-2 border-white/30 mt-2"
+                        class="fab-tooltip w-12 h-12 rounded-full bg-green-600 hover:bg-green-700 text-white flex items-center justify-center border-2 border-white/30 mt-2"
                         aria-label="{{ _('Save')|forceescape }}">
                     <i class="fas fa-save"></i>
                     <span class="tooltip-text">{{ _('Save') }}</span>

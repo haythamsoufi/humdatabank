@@ -47,10 +47,10 @@ function getDashboardStyleId() {
     return (root && root.getAttribute('data-ui-style')) || 'legacy';
 }
 
-/** Chart / pillar colors: purple only for legacy preview; otherwise CSS tokens. */
+/** Chart / pillar colors: purple only for the legacy preview; otherwise CSS tokens. */
 function getDashboardDqAccentColors() {
     const styleId = getDashboardStyleId();
-    if (styleId === 'legacy' || styleId === 'new') {
+    if (styleId === 'legacy') {
         return {
             solid: 'rgb(124, 58, 237)',
             solidStrong: 'rgb(147, 51, 234)',
@@ -115,11 +115,15 @@ function layoutDashboardCardActions(container) {
     }
 
     if (inline.children.length) {
+        const primary = container.querySelector('.dashboard-card-actions-primary');
         const needsOverflow = () => {
             const reserved = overflowWrap.classList.contains('hidden')
                 ? 0
                 : DASHBOARD_CARD_ACTIONS_OVERFLOW_BTN_WIDTH;
-            return inline.scrollWidth > bar.clientWidth - reserved;
+            const primaryWidth = primary ? primary.getBoundingClientRect().width : 0;
+            const gap = primaryWidth ? 8 : 0;
+            const available = Math.max(0, container.clientWidth - primaryWidth - gap);
+            return inline.scrollWidth > available - reserved;
         };
 
         while (needsOverflow() && inline.lastElementChild) {
@@ -356,24 +360,12 @@ function formatDataQualityOverallPct(pct) {
 function renderDataQualityScoreRing(pct) {
     const displayPct = formatDataQualityOverallPct(pct);
     const color = scoreRingColor(displayPct);
-    const radius = 40;
-    const stroke = 7;
-    const normalizedRadius = radius - stroke / 2;
-    const circumference = normalizedRadius * 2 * Math.PI;
-    const offset = circumference - (displayPct / 100) * circumference;
     const label = `${getSecureConfirmMessage('overallScore', 'Overall score')}: ${displayPct}%`;
 
     return `
-        <svg class="shrink-0" width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="${label}">
-            <circle cx="48" cy="48" r="${normalizedRadius}" fill="none" stroke="#e5e7eb" stroke-width="${stroke}"></circle>
-            <circle cx="48" cy="48" r="${normalizedRadius}" fill="none" stroke="${color}" stroke-width="${stroke}"
-                    stroke-dasharray="${circumference.toFixed(2)}"
-                    stroke-dashoffset="${offset.toFixed(2)}"
-                    stroke-linecap="round"
-                    transform="rotate(-90 48 48)"></circle>
-            <text x="48" y="48" text-anchor="middle" dominant-baseline="middle"
-                  font-size="22" font-weight="700" fill="${color}">${displayPct}%</text>
-        </svg>
+        <div class="dash-dq-ring" style="--dq-pct: ${displayPct}; --dq-color: ${color};" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${displayPct}" aria-label="${label}">
+            <span class="dash-dq-ring__value" style="color: ${color}">${displayPct}%</span>
+        </div>
     `;
 }
 
@@ -793,27 +785,25 @@ function renderDataQualityPillarCard(key, meta, pillars, weightLabel, subDetail,
 
     return `
         <div class="data-quality-pillar-card">
-            <div class="data-quality-pillar-card__header">
-                <div class="data-quality-pillar-card__title-row">
-                    <span class="data-quality-pillar-card__icon" style="background-color: ${iconBg}; color: ${iconColor};">
-                        <i class="fas ${meta.icon}" aria-hidden="true"></i>
-                    </span>
-                    <div>
-                        <p class="data-quality-pillar-card__label">${sanitizeTextContent(meta.label)}</p>
-                        <p class="data-quality-pillar-card__weight">${weightLabel}: ${meta.weight}%</p>
-                    </div>
+            <div class="dash-pillar-name">
+                <i class="fas ${sanitizeTextContent(meta.icon || 'fa-chart-bar')} dash-pillar-icon" aria-hidden="true"></i>
+                <div class="dash-pillar-copy">
+                    <p class="data-quality-pillar-card__label">${sanitizeTextContent(meta.label)}</p>
+                    <p class="data-quality-pillar-card__desc">${sanitizeTextContent(meta.description)}</p>
                 </div>
-                <p class="data-quality-pillar-card__score" style="color: ${scoreColor}">
-                    ${hasScore ? `${score}%` : '—'}
-                </p>
             </div>
-            <div class="data-quality-pillar-card__bar-track" role="progressbar"
-                 aria-valuemin="0" aria-valuemax="100" aria-valuenow="${hasScore ? barWidth : 0}"
-                 aria-label="${sanitizeTextContent(meta.label)}">
-                <div class="data-quality-pillar-card__bar-fill"
-                     style="width: ${barWidth}%; background-color: ${barColor};"></div>
+            <p class="data-quality-pillar-card__score" style="color: ${scoreColor}">
+                ${hasScore ? `${score}%` : '—'}
+            </p>
+            <div class="dash-pillar-meter">
+                <p class="dash-pillar-weight">${sanitizeTextContent(weightLabel)} ${meta.weight}%</p>
+                <div class="data-quality-pillar-card__bar-track" role="progressbar"
+                     aria-valuemin="0" aria-valuemax="100" aria-valuenow="${hasScore ? barWidth : 0}"
+                     aria-label="${sanitizeTextContent(meta.label)}">
+                    <div class="data-quality-pillar-card__bar-fill"
+                         style="width: ${barWidth}%; background-color: ${barColor};"></div>
+                </div>
             </div>
-            <p class="data-quality-pillar-card__desc">${sanitizeTextContent(meta.description)}</p>
             ${subPillarsHtml}
         </div>
     `;
@@ -897,16 +887,20 @@ function buildDataQualityTrendDatasets(trend, mode, pillarMeta) {
         });
     }
 
+    const latestPct = trend.length
+        ? formatDataQualityOverallPct(trend[trend.length - 1].overall_pct)
+        : 0;
+    const lineColor = scoreRingColor(latestPct);
     return [{
         label: getSecureConfirmMessage('dataQualityIndex', window.t('Data Quality Index')),
         data: trend.map((entry) => formatDataQualityOverallPct(entry.overall_pct)),
-        borderColor: getDashboardDqAccentColors().solid,
-        backgroundColor: getDashboardDqAccentColors().fillSoft,
-        pointBackgroundColor: getDashboardDqAccentColors().solid,
+        borderColor: lineColor,
+        backgroundColor: lineColor,
+        pointBackgroundColor: lineColor,
         pointRadius: 4,
         pointHoverRadius: 5,
         tension: 0.25,
-        fill: true,
+        fill: false,
         clip: false
     }];
 }
@@ -946,7 +940,7 @@ function renderDataQualityTrendChart(trend, mode) {
             responsive: true,
             maintainAspectRatio: false,
             layout: {
-                padding: { top: 12, right: 8, left: 4, bottom: 0 }
+                padding: { top: 16, right: 18, left: 4, bottom: 0 }
             },
             plugins: {
                 legend: {
@@ -969,16 +963,32 @@ function renderDataQualityTrendChart(trend, mode) {
                     ticks: { callback: (value) => `${value}%` }
                 }
             }
-        }
+        },
+        plugins: mode === 'overall' ? [{
+            id: 'dqLastPointLabel',
+            afterDatasetsDraw(chart) {
+                const meta = chart.getDatasetMeta(0);
+                const last = meta && meta.data && meta.data[meta.data.length - 1];
+                const value = chart.data.datasets[0] && chart.data.datasets[0].data.slice(-1)[0];
+                if (!last || value == null) return;
+                const { ctx } = chart;
+                ctx.save();
+                ctx.fillStyle = scoreRingColor(value);
+                ctx.font = '600 11px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${value}%`, last.x, last.y - 10);
+                ctx.restore();
+            }
+        }] : []
     });
 }
 
 function bindDataQualityTrendToggle() {
-    const panelContent = document.getElementById('data-quality-panel-content');
-    if (!panelContent || panelContent.dataset.trendToggleBound === 'true') return;
-    panelContent.dataset.trendToggleBound = 'true';
+    const dashboard = document.getElementById('data-quality-dashboard');
+    if (!dashboard || dashboard.dataset.trendToggleBound === 'true') return;
+    dashboard.dataset.trendToggleBound = 'true';
 
-    panelContent.addEventListener('click', (event) => {
+    dashboard.addEventListener('click', (event) => {
         const button = event.target.closest('[data-trend-mode]');
         const toggle = document.getElementById('data-quality-trend-toggle');
         if (!button || !toggle || !toggle.contains(button) || button.classList.contains('is-active')) {
@@ -1084,22 +1094,19 @@ function renderDataQualityPanel(data) {
     const trend = data.trend || [];
     dataQualityTrendData = trend;
     const trendSection = renderDataQualityTrendSection(trend);
+    const trendSlot = document.getElementById('data-quality-trend-slot');
 
     destroyDataQualityTrendChart();
 
     panelContent.innerHTML = `
-        <div class="mb-5">
-            <div class="data-quality-pillars-toolbar" id="data-quality-pillars-toolbar">
-                <h4 class="data-quality-pillars-toolbar__title">${getSecureConfirmMessage('scorePillars', 'Score pillars')}</h4>
-            </div>
-            <div class="data-quality-pillars-grid">
-                ${pillarCards}
-            </div>
+        <div class="data-quality-pillars-grid">
+            ${pillarCards}
         </div>
-
-        ${trendSection}
         ${warningsHtml}
     `;
+    if (trendSlot) {
+        trendSlot.innerHTML = trendSection;
+    }
 
     syncDataQualityPillarDetailsToggle();
     syncDataQualityTrendToggle();
@@ -1117,7 +1124,11 @@ async function loadDataQualityScore(templateId, period, entityType, entityId) {
     }
     destroyDataQualityTrendChart();
     if (ringSlot) {
-        ringSlot.innerHTML = '<div class="data-quality-skeleton w-24 h-24 rounded-full bg-violet-100"></div>';
+        ringSlot.innerHTML = '<div class="data-quality-skeleton dash-dq-ring" aria-hidden="true"></div>';
+    }
+    const trendSlot = document.getElementById('data-quality-trend-slot');
+    if (trendSlot) {
+        trendSlot.innerHTML = '';
     }
 
     if (!templateId || !period || !entityType || entityId == null || entityId === '') {
@@ -1149,10 +1160,12 @@ async function loadDataQualityScore(templateId, period, entityType, entityId) {
             if (panelContent) {
                 panelContent.innerHTML = '<p class="text-red-600 text-sm">' + window.escapeHtml(window.t('Failed to load data quality score. Please refresh or contact support.')) + '</p>';
             }
+            if (trendSlot) trendSlot.innerHTML = '';
             return;
         }
         if (!resp.ok) {
             if (panelContent) panelContent.innerHTML = `<p class="text-red-600 text-sm">${sanitizeTextContent(data.error || window.t('Failed to load score'))}</p>`;
+            if (trendSlot) trendSlot.innerHTML = '';
             return;
         }
         renderDataQualityPanel(data);
@@ -1161,6 +1174,7 @@ async function loadDataQualityScore(templateId, period, entityType, entityId) {
         if (panelContent) {
             panelContent.innerHTML = '<p class="text-red-600 text-sm">' + window.escapeHtml(window.t('Failed to load data quality score. Please refresh or contact support.')) + '</p>';
         }
+        if (trendSlot) trendSlot.innerHTML = '';
     }
 }
 
@@ -1240,8 +1254,169 @@ function initDataQualityDashboard() {
     if (tabs.length) activate(tabs[0]);
 }
 
+function resolvedAssignmentView(view) {
+    return view === 'list' ? 'list' : 'cards';
+}
+
+function assignmentViewStorageKey() {
+    const section = document.getElementById('current-assignments-section');
+    const userId = section && section.getAttribute('data-assignment-view-user');
+    return 'dashboardAssignmentView:' + (userId || '');
+}
+
+function readBrowserAssignmentView() {
+    try {
+        const stored = window.localStorage.getItem(assignmentViewStorageKey());
+        return stored === 'cards' || stored === 'list' ? stored : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function writeBrowserAssignmentView(view) {
+    try {
+        window.localStorage.setItem(assignmentViewStorageKey(), resolvedAssignmentView(view));
+    } catch (e) {
+        /* localStorage unavailable */
+    }
+}
+
+function getAssignmentViewPreference() {
+    const browserView = readBrowserAssignmentView();
+    if (browserView) return browserView;
+    const section = document.getElementById('current-assignments-section');
+    return resolvedAssignmentView(section && section.getAttribute('data-assignment-view'));
+}
+
+function hideAssignmentViewNotice() {
+    const notice = document.getElementById('assignment-view-notice');
+    if (notice) notice.remove();
+    const toggle = document.querySelector('#current-assignments-section .dash-view-toggle');
+    if (toggle) toggle.classList.remove('is-coached');
+    document.body.classList.remove('dash-view-coach-open');
+    const section = document.getElementById('current-assignments-section');
+    if (section) section.setAttribute('data-assignment-view-chosen', '1');
+}
+
+function positionAssignmentViewCoach() {
+    const notice = document.getElementById('assignment-view-notice');
+    const toggle = document.querySelector('#current-assignments-section .dash-view-toggle');
+    const popover = notice && notice.querySelector('.dash-view-coach__popover');
+    if (!notice || !toggle || !popover) return;
+    const rect = toggle.getBoundingClientRect();
+    const popoverWidth = Math.min(320, window.innerWidth - 24);
+    popover.style.width = popoverWidth + 'px';
+    let left = rect.right - popoverWidth;
+    if (left < 12) left = 12;
+    if (left + popoverWidth > window.innerWidth - 12) {
+        left = Math.max(12, window.innerWidth - popoverWidth - 12);
+    }
+    let top = rect.bottom + 12;
+    const popoverHeight = popover.offsetHeight || 96;
+    const placeAbove = top + popoverHeight > window.innerHeight - 12;
+    if (placeAbove) {
+        top = Math.max(12, rect.top - popoverHeight - 12);
+    }
+    popover.classList.toggle('is-above', placeAbove);
+    popover.style.left = left + 'px';
+    popover.style.top = top + 'px';
+}
+
+function showAssignmentViewCoach() {
+    const section = document.getElementById('current-assignments-section');
+    const notice = document.getElementById('assignment-view-notice');
+    const toggle = section && section.querySelector('.dash-view-toggle');
+    if (!section || !notice || !toggle) return;
+    if (section.getAttribute('data-assignment-view-chosen') === '1') return;
+    document.body.classList.add('dash-view-coach-open');
+    toggle.classList.add('is-coached');
+    toggle.scrollIntoView({ block: 'center', inline: 'nearest' });
+    positionAssignmentViewCoach();
+    const firstBtn = toggle.querySelector('[data-assignment-view-btn]');
+    if (firstBtn) firstBtn.focus();
+}
+
+function saveAssignmentViewPreference(view) {
+    const section = document.getElementById('current-assignments-section');
+    const url = section && section.getAttribute('data-assignment-view-url');
+    if (!url) return Promise.resolve(false);
+    const fetchFn = (typeof window.getCsrfAwareFetch === 'function' && window.getCsrfAwareFetch())
+        || (typeof window.csrfFetch === 'function' && window.csrfFetch)
+        || fetch;
+    return fetchFn(url, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ view: resolvedAssignmentView(view) })
+    }).then((response) => {
+        if (!response.ok) return false;
+        return response.json().then((payload) => !!(payload && payload.success)).catch(() => true);
+    }).catch(() => false);
+}
+
+function applyAssignmentView(view) {
+    const section = document.getElementById('current-assignments-section');
+    if (!section) return;
+    const resolved = resolvedAssignmentView(view);
+    section.setAttribute('data-assignment-view', resolved);
+    section.querySelectorAll('[data-assignment-view-btn]').forEach((btn) => {
+        const active = btn.getAttribute('data-assignment-view-btn') === resolved;
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.classList.toggle('is-active', active);
+    });
+    document.querySelectorAll('#current-assignments-section [data-dashboard-card-actions]').forEach((container) => {
+        layoutDashboardCardActions(container);
+    });
+}
+
+function chooseAssignmentView(view) {
+    const section = document.getElementById('current-assignments-section');
+    const resolved = resolvedAssignmentView(view);
+    const alreadyChosen = section && section.getAttribute('data-assignment-view-chosen') === '1';
+    const current = getAssignmentViewPreference();
+    if (alreadyChosen && current === resolved) return;
+    applyAssignmentView(resolved);
+    writeBrowserAssignmentView(resolved);
+    if (section) section.setAttribute('data-assignment-view-chosen', '1');
+    saveAssignmentViewPreference(resolved).then((saved) => {
+        if (saved) hideAssignmentViewNotice();
+    });
+}
+
+function initializeAssignmentViewToggle() {
+    const section = document.getElementById('current-assignments-section');
+    if (!section || !section.querySelector('[data-assignment-view-btn]')) return;
+    const browserView = readBrowserAssignmentView();
+    if (browserView) {
+        applyAssignmentView(browserView);
+        section.setAttribute('data-assignment-view-chosen', '1');
+        hideAssignmentViewNotice();
+    } else {
+        const dbView = resolvedAssignmentView(section.getAttribute('data-assignment-view'));
+        applyAssignmentView(dbView);
+        if (section.getAttribute('data-assignment-view-chosen') === '1') {
+            writeBrowserAssignmentView(dbView);
+        }
+    }
+    section.querySelectorAll('[data-assignment-view-btn]').forEach((btn) => {
+        btn.addEventListener('click', function () {
+            chooseAssignmentView(this.getAttribute('data-assignment-view-btn'));
+        });
+    });
+    if (document.getElementById('assignment-view-notice')) {
+        showAssignmentViewCoach();
+        window.addEventListener('resize', positionAssignmentViewCoach);
+        window.addEventListener('scroll', positionAssignmentViewCoach, true);
+    }
+}
+
 // Render charts and set up event listeners when the DOM is fully loaded
 document.addEventListener('DOMContentLoaded', function() {
+    initializeAssignmentViewToggle();
+
     if (document.getElementById('data-quality-dashboard')) {
         initDataQualityDashboard();
     } else if (document.getElementById('completionRateChart') || document.getElementById('dataQualityChart')) {

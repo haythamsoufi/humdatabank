@@ -6,7 +6,7 @@ Who does what, in the order it happens. Run every command from `Backoffice/`.
 
 - `translations/messages.pot` decides **which msgids exist**. It is produced by `pybabel extract` from `app/**.py`, `plugins/**.py` and the Jinja templates (`config/babel.cfg`). JavaScript is not scanned: `window.t('...')` literals are listed in `app/templates/core/_js_i18n_strings.html`.
 - The **translated text** lives in the database table `translation_string`. At container boot `entrypoint.sh` runs `flask translations compile-catalog`, which rebuilds every locale's `.po`/`.mo` from the `.pot` plus the database. The committed `.po` files are only the fallback for msgids that have no database row, and the starting point for a fresh database.
-- Consequence: a new msgid reaches translators only after the `.pot`/`.po` files are regenerated and committed; a translation entered in the admin grid or the in-context review tool is stored in the database, not in git.
+- Consequence: a new msgid reaches the running application only after the `.pot`/`.po` files are regenerated and committed; a translation entered in the admin grid or the in-context review tool is stored in the database, not in git. The manage page compares the database with both the `.pot` and the current source. A string that is still in the source stays on the grid and cannot be deleted when the `.pot` is behind the code. **Remove all** deletes only strings that are absent from both.
 
 ## Developer: after adding or changing `_()` strings
 

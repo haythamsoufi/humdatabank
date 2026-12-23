@@ -27,6 +27,12 @@ window.autoTranslatePageConfig.t = {
   about_1_minute_11785573: {{ _('About 1 minute')|tojson }},
   about_8f7f4c1c: {{ _('About')|tojson }},
   minutes_640fd0cc: {{ _('minutes')|tojson }},
+  about_1_hour_844bd229: {{ _('About 1 hour')|tojson }},
+  about_n_hours_31f2020e: {{ _('About %(hours)s hours')|tojson }},
+  about_1_hour_and_1_minute_1f4ed049: {{ _('About 1 hour and 1 minute')|tojson }},
+  about_1_hour_and_n_minutes_37cf5554: {{ _('About 1 hour and %(minutes)s minutes')|tojson }},
+  about_n_hours_and_1_minute_52dccb5f: {{ _('About %(hours)s hours and 1 minute')|tojson }},
+  about_n_hours_and_n_minutes_fcae7d3c: {{ _('About %(hours)s hours and %(minutes)s minutes')|tojson }},
   all_b1c94ca2: {{ _('All')|tojson }},
   are_already_translated_04d7029d: {{ _('are already translated!')|tojson }},
   found_5d695cc2: {{ _('Found')|tojson }},
@@ -78,7 +84,9 @@ window.autoTranslatePageConfig.runtimeConfig = {
   item_type: {{ (auto_translate_config.item_type if auto_translate_config.item_type is defined and auto_translate_config.item_type else none)|tojson }},
   itemType: {{ (auto_translate_config.item_type if auto_translate_config.item_type is defined and auto_translate_config.item_type else none)|tojson }},
   permission_context: {{ (auto_translate_config.permission_context if auto_translate_config.permission_context is defined and auto_translate_config.permission_context else none)|tojson }},
-  permission_code: {{ (auto_translate_config.permission_code if auto_translate_config.permission_code is defined and auto_translate_config.permission_code else none)|tojson }}
+  permission_code: {{ (auto_translate_config.permission_code if auto_translate_config.permission_code is defined and auto_translate_config.permission_code else none)|tojson }},
+  estimate_batch_size: {{ (auto_translate_config.estimate_batch_size if auto_translate_config.estimate_batch_size is defined and auto_translate_config.estimate_batch_size else none)|tojson }},
+  estimate_seconds_per_batch: {{ (auto_translate_config.estimate_seconds_per_batch if auto_translate_config.estimate_seconds_per_batch is defined and auto_translate_config.estimate_seconds_per_batch else none)|tojson }}
 };
 {% endif %}
 (function() {

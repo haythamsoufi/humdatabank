@@ -20,6 +20,19 @@
 </span>
 {% endset %}
 
+{% set save_controls %}
+<label class="settings-restart-label"
+       title="{{ _('Restart app after saving (recommended to apply across all processes)')|forceescape }}">
+  <input type="checkbox"
+         id="settings-restart-checkbox"
+         name="restart"
+         value="1"
+         form="manage-settings-form"
+         class="h-3.5 w-3.5 shrink-0 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+  {{ _('Restart after saving') }}
+</label>
+{% endset %}
+
 {{ page_header(
     title=_('System Configuration'),
     icon='fas fa-cog',
@@ -28,10 +41,25 @@
         {'name': _('System Configuration')}
     ],
     info_tooltip=_('Configure system-wide settings for your organization. Manage supported languages for internationalization, define document types for uploads, set age groups for demographic disaggregation, configure sex categories for data analysis, and customize organization branding. Changes here affect the entire system and all forms.'),
+    toolbar_has_version=True,
     actions=[
         {
             'type': 'custom',
             'content': version_action
+        },
+        {
+            'type': 'custom',
+            'content': save_controls
+        },
+        {
+            'type': 'submit',
+            'text': _('Save Settings'),
+            'icon': 'fas fa-save',
+            'classes': 'professional-action-btn professional-action-btn-green',
+            'attributes': {
+                'id': 'settings-save-btn',
+                'form': 'manage-settings-form'
+            }
         }
     ]
 ) }}
@@ -1510,15 +1538,6 @@
     {% endfor %}
 
     </div>{# /panel-ai #}
-
-    {# ── Save bar (always visible) ───────────────── #}
-    <div class="flex flex-col gap-3 border-t border-gray-200 pt-4 sm:flex-row sm:items-center sm:justify-end">
-      <label class="flex items-center text-sm text-gray-600 sm:mr-4">
-        <input type="checkbox" name="restart" value="1" class="mr-2 shrink-0">
-        {{ _('Restart app after saving (recommended to apply across all processes)') }}
-      </label>
-      <button type="submit" id="settings-save-btn" class="btn btn-success min-w-44 self-end sm:self-auto">{{ _('Save Settings') }}</button>
-    </div>
 
     </div>{# /p-6 content wrapper #}
   </form>

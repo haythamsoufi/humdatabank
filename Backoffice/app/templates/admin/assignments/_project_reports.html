@@ -73,7 +73,7 @@
                         <input type="date" name="period_start" value="{{ report.start.isoformat() if report.start else '' }}" class="border border-gray-300 rounded-sm text-xs px-1 py-1" aria-label="{{ _('Period start')|forceescape }}">
                         <input type="date" name="period_end" value="{{ report.end.isoformat() if report.end else '' }}" class="border border-gray-300 rounded-sm text-xs px-1 py-1" aria-label="{{ _('Period end')|forceescape }}">
                         <input type="date" name="due_date" value="{{ report.due.strftime('%Y-%m-%d') if report.due else '' }}" class="border border-gray-300 rounded-sm text-xs px-1 py-1" aria-label="{{ _('Due date')|forceescape }}">
-                        <button type="submit" class="btn btn-success btn-sm">{{ _('Save') }}</button>
+                        <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-save mr-1" aria-hidden="true"></i>{{ _('Save') }}</button>
                     </form>
                     {% else %}
                     {{ report.start.isoformat() if report.start else '—' }} – {{ report.end.isoformat() if report.end else '—' }}

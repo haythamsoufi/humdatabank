@@ -210,7 +210,7 @@ function showTemplateAccessModal(options = {}) {
     saveBtn.type = 'button';
     saveBtn.id = 'template-access-save';
     saveBtn.className = 'btn btn-success';
-    saveBtn.textContent = window.t('Save Changes');
+    saveBtn.innerHTML = '<i class="fas fa-save mr-2" aria-hidden="true"></i>' + window.t('Save Changes');
 
     buttonsDiv.appendChild(cancelBtn);
     buttonsDiv.appendChild(saveBtn);

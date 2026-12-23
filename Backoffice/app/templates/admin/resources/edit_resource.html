@@ -589,7 +589,9 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
         </button>
         <div class="flex items-center gap-3 ml-auto">
             <a href="{{ url_for('content_management.manage_resources') }}" class="btn btn-secondary">{{ _('Cancel') }}</a>
-            {{ form.submit(class="btn btn-success") }}
+            <button type="submit" name="{{ form.submit.name }}" id="{{ form.submit.id }}" class="btn btn-success">
+                <i class="fas fa-save mr-2" aria-hidden="true"></i>{{ form.submit.label.text }}
+            </button>
         </div>
     </div>
 

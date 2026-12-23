@@ -1,0 +1,30 @@
+---
+description: Always verify web UI in Cursor's in-app browser
+alwaysApply: true
+---
+
+# Cursor browser verification
+
+Use Cursor's in-app browser (`cursor-ide-browser`) for every UI check: layout, clicks, forms, navigation, and regressions.
+
+Do **not** use Playwright MCP, an external Chrome, curl, or a screenshot-only pass as a substitute while Cursor browser tools are available.
+
+## Workflow
+
+1. `browser_tabs` with `action: "list"`.
+2. Open or reuse a tab and navigate to the app (`http://127.0.0.1:5000` for Backoffice).
+3. `browser_lock` before interacting, then snapshot, click, type, and submit the changed flow.
+4. Check related routes that share the same state. Hunt for regressions.
+5. `browser_lock` with `action: "unlock"` when finished.
+
+A single screenshot is not verification. Confirm behavior.
+
+## Local Backoffice login
+
+On `/login` in DEBUG, use the yellow **Act as (dev only)** presets. Switch roles via `/logout` first. Do not ask for credentials when those presets are available.
+
+## Fresh assets
+
+After JS/CSS/template changes, clear the service worker and Cache API, then reload. `location.reload(true)` does not bypass cache.
+
+Playwright MCP remains available for Playwright-specific automation. It is not the default verification browser.

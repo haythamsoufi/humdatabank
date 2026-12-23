@@ -1,9 +1,11 @@
 ---
-description: Playwright browser testing conventions - quick test logins and fresh assets after code changes
+description: Playwright MCP setup notes. UI verification uses Cursor's in-app browser.
 alwaysApply: true
 ---
 
 # Playwright Browser Testing
+
+UI verification uses Cursor's in-app browser (`cursor-ide-browser`). See `.cursor/rules/cursor-browser-verification.mdc`. Use Playwright MCP only for Playwright-specific automation.
 
 ## MCP setup
 

@@ -14,6 +14,7 @@ import pytest
 from flask import json
 from flask_login import login_user
 
+from app.models import User
 from tests.factories import (
     create_test_user,
     create_test_country,
@@ -1257,3 +1258,107 @@ class TestAccessRequestCounting:
             mock_req_query.filter_by.return_value.options.return_value.order_by.return_value.all.return_value = [mock_req]
             resp = logged_in_client.get("/")
         assert resp.status_code == 200
+
+
+class TestDashboardAssignmentViewPreference:
+    def test_unset_preference_defaults_to_cards_and_is_not_chosen(
+        self, logged_in_client, db_session, app, admin_user
+    ):
+        country = create_test_country(db_session, name="PrefLand")
+        _grant_entity_permission(db_session, admin_user, "country", country.id)
+        user = db_session.get(User, admin_user.id)
+        user.dashboard_assignment_view = None
+        db_session.commit()
+
+        with patch("app.routes.main.dashboard.get_enabled_entity_groups", return_value=["countries"]), \
+             patch("app.routes.main.dashboard.get_allowed_entity_type_codes", return_value=["country"]), \
+             patch("app.routes.main.dashboard.CountryAccessRequest.query") as mock_req_query, \
+             patch("app.routes.main.dashboard.get_country_recent_activities", return_value=[]), \
+             patch("app.routes.main.dashboard.is_data_quality_dashboard_enabled", return_value=False), \
+             patch("app.routes.main.dashboard.render_template", return_value="<html>dashboard</html>") as mock_rt:
+            mock_req_query.filter_by.return_value.options.return_value.order_by.return_value.all.return_value = []
+            resp = logged_in_client.get("/")
+
+        assert resp.status_code == 200
+        kwargs = mock_rt.call_args.kwargs if hasattr(mock_rt.call_args, "kwargs") else mock_rt.call_args[1]
+        assert kwargs["dashboard_assignment_view"] == "cards"
+        assert kwargs["dashboard_assignment_view_chosen"] is False
+
+    def test_saved_list_preference_is_passed_to_template(
+        self, logged_in_client, db_session, app, admin_user
+    ):
+        country = create_test_country(db_session, name="ListLand")
+        _grant_entity_permission(db_session, admin_user, "country", country.id)
+        user = db_session.get(User, admin_user.id)
+        user.dashboard_assignment_view = "list"
+        db_session.commit()
+
+        with patch("app.routes.main.dashboard.get_enabled_entity_groups", return_value=["countries"]), \
+             patch("app.routes.main.dashboard.get_allowed_entity_type_codes", return_value=["country"]), \
+             patch("app.routes.main.dashboard.CountryAccessRequest.query") as mock_req_query, \
+             patch("app.routes.main.dashboard.get_country_recent_activities", return_value=[]), \
+             patch("app.routes.main.dashboard.is_data_quality_dashboard_enabled", return_value=False), \
+             patch("app.routes.main.dashboard.render_template", return_value="<html>dashboard</html>") as mock_rt:
+            mock_req_query.filter_by.return_value.options.return_value.order_by.return_value.all.return_value = []
+            resp = logged_in_client.get("/")
+
+        assert resp.status_code == 200
+        kwargs = mock_rt.call_args.kwargs if hasattr(mock_rt.call_args, "kwargs") else mock_rt.call_args[1]
+        assert kwargs["dashboard_assignment_view"] == "list"
+        assert kwargs["dashboard_assignment_view_chosen"] is True
+
+    def test_save_assignment_view_persists_choice(self, logged_in_client, db_session, admin_user):
+        user = db_session.get(User, admin_user.id)
+        user.dashboard_assignment_view = None
+        db_session.commit()
+
+        resp = logged_in_client.post(
+            "/dashboard/assignment-view",
+            json={"view": "list"},
+        )
+        assert resp.status_code == 200
+        payload = resp.get_json()
+        assert payload["success"] is True
+        assert payload["view"] == "list"
+        db_session.expire_all()
+        saved = db_session.get(User, admin_user.id)
+        assert saved.dashboard_assignment_view == "list"
+
+        resp = logged_in_client.post(
+            "/dashboard/assignment-view",
+            json={"view": "cards"},
+        )
+        assert resp.status_code == 200
+        db_session.expire_all()
+        saved = db_session.get(User, admin_user.id)
+        assert saved.dashboard_assignment_view == "cards"
+
+        resp = logged_in_client.post(
+            "/dashboard/assignment-view",
+            json={"view": "cards"},
+        )
+        assert resp.status_code == 200
+        db_session.expire_all()
+        saved = db_session.get(User, admin_user.id)
+        assert saved.dashboard_assignment_view == "cards"
+
+    def test_save_assignment_view_rejects_invalid_value(self, logged_in_client, db_session, admin_user):
+        user = db_session.get(User, admin_user.id)
+        user.dashboard_assignment_view = None
+        db_session.commit()
+
+        resp = logged_in_client.post(
+            "/dashboard/assignment-view",
+            json={"view": "grid"},
+        )
+        assert resp.status_code == 400
+        db_session.expire_all()
+        saved = db_session.get(User, admin_user.id)
+        assert saved.dashboard_assignment_view is None
+
+    def test_save_assignment_view_requires_login(self, client):
+        resp = client.post(
+            "/dashboard/assignment-view",
+            json={"view": "cards"},
+        )
+        assert resp.status_code in (302, 401, 403)

@@ -157,6 +157,11 @@ def _update_po_translations(msgid, lang_to_msgstr, *, provenance=None, engine=No
         for lang, msgstr in (lang_to_msgstr or {}).items()
         if lang and str(lang).strip().lower() != "en"
     }
+    from app.services.translation.catalog_source import msgid_is_known
+
+    if not msgid_is_known(msgid):
+        logger.warning("Rejected catalog write for unknown msgid")
+        return 0, []
     return upsert_many(msgid, filtered, provenance=resolved, engine=engine)
 
 
@@ -226,6 +231,9 @@ def manage_translations():
     msgid_sources = grid["msgid_sources"]
     empty_translation_counts = grid["empty_translation_counts"]
     empty_translation_msgids = grid["empty_translation_msgids"]
+    missing_from_catalog = grid.get("missing_from_catalog") or set()
+    stale_catalog_msgids = grid.get("stale_catalog_msgids") or set()
+    source_scan_failed = bool(grid.get("source_scan_failed"))
 
     # Add variables needed by JavaScript auto-translate functionality
     from config import Config
@@ -262,6 +270,9 @@ def manage_translations():
             count=len(translations_list),
             languages=[{'code': lang, 'name': language_names.get(lang, lang.upper())} for lang in languages],
             empty_translation_counts=empty_translation_counts,
+            missing_from_catalog_count=len(missing_from_catalog),
+            stale_catalog_count=len(stale_catalog_msgids),
+            source_scan_failed=source_scan_failed,
             polib_available=polib is not None,
         )
 
@@ -276,6 +287,9 @@ def manage_translations():
                          TRANSLATABLE_LANGUAGES=translatable_languages,
                          empty_translation_counts=empty_translation_counts,
                          empty_translation_msgids=empty_translation_msgids,
+                         missing_from_catalog=missing_from_catalog,
+                         stale_catalog_msgids=stale_catalog_msgids,
+                         source_scan_failed=source_scan_failed,
                          polib_available=polib is not None)
 
 
@@ -1194,6 +1208,11 @@ def add_translation():
     if form.validate_on_submit():
         msgid = form.msgid.data
 
+        from app.services.translation.catalog_source import msgid_is_known
+        if not msgid_is_known(msgid):
+            flash(_("This string is not in the source catalog."), "danger")
+            return redirect(url_for("utilities.manage_translations"))
+
         from config import Config
         languages = current_app.config.get('SUPPORTED_LANGUAGES', Config.LANGUAGES)
 
@@ -1252,6 +1271,10 @@ def edit_translation():
         if not msgid:
             return json_bad_request(_("msgid is required"))
 
+        from app.services.translation.catalog_source import msgid_is_known
+        if not msgid_is_known(msgid):
+            return json_bad_request(_("This string is not in the source catalog."))
+
         from config import Config
         languages = current_app.config.get('SUPPORTED_LANGUAGES', Config.LANGUAGES)
 
@@ -1281,6 +1304,11 @@ def edit_translation():
 
     if form.validate_on_submit():
         msgid = form.msgid.data
+
+        from app.services.translation.catalog_source import msgid_is_known
+        if not msgid_is_known(msgid):
+            flash(_("This string is not in the source catalog."), "danger")
+            return redirect(url_for("utilities.manage_translations"))
 
         from config import Config
         languages = current_app.config.get('SUPPORTED_LANGUAGES', Config.LANGUAGES)
@@ -2063,7 +2091,12 @@ def api_auto_translate():
 
             _supported_locales = set(current_app.config.get('SUPPORTED_LANGUAGES', _TransCfg.LANGUAGES))
 
+            from app.services.translation.catalog_source import msgid_is_known
+            from app.services.translation.catalog_service import load_pot_msgids
+
+            pot_ids, _pot_sources = load_pot_msgids()
             work_items = []
+            rejected_unknown = 0
             if batch_items:
                 for raw in batch_items[:200]:
                     if not isinstance(raw, dict):
@@ -2073,8 +2106,12 @@ def api_auto_translate():
                     langs = raw.get('target_languages') or target_languages
                     if mid is None or not src:
                         continue
+                    message_id = mid if isinstance(mid, str) else str(mid)
+                    if not msgid_is_known(message_id, pot_ids):
+                        rejected_unknown += 1
+                        continue
                     work_items.append({
-                        'id': mid if isinstance(mid, str) else str(mid),
+                        'id': message_id,
                         'text': src if isinstance(src, str) else str(src),
                         'target_languages': langs,
                     })
@@ -2085,11 +2122,17 @@ def api_auto_translate():
                 message_id = _mid if isinstance(_mid, str) else str(_mid)
                 if not message_id.strip():
                     return json_bad_request(_('Message ID is required for translation type'))
+                if not msgid_is_known(message_id, pot_ids):
+                    return json_bad_request(_('This string is not in the source catalog.'))
                 work_items.append({
                     'id': message_id,
                     'text': text,
                     'target_languages': target_languages,
                 })
+            if rejected_unknown:
+                logger.info("auto-translate rejected %s catalog msgid(s) absent from source and POT", rejected_unknown)
+            if not work_items:
+                return json_bad_request(_('This string is not in the source catalog.'))
 
             translations = {}
             results = []

@@ -57,7 +57,9 @@
             </div>
         </div>
         <div class="flex items-center gap-3">
-            {{ form.submit(class_='btn btn-success') }}
+            <button type="submit" name="{{ form.submit.name }}" id="{{ form.submit.id }}" class="btn btn-success">
+                <i class="fas fa-save mr-2" aria-hidden="true"></i>{{ form.submit.label.text }}
+            </button>
             <a href="{{ url_for('organization.index', tab='countries') }}" class="btn btn-secondary">{{ _('Cancel') }}</a>
         </div>
     </form>

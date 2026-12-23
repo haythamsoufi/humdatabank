@@ -770,11 +770,22 @@ def list_unreviewed(locale: str, *, limit: int = 50) -> List[Any]:
     )
 
 
-def classify_catalog_msgids(pot_ids: Iterable[str], extra_ids: Iterable[str]) -> Tuple[set, set]:
-    """Active = in the current .pot. Removed = known keys that are no longer in source."""
+def classify_catalog_msgids(
+    pot_ids: Iterable[str],
+    extra_ids: Iterable[str],
+    source_ids: Optional[Iterable[str]] = None,
+) -> Tuple[set, set]:
+    """Active = in the current .pot or still in source. Removed = known keys in neither.
+
+    *source_ids* is the live extract. A msgid missing from a stale POT stays
+    active when the source still contains it, so it cannot be deleted.
+    When *source_ids* is omitted, membership falls back to the POT only.
+    """
     pot = {m for m in pot_ids if m}
     extra = {m for m in extra_ids if m}
-    return pot, extra - pot
+    source = {m for m in (source_ids or []) if m}
+    live = pot | source
+    return live, extra - live
 
 
 def load_pot_msgids() -> Tuple[set, Dict[str, str]]:
@@ -800,10 +811,11 @@ def load_pot_msgids() -> Tuple[set, Dict[str, str]]:
 
 
 def load_catalog_grid(languages: Iterable[str], language_names: Dict[str, str]) -> Dict[str, Any]:
-    """Build the manage-translations grid from POT + DB, with .po as fallback.
+    """Build the manage-translations grid from POT + source + DB, with .po as fallback.
 
-    A string is 'removed' only when it is not in the current .pot. A leftover
-    #~ duplicate of a still-extracted msgid is not treated as removed.
+    A string is 'removed' only when it is absent from both the current .pot and
+    the current source. A leftover #~ duplicate of a still-live msgid is not
+    treated as removed. If the source scan fails, nothing is marked removed.
     """
     import polib
 
@@ -812,6 +824,10 @@ def load_catalog_grid(languages: Iterable[str], language_names: Dict[str, str]) 
 
     langs = [str(l) for l in languages if l]
     pot_ids, msgid_sources = load_pot_msgids()
+    from app.services.translation.catalog_source import load_source_msgids
+
+    source_ids = load_source_msgids()
+    source_scan_failed = source_ids is None
     translation_data: Dict[str, Dict[str, Any]] = {}
     extra_ids: set = set()
 
@@ -857,10 +873,26 @@ def load_catalog_grid(languages: Iterable[str], language_names: Dict[str, str]) 
             "translations": translations,
         }
 
-    active_ids, removed_ids = classify_catalog_msgids(pot_ids or extra_ids, extra_ids)
+    missing_from_catalog: set = set()
+    stale_catalog_msgids: set = set()
+    if source_scan_failed:
+        # Do not offer deletes when source membership could not be checked.
+        active_ids = set(pot_ids or extra_ids)
+        removed_ids = set()
+    else:
+        active_ids, removed_ids = classify_catalog_msgids(
+            pot_ids or extra_ids,
+            extra_ids,
+            source_ids,
+        )
+        missing_from_catalog = set(source_ids or ()) - set(pot_ids or ())
+        stale_catalog_msgids = set(pot_ids or ()) - set(source_ids or ())
+        # Source strings that are not in the POT yet still belong on the grid.
+        active_ids |= missing_from_catalog
     # If POT is missing, fall back to every known msgid as active so the grid is not empty.
     if not pot_ids:
-        active_ids, removed_ids = extra_ids, set()
+        active_ids, removed_ids = extra_ids | set(source_ids or ()), set()
+        missing_from_catalog = set()
     all_msgids = sorted(active_ids | removed_ids)
     active_translation_msgids = [m for m in all_msgids if m not in removed_ids]
 
@@ -882,6 +914,9 @@ def load_catalog_grid(languages: Iterable[str], language_names: Dict[str, str]) 
         "msgid_sources": msgid_sources,
         "empty_translation_counts": empty_translation_counts,
         "empty_translation_msgids": empty_translation_msgids,
+        "missing_from_catalog": missing_from_catalog,
+        "stale_catalog_msgids": stale_catalog_msgids,
+        "source_scan_failed": source_scan_failed,
     }
 
 
@@ -891,12 +926,23 @@ def _catalog_locales() -> List[str]:
 
 
 def catalog_removed_msgids() -> set:
-    """Msgids the manage-translations grid treats as removed (not in the current .pot)."""
+    """Msgids the manage-translations grid treats as removed.
+
+    A string is removed only when it is absent from both the current .pot and
+    the current source. If the source scan fails, return an empty set so a
+    stale POT cannot delete strings the code still uses.
+    """
     from app.models.translation_quality import TranslationString
+    from app.services.translation.catalog_source import load_source_msgids
     from app.utils.i18n.translation_paths import _translations_po_path
 
     pot_ids, _sources = load_pot_msgids()
     if not pot_ids:
+        return set()
+
+    source_ids = load_source_msgids()
+    if source_ids is None:
+        logger.warning("catalog_removed_msgids: source scan failed; refusing to classify removals")
         return set()
 
     extra_ids: set = set()
@@ -921,16 +967,17 @@ def catalog_removed_msgids() -> set:
             if entry.msgid:
                 extra_ids.add(entry.msgid)
 
-    _active, removed = classify_catalog_msgids(pot_ids, extra_ids)
+    _active, removed = classify_catalog_msgids(pot_ids, extra_ids, source_ids)
     return removed
 
 
 def purge_removed_strings(msgid: Optional[str] = None) -> Dict[str, Any]:
     """Delete grid-removed strings from the DB and locale catalogs.
 
-    A string is removed when it is not in the current .pot — including leftover
-    live .po entries and ``translation_string`` rows. Active .pot msgids are
-    never deleted, even if a stale #~ copy exists.
+    A string is removed when it is in neither the current .pot nor the current
+    source — including leftover live .po entries and ``translation_string``
+    rows. Msgids still present in source or in the POT are never deleted, even
+    if a stale #~ copy exists.
     """
     from app.models.translation_quality import TranslationString
     from app.utils.i18n.translation_paths import _translations_po_path

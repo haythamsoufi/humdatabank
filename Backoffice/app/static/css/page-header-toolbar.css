@@ -527,9 +527,24 @@ html[dir='rtl'] .fb-toolbar-header .completion-info-tooltip .tooltip-text::after
     white-space: nowrap;
 }
 
+.fb-toolbar-header .page-header__toolbar .settings-restart-label,
+.executive-page-header .action-controls .settings-restart-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0 8px;
+    color: #4b5563;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
 .fb-toolbar-header .page-header__toolbar {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     flex-wrap: wrap;
     gap: 4px;
     padding: 6px 12px;
@@ -538,7 +553,7 @@ html[dir='rtl'] .fb-toolbar-header .completion-info-tooltip .tooltip-text::after
 }
 
 .fb-toolbar-header .page-header__toolbar:empty,
-.fb-toolbar-header .page-header__toolbar:not(:has(*)) {
+.fb-toolbar-header .page-header__toolbar:not(:has(> :not(.hidden))) {
     display: none;
 }
 
@@ -571,6 +586,14 @@ html[dir='rtl'] .fb-toolbar-header .completion-info-tooltip .tooltip-text::after
     text-decoration: none;
 }
 
+/* Toolbar display:inline-flex beats Tailwind .hidden. Honor tab-scoped
+   actions (e.g. Explore Data "Manage report") so they stay off other tabs. */
+.fb-toolbar-header .page-header__toolbar a.hidden,
+.fb-toolbar-header .page-header__toolbar button.hidden,
+.fb-toolbar-header .page-header__toolbar .professional-action-btn.hidden {
+    display: none;
+}
+
 .fb-toolbar-header .page-header__toolbar .professional-action-btn:hover,
 .fb-toolbar-header .page-header__toolbar .professional-action-btn-blue:hover,
 .fb-toolbar-header .page-header__toolbar .professional-action-btn-purple:hover,
@@ -597,7 +620,9 @@ html[dir='rtl'] .fb-toolbar-header .completion-info-tooltip .tooltip-text::after
 .fb-toolbar-header .page-header__toolbar .approve-assignment-form .professional-action-btn-green,
 .fb-toolbar-header .page-header__toolbar .approve-assignment-form .professional-action-btn-green:hover,
 .fb-toolbar-header .page-header__toolbar .professional-action-btn-green[data-confirm-title],
-.fb-toolbar-header .page-header__toolbar .professional-action-btn-green[data-confirm-title]:hover {
+.fb-toolbar-header .page-header__toolbar .professional-action-btn-green[data-confirm-title]:hover,
+.fb-toolbar-header .page-header__toolbar .professional-action-btn-green:has(.fa-save),
+.fb-toolbar-header .page-header__toolbar .professional-action-btn-green:has(.fa-save):hover {
     color: #15803d;
 }
 
@@ -792,6 +817,7 @@ html[dir='rtl'] .fb-toolbar-header .page-header__name {
         display: flex;
         flex-wrap: wrap;
         align-items: stretch;
+        justify-content: flex-end;
         gap: 8px;
         padding: 8px 12px;
     }
@@ -823,7 +849,7 @@ html[dir='rtl'] .fb-toolbar-header .page-header__name {
     .fb-toolbar-header .page-header__toolbar.has-mixed-controls .professional-action-btn-green,
     .fb-toolbar-header .page-header__toolbar.has-mixed-controls .professional-action-btn-orange,
     .fb-toolbar-header .page-header__toolbar.has-mixed-controls .professional-action-btn-red {
-        flex: 1 1 4.5rem;
+        flex: 0 1 auto;
         width: auto;
     }
 

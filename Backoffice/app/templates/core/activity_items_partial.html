@@ -33,9 +33,9 @@
     {% endif %}
     {% if activity_href %}
     <a href="{{ activity_href }}" class="block activity-item-wrapper" data-user-id="{{ activity_user_id }}" data-template-period="{{ activity_template_period }}">
-        <div class="activity-item bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
+        <div class="activity-item">
     {% else %}
-    <div class="activity-item-wrapper activity-item bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition-shadow" data-user-id="{{ activity_user_id }}" data-template-period="{{ activity_template_period }}">
+    <div class="activity-item-wrapper activity-item" data-user-id="{{ activity_user_id }}" data-template-period="{{ activity_template_period }}">
     {% endif %}
         <div class="flex items-start justify-between mb-3">
             <div class="flex items-center gap-3">

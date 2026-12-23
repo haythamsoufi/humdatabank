@@ -187,6 +187,57 @@
     {% from "components/ag_grid_includes.html" import ag_grid_container %}
     <!-- Main Content Container -->
     <div class="bg-white shadow-md p-6 relative">
+        {% if source_scan_failed %}
+        <div id="source-scan-failed-notice" class="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" aria-live="polite">
+            <div class="flex items-start gap-2">
+                <i class="fas fa-exclamation-triangle text-amber-600 mt-0.5" aria-hidden="true"></i>
+                <div>
+                    <p class="font-semibold mb-1">{{ _('Source catalog check failed') }}</p>
+                    <p class="mb-0 text-amber-800">{{ _('Could not check the source code for removed strings. Deletion stays unavailable until that check succeeds.') }}</p>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        {% if missing_from_catalog %}
+        {% set missing_count = missing_from_catalog|length %}
+        <div id="missing-catalog-notice" class="mb-4 rounded-md border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800" role="status" aria-live="polite">
+            <div class="flex items-start gap-2">
+                <i class="fas fa-sync-alt text-sky-600 mt-0.5" aria-hidden="true"></i>
+                <div>
+                    <p class="font-semibold mb-1 text-sky-800">{{ _('Catalog is out of date') }}</p>
+                    <p class="mb-0 text-sky-800">
+                        {{ ngettext(
+                            '%(count)s string is in the source code but missing from the translation catalog. Use "%(regenerate_strings)s" so the application can show its translation.',
+                            '%(count)s strings are in the source code but missing from the translation catalog. Use "%(regenerate_strings)s" so the application can show their translations.',
+                            missing_count,
+                            count=missing_count,
+                            regenerate_strings=_('Regenerate Strings')
+                        ) }}
+                    </p>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        {% if stale_catalog_msgids %}
+        {% set stale_count = stale_catalog_msgids|length %}
+        <div id="stale-catalog-notice" class="mb-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" role="status" aria-live="polite">
+            <div class="flex items-start gap-2">
+                <i class="fas fa-info-circle text-slate-700 mt-0.5" aria-hidden="true"></i>
+                <div>
+                    <p class="font-semibold mb-1 text-slate-800">{{ _('Catalog still lists removed source strings') }}</p>
+                    <p class="mb-0 text-slate-700">
+                        {{ ngettext(
+                            '%(count)s string is in the translation catalog but no longer in the source code. Use "%(regenerate_strings)s" to drop it from the catalog.',
+                            '%(count)s strings are in the translation catalog but no longer in the source code. Use "%(regenerate_strings)s" to drop them from the catalog.',
+                            stale_count,
+                            count=stale_count,
+                            regenerate_strings=_('Regenerate Strings')
+                        ) }}
+                    </p>
+                </div>
+            </div>
+        </div>
+        {% endif %}
         {% if translation_data and obsolete_msgids %}
         {% set removed_count = obsolete_msgids|length %}
         <div id="removed-translations-notice" class="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" aria-live="polite">
@@ -197,8 +248,8 @@
                         <p class="font-semibold mb-1">{{ _('Removed translation strings') }}</p>
                         <p class="mb-0 text-amber-800">
                             {{ ngettext(
-                                '%(count)s string is not in the current source catalog (.pot) and can be deleted.',
-                                '%(count)s strings are not in the current source catalog (.pot) and can be deleted.',
+                                '%(count)s string is no longer in the source code and can be deleted.',
+                                '%(count)s strings are no longer in the source code and can be deleted.',
                                 removed_count,
                                 count=removed_count
                             ) }}
@@ -559,8 +610,8 @@
                             <button type="button" class="btn btn-secondary close-edit-translation-modal" id="edit-translation-cancel-btn">
                                 {{ _('Cancel') }}
                             </button>
-                            <button type="submit" id="edit-translation-save-btn" class="btn btn-primary" aria-busy="false">
-                                <span id="edit-translation-save-btn-text">{{ _('Save Translation') }}</span>
+                            <button type="submit" id="edit-translation-save-btn" class="btn btn-success" aria-busy="false">
+                                <i class="fas fa-save mr-2" aria-hidden="true"></i><span id="edit-translation-save-btn-text">{{ _('Save Translation') }}</span>
                             </button>
                         </div>
                     </div>
@@ -577,7 +628,9 @@
     'endpoint': url_for('utilities.api_auto_translate'),
     'item_type': _('translation fields'),
     'permission_context': 'translations',
-    'permission_code': 'admin.translations.manage'
+    'permission_code': 'admin.translations.manage',
+    'estimate_batch_size': 25,
+    'estimate_seconds_per_batch': 4
 } %}
 
 <script id="auto-translate-config-json" type="application/json">{{ auto_translate_config | tojson | safe }}</script>
@@ -605,7 +658,9 @@
                         endpoint: config.endpoint || null,
                         itemType: config.item_type || config.itemType || 'items',
                         permission_context: config.permission_context || config.permissionContext || null,
-                        permission_code: config.permission_code || config.permissionCode || null
+                        permission_code: config.permission_code || config.permissionCode || null,
+                        estimate_batch_size: config.estimate_batch_size || config.estimateBatchSize || null,
+                        estimate_seconds_per_batch: config.estimate_seconds_per_batch || config.estimateSecondsPerBatch || null
                     };
                 } catch (e) {
                     console.error('Failed to parse auto-translate config:', e);
@@ -710,7 +765,7 @@ window.manageTranslationsConfig = {
         permanentDeleteConfirm: {{ _('This permanently deletes this string from the translation catalog. Active source strings are not affected. Continue?')|tojson }},
         deleteRemovedTitle: {{ _('Delete removed string?')|tojson }},
         deleteAllRemovedTitle: {{ _('Remove all deleted strings?')|tojson }},
-        deleteAllRemovedConfirm: {{ _('This permanently deletes %(count)s strings that are no longer in the source catalog. Active strings are not affected. Continue?', count=(obsolete_msgids|length if obsolete_msgids else 0))|tojson }},
+        deleteAllRemovedConfirm: {{ _('This permanently deletes %(count)s strings that are no longer in the source code. Active strings are not affected. Continue?', count=(obsolete_msgids|length if obsolete_msgids else 0))|tojson }},
         showRemoved: {{ _('Show removed')|tojson }},
         showAll: {{ _('Show all')|tojson }},
         removeAll: {{ _('Remove all')|tojson }},

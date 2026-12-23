@@ -259,7 +259,7 @@ class TestApiTranslationServices:
         data = _json(resp)
         assert data["success"] is True
         by_value = {s["value"]: s for s in data["services"]}
-        assert by_value["ifrc"]["label"] == "Hosted translation API"
+        assert by_value["ifrc"]["label"] == "IFRC"
         assert by_value["libre"]["label"] == "LibreTranslate AI"
         assert by_value["google"]["label"] == "Google Translate"
         assert by_value["libre"]["is_default"] is True

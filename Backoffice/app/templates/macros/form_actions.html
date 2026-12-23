@@ -4,11 +4,11 @@
     {% from "macros/form_actions.html" import form_actions %}
     {{ form_actions(_('Save'), cancel_url=url_for('admin.admin_dashboard')) }}
 #}
-{% macro form_actions(submit_label, cancel_url=none, cancel_label=none, submit_class='btn btn-success', cancel_class='btn btn-secondary', extra_classes='') %}
+{% macro form_actions(submit_label, cancel_url=none, cancel_label=none, submit_class='btn btn-success', cancel_class='btn btn-secondary', extra_classes='', submit_icon=none) %}
 <div class="flex flex-wrap gap-3 justify-end items-center {{ extra_classes }}">
   {% if cancel_url %}
   <a href="{{ cancel_url }}" class="{{ cancel_class }}">{{ cancel_label or _('Cancel') }}</a>
   {% endif %}
-  <button type="submit" class="{{ submit_class }}">{{ submit_label }}</button>
+  <button type="submit" class="{{ submit_class }}">{% if submit_icon %}<i class="{{ submit_icon }} mr-2" aria-hidden="true"></i>{% endif %}{{ submit_label }}</button>
 </div>
 {% endmacro %}

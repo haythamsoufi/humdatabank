@@ -151,7 +151,9 @@
 
                 <!-- Submit Button -->
                 <div class="flex items-center justify-between">
-                    {{ form.submit(class="btn btn-success") }}
+                    <button type="submit" name="{{ form.submit.name }}" id="{{ form.submit.id }}" class="btn btn-success">
+                        <i class="fas fa-save mr-2" aria-hidden="true"></i>{{ form.submit.label.text }}
+                    </button>
 
                     <a href="{{ url_for('main.dashboard') }}"
                        class="btn btn-secondary">

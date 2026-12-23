@@ -32,6 +32,10 @@ from app.services.platform.user_analytics_service import (
     effective_session_active_duration_seconds,
 )
 from app.services.platform.product_analytics_service import get_product_analytics
+from app.services.platform.user_preference_analytics_service import (
+    get_user_preference_analytics,
+    get_user_preference_snapshot,
+)
 from app.middleware.activity_middleware import track_admin_action
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_pagination import validate_pagination_params
@@ -100,6 +104,11 @@ def analytics_dashboard():
     except Exception:
         logger.exception("product analytics aggregation failed")
         product_analytics = None
+    try:
+        preference_analytics = get_user_preference_analytics(days=days)
+    except Exception:
+        logger.exception("preference analytics aggregation failed")
+        preference_analytics = None
 
     # Get top active users
     top_users = get_top_active_users(days)
@@ -133,6 +142,7 @@ def analytics_dashboard():
         activity_analytics=activity_analytics,
         security_summary=security_summary,
         product_analytics=product_analytics,
+        preference_analytics=preference_analytics,
         top_users=top_users,
         recent_security_events=recent_security_events,
         session_stats=session_stats,
@@ -604,7 +614,8 @@ def user_analytics(user_id):
         recent_logins=recent_logins,
         recent_activities=recent_activities,
         total_activities_count=total_activities_count,
-        selected_days=days
+        selected_days=days,
+        preference_snapshot=get_user_preference_snapshot(user),
     )
 
 

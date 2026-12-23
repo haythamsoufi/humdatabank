@@ -103,11 +103,12 @@
         {% else %}
         {{ form_actions(
           form.submit.label.text if form.submit and form.submit.label else _('Save'),
-          cancel_url=url_for('assignment_management.manage_assignments', type='project')
+          cancel_url=url_for('assignment_management.manage_assignments', type='project'),
+          submit_icon='fas fa-save'
         ) }}
         {% endif %}
         {% if modal|default(false) %}
-        <button type="submit" class="btn btn-success">{{ form.submit.label.text if form.submit and form.submit.label else _('Save') }}</button>
+        <button type="submit" class="btn btn-success"><i class="fas fa-save mr-2" aria-hidden="true"></i>{{ form.submit.label.text if form.submit and form.submit.label else _('Save') }}</button>
         {% endif %}
       </div>
     </div>

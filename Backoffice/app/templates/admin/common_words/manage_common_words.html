@@ -355,7 +355,7 @@
                             <button type="submit"
                                     id="submitButton"
                                     class="btn btn-success">
-                                {{ _('Update') }}
+                                <i class="fas fa-save mr-2" aria-hidden="true"></i><span id="submitButton-label">{{ _('Update') }}</span>
                             </button>
                         </div>
                     </form>
@@ -405,7 +405,11 @@
 
                     if (modalTitle) modalTitle.textContent = 'Add New Common Word';
                     if (modalSubtitle) modalSubtitle.style.display = 'none';
-                    if (submitButton) submitButton.textContent = 'Save';
+                    if (submitButton) {
+                        const submitLabel = document.getElementById('submitButton-label');
+                        if (submitLabel) submitLabel.textContent = 'Save';
+                        else submitButton.textContent = 'Save';
+                    }
                     if (editForm) {
                         editForm.action = '{{ url_for("system_admin.add_common_word_modal") }}';
                     }
@@ -443,7 +447,11 @@
                     if (modalSubtitle) {
                         modalSubtitle.style.display = 'block';
                     }
-                    if (submitButton) submitButton.textContent = 'Update';
+                    if (submitButton) {
+                        const submitLabel = document.getElementById('submitButton-label');
+                        if (submitLabel) submitLabel.textContent = 'Update';
+                        else submitButton.textContent = 'Update';
+                    }
                     if (termDisplay) termDisplay.textContent = term;
 
                     modal.classList.remove('hidden');

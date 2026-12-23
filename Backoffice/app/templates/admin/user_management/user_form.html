@@ -54,8 +54,9 @@
 {% set __ = header_actions.items.append({
     'type': 'submit',
     'text': save_label,
-            'classes': 'professional-action-btn professional-action-btn-green',
-    'attributes': {'form': 'userForm'}
+    'icon': 'fas fa-save',
+    'classes': 'professional-action-btn professional-action-btn-green',
+    'attributes': {'form': 'userForm', 'id': 'saveUserBtn'}
 }) %}
 
 {{ page_header(

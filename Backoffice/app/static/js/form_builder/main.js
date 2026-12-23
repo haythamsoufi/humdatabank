@@ -1694,7 +1694,12 @@ function showSectionModal(mode, sectionData = null) {
         title.textContent = _t('Edit Section');
         icon.className = 'fas fa-pen w-6 h-6 mr-2 text-blue-600';
         form.action = `/admin/sections/edit/${sectionData.id}`;
-        submitBtn.textContent = _t('Save Changes');
+        submitBtn.replaceChildren();
+        const saveIcon = document.createElement('i');
+        saveIcon.className = 'fas fa-save mr-2';
+        saveIcon.setAttribute('aria-hidden', 'true');
+        submitBtn.appendChild(saveIcon);
+        submitBtn.appendChild(document.createTextNode(_t('Save Changes')));
         submitBtn.className = 'btn btn-success';
 
         // Populate form fields with existing data

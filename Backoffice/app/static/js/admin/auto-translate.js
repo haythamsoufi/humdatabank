@@ -250,25 +250,114 @@
             jQuery('#auto-translate-close-btn').addClass('hidden');
         }
 
-        // Update estimated time based on selected languages
-        function updateEstimatedTime() {
-            const selectedLanguages = jQuery('.language-checkbox:checked:not(:disabled)').length;
-            const totalItems = translationState.totalItems || 0;
-            const estimatedSeconds = selectedLanguages * totalItems * 2; // 2 seconds per translation
-            const minutes = Math.ceil(estimatedSeconds / 60);
+        function fillAutoTranslateTemplate(template, params) {
+            return String(template || '').replace(/%\((\w+)\)s/g, function (match, key) {
+                return (params && Object.prototype.hasOwnProperty.call(params, key))
+                    ? String(params[key])
+                    : match;
+            });
+        }
 
-            let timeText;
+        function formatEstimatedDuration(minutes) {
             if (minutes < 1) {
-                timeText = cfg.t.less_than_1_minute_a4542540;
-            } else if (minutes === 1) {
-                timeText = cfg.t.about_1_minute_11785573;
-            } else {
+                return cfg.t.less_than_1_minute_a4542540;
+            }
+            if (minutes === 1) {
+                return cfg.t.about_1_minute_11785573;
+            }
+            if (minutes < 60) {
                 const aboutLabel = cfg.t.about_8f7f4c1c;
                 const minutesLabel = cfg.t.minutes_640fd0cc;
-                timeText = `${aboutLabel} ${minutes} ${minutesLabel}`;
+                return `${aboutLabel} ${minutes} ${minutesLabel}`;
             }
 
-            jQuery('#estimated-time').text(timeText);
+            const hours = Math.floor(minutes / 60);
+            const remainingMinutes = minutes % 60;
+
+            if (hours === 1 && remainingMinutes === 0) {
+                return cfg.t.about_1_hour_844bd229;
+            }
+            if (hours === 1 && remainingMinutes === 1) {
+                return cfg.t.about_1_hour_and_1_minute_1f4ed049;
+            }
+            if (hours === 1) {
+                return fillAutoTranslateTemplate(cfg.t.about_1_hour_and_n_minutes_37cf5554, {
+                    minutes: remainingMinutes
+                });
+            }
+            if (remainingMinutes === 0) {
+                return fillAutoTranslateTemplate(cfg.t.about_n_hours_31f2020e, { hours: hours });
+            }
+            if (remainingMinutes === 1) {
+                return fillAutoTranslateTemplate(cfg.t.about_n_hours_and_1_minute_52dccb5f, {
+                    hours: hours
+                });
+            }
+            return fillAutoTranslateTemplate(cfg.t.about_n_hours_and_n_minutes_fcae7d3c, {
+                hours: hours,
+                minutes: remainingMinutes
+            });
+        }
+
+        function getSelectedTranslationFieldCount() {
+            let total = 0;
+            let sawCount = false;
+            jQuery('.language-checkbox:checked:not(:disabled)').each(function () {
+                const lang = String(jQuery(this).val() || '');
+                const count = parseInt(jQuery('#' + lang + '-count').text(), 10);
+                if (!isNaN(count)) {
+                    sawCount = true;
+                    total += Math.max(0, count);
+                }
+            });
+            if (sawCount) {
+                return total;
+            }
+            return translationState.totalItems || 0;
+        }
+
+        function getEstimateBatchSize() {
+            const configured = parseInt(
+                autoTranslateConfig.estimate_batch_size || autoTranslateConfig.estimateBatchSize || 0,
+                10
+            );
+            if (configured > 1) {
+                return configured;
+            }
+            // Catalog auto-translate sends 25 strings per request.
+            if (autoTranslateConfig.permission_context === 'translations') {
+                return 25;
+            }
+            return 0;
+        }
+
+        function estimateTranslationSeconds(fieldCount) {
+            if (fieldCount <= 0) {
+                return 0;
+            }
+            const batchSize = getEstimateBatchSize();
+            if (batchSize > 1) {
+                const configuredSeconds = parseFloat(
+                    autoTranslateConfig.estimate_seconds_per_batch ||
+                    autoTranslateConfig.estimateSecondsPerBatch ||
+                    0
+                );
+                // Measured local batch of 25 short strings is about 2.5s; 4s leaves room
+                // for the HTTP round-trip, catalog write, and the 100ms pause between batches.
+                const secondsPerBatch = configuredSeconds > 0 ? configuredSeconds : 4;
+                return Math.ceil(fieldCount / batchSize) * secondsPerBatch;
+            }
+            // Sequential pages translate one field per request.
+            return fieldCount * 2;
+        }
+
+        // Update estimated time from the blank fields in the selected languages.
+        function updateEstimatedTime() {
+            const fieldCount = getSelectedTranslationFieldCount();
+            const estimatedSeconds = estimateTranslationSeconds(fieldCount);
+            const minutes = Math.ceil(estimatedSeconds / 60);
+
+            jQuery('#estimated-time').text(formatEstimatedDuration(minutes));
         }
 
         // Update language counts in the modal - called by page-specific implementations

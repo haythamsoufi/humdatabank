@@ -174,7 +174,9 @@
       {% else %}
       <a class="btn btn-secondary" href="{{ url_for('system_admin.manage_indicator_bank', tab='spef') }}">{{ _('Cancel') }}</a>
       {% endif %}
-      {{ form.submit(class_='btn btn-success') }}
+      <button type="submit" name="{{ form.submit.name }}" id="{{ form.submit.id }}" class="btn btn-success">
+        <i class="fas fa-save mr-2" aria-hidden="true"></i>{{ form.submit.label.text }}
+      </button>
       {% if is_edit and delete_url %}
       <button type="button" class="btn btn-danger js-ml-spef-delete" data-delete-url="{{ delete_url }}">{{ _('Delete') }}</button>
       {% endif %}

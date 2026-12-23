@@ -348,6 +348,16 @@ def test_msgid_missing_from_pot_is_removed():
     assert removed == {"Old label"}
 
 
+def test_msgid_missing_from_pot_but_still_in_source_is_not_removed():
+    active, removed = classify_catalog_msgids(
+        ["Save"],
+        ["Save", "About 1 hour", "Old label"],
+        ["Save", "About 1 hour"],
+    )
+    assert "About 1 hour" in active
+    assert removed == {"Old label"}
+
+
 def test_purge_removed_deletes_db_and_live_po_leftovers(db_session, monkeypatch, tmp_path):
     import polib
 
@@ -357,6 +367,10 @@ def test_purge_removed_deletes_db_and_live_po_leftovers(db_session, monkeypatch,
 
     monkeypatch.setattr(catalog_mod, "load_pot_msgids", lambda: ({"Save"}, {}))
     monkeypatch.setattr(catalog_mod, "_catalog_locales", lambda: ["fr"])
+    monkeypatch.setattr(
+        "app.services.translation.catalog_source.load_source_msgids",
+        lambda **_kwargs: {"Save"},
+    )
 
     po_path = tmp_path / "messages.po"
     po = polib.POFile()
@@ -395,6 +409,72 @@ def test_purge_removed_deletes_db_and_live_po_leftovers(db_session, monkeypatch,
     assert [entry.msgid for entry in polib.pofile(str(po_path))] == ["Save"]
 
 
+def test_purge_removed_keeps_source_string_missing_from_pot(db_session, monkeypatch, tmp_path):
+    import polib
+
+    from app.models.translation_quality import TranslationString
+    from app.services.translation import catalog_service as catalog_mod
+    from app.services.translation.catalog_service import msgid_hash, purge_removed_strings
+
+    monkeypatch.setattr(catalog_mod, "load_pot_msgids", lambda: ({"Save"}, {}))
+    monkeypatch.setattr(catalog_mod, "_catalog_locales", lambda: ["fr"])
+    monkeypatch.setattr(
+        "app.services.translation.catalog_source.load_source_msgids",
+        lambda **_kwargs: {"Save", "About 1 hour"},
+    )
+
+    po_path = tmp_path / "messages.po"
+    po = polib.POFile()
+    po.append(polib.POEntry(msgid="Save", msgstr="Enregistrer"))
+    po.append(polib.POEntry(msgid="About 1 hour", msgstr="Environ 1 heure"))
+    po.save(str(po_path))
+    monkeypatch.setattr(
+        "app.utils.i18n.translation_paths._translations_po_path",
+        lambda _lang: str(po_path),
+    )
+    db_session.add(
+        TranslationString(
+            locale="fr",
+            msgid="About 1 hour",
+            msgid_hash=msgid_hash("About 1 hour"),
+            msgstr="Environ 1 heure",
+        )
+    )
+    db_session.commit()
+
+    result = purge_removed_strings()
+    assert result["db_rows"] == 0
+    assert result["entries_removed"] == 0
+    assert TranslationString.query.filter_by(msgid="About 1 hour").count() == 1
+    assert "About 1 hour" in [entry.msgid for entry in polib.pofile(str(po_path))]
+
+
+def test_purge_removed_refuses_when_source_scan_fails(db_session, monkeypatch, tmp_path):
+    from app.models.translation_quality import TranslationString
+    from app.services.translation import catalog_service as catalog_mod
+    from app.services.translation.catalog_service import msgid_hash, purge_removed_strings
+
+    monkeypatch.setattr(catalog_mod, "load_pot_msgids", lambda: ({"Save"}, {}))
+    monkeypatch.setattr(catalog_mod, "_catalog_locales", lambda: ["fr"])
+    monkeypatch.setattr(
+        "app.services.translation.catalog_source.load_source_msgids",
+        lambda **_kwargs: None,
+    )
+    db_session.add(
+        TranslationString(
+            locale="fr",
+            msgid="Old label",
+            msgid_hash=msgid_hash("Old label"),
+            msgstr="Ancien",
+        )
+    )
+    db_session.commit()
+
+    result = purge_removed_strings()
+    assert result["db_rows"] == 0
+    assert TranslationString.query.filter_by(msgid="Old label").count() == 1
+
+
 def test_purge_removed_single_skips_active_pot_msgid(db_session, monkeypatch, tmp_path):
     import polib
 
@@ -404,6 +484,10 @@ def test_purge_removed_single_skips_active_pot_msgid(db_session, monkeypatch, tm
 
     monkeypatch.setattr(catalog_mod, "load_pot_msgids", lambda: ({"Save"}, {}))
     monkeypatch.setattr(catalog_mod, "_catalog_locales", lambda: ["fr"])
+    monkeypatch.setattr(
+        "app.services.translation.catalog_source.load_source_msgids",
+        lambda **_kwargs: {"Save"},
+    )
     po_path = tmp_path / "messages.po"
     po = polib.POFile()
     po.append(polib.POEntry(msgid="Save", msgstr="Enregistrer"))

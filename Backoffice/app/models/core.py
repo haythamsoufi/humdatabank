@@ -90,6 +90,9 @@ class User(UserMixin, db.Model):
     translation_review_tool_enabled = db.Column(db.Boolean, default=False, nullable=False)
     profile_color = db.Column(db.String(7), default='#3B82F6', nullable=False)  # Hex color code
     preferred_language = db.Column(db.String(10), nullable=True, default='en')
+    # Dashboard current-assignment layout. NULL means the user has not chosen yet
+    # (first visit after this preference shipped). Saved values: 'cards' or 'list'.
+    dashboard_assignment_view = db.Column(db.String(10), nullable=True)
 
     # Quiz game score
     quiz_score = db.Column(db.Integer, default=0, nullable=False)  # Total quiz points accumulated
@@ -117,6 +120,10 @@ class User(UserMixin, db.Model):
         db.CheckConstraint(
             "assignment_access_mode IN ('all','selected','templates')",
             name='ck_user_assignment_access_mode',
+        ),
+        db.CheckConstraint(
+            "dashboard_assignment_view IS NULL OR dashboard_assignment_view IN ('cards','list')",
+            name='ck_user_dashboard_assignment_view',
         ),
         db.Index(
             'ix_user_email_trgm',

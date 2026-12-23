@@ -1,26 +1,23 @@
-        {# Flex container to hold the Stats/Charts and Right Column (Recent Activities + Focal Points) side-by-side #}
-        <div class="flex flex-col lg:flex-row gap-6">
+        <div class="dash-layout">
 
-            {# Left Section (Stats/Charts) - takes up more space #}
-            <div class="lg:w-2/3">
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-200">
-                     <h2 class="text-xl font-semibold mb-4 text-gray-700">
-                         <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 inline-block mr-2 text-black-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                             <path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
-                             <path stroke-linecap="round" stroke-linejoin="round" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
-                         </svg>
-                         {{ entity_scope_phrase(_('Submission History and Data Quality for'), _ui_language, selected_entity_type, selected_entity_display_name, selected_country) }}
-                     </h2>
+            {# Left Section: submission history and data quality #}
+            <div class="dash-layout__main">
+                <section class="dash-panel">
+                     <header class="dash-panel__header">
+                         <h2>
+                             <i class="fas fa-chart-line" aria-hidden="true"></i>
+                             {{ _('Submission history & data quality') }}
+                         </h2>
+                     </header>
 
                      {% if data_quality_dashboard_enabled and data_quality_templates %}
                      <div id="data-quality-dashboard"
-                          class="mb-2"
                           data-entity-type="{{ selected_entity_type|e }}"
                           data-entity-id="{{ selected_entity_id }}"
                           data-templates="{{ data_quality_templates|tojson|forceescape }}">
-                         <div class="rounded-xl border border-violet-100 bg-gradient-to-br from-violet-50/70 via-white to-white overflow-hidden shadow-sm">
-                             {# Toolbar: template tabs #}
-                             {% call scroll_tab_bar(inner_id='data-quality-tab-bar', aria_label=_('Data quality templates'), wrapper_class='px-4 sm:px-5') %}
+                         <div class="dash-dq-shell">
+                             <div class="dash-dq-tabs">
+                             {% call scroll_tab_bar(inner_id='data-quality-tab-bar', aria_label=_('Data quality templates'), border_bottom=False) %}
                                  {% for t in data_quality_templates %}
                                  <button type="button"
                                          role="tab"
@@ -31,53 +28,58 @@
                                  </button>
                                  {% endfor %}
                              {% endcall %}
-
-                             {# Score panel (populated by dashboard.js) #}
-                             <div id="data-quality-panel" class="p-4 sm:p-5">
-                                 <div id="data-quality-score-header" class="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 mb-5 pb-5 border-b border-gray-100">
-                                     <div id="data-quality-ring-slot" class="shrink-0">
-                                         <div class="data-quality-skeleton w-24 h-24 rounded-full bg-violet-100"></div>
-                                     </div>
-                                     <div class="min-w-0 flex-1">
-                                         <div class="data-quality-index-heading">
-                                             <p class="data-quality-index-label">{{ _('Data Quality Index') }}</p>
-                                             <div id="data-quality-details-toggle-wrap" class="is-unavailable">
-                                                 <button type="button"
-                                                         id="data-quality-pillar-details-toggle"
-                                                         class="data-quality-details-toggle"
-                                                         aria-expanded="false"
-                                                         aria-label="{{ _('Show score breakdown')|forceescape }}">
-                                                     <span>{{ _('Breakdown') }}</span>
-                                                     <i class="fas fa-chevron-down data-quality-details-toggle__chevron" aria-hidden="true"></i>
-                                                 </button>
-                                             </div>
-                                         </div>
-                                         <div id="data-quality-period-wrap" class="data-quality-period-wrap">
-                                             <label for="data-quality-period-select" class="sr-only">{{ _('Reporting period') }}</label>
-                                             <select id="data-quality-period-select"
-                                                     aria-label="{{ _('Reporting period')|forceescape }}">
-                                             </select>
-                                             <i class="fas fa-chevron-down data-quality-period-chevron" aria-hidden="true"></i>
-                                         </div>
-                                         <div id="data-quality-validation-slot" class="flex flex-wrap items-center gap-2 mt-2"></div>
+                                 <div class="dash-dq-year">
+                                     <div id="data-quality-period-wrap" class="data-quality-period-wrap">
+                                         <i class="fas fa-calendar-alt data-quality-period-calendar" aria-hidden="true"></i>
+                                         <label for="data-quality-period-select" class="sr-only">{{ _('Reporting period') }}</label>
+                                         <select id="data-quality-period-select"
+                                                 aria-label="{{ _('Reporting period')|forceescape }}">
+                                         </select>
+                                         <i class="fas fa-chevron-down data-quality-period-chevron" aria-hidden="true"></i>
                                      </div>
                                  </div>
-                                 <div id="data-quality-panel-content" class="min-h-[180px]" aria-live="polite">
-                                     <div id="data-quality-loading" class="space-y-4">
-                                         <div class="data-quality-pillars-grid">
-                                             {% for _ in range(5) %}
-                                             <div class="data-quality-skeleton data-quality-pillar-card" style="min-height: 7.5rem;"></div>
-                                             {% endfor %}
+                             </div>
+
+                             <div id="data-quality-panel" class="dash-dq-body">
+                                 <div class="dash-dq-summary">
+                                     <div id="data-quality-score-header" class="dash-dq-score">
+                                         <div id="data-quality-ring-slot">
+                                             <div class="data-quality-skeleton dash-dq-ring" aria-hidden="true"></div>
+                                         </div>
+                                         <p class="data-quality-index-label">{{ _('Data Quality Index') }}</p>
+                                         <div id="data-quality-validation-slot"></div>
+                                     </div>
+                                     <div id="data-quality-trend-slot"></div>
+                                 </div>
+                                 <div class="dash-dq-pillars">
+                                     <div class="dash-pillars-head">
+                                         <h3>{{ _('Score pillars') }}</h3>
+                                         <div id="data-quality-details-toggle-wrap" class="is-unavailable">
+                                             <button type="button"
+                                                     id="data-quality-pillar-details-toggle"
+                                                     class="data-quality-details-toggle"
+                                                     aria-expanded="false"
+                                                     aria-label="{{ _('Show score breakdown')|forceescape }}">
+                                                 <span class="sr-only">{{ _('Breakdown') }}</span>
+                                                 <i class="fas fa-chevron-down data-quality-details-toggle__chevron" aria-hidden="true"></i>
+                                             </button>
+                                         </div>
+                                     </div>
+                                     <div id="data-quality-panel-content" aria-live="polite">
+                                         <div id="data-quality-loading">
+                                             <div class="data-quality-pillars-grid">
+                                                 {% for _ in range(5) %}
+                                                 <div class="data-quality-skeleton data-quality-pillar-card" style="min-height: 4.5rem;"></div>
+                                                 {% endfor %}
+                                             </div>
                                          </div>
                                      </div>
                                  </div>
                              </div>
 
-                             {# Footer #}
-                             <div class="px-4 py-3 bg-gray-50/90 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+                             <div class="dash-dq-footer">
                                  <span>{{ _('Scores are calculated automatically from submitted data and documents.') }}</span>
                                  <a href="{{ url_for('help_docs.view_doc', doc_path='user-guides/focal-point/data-quality-index') }}"
-                                    class="inline-flex items-center gap-1 text-violet-700 hover:text-violet-900 font-medium whitespace-nowrap"
                                     id="data-quality-guide-link">
                                      <i class="fas fa-circle-question" aria-hidden="true"></i>
                                      {{ _('How is this calculated?') }}
@@ -87,7 +89,7 @@
                      </div>
                      {% else %}
                      {# Content wrapper with overlay (placeholder — shown when QoD dashboard disabled) #}
-                     <div class="relative">
+                     <div class="relative dash-panel__body">
                          {# Section for overall stats #}
                          <div class="mb-6">
                              <h3 class="text-lg font-semibold text-gray-800 mb-2">{{ _('Overall Performance') }}</h3>
@@ -142,23 +144,21 @@
                          </div>
                      </div>
                      {% endif %}
-                 </div>
+                 </section>
             </div>
 
-            {# Right Column - Stack Recent Activities and Focal Points #}
-            <div class="lg:w-1/3 flex flex-col gap-6">
+            {# Right Column - Recent Activities, then Focal Points #}
+            <div class="dash-layout__side">
                 {# Recent Activities Section #}
                 {% if selected_entity or selected_country %}
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-200">
-                    <div class="flex justify-between items-center mb-4">
-                        <h2 class="text-xl font-semibold text-gray-700 flex items-center">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 inline-block mr-2 text-green-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
+                <section class="dash-panel">
+                    <header class="dash-panel__header">
+                        <h2>
+                            <i class="fas fa-clock" aria-hidden="true"></i>
                             {{ _('Recent Activities') }}
                         </h2>
-                        <span class="text-sm text-gray-500">{{ _('Last month') }}</span>
-                    </div>
+                        <span class="dash-panel__meta">{{ _('Last month') }}</span>
+                    </header>
 
                     {# Filters for Recent Activities #}
                     {% if recent_activities %}
@@ -191,14 +191,14 @@
                         {% endfor %}
 
                         {% if unique_users|length > 1 or unique_template_periods|length > 1 %}
-                            <div class="flex flex-col sm:flex-row gap-3 mb-4">
+                            <div class="dash-activity-filters">
                                 {# User Filter #}
                                 {% if unique_users|length > 1 %}
-                                    <div class="flex-1">
-                                        <label for="activity-user-filter" class="block text-xs font-medium text-gray-700 mb-1">
-                                            {{ _('Filter by User') }}
+                                    <div>
+                                        <label for="activity-user-filter">
+                                            {{ _('User') }}
                                         </label>
-                                        <select id="activity-user-filter" class="block w-full py-2 pl-3 pr-8 border border-gray-300 bg-white rounded-md shadow-sm text-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                                        <select id="activity-user-filter" class="block w-full">
                                             <option value="">{{ _('All Users') }}</option>
                                             {% for user in unique_users|sort(attribute='name') %}
                                                 <option value="{{ user.id }}">{{ user.name or user.email.split('@')[0] }}</option>
@@ -209,11 +209,11 @@
 
                                 {# Template-Period Filter #}
                                 {% if unique_template_periods|length > 1 %}
-                                    <div class="flex-1">
-                                        <label for="activity-template-filter" class="block text-xs font-medium text-gray-700 mb-1">
-                                            {{ _('Filter by Assignment') }}
+                                    <div>
+                                        <label for="activity-template-filter">
+                                            {{ _('Assignment') }}
                                         </label>
-                                        <select id="activity-template-filter" class="block w-full py-2 pl-3 pr-8 border border-gray-300 bg-white rounded-md shadow-sm text-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                                        <select id="activity-template-filter" class="block w-full">
                                             <option value="">{{ _('All Assignments') }}</option>
                                             {% for template_period in unique_template_periods|sort %}
                                                 <option value="{{ template_period }}">{{ template_period }}</option>
@@ -225,7 +225,7 @@
                         {% endif %}
                     {% endif %}
 
-                    <div id="recent-activities-container" class="space-y-3 max-h-96 overflow-y-auto border border-gray-100 rounded-lg p-2">
+                    <div id="recent-activities-container">
                         {% if recent_activities %}
                             {% for activity in recent_activities %}
                                 {% set sk = activity.summary_key %}
@@ -260,9 +260,9 @@
                                 {% endif %}
                                 {% if activity_href %}
                                 <a href="{{ activity_href }}" class="block activity-item-wrapper" data-user-id="{{ activity_user_id }}" data-template-period="{{ activity_template_period }}">
-                                    <div class="activity-item bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
+                                    <div class="activity-item">
                                 {% else %}
-                                <div class="activity-item-wrapper activity-item bg-white border border-gray-200 rounded-lg p-4 shadow-sm hover:shadow-md transition-shadow" data-user-id="{{ activity_user_id }}" data-template-period="{{ activity_template_period }}">
+                                <div class="activity-item-wrapper activity-item" data-user-id="{{ activity_user_id }}" data-template-period="{{ activity_template_period }}">
                                 {% endif %}
                                     <div class="flex items-start justify-between mb-3">
                                         <div class="flex items-center gap-3">
@@ -509,15 +509,18 @@
                             </div>
                         {% endif %}
                     </div>
-                </div>
+                </section>
                 {% endif %}
 
                 {# Focal Points Section #}
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-200">
-                    <h2 class="text-xl font-semibold mb-4 text-gray-700">
-                        <i class="fas fa-user-friends inline-block mr-2 text-green-700" aria-hidden="true"></i>
-                        {{ entity_scope_phrase(_('Focal Points for'), _ui_language, selected_entity_type, selected_entity_display_name, selected_country) }}
-                    </h2>
+                <section class="dash-panel">
+                    <header class="dash-panel__header">
+                        <h2>
+                            <i class="fas fa-user-friends" aria-hidden="true"></i>
+                            {{ _('Focal Points') }}
+                        </h2>
+                    </header>
+                    <div class="dash-panel__body">
                     {% set country_fds_member = selected_country.fds_member_user if selected_country and selected_country.fds_member_user else none %}
                     {% set org_focal_point_ids = org_focal_points | map(attribute='id') | list %}
                     {% set show_fds_member = country_fds_member and country_fds_member.id not in org_focal_point_ids %}
@@ -526,8 +529,9 @@
                     {% if ns_focal_points or has_org_focal_section %}
                         {# National Society Focal Points #}
                         {% if ns_focal_points %}
-                            <h3 class="text-lg font-semibold text-gray-800 mb-2">{{ _('National Society Focal Points') }}</h3>
-                            <ul class="divide-y divide-gray-200 mb-4">
+                            <div class="dash-focal-group">
+                            <h3>{{ _('National Society Focal Points') }}</h3>
+                            <ul>
                                 {% for fp in ns_focal_points %}
                                     <li>
                                         <div class="dashboard-focal-contact-row">
@@ -548,8 +552,8 @@
                                                         <span class="ag-user-hover-name">{{ fp.name if fp.name else fp.email }}</span>
                                                     </span>
                                                 </p>
-                                                {% if fp.title %}<p class="text-sm text-gray-600">{{ fp.title }}</p>{% endif %}
-                                                <p class="text-sm text-gray-600">{{ fp.email }}</p>
+                                                {% if fp.title %}<p class="dash-focal-title">{{ fp.title }}</p>{% endif %}
+                                                <p class="dash-focal-email"><a href="mailto:{{ fp.email }}">{{ fp.email }}</a></p>
                                                 {% with contact_user_id=fp.id %}
                                                     {% include "core/dashboard/_focal_access_groups.html" %}
                                                 {% endwith %}
@@ -573,21 +577,18 @@
                                     </li>
                                 {% endfor %}
                             </ul>
-                        {% endif %}
-
-                        {# Add a separator if both NS and secretariat lists exist #}
-                        {% if ns_focal_points and has_org_focal_section %}
-                            <div class="border-b border-red-500 w-full my-4"></div>
+                            </div>
                         {% endif %}
 
                         {# Organization group (focal points + optional FDS member) #}
                         {% if has_org_focal_section %}
-                            <h3 class="text-lg font-semibold text-gray-800 mb-3">{{ ORG_SHORT_NAME }}</h3>
-                            <div class="dashboard-focal-org-group space-y-4">
+                            <div class="dash-focal-group dashboard-focal-org-group">
+                            <h3>{{ ORG_SHORT_NAME }}</h3>
+                            <div class="dashboard-focal-org-group">
                                 {% if org_focal_points %}
                                     <div>
-                                        <h4 class="text-base font-semibold text-gray-700 mb-2">{{ _('Focal Points') }}</h4>
-                                        <ul class="divide-y divide-gray-200">
+                                        <h4>{{ _('Focal Points') }}</h4>
+                                        <ul>
                                             {% for fp in org_focal_points %}
                                                 <li>
                                                     <div class="dashboard-focal-contact-row">
@@ -608,8 +609,8 @@
                                                                     <span class="ag-user-hover-name">{{ fp.name if fp.name else fp.email }}</span>
                                                                 </span>
                                                             </p>
-                                                            {% if fp.title %}<p class="text-sm text-gray-600">{{ fp.title }}</p>{% endif %}
-                                                            <p class="text-sm text-gray-600">{{ fp.email }}</p>
+                                                            {% if fp.title %}<p class="dash-focal-title">{{ fp.title }}</p>{% endif %}
+                                                            <p class="dash-focal-email"><a href="mailto:{{ fp.email }}">{{ fp.email }}</a></p>
                                                             {% with contact_user_id=fp.id %}
                                                                 {% include "core/dashboard/_focal_access_groups.html" %}
                                                             {% endwith %}
@@ -638,7 +639,7 @@
                                 {% if show_fds_member %}
                                     {% set fds = country_fds_member %}
                                     <div>
-                                        <h4 class="text-base font-semibold text-gray-700 mb-2 inline-flex items-center gap-1.5">
+                                        <h4 class="inline-flex items-center gap-1.5">
                                             {{ _('FDS admin') }}
                                             <i class="fas fa-info-circle text-gray-400 text-sm cursor-help shrink-0"
                                                title="{{ _('FDS: Federation Wide Data Systems')|forceescape }}"
@@ -662,8 +663,8 @@
                                                                 <span class="ag-user-hover-name">{{ fds.name if fds.name else fds.email }}</span>
                                                             </span>
                                                         </p>
-                                                        {% if fds.title %}<p class="text-sm text-gray-600">{{ fds.title }}</p>{% endif %}
-                                                        <p class="text-sm text-gray-600">{{ fds.email }}</p>
+                                                        {% if fds.title %}<p class="dash-focal-title">{{ fds.title }}</p>{% endif %}
+                                                        <p class="dash-focal-email"><a href="mailto:{{ fds.email }}">{{ fds.email }}</a></p>
                                                         {% with contact_user_id=fds.id %}
                                                             {% include "core/dashboard/_focal_access_groups.html" %}
                                                         {% endwith %}
@@ -688,17 +689,16 @@
                                     </div>
                                 {% endif %}
                             </div>
+                            </div>
                         {% endif %}
                     {% else %}
-                        <div class="text-center py-4">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-8 w-8 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A7 7 0 0112 15a7 7 0 016.879 2.804M15 11a3 3 0 10-6 0 3 3 0 006 0z" />
-                            </svg>
-                            <p class="mt-2 text-sm font-medium text-gray-600">
+                        <div class="dash-empty">
+                            <p>
                                 {{ entity_scope_phrase_with_suffix(_('No focal points assigned to'), _('yet.'), _ui_language, selected_entity_type, selected_entity_display_name, selected_country) }}
                             </p>
                         </div>
                     {% endif %}
-                </div>
+                    </div>
+                </section>
             </div>
         </div>

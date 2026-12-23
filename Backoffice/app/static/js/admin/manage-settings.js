@@ -2549,6 +2549,59 @@
     });
   });
 
+  /* Header restart checkbox sits in a sticky toolbar. Focusing it (especially via the
+     label) makes the browser scroll the control's layout position into view, which
+     jumps <main> to the top. Keep the current scroll position across that focus. */
+  (function () {
+    var cb = document.getElementById('settings-restart-checkbox');
+    var main = document.querySelector('main.admin-scroll-main');
+    if (!cb || !main) return;
+    var label = cb.closest('label');
+    var lockedTop = null;
+
+    function lockScroll() {
+      lockedTop = main.scrollTop;
+    }
+
+    function restoreScroll() {
+      if (lockedTop == null) return;
+      if (main.scrollTop !== lockedTop) main.scrollTop = lockedTop;
+    }
+
+    function focusWithoutScroll() {
+      if (document.activeElement !== cb) {
+        try {
+          cb.focus({ preventScroll: true });
+        } catch (_) {
+          cb.focus();
+        }
+      }
+      restoreScroll();
+      lockedTop = null;
+    }
+
+    if (label) {
+      label.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        lockScroll();
+        e.preventDefault();
+      });
+      label.addEventListener('click', focusWithoutScroll);
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Tab') lockScroll();
+    }, true);
+
+    cb.addEventListener('focus', function () {
+      restoreScroll();
+      requestAnimationFrame(function () {
+        restoreScroll();
+        lockedTop = null;
+      });
+    });
+  })();
+
   /* Browsers scroll focused controls into view; hidden file inputs at end of long forms jump the page — restore scroll. */
   ['branding-logo-file', 'branding-favicon-file'].forEach(function (fid) {
     var inp = document.getElementById(fid);
@@ -2742,7 +2795,7 @@
   var savingLabel = cfg.t.savingLabel;
   var savingBtnHtml =
     '<span class="inline-flex items-center justify-center gap-2">' +
-    '<span class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full shrink-0" aria-hidden="true"></span>' +
+    '<span class="animate-spin inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full shrink-0" aria-hidden="true"></span>' +
     '<span>' + savingLabel + '</span></span>';
 
   function saveButton() {

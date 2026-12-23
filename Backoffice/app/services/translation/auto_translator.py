@@ -392,6 +392,56 @@ def _is_likely_untranslated_output(
     return False
 
 
+# Short IFRC labels use acronyms that NLLB often misreads. Expanding them
+# before that engine sees the text keeps the label in domain. Other engines
+# keep the original wording, which they already translate with the acronym.
+_NLLB_ACRONYM_EXPANSIONS = {
+    "EA": "Emergency Appeal",
+    "EAs": "Emergency Appeals",
+}
+_NLLB_SHORT_LABEL_MAX = 80
+
+
+def _short_label_anchors(text: str) -> List[str]:
+    """Acronyms and numbers that a faithful short-label translation usually keeps."""
+    raw = text or ""
+    anchors = re.findall(r"\b[A-Z]{2,}\b", raw)
+    anchors.extend(re.findall(r"\d+(?:[.,]\d+)?", raw))
+    return anchors
+
+
+def _is_unrelated_short_label_translation(source: str, translated: str) -> bool:
+    """True when a short acronym label came back as a long unrelated sentence.
+
+    NLLB can invent fluent text for labels such as ``EA rolling-over (manual)``.
+    A translation that drops every source acronym and number, and is much longer
+    than the label, is discarded instead of saved.
+    """
+    src = (source or "").strip()
+    hyp = (translated or "").strip()
+    if not src or not hyp or src == hyp:
+        return False
+    anchors = _short_label_anchors(src)
+    if not anchors:
+        return False
+    if any(anchor in hyp for anchor in anchors):
+        return False
+    if len(hyp) >= max(48, int(len(src) * 2.5)):
+        return True
+    return len(src) <= 60 and hyp[-1:] in ".:;" and len(hyp) >= len(src) * 2
+
+
+def _nllb_source_for_short_label(text: str) -> str:
+    """Give NLLB a clearer short label without changing the catalog msgid."""
+    raw = text or ""
+    if len(raw) > _NLLB_SHORT_LABEL_MAX:
+        return raw
+    expanded = raw
+    for acronym, phrase in sorted(_NLLB_ACRONYM_EXPANSIONS.items(), key=lambda item: -len(item[0])):
+        expanded = re.sub(rf"\b{re.escape(acronym)}\b", phrase, expanded)
+    return re.sub(r"(?<=\w)-(?=\w)", " ", expanded)
+
+
 def _debug_translation_enabled() -> bool:
     """
     Enable verbose translation debug logs.
@@ -1656,6 +1706,12 @@ class AutoTranslator:
             from app.services.translation.result_cache import get_cached
 
             cached = get_cached(original_text, source_code, target_code, cache_engine)
+            if cached and _is_unrelated_short_label_translation(original_text, cached):
+                logger.info(
+                    "Discarding cached translation that dropped short-label anchors: %r",
+                    original_text[:120],
+                )
+                cached = None
             if cached:
                 self.note_engine(cache_engine)
                 return self._enforce_cached_translation(
@@ -1697,8 +1753,11 @@ class AutoTranslator:
         # rejected, so this never persists a fake prose translation.
         unchanged_source_fallback: Optional[str] = None
         for svc_idx, svc in enumerate(services_to_try):
+            engine_input = protected_text
+            if getattr(svc, "service_name", "") == "nllb":
+                engine_input = _nllb_source_for_short_label(protected_text)
             try:
-                translated = svc.translate_text(protected_text, target_code, source_code)
+                translated = svc.translate_text(engine_input, target_code, source_code)
             except Exception as e:
                 logger.warning(f"Translation service {getattr(svc, 'service_name', 'unknown')} failed: {e}")
                 continue
@@ -1753,6 +1812,16 @@ class AutoTranslator:
                     )
                 continue
             if not restored:
+                continue
+            if restored.strip() == engine_input.strip() and engine_input.strip() != original_text.strip():
+                continue
+            if _is_unrelated_short_label_translation(original_text, restored):
+                if debug:
+                    logger.info(
+                        f"[auto_translate_debug] svc={getattr(svc,'service_name','?')} "
+                        f"{source_code}->{target_code} rejected=unrelated_short_label "
+                        f"text={original_text[:120]!r} out={restored[:120]!r}"
+                    )
                 continue
 
             tokens_inline = not token_map or self._all_tokens_preserved(translated, token_map)
@@ -1834,6 +1903,8 @@ class AutoTranslator:
             )
             for i, original in enumerate(originals):
                 cached = cache_hits.get(original)
+                if cached and _is_unrelated_short_label_translation(original, cached):
+                    cached = None
                 if cached:
                     out[i] = self._enforce_cached_translation(
                         original, cached, target_code, source_code, service_name
@@ -1865,6 +1936,8 @@ class AutoTranslator:
 
             try:
                 batch_inputs = [protected_texts[i] for i in pending]
+                if getattr(svc, "service_name", "") == "nllb":
+                    batch_inputs = [_nllb_source_for_short_label(text) for text in batch_inputs]
                 batch_results = svc.translate_batch(batch_inputs, target_code, source_code)
             except Exception as e:
                 logger.warning(f"Batch translation service {getattr(svc, 'service_name', 'unknown')} failed: {e}")
@@ -1914,6 +1987,11 @@ class AutoTranslator:
                 if variable_maps[i] and restored is None:
                     continue
                 if not restored:
+                    continue
+                engine_input = batch_inputs[idx] if idx < len(batch_inputs) else originals[i]
+                if restored.strip() == str(engine_input).strip() and str(engine_input).strip() != originals[i].strip():
+                    continue
+                if _is_unrelated_short_label_translation(originals[i], restored):
                     continue
 
                 tokens_inline = (

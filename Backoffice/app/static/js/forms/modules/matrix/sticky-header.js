@@ -75,6 +75,17 @@ function applyRowWidths(row, widths) {
     }
 }
 
+/** Copy live header cell widths onto the clone so columns stay aligned. */
+function syncCloneWidths(pin) {
+    if (!pin?.thead || !pin.clone) return;
+    const sourceRows = pin.thead.rows;
+    const cloneRows = pin.clone.rows;
+    for (let i = 0; i < cloneRows.length; i += 1) {
+        applyRowWidths(cloneRows[i], readRowWidths(sourceRows[i]));
+    }
+    pin.widthsDirty = false;
+}
+
 /** Visual copy of the live thead. Ids/names are stripped so the clone cannot steal form fields. */
 function cloneMatrixThead(thead) {
     const clone = thead.cloneNode(true);
@@ -99,8 +110,9 @@ function refreshPinClone(pin) {
     const next = cloneMatrixThead(pin.thead);
     pin.clone.parentElement.replaceChild(next, pin.clone);
     pin.clone = next;
-    pin.widthsDirty = true;
     pin.cloneRefreshPending = false;
+    // The replacement has no measured widths yet; copy them before the next paint.
+    syncCloneWidths(pin);
 
     if (focusedCol && !focusedOther) {
         liveSelectForCol(pin.clone, focusedCol)
@@ -199,6 +211,8 @@ export function visibleMatrixHeaderPickerTrigger(picker) {
 }
 
 function setPinAccessibility(pin, active) {
+    const alreadyActive = pin.thead.inert === true;
+    if (active === alreadyActive) return;
     if (active) {
         pin.bar.removeAttribute('aria-hidden');
         pin.thead.setAttribute('aria-hidden', 'true');
@@ -228,14 +242,6 @@ function measurePin(pin, { top, hasPinnedPageHeader }) {
 
     const scrollRect = scrollEl.getBoundingClientRect();
     const tableWidth = table.getBoundingClientRect().width;
-    let widths = null;
-    if (pin.widthsDirty) {
-        const sourceRows = thead.rows;
-        widths = new Array(sourceRows.length);
-        for (let i = 0; i < sourceRows.length; i += 1) {
-            widths[i] = readRowWidths(sourceRows[i]);
-        }
-    }
     return {
         pin,
         visible: true,
@@ -244,7 +250,7 @@ function measurePin(pin, { top, hasPinnedPageHeader }) {
         width: scrollRect.width,
         tableWidth,
         scrollLeft: scrollEl.scrollLeft,
-        widths,
+        widthsDirty: pin.widthsDirty,
     };
 }
 
@@ -266,12 +272,8 @@ function applyPin(measurement) {
     pin.shift.style.width = `${measurement.tableWidth}px`;
     pin.shift.style.transform = `translateX(${-measurement.scrollLeft}px)`;
 
-    if (measurement.widths) {
-        const cloneRows = pin.clone.rows;
-        for (let i = 0; i < cloneRows.length; i += 1) {
-            applyRowWidths(cloneRows[i], measurement.widths[i] || []);
-        }
-        pin.widthsDirty = false;
+    if (measurement.widthsDirty) {
+        syncCloneWidths(pin);
     }
 }
 

@@ -169,6 +169,65 @@ describe('pinMatrixColumnHeaders clone sync', () => {
     expect(liveMatrixHeaderControl(liveTrigger)).toBe(liveTrigger);
   });
 
+  it('keeps pinned header cells the same width as the live columns after a refresh', async () => {
+    document.body.innerHTML = `
+      <div class="matrix-container">
+        <div class="matrix-table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  <div class="matrix-header-picker">
+                    <button type="button" class="matrix-header-picker-trigger">
+                      <span class="matrix-header-picker-label">Select...</span>
+                    </button>
+                    <select class="matrix-header-select" data-col-name="EA1" data-field-id="967">
+                      <option value="">Select...</option>
+                    </select>
+                  </div>
+                </th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody><tr><td>0</td><td>0</td></tr></tbody>
+          </table>
+        </div>
+      </div>`;
+
+    const rect = (width, height = 40) => ({
+      x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height,
+      toJSON() { return this; },
+    });
+    const container = document.querySelector('.matrix-container');
+    const table = container.querySelector('table');
+    const scrollEl = container.querySelector('.matrix-table-scroll');
+    const cells = Array.from(container.querySelectorAll('thead th'));
+    table.getBoundingClientRect = () => rect(300, 200);
+    scrollEl.getBoundingClientRect = () => rect(300, 200);
+    Object.defineProperty(scrollEl, 'clientWidth', { value: 300 });
+    Object.defineProperty(scrollEl, 'clientHeight', { value: 200 });
+    container.querySelector('thead').getBoundingClientRect = () => ({
+      ...rect(300, 40),
+      top: -20,
+      bottom: 20,
+    });
+    cells[0].getBoundingClientRect = () => rect(180);
+    cells[1].getBoundingClientRect = () => rect(120);
+
+    pinMatrixColumnHeaders(container);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+    const liveLabel = container.querySelector('.matrix-header-picker-label');
+    liveLabel.textContent = 'MDRMM023 Myanmar';
+
+    await vi.waitFor(() => {
+      const pinnedCells = document.querySelectorAll('.matrix-pinned-header thead th');
+      expect(pinnedCells[0].style.width).toBe('180px');
+      expect(pinnedCells[1].style.width).toBe('120px');
+      expect(pinnedCells[0].querySelector('.matrix-header-picker-label').textContent).toBe('MDRMM023 Myanmar');
+    });
+  });
+
   it('uses the pinned trigger as the visible anchor while that header is pinned', () => {
     document.body.innerHTML = `
       <div class="matrix-container">

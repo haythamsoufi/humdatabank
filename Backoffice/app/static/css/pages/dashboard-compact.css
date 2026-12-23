@@ -1724,6 +1724,7 @@ body.dash-view-coach-open {
 
 #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap {
     padding: 0.75rem;
+    background: var(--dash-ops-bg);
 }
 
 #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignments {

@@ -1,5 +1,5 @@
 /**
- * Submit-time matrix cell and required-field validation.
+ * Submit-time matrix cell validation.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -24,11 +24,11 @@ const FIXTURE = `
   </div>
 `;
 
-function registerMatrix(handler, { isRequired = false, data = {} } = {}) {
+function registerMatrix(handler, { data = {} } = {}) {
   const container = document.querySelector('.matrix-container');
   handler.matrices.set('99', {
     container,
-    config: { columns: [{ name: 'Amount', type: 'number' }], is_required: isRequired },
+    config: { columns: [{ name: 'Amount', type: 'number' }] },
     data: { ...data },
     hiddenField: container.querySelector('input[type="hidden"]'),
   });
@@ -130,36 +130,17 @@ describe('matrixHandler submit validation', () => {
     expect(error.field).toBe(input);
   });
 
-  it('collectMatrixValidationErrors reports matrix_required when required and empty', () => {
+  it('hasMatrixData is false for an empty matrix and true once a cell holds a value', () => {
     const matrix = matrixHandler.matrices.get('99');
-    matrix.config.is_required = true;
-    matrix.data = {};
-
-    const errors = matrixHandler.collectMatrixValidationErrors();
-    const required = errors.filter((e) => e.type === 'matrix_required');
-    expect(required).toHaveLength(1);
-    expect(required[0].message).toBe(
-      'People reached: This field is required. Please enter at least one value.'
-    );
-  });
-
-  it('collectMatrixValidationErrors does not report required when matrix.data has a positive value', () => {
-    const matrix = matrixHandler.matrices.get('99');
-    matrix.config.is_required = true;
+    matrix.data = { _table: 'countries' };
+    expect(matrixHandler.hasMatrixData('99')).toBe(false);
     matrix.data = { r1_Amount: 10 };
-    cellInput().value = '10';
-
-    const errors = matrixHandler.collectMatrixValidationErrors();
-    expect(errors.filter((e) => e.type === 'matrix_required')).toEqual([]);
+    expect(matrixHandler.hasMatrixData('99')).toBe(true);
   });
 
-  it('treats a stored zero as filled for required matrices', () => {
-    const matrix = matrixHandler.matrices.get('99');
-    matrix.config.is_required = true;
-    matrix.data = { r1_Amount: 0 };
-
-    const errors = matrixHandler.collectMatrixValidationErrors();
-    expect(errors.filter((e) => e.type === 'matrix_required')).toEqual([]);
+  it('treats a stored zero as filled', () => {
+    matrixHandler.matrices.get('99').data = { r1_Amount: 0 };
+    expect(matrixHandler.hasMatrixData('99')).toBe(true);
   });
 
   it('collectMatrixValidationErrors includes a cell error and shows it on the input', () => {

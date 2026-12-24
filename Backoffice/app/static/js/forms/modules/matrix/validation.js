@@ -112,27 +112,8 @@ collectMatrixValidationErrors() {
             }
         });
 
-        if (matrix.config.is_required) {
-            const hasData = this.hasMatrixData(fieldId);
-            if (!hasData) {
-                const msg = _t('This field is required. Please enter at least one value.');
-                this.showMatrixError(fieldId, msg);
-                const fallbackField = container.querySelector('input[data-cell-key]') || container;
-                let matrixLabel = '';
-                const labelEl = fieldId ? document.getElementById(`field-${fieldId}`) : null;
-                if (labelEl) matrixLabel = labelEl.textContent.replace(/\*/g, '').trim();
-                errors.push({
-                    field: fallbackField,
-                    container: formItemBlock || container,
-                    message: matrixLabel ? `${matrixLabel}: ${msg}` : msg,
-                    type: 'matrix_required',
-                });
-            } else {
-                this.clearMatrixError(fieldId);
-            }
-        } else {
-            this.clearMatrixError(fieldId);
-        }
+        // "Required" is checked with every other item in form-validation.js.
+        this.clearMatrixError(fieldId);
 
         this.columnTotalTargetProblems(fieldId).forEach((problem) => {
             const msg = `${problem.label} ${_t('must add up to')} ${problem.target} (${_t('currently')} ${problem.total}).`;

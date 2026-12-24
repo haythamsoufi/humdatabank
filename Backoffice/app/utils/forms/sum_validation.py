@@ -1,13 +1,14 @@
-"""Server check for validation rules that use the ``equals_sum_of`` condition.
+"""Server check for entry-form validation rules.
 
-It is stored in ``FormItem.validation_condition`` like any other condition::
+Rules are stored in ``FormItem.validation_condition``::
 
     {"item_id": "40", "condition_type": "equals_sum_of", "value_item_ids": [41, 42]}
 
-The entry form evaluates every validation rule in the browser. Rules that use this
-condition are also checked here on submit, send for review and page submit; a draft
-save is not blocked. Matrices add numeric cells and skip columns with
-``include_in_row_total: false``. Repeat sections add every entry.
+The entry form evaluates every validation rule in the browser. The same rules are
+checked here on submit, send for review and page submit; a draft save is not
+blocked. Matrices add numeric cells and skip columns with
+``include_in_row_total: false``. Repeat sections add every entry. Relevance-hidden
+fields are treated as unanswered, matching the entry form.
 """
 
 from __future__ import annotations
@@ -209,21 +210,29 @@ def _message(item: Any, broken_sum: tuple[float, float] | None) -> str:
     )
 
 
-def collect_sum_validation_errors(
+def collect_sum_validation_errors(assignment_entity_status, sections: Iterable[Any], **scope) -> list[str]:
+    """Messages of the rules that fail; ``scope`` as in ``find_sum_rule_failures``."""
+    return [message for _item, message in find_sum_rule_failures(assignment_entity_status, sections, **scope)]
+
+
+def find_sum_rule_failures(
     assignment_entity_status,
     sections: Iterable[Any],
     *,
     public_submission: bool = False,
     ready_section_ids: set[int] | None = None,
     submitting_section_ids: set[int] | None = None,
-) -> list[str]:
-    """Check saved answers after a submit-style save.
+    hidden_field_ids: set[int] | None = None,
+) -> list[tuple[Any, str]]:
+    """Check saved answers after a submit-style save; ``(item, message)`` per failed rule.
 
     ``ready_section_ids`` / ``submitting_section_ids`` serve per-page submission: a rule
     runs once every section it reads has been submitted, on the page that completes it.
+    ``hidden_field_ids`` are relevance-hidden on the client and do not count as answers.
     """
     from app.models import FormData, FormItem, RepeatGroupData, RepeatGroupInstance
 
+    hidden = set(hidden_field_ids or ())
     section_types = {section.id: getattr(section, "section_type", None) for section in sections}
     if not section_types:
         return []
@@ -234,8 +243,10 @@ def collect_sum_validation_errors(
 
     checks = []
     for item in items:
+        if item.id in hidden:
+            continue
         rule = parse_rule(item.validation_condition)
-        if not any(c.get("condition_type") == SUM_CONDITION for c in _conditions(rule)):
+        if not _conditions(rule):
             continue
         read_sections = {by_id[ref].section_id for ref in {item.id, *_referenced_ids(rule)} if ref in by_id}
         if ready_section_ids is not None and not read_sections <= ready_section_ids:
@@ -261,6 +272,8 @@ def collect_sum_validation_errors(
                 repeat_rows.setdefault(row.form_item_id, []).append(row)
 
     def rows_for(item_id):
+        if item_id in hidden:
+            return []
         if section_types.get(by_id[item_id].section_id) == "repeat":
             rows = repeat_rows.get(item_id, [])
         else:
@@ -273,6 +286,8 @@ def collect_sum_validation_errors(
     totals: dict[int, float] = {}
 
     def total(item_id):
+        if item_id in hidden:
+            return 0.0
         if item_id not in totals:
             item = by_id[item_id]
             config = _resolved_matrix_config(item, assignment_entity_status)
@@ -283,6 +298,8 @@ def collect_sum_validation_errors(
         return totals[item_id]
 
     def answer(item_id):
+        if item_id in hidden:
+            return None
         for row in rows_for(item_id):
             if isinstance(row.disagg_data, dict) and row.disagg_data:
                 return total(item_id)
@@ -290,12 +307,12 @@ def collect_sum_validation_errors(
                 return row.value
         return None
 
-    errors = []
+    failures = []
     for item, rule in checks:
         passed, broken_sum = evaluate_rule(rule, owner_id=item.id, answer=answer, total=total, known_ids=by_id)
         if not passed:
-            errors.append(_message(item, broken_sum))
-    return errors
+            failures.append((item, _message(item, broken_sum)))
+    return failures
 
 
 def _resolved_matrix_config(item: Any, assignment_entity_status) -> dict | None:

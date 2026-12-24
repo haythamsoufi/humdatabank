@@ -81,6 +81,31 @@ export function encodeB64(text) {
     }
 }
 
+/**
+ * Inverse of encodeB64. Values without the `b64:` prefix are returned unchanged
+ * so callers can pass through ordinary answers and already-decoded drafts.
+ */
+export function decodeB64(value) {
+    if (value == null) return value;
+    const text = String(value);
+    if (!text.startsWith('b64:')) return value;
+    try {
+        return decodeURIComponent(escape(atob(text.slice(4))));
+    } catch (_) {
+        return value;
+    }
+}
+
+/**
+ * Decode a WAF wrap on a visible control. Hidden matrix/plugin payloads stay
+ * wrapped because those callers already deserialize the `b64:` JSON themselves.
+ */
+export function decodeVisibleWafValue(element, value) {
+    if (value == null || value === '') return value;
+    if (element && element.type === 'hidden') return value;
+    return decodeB64(value);
+}
+
 function _enabledNamedInputs(formEl, selector) {
     if (!formEl || typeof formEl.querySelectorAll !== 'function') return [];
     return Array.from(formEl.querySelectorAll(selector)).filter((el) => !el.disabled && el.name);

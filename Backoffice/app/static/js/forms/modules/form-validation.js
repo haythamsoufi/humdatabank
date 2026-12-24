@@ -124,6 +124,46 @@ function matrixErrorElementId(field) {
     return `error-matrix-${itemId}-${cellKey.replace(/[^\w-]/g, '_')}`;
 }
 
+/** The message slot of an item: the template's error-field div. */
+function itemErrorElement(container) {
+    const itemId = container?.getAttribute?.('data-item-id');
+    if (!itemId) return null;
+    return container.querySelector(`#error-field-${itemId}`)
+        || document.getElementById(`error-field-${itemId}`);
+}
+
+const INVALID_FIELD_CLASSES = ['border-red-500', 'focus:border-red-500', 'focus:ring-red-500'];
+const NEUTRAL_FIELD_CLASSES = ['border-gray-300', 'focus:border-blue-500', 'focus:ring-blue-500'];
+const WARNING_FIELD_CLASSES = ['border-yellow-500', 'focus:border-yellow-500', 'focus:ring-yellow-500'];
+
+function setFieldInvalid(field, invalid) {
+    if (!field?.classList) return;
+    field.classList.remove(...(invalid ? NEUTRAL_FIELD_CLASSES : INVALID_FIELD_CLASSES));
+    field.classList.add(...(invalid ? INVALID_FIELD_CLASSES : NEUTRAL_FIELD_CLASSES));
+}
+
+function setContainerInvalid(container, invalid) {
+    if (!container?.classList) return;
+    container.classList.toggle('border-red-500', invalid);
+    container.classList.toggle('bg-red-50', invalid);
+    if (invalid) {
+        container.classList.remove('border-gray-200');
+    } else if (!container.classList.contains('border-l-blue-200')) {
+        container.classList.add('border-gray-200');
+    }
+}
+
+/** A custom validation message is stored as plain text or as a JSON string. */
+function readValidationMessage(raw) {
+    if (!raw) return '';
+    try {
+        const parsed = JSON.parse(raw);
+        return typeof parsed === 'string' ? parsed : raw;
+    } catch (_) {
+        return raw;
+    }
+}
+
 function percentageAllowsOver100(field) {
     const configAttr = field?.getAttribute('data-field-config');
     if (!configAttr) {
@@ -167,7 +207,6 @@ class FormValidator {
     }
 
     init() {
-        debugLog(MODULE_NAME, '🔍 FORM VALIDATION: Initializing form validation module');
         this.attachSubmitListeners();
         this.setupRealTimeValidation();
         this.initializePercentageFields();
@@ -177,154 +216,115 @@ class FormValidator {
     attachSubmitListeners() {
         const form = document.getElementById('focalDataEntryForm');
         if (!form) {
-            debugLog(MODULE_NAME, '❌ FORM VALIDATION: Form #focalDataEntryForm not found!');
+            debugLog(MODULE_NAME, 'Form #focalDataEntryForm not found');
             return;
         }
 
-        debugLog(MODULE_NAME, '✅ FORM VALIDATION: Found form, attaching submit listener');
-
         form.addEventListener('submit', (e) => {
-            debugLog(MODULE_NAME, '📝 FORM VALIDATION: Form submission attempt detected!');
+            // Tells the server what relevance hid, so it neither requires nor keeps it.
+            window.collectHiddenFieldsForSubmission?.();
 
-            // SECURITY NOTICE: Add hidden field to indicate client-side validation occurred
-            const clientValidationField = document.createElement('input');
-            clientValidationField.type = 'hidden';
-            clientValidationField.name = '_client_validation_performed';
-            clientValidationField.value = 'true';
-            form.appendChild(clientValidationField);
-
-            // Collect hidden fields for server processing before submission
-            if (window.collectHiddenFieldsForSubmission) {
-                window.collectHiddenFieldsForSubmission();
-            }
-
-            // Determine which action triggered the submission.
             // After save-before-submit, the native submitter can be missing; fall
             // back to the hidden action / page_id fields written by form-events.
             const submitter = e.submitter;
-            const hiddenAction = form.querySelector('input[name="action"][type="hidden"]')?.value || null;
-            const actionValue = (submitter && submitter.name === 'action' && submitter.value)
-                ? submitter.value
-                : hiddenAction;
-            const actionName = (submitter && submitter.name === 'action')
-                ? 'action'
-                : (hiddenAction ? 'action' : (submitter ? submitter.name : null));
+            const action = (submitter?.name === 'action' && submitter.value)
+                || form.querySelector('input[name="action"][type="hidden"]')?.value
+                || '';
 
-            debugLog(MODULE_NAME, `📝 FORM VALIDATION: Action detected - name: "${actionName}", value: "${actionValue}"`);
-
-            // Only validate for submit actions, not save
-            if (actionValue === 'save' || actionValue === 'save_page') {
-                debugLog(MODULE_NAME, '💾 FORM VALIDATION: Save action detected - skipping validation (allowing save)');
-                return true;
-            }
-
-            if (actionValue === 'submit' || actionValue === 'submit_page') {
-                debugLog(MODULE_NAME, '📤 FORM VALIDATION: Submit action detected - running validation');
-            } else {
-                debugLog(MODULE_NAME, '🔍 FORM VALIDATION: Unknown or missing action - running validation as default');
-            }
+            // A draft may be incomplete.
+            if (action === 'save' || action === 'save_page') return true;
 
             let restoreSectionScope = null;
-            if (actionValue === 'submit_page') {
+            if (action === 'submit_page') {
                 const pageId = submitter?.dataset?.pageId
                     || form.querySelector('input[name="page_id"]')?.value
                     || '';
                 restoreSectionScope = this.scopeValidationToPage(pageId);
             }
 
-            // Clear previous errors
             this.clearErrors();
+            window.matrixHandler?.collectMatrixData?.();
 
-            if (window.matrixHandler && typeof window.matrixHandler.collectMatrixData === 'function') {
-                window.matrixHandler.collectMatrixData();
-            }
-
-            // Validate form (including percentage fields)
             let isValid = false;
             try {
                 isValid = this.validateForm();
             } finally {
-                if (restoreSectionScope) restoreSectionScope();
+                restoreSectionScope?.();
             }
+            if (isValid) return true;
 
-            if (!isValid) {
-                debugLog(MODULE_NAME, `❌ FORM VALIDATION: Form validation failed with ${this.errors.length} errors`);
-                e.preventDefault();
-                e.stopPropagation();
-
-                // Reset submit button state if FormSubmitGuard put it into a loading state
-                // Use full-form reset (submitter can be missing with requestSubmit()/programmatic submits)
-                if (window.FormSubmitGuard) {
-                    try {
-                        if (typeof window.FormSubmitGuard.reset === 'function') {
-                            window.FormSubmitGuard.reset(form);
-                        } else {
-                            const submitButton = e.submitter || form.querySelector('button[type="submit"][data-submit-guard-active="1"]');
-                            if (submitButton && typeof window.FormSubmitGuard.resetButton === 'function') {
-                                window.FormSubmitGuard.resetButton(submitButton);
-                            }
-                        }
-                        debugLog(MODULE_NAME, '🔄 FORM VALIDATION: Reset submit button state after validation failure');
-                    } catch (_) {
-                        // no-op
-                    }
-                }
-
-                this.displayErrors();
-                this.scrollToFirstError();
-                return false;
-            }
-
-            debugLog(MODULE_NAME, '✅ FORM VALIDATION: Form validation passed');
-            return true;
+            debugLog(MODULE_NAME, `Submission blocked: ${this.errors.length} errors`);
+            e.preventDefault();
+            e.stopPropagation();
+            this.resetSubmitButtons(form, submitter);
+            this.displayErrors();
+            this.scrollToFirstError();
+            return false;
         });
     }
 
+    /** Take the submit button out of the loading state FormSubmitGuard put it in. */
+    resetSubmitButtons(form, submitter) {
+        const guard = window.FormSubmitGuard;
+        if (!guard) return;
+        try {
+            // The submitter can be missing with requestSubmit() and programmatic submits.
+            if (typeof guard.reset === 'function') {
+                guard.reset(form);
+                return;
+            }
+            const button = submitter || form.querySelector('button[type="submit"][data-submit-guard-active="1"]');
+            if (button) guard.resetButton?.(button);
+        } catch (_) { /* no-op */ }
+    }
+
     setupRealTimeValidation() {
-        // Clear errors when user starts typing/selecting in error fields
-        document.addEventListener('input', (e) => {
+        const onEdit = (e) => {
+            // Clear errors when the user starts typing or selecting in a flagged field
             if (this.errorFields.has(e.target.name) || this.errorFields.has(e.target.id)) {
                 this.clearFieldError(e.target);
             }
+            this.clearAnsweredRequiredError(e.target);
+            this.revalidateAfterEdit(e.target);
+        };
+        document.addEventListener('input', onEdit);
+        document.addEventListener('change', onEdit);
+        document.addEventListener('blur', (e) => this.revalidateAfterEdit(e.target), true);
+    }
 
-            // Real-time validation for percentage fields (show warning, don't clamp)
-            if (e.target.getAttribute('data-field-type') === 'percentage') {
-                this.validatePercentageField(e.target);
-            }
+    /**
+     * Drop a "required" flag once its question is answered. Matrix cells have no
+     * name or id, so ``errorFields`` cannot find them.
+     */
+    clearAnsweredRequiredError(target) {
+        const block = target?.closest?.('.form-item-block[data-item-id]');
+        if (!block) return;
+        const error = this.errors.find((e) => e.container === block
+            && (e.type === 'required' || e.type === 'repeat_required'));
+        if (!error) return;
+        // The matrix handler stores a cell after a debounce, so read the cell itself.
+        const cellFilled = Boolean(target.dataset.cellKey)
+            && (target.type === 'checkbox' ? target.checked : target.value.trim() !== '');
+        if (!cellFilled && this.isContainerEmpty(block)) return;
 
-            // Real-time validation for validation conditions
-            this.checkValidationConditionForField(e.target);
-            // Also check all fields that might reference this field in their validation conditions
-            this.checkValidationConditionsForReferencedField(e.target);
-        });
+        this.errors = this.errors.filter((e) => e !== error);
+        setContainerInvalid(block, false);
+        const message = itemErrorElement(block);
+        if (message) message.style.display = 'none';
+        // A cell the matrix handler has flagged for its own reason stays red.
+        if (error.field !== block && !error.field.hasAttribute('data-whole-number-violation')) {
+            setFieldInvalid(error.field, false);
+        }
+    }
 
-        document.addEventListener('change', (e) => {
-            if (this.errorFields.has(e.target.name) || this.errorFields.has(e.target.id)) {
-                this.clearFieldError(e.target);
-            }
-
-            // Validate percentage fields on blur/change
-            if (e.target.getAttribute('data-field-type') === 'percentage') {
-                this.validatePercentageField(e.target);
-            }
-
-            // Real-time validation for validation conditions
-            this.checkValidationConditionForField(e.target);
-            // Also check all fields that might reference this field in their validation conditions
-            this.checkValidationConditionsForReferencedField(e.target);
-        });
-
-        // Also validate on blur for percentage fields
-        document.addEventListener('blur', (e) => {
-            if (e.target.getAttribute('data-field-type') === 'percentage') {
-                this.validatePercentageField(e.target);
-            }
-
-            // Real-time validation for validation conditions
-            this.checkValidationConditionForField(e.target);
-            // Also check all fields that might reference this field in their validation conditions
-            this.checkValidationConditionsForReferencedField(e.target);
-        }, true);
+    revalidateAfterEdit(field) {
+        if (!field?.closest) return;
+        if (field.getAttribute('data-field-type') === 'percentage') {
+            this.validatePercentageField(field);
+        }
+        this.checkValidationConditionForField(field);
+        // Rules on other items may refer to this one
+        this.checkValidationConditionsForReferencedField(field);
     }
 
     enhancePercentageInput(field) {
@@ -448,40 +448,9 @@ class FormValidator {
     }
 
     initializeValidationConditions() {
-        // Check all fields with validation conditions on page load
-        const fieldsWithValidation = document.querySelectorAll('.form-item-block[data-validation-condition]');
-        debugLog(MODULE_NAME, `🔍 INITIALIZE VALIDATION: Found ${fieldsWithValidation.length} fields with validation conditions`);
-
-        fieldsWithValidation.forEach((container, index) => {
-            const itemId = container.getAttribute('data-item-id');
-            const validationCondition = container.getAttribute('data-validation-condition');
-            debugLog(MODULE_NAME, `   Field ${index + 1}: itemId=${itemId}, condition=${validationCondition ? validationCondition.substring(0, 100) : 'none'}...`);
-
-            // Skip if container is hidden
-            if (this.isFieldHidden(container)) {
-                debugLog(MODULE_NAME, `   Field ${itemId} is hidden, skipping`);
-                return;
-            }
-
-            // Skip if field is empty - don't show validation for empty fields
-            if (this.isContainerEmpty(container)) {
-                debugLog(MODULE_NAME, `   Field ${itemId} is empty, skipping validation`);
-                return;
-            }
-
-            const parsedCondition = parseValidationConditionToObject(validationCondition);
-            if (parsedCondition && this.shouldSkipValidationCondition(parsedCondition)) {
-                debugLog(MODULE_NAME, `   Field ${itemId}: skipping (referenced field empty)`);
-                return;
-            }
-
-            const primaryField = this.getPrimaryField(container);
-            if (primaryField) {
-                debugLog(MODULE_NAME, `   Checking validation condition for field ${itemId}`);
-                this.checkValidationConditionForField(primaryField);
-            } else {
-                debugLog(MODULE_NAME, `   Field ${itemId} has no primary field`);
-            }
+        document.querySelectorAll('.form-item-block[data-validation-condition]').forEach((block) => {
+            const message = this.unmetRuleMessage(block);
+            if (message) this.showValidationWarning(block, message);
         });
     }
 
@@ -489,549 +458,170 @@ class FormValidator {
         this.errors = [];
         this.errorFields.clear();
 
-        // Validate regular required fields
         this.validateRequiredFields();
-
-        // Validate repeat sections
         this.validateRepeatSections();
-
-        // Validate dynamic indicators
-        this.validateDynamicIndicators();
-
-        // Validate public submission fields
-        this.validatePublicSubmissionFields();
-
-        // Validate indirect reach fields
         this.validateIndirectReachFields();
-
-        // Validate percentage fields
         this.validatePercentageFields();
-
-        // Validate validation conditions
         this.validateValidationConditions();
-        // Matrix validation (cell values, required matrices, row-total conflicts)
-        if (window.matrixHandler && typeof window.matrixHandler.collectMatrixValidationErrors === 'function') {
-            window.matrixHandler.collectMatrixValidationErrors().forEach((err) => this.errors.push(err));
-        } else if (window.matrixHandler && typeof window.matrixHandler.validateAllMatrices === 'function') {
-            if (!window.matrixHandler.validateAllMatrices()) {
-                this.errors.push({
-                    field: null,
-                    container: null,
-                    message: _t('One or more matrix cells contain invalid values. Please correct the highlighted cells.'),
-                    type: 'matrix_cell',
-                });
-            }
-        }
+        // Matrix cell values, column totals and row-total conflicts
+        window.matrixHandler?.collectMatrixValidationErrors?.().forEach((err) => this.errors.push(err));
 
         return this.errors.length === 0;
     }
 
+    addError(type, message, field, container) {
+        this.errors.push({ type, message, field, container });
+        const key = field && field !== container ? (field.name || field.id) : null;
+        if (key) this.errorFields.add(key);
+    }
+
+    /** One pass over everything that must be answered, inside repeat entries too. */
     validateRequiredFields() {
-        // Get all form item blocks that might contain required fields
-        const formItemBlocks = document.querySelectorAll('.form-item-block[data-item-id]');
+        document.querySelectorAll('.form-item-block[data-item-id]').forEach((block) => {
+            if (!this.isFieldRequired(block)) return;
 
-        formItemBlocks.forEach(container => {
-            // Skip if container is hidden
-            if (this.isFieldHidden(container)) {
+            const titleSelect = this.repeatTitleSelect(block);
+            if (titleSelect) {
+                // The entry header shows this field; its own block is hidden.
+                if (!titleSelect.value && !block.closest('.relevance-hidden')) {
+                    this.addRequiredError(titleSelect, block.closest('.repeat-entry'), block);
+                }
                 return;
             }
 
-            const isRequired = this.isFieldRequired(container);
-
-            if (isRequired) {
-                const isEmpty = this.isContainerEmpty(container);
-
-                if (isEmpty) {
-                    const fieldLabel = this.getFieldLabel(container);
-                    const primaryField = this.getPrimaryField(container);
-                    const itemId = container.getAttribute('data-item-id');
-
-                    const error = {
-                        field: primaryField || container,
-                        container: container,
-                        message: `${fieldLabel} ${_t('is required')}`,
-                        type: 'required'
-                    };
-
-                    this.errors.push(error);
-                    if (primaryField) {
-                        this.errorFields.add(primaryField.name || primaryField.id);
-                    }
-
-                    debugLog(MODULE_NAME, `❌ Required form-item-block empty:`);
-                    debugLog(MODULE_NAME, `   data-item-id: "${itemId}"`);
-                    debugLog(MODULE_NAME, `   Label: "${fieldLabel}"`);
-                    debugLog(MODULE_NAME, `   Primary field: ${primaryField ? `${primaryField.tagName}[${primaryField.type}] #${primaryField.id || primaryField.name}` : 'None'}`);
-                    debugLog(MODULE_NAME, `   Container HTML:`, container.outerHTML.substring(0, 200) + '...');
-                }
-            }
+            if (this.isFieldHidden(block) || !this.isContainerEmpty(block)) return;
+            this.addRequiredError(this.getPrimaryField(block) || block, block, block);
         });
 
-        // Also check traditional required fields
-        const directRequiredFields = document.querySelectorAll('[required]');
-        directRequiredFields.forEach(field => {
-            // Skip if already processed as part of a form-item-block
-            if (field.closest('.form-item-block[data-item-id]')) {
-                return;
-            }
-
-            // Skip fields in modals or outside the main form
-            if (this.isFieldInModal(field) || !this.isFieldInMainForm(field)) {
-                return;
-            }
-
-            if (this.isFieldHidden(field)) {
-                return;
-            }
-
-            if (this.isFieldEmpty(field)) {
-                const fieldLabel = this.getFieldLabel(field);
-                const error = {
-                    field: field,
-                    container: field.closest('.form-group') || field.parentElement,
-                    message: `${fieldLabel} ${_t('is required')}`,
-                    type: 'required'
-                };
-
-                this.errors.push(error);
-                this.errorFields.add(field.name || field.id);
-
-                debugLog(MODULE_NAME, `❌ Required direct field empty:`);
-                debugLog(MODULE_NAME, `   Element: ${field.tagName}[${field.type || 'unknown'}]`);
-                debugLog(MODULE_NAME, `   ID: "${field.id || 'no-id'}"`);
-                debugLog(MODULE_NAME, `   Name: "${field.name || 'no-name'}"`);
-                debugLog(MODULE_NAME, `   Label: "${fieldLabel}"`);
-                debugLog(MODULE_NAME, `   Value: "${field.value || ''}"`);
-            }
+        // Inputs outside item blocks that carry the HTML attribute (submitter details).
+        document.querySelectorAll('[required]').forEach((field) => {
+            if (field.closest('.form-item-block[data-item-id]') || field.disabled) return;
+            if (this.isFieldInModal(field) || !this.isFieldInMainForm(field)) return;
+            if (this.isFieldHidden(field) || !this.isFieldEmpty(field)) return;
+            const container = field.closest('.repeat-entry, .form-item-block, .form-group') || field.parentElement;
+            this.addRequiredError(field, container, field);
         });
     }
 
+    addRequiredError(field, container, labelSource) {
+        const label = this.getFieldLabel(labelSource);
+        const entry = container?.closest?.('.repeat-entry');
+        if (!entry) {
+            this.addError('required', `${label} ${_t('is required')}`, field, container);
+            return;
+        }
+        const section = entry.closest('[data-section-type]') || document;
+        const position = Array.from(section.querySelectorAll('.repeat-entry')).indexOf(entry) + 1;
+        this.addError('repeat_required', `${label} ${_t('is required in entry')} ${position}`, field, container);
+    }
+
+    /** The select in a repeat entry's header that stands in for ``block``, if any. */
+    repeatTitleSelect(block) {
+        if (!block.hasAttribute('data-repeat-entry-title-field')) return null;
+        const itemId = block.getAttribute('data-item-id');
+        return block.closest('.repeat-entry')?.querySelector(`select[data-field-item-id="${itemId}"]`) || null;
+    }
+
+    /** A repeat section with required questions needs at least one entry. */
     validateRepeatSections() {
-        const repeatSections = document.querySelectorAll('[data-section-type="repeat"]');
+        document.querySelectorAll('[data-section-type="repeat"]').forEach((section) => {
+            if (section.closest('.relevance-hidden') || section.querySelector('.repeat-entry')) return;
 
-        repeatSections.forEach(section => {
-            // Skip repeat sections hidden by relevance
-            if (section.classList.contains('relevance-hidden') || (section.closest && section.closest('.relevance-hidden'))) {
-                return;
-            }
-            const sectionId = section.id.replace('section-container-', '');
-            const repeatEntries = section.querySelectorAll('.repeat-entry');
+            // The template blocks are hidden by CSS, so only relevance counts here.
+            const needsEntry = Array.from(section.querySelectorAll('.form-item-block[data-item-id], [required]'))
+                .some((el) => el.closest('[data-section-type]') === section
+                    && !el.closest('.relevance-hidden')
+                    && (el.matches('[required]') ? !el.disabled : this.isFieldRequired(el)));
+            if (!needsEntry) return;
 
-            // Check if repeat section has any entries
-            if (repeatEntries.length === 0) {
-                // Check if any fields in the original template are required
-                const originalFields = section.querySelectorAll('.space-y-6 [required]');
-                // Only enforce "at least one entry" when a required field would actually be shown/validated
-                const visibleRequiredTemplateFields = Array.from(originalFields).filter(f => !this.isFieldHidden(f) && !f.disabled);
-                if (visibleRequiredTemplateFields.length > 0) {
-                    const sectionName = section.querySelector('h3, h4')?.textContent?.trim() || _t('Repeat Section');
-                    this.errors.push({
-                        field: section,
-                        container: section,
-                        message: `${sectionName} ${_t('requires at least one entry')}`,
-                        type: 'repeat_empty'
-                    });
-                    debugLog(MODULE_NAME, `❌ Empty repeat section: ${sectionName}`);
-                }
-                return;
-            }
-
-            // Validate each repeat entry
-            repeatEntries.forEach((entry, index) => {
-                const requiredFields = entry.querySelectorAll('[required]');
-                requiredFields.forEach(field => {
-                    if (field.disabled || this.isFieldHidden(field)) return;
-                    if (this.isFieldEmpty(field)) {
-                        const fieldLabel = this.getFieldLabel(field);
-                        const error = {
-                            field: field,
-                            container: entry,
-                            message: `${fieldLabel} ${_t('is required in entry')} ${index + 1}`,
-                            type: 'repeat_required'
-                        };
-
-                        this.errors.push(error);
-                        this.errorFields.add(field.name || field.id);
-
-                        debugLog(MODULE_NAME, `❌ Required field empty in repeat entry ${index + 1}:`);
-                        debugLog(MODULE_NAME, `   Element: ${field.tagName}[${field.type || 'unknown'}]`);
-                        debugLog(MODULE_NAME, `   ID: "${field.id || 'no-id'}"`);
-                        debugLog(MODULE_NAME, `   Name: "${field.name || 'no-name'}"`);
-                        debugLog(MODULE_NAME, `   Label: "${fieldLabel}"`);
-                        debugLog(MODULE_NAME, `   Value: "${field.value || ''}"`);
-                        debugLog(MODULE_NAME, `   Section: ${section.querySelector('h3, h4')?.textContent?.trim() || 'Unknown'}`);
-                    }
-                });
-            });
-        });
-    }
-
-    validateDynamicIndicators() {
-        const dynamicSections = document.querySelectorAll('[data-section-type="dynamic_indicators"]');
-
-        dynamicSections.forEach(section => {
-            const dynamicFields = section.querySelectorAll('[data-assignment-id]');
-
-            dynamicFields.forEach(field => {
-                if (this.isFieldHidden(field)) return;
-
-                const fieldContainer = field.closest('.form-item-block');
-                const isRequired = this.isFieldRequired(fieldContainer);
-
-                // Treat data availability selections as valid answers and
-                // use container-aware emptiness check for dynamic indicators
-                if (isRequired && this.isContainerEmpty(fieldContainer)) {
-                    const fieldLabel = this.getFieldLabel(field);
-                    const error = {
-                        field: field,
-                        container: fieldContainer,
-                        message: `${fieldLabel} ${_t('is required')}`,
-                        type: 'dynamic_required'
-                    };
-
-                    this.errors.push(error);
-                    this.errorFields.add(field.name || field.id);
-
-                    debugLog(MODULE_NAME, `❌ Required dynamic indicator empty: ${fieldLabel}`);
-                }
-            });
-        });
-    }
-
-    validatePublicSubmissionFields() {
-        const submitterSection = document.getElementById('submitter-information-section');
-        if (!submitterSection) return;
-
-        const requiredFields = submitterSection.querySelectorAll('[required]');
-        requiredFields.forEach(field => {
-            // Skip fields in modals or outside the main form
-            if (this.isFieldInModal(field) || !this.isFieldInMainForm(field)) {
-                return;
-            }
-
-            if (this.isFieldHidden(field)) {
-                return;
-            }
-
-            if (this.isFieldEmpty(field)) {
-                const fieldLabel = this.getFieldLabel(field);
-                const error = {
-                    field: field,
-                    container: field.closest('.form-item-block'),
-                    message: `${fieldLabel} ${_t('is required')}`,
-                    type: 'submitter_required'
-                };
-
-                this.errors.push(error);
-                this.errorFields.add(field.name || field.id);
-
-                debugLog(MODULE_NAME, `❌ Required submitter field empty: ${fieldLabel}`);
-            }
+            const name = section.querySelector('h3, h4')?.textContent?.trim() || _t('Repeat Section');
+            this.addError('repeat_empty', `${name} ${_t('requires at least one entry')}`, section, section);
         });
     }
 
     validateIndirectReachFields() {
-        // Validate indirect reach fields to ensure they are numeric when present
-        const indirectReachFields = document.querySelectorAll('input[name*="_indirect_reach"]');
-
-        indirectReachFields.forEach(field => {
-            // Only validate if the field is visible and has a value
-            if (!this.isFieldHidden(field) && field.value && field.value.trim() !== '') {
-                const value = field.value.trim();
-
-                // Check if it's a valid number. `isNaN()`/`Number()` reject thousands
-                // separators, so a numeric-formatting.js display value like "1,200"
-                // (reach counts are frequently >= 1000) would be misreported as invalid
-                // unless we unformat it first (see parseNumericFieldValue).
-                if (isNaN(parseNumericFieldValue(field)) || value === '') {
-                    const label = this.getFieldLabel(field) || _t('Indirect reach');
-                    this.errors.push({
-                        field: field,
-                        container: field.closest('.form-item-block'),
-                        message: `${label} ${_t('must be a valid number.')}`,
-                        type: 'indirect_reach_validation'
-                    });
-                    this.errorFields.add(field.name || field.id);
-
-                    debugLog(MODULE_NAME, `❌ Invalid indirect reach value: ${value}`);
-                }
-            }
+        document.querySelectorAll('input[name*="_indirect_reach"]').forEach((field) => {
+            if (this.isFieldHidden(field) || !field.value?.trim()) return;
+            // parseNumericFieldValue unformats "1,200", which Number() would reject.
+            if (!isNaN(parseNumericFieldValue(field))) return;
+            const label = this.getFieldLabel(field) || _t('Indirect reach');
+            this.addError('indirect_reach_validation', `${label} ${_t('must be a valid number.')}`,
+                field, field.closest('.form-item-block'));
         });
     }
 
     validatePercentageFields() {
-        // Validate percentage fields to ensure values don't exceed 100% when allow_over_100 is false
-        const percentageFields = document.querySelectorAll('input[data-field-type="percentage"]');
-
-        percentageFields.forEach(field => {
-            // Skip if field is hidden or disabled
-            if (this.isFieldHidden(field) || field.disabled) {
-                return;
-            }
-
+        document.querySelectorAll('input[data-field-type="percentage"]').forEach((field) => {
+            if (this.isFieldHidden(field) || field.disabled) return;
             const value = parseNumericFieldValue(field);
-
-            // Only validate if there's a value
-            if (isNaN(value) || field.value.trim() === '') {
-                return;
-            }
-
-            const allowOver100 = percentageAllowsOver100(field);
-
-            // If allow_over_100 is false and value > 100, show error
-            if (!allowOver100 && value > 100) {
-                const label = this.getFieldLabel(field) || _t('Percentage field');
-                this.errors.push({
-                    field: field,
-                    container: field.closest('.form-item-block') || field.parentElement,
-                    message: `${label} ${_t('cannot exceed 100%.')}`,
-                    type: 'percentage_max_validation'
-                });
-                this.errorFields.add(field.name || field.id);
-
-                debugLog(MODULE_NAME, `❌ Percentage value exceeds 100%: ${value}% (allow_over_100: ${allowOver100})`);
-            }
+            if (!(value > 100) || percentageAllowsOver100(field)) return;
+            const label = this.getFieldLabel(field) || _t('Percentage field');
+            this.addError('percentage_max_validation', `${label} ${_t('cannot exceed 100%.')}`,
+                field, field.closest('.form-item-block') || field.parentElement);
         });
     }
 
+    /**
+     * The message of the block's unmet ``validation_condition``, or null.
+     * An empty field is not reported, unless ``brokenSumWhenEmpty`` and its parts
+     * add up to something else.
+     */
+    unmetRuleMessage(block, { brokenSumWhenEmpty = false, fallback = null } = {}) {
+        const condition = parseValidationConditionToObject(block.getAttribute('data-validation-condition'));
+        if (!condition || !block.getAttribute('data-item-id') || this.isFieldHidden(block)) return null;
+        if (isSumOutOfPageScope(condition)) return null;
+
+        const brokenSum = findBrokenSum(condition);
+        if (!(brokenSumWhenEmpty && brokenSum) && this.isContainerEmpty(block)) return null;
+        // A rule comparing with another field waits until that field has a value
+        if (this.shouldSkipValidationCondition(condition)) return null;
+
+        try {
+            if (evaluateConditions(condition)) return null;
+        } catch (e) {
+            debugLog(MODULE_NAME, `Error evaluating validation condition: ${e}`);
+            return null;
+        }
+        return readValidationMessage(block.getAttribute('data-validation-message'))
+            || (brokenSum && sumMessage(brokenSum, this.getFieldLabel(block)))
+            || (fallback ? fallback() : _t('This value does not meet the validation requirements'));
+    }
+
     validateValidationConditions() {
-        // Validate all fields that have validation conditions
-        const fieldsWithValidation = document.querySelectorAll('.form-item-block[data-validation-condition]');
-
-        debugLog(MODULE_NAME, `🔍 VALIDATION CONDITIONS: Found ${fieldsWithValidation.length} fields with validation conditions`);
-
-        fieldsWithValidation.forEach(container => {
-            // Skip if container is hidden
-            if (this.isFieldHidden(container)) {
-                return;
-            }
-
-            const validationCondition = container.getAttribute('data-validation-condition');
-            const validationMessage = container.getAttribute('data-validation-message');
-            const itemId = container.getAttribute('data-item-id');
-
-            debugLog(MODULE_NAME, `🔍 VALIDATION CONDITIONS: Field ${itemId}`);
-            debugLog(MODULE_NAME, `   Raw validation condition: ${validationCondition}`);
-            debugLog(MODULE_NAME, `   Validation message: ${validationMessage}`);
-
-            if (!validationCondition || !itemId) {
-                debugLog(MODULE_NAME, `   ⚠️ Missing validation condition or item ID`);
-                return;
-            }
-
-            const parsedCondition = parseValidationConditionToObject(validationCondition);
-            if (!parsedCondition) {
-                debugLog(MODULE_NAME, `   ❌ Could not parse validation condition JSON`);
-                return;
-            }
-
-            if (isSumOutOfPageScope(parsedCondition)) return;
-
-            // Don't report empty fields, unless their parts add up to something else
-            const brokenSum = findBrokenSum(parsedCondition);
-            if (!brokenSum && this.isContainerEmpty(container)) {
-                debugLog(MODULE_NAME, `   Field ${itemId} is empty, skipping validation`);
-                return;
-            }
-
-            // If condition references another field (value_field_id), only run when that field has a value
-            if (this.shouldSkipValidationCondition(parsedCondition)) {
-                debugLog(MODULE_NAME, `   Field ${itemId}: skipping validation (referenced field is empty)`);
-                return;
-            }
-
-            try {
-                // Evaluate the validation condition - pass the parsed object, not the string
-                // For validation conditions, we want the condition to be FALSE (violated) to show an error
-                debugLog(MODULE_NAME, `   Calling evaluateConditions with:`, parsedCondition);
-                const conditionPassed = evaluateConditions(parsedCondition);
-                debugLog(MODULE_NAME, `   Condition evaluation result: ${conditionPassed}`);
-
-                // If condition is false, validation is violated
-                if (!conditionPassed) {
-                    const fieldLabel = this.getFieldLabel(container);
-                    const primaryField = this.getPrimaryField(container);
-
-                    // Get custom validation message or use default
-                    let message = validationMessage || (brokenSum
-                        ? sumMessage(brokenSum, fieldLabel)
-                        : `${fieldLabel} ${_t('validation failed')}`);
-                    try {
-                        // Try to parse if it's JSON (might be escaped)
-                        const parsedMessage = JSON.parse(validationMessage);
-                        if (typeof parsedMessage === 'string') {
-                            message = parsedMessage;
-                        }
-                    } catch (e) {
-                        // Not JSON, use as-is
-                    }
-
-                    const error = {
-                        field: primaryField || container,
-                        container: container,
-                        message: message,
-                        type: 'validation_condition'
-                    };
-
-                    this.errors.push(error);
-                    if (primaryField) {
-                        this.errorFields.add(primaryField.name || primaryField.id);
-                    }
-
-                    debugLog(MODULE_NAME, `❌ Validation condition violated for field ${itemId}: ${message}`);
-                }
-            } catch (e) {
-                debugLog(MODULE_NAME, `❌ Error evaluating validation condition for field ${itemId}: ${e}`);
+        document.querySelectorAll('.form-item-block[data-validation-condition]').forEach((block) => {
+            const message = this.unmetRuleMessage(block, {
+                brokenSumWhenEmpty: true,
+                fallback: () => `${this.getFieldLabel(block)} ${_t('validation failed')}`,
+            });
+            if (message) {
+                this.addError('validation_condition', message, this.getPrimaryField(block) || block, block);
             }
         });
     }
 
     checkValidationConditionForField(field) {
-        // Find the container that has the validation condition
-        const container = field.closest('.form-item-block[data-validation-condition]');
-        if (!container) {
-            return;
+        const block = field?.closest?.('.form-item-block[data-validation-condition]');
+        if (!block) return;
+        const message = this.unmetRuleMessage(block);
+        if (message) {
+            this.showValidationWarning(block, message);
+        } else {
+            this.clearValidationWarning(block);
         }
-
-        // Skip if container is hidden
-        if (this.isFieldHidden(container)) {
-            this.clearValidationWarning(container);
-            return;
-        }
-
-        // Don't show validation error for a field that has no value yet (e.g. Local Units when user only typed in Branches)
-        if (this.isContainerEmpty(container)) {
-            this.clearValidationWarning(container);
-            return;
-        }
-
-        const validationCondition = container.getAttribute('data-validation-condition');
-        const validationMessage = container.getAttribute('data-validation-message');
-        const itemId = container.getAttribute('data-item-id');
-
-        debugLog(MODULE_NAME, `🔍 REAL-TIME VALIDATION: Checking field ${itemId}`);
-        debugLog(MODULE_NAME, `   Raw validation condition: ${validationCondition}`);
-
-        if (!validationCondition || !itemId) {
-            debugLog(MODULE_NAME, `   ⚠️ Missing validation condition or item ID`);
-            return;
-        }
-
-            const parsedCondition = parseValidationConditionToObject(validationCondition);
-            if (!parsedCondition) {
-                debugLog(MODULE_NAME, `   ❌ Could not parse validation condition JSON`);
-                return;
-            }
-
-            // If condition references another field (value_field_id), only run when that field has a value
-            if (this.shouldSkipValidationCondition(parsedCondition)) {
-                debugLog(MODULE_NAME, `   Skipping real-time validation (referenced field is empty)`);
-                this.clearValidationWarning(container);
-                return;
-            }
-
-            try {
-                // Evaluate the validation condition - pass the parsed object, not the string
-                debugLog(MODULE_NAME, `   Calling evaluateConditions with parsedCondition:`, parsedCondition);
-                const conditionPassed = evaluateConditions(parsedCondition);
-                debugLog(MODULE_NAME, `   Condition evaluation result: ${conditionPassed}`);
-
-                // If condition is false, validation is violated - show warning
-                if (!conditionPassed) {
-                    // Get custom validation message or use default
-                    const brokenSum = findBrokenSum(parsedCondition);
-                    let message = validationMessage || (brokenSum
-                        ? sumMessage(brokenSum, this.getFieldLabel(container))
-                        : _t('This value does not meet the validation requirements'));
-                    try {
-                        const parsedMessage = JSON.parse(validationMessage);
-                        if (typeof parsedMessage === 'string') {
-                            message = parsedMessage;
-                        }
-                    } catch (e) {
-                        // Not JSON, use as-is
-                    }
-                    this.showValidationWarning(container, message);
-                } else {
-                    this.clearValidationWarning(container);
-                }
-            } catch (e) {
-                debugLog(MODULE_NAME, `❌ Error checking validation condition for field ${itemId}: ${e}`);
-            }
     }
 
     showValidationWarning(container, message) {
-        const itemId = container.getAttribute('data-item-id');
-        const warningId = `validation-warning-${itemId}`;
-        let warningDiv = document.getElementById(warningId);
-
-        // Try to use the existing error-field div if it exists
-        const existingErrorDiv = container.querySelector(`#error-field-${itemId}`);
-        if (existingErrorDiv) {
-            warningDiv = existingErrorDiv;
-            warningDiv.id = warningId; // Update ID for consistency
-        }
-
-        if (!warningDiv) {
-            warningDiv = document.createElement('div');
-            warningDiv.id = warningId;
-            warningDiv.className = 'text-red-600 text-sm mt-1 flex items-center gap-1';
-
-            // Insert after field or field container
-            const primaryField = this.getPrimaryField(container);
-            if (primaryField && primaryField.nextSibling) {
-                container.insertBefore(warningDiv, primaryField.nextSibling);
-            } else {
-                container.appendChild(warningDiv);
-            }
-        }
-
-        warningDiv.replaceChildren();
-        const icon = document.createElement('i');
-        icon.className = 'fas fa-exclamation-circle text-xs';
-        const span = document.createElement('span');
-        span.textContent = message;
-        warningDiv.appendChild(icon);
-        warningDiv.appendChild(span);
-        warningDiv.style.display = 'flex';
-        warningDiv.className = 'text-red-600 text-sm mt-1 flex items-center gap-1';
-
-        // Add error styling to container and primary field
-        container.classList.add('border-red-500', 'bg-red-50');
-        container.classList.remove('border-gray-200');
-
-        const primaryField = this.getPrimaryField(container);
-        if (primaryField) {
-            primaryField.classList.add('border-red-500', 'focus:border-red-500', 'focus:ring-red-500');
-            primaryField.classList.remove('border-gray-300', 'focus:border-blue-500', 'focus:ring-blue-500');
-        }
+        this.showErrorMessage(container, message);
+        setContainerInvalid(container, true);
+        setFieldInvalid(this.getPrimaryField(container), true);
     }
 
     clearValidationWarning(container) {
-        const itemId = container.getAttribute('data-item-id');
-        if (!itemId) return;
-
-        const warningId = `validation-warning-${itemId}`;
-        const warningDiv = document.getElementById(warningId);
-        if (warningDiv) {
-            warningDiv.style.display = 'none';
-        }
-
-        // Also clear the error-field div if it exists
-        const errorFieldDiv = container.querySelector(`#error-field-${itemId}`);
-        if (errorFieldDiv) {
-            errorFieldDiv.style.display = 'none';
-        }
-
-        // Remove error styling from container and primary field
-        container.classList.remove('border-red-500', 'bg-red-50');
-        container.classList.add('border-gray-200');
-
-        const primaryField = this.getPrimaryField(container);
-        if (primaryField) {
-            primaryField.classList.remove('border-red-500', 'focus:border-red-500', 'focus:ring-red-500');
-            primaryField.classList.add('border-gray-300', 'focus:border-blue-500', 'focus:ring-blue-500');
-        }
+        if (!container.getAttribute('data-item-id')) return;
+        const errorDiv = itemErrorElement(container);
+        if (errorDiv) errorDiv.style.display = 'none';
+        setContainerInvalid(container, false);
+        setFieldInvalid(this.getPrimaryField(container), false);
     }
 
     checkValidationConditionsForReferencedField(changedField) {
@@ -1271,20 +861,7 @@ class FormValidator {
 
     isFieldRequired(fieldContainer) {
         if (!fieldContainer) return false;
-
-        // Check for required attribute on inputs
-        const inputs = fieldContainer.querySelectorAll('input, select, textarea');
-        for (const input of inputs) {
-            if (input.hasAttribute('required')) return true;
-        }
-
-        // Check for required asterisk in label
-        const label = fieldContainer.querySelector('label');
-        if (label && label.innerHTML.includes('<span class="text-red-500">*</span>')) {
-            return true;
-        }
-
-        return false;
+        return fieldContainer.dataset.required === 'true' || !!fieldContainer.querySelector('[required]');
     }
 
     isContainerEmpty(container) {
@@ -1311,6 +888,15 @@ class FormValidator {
         // 1. Check for matrix containers (matrix tables)
         const matrixContainer = container.querySelector('.matrix-container');
         if (matrixContainer) {
+            // A registered matrix knows exactly what will be posted. The DOM also
+            // holds computed cells and row totals, which are not answers.
+            const matrixFieldId = String(matrixContainer.dataset.fieldId || '');
+            const handler = window.matrixHandler;
+            const registered = handler?.matrices?.get?.(matrixFieldId);
+            if (registered?.container === matrixContainer && typeof handler.hasMatrixData === 'function') {
+                return !handler.hasMatrixData(matrixFieldId);
+            }
+
             // numeric-formatting.js converts type="number" cells to text and marks
             // them data-numeric="true". 0 is a reported value.
             const numberInputs = matrixContainer.querySelectorAll('input[type="number"], input[data-numeric="true"]');
@@ -1616,38 +1202,11 @@ class FormValidator {
     }
 
     displayErrors() {
-        debugLog(MODULE_NAME, `🚨 Displaying ${this.errors.length} validation errors:`);
-
-        // Log detailed error information
-        this.errors.forEach((error, index) => {
-            debugLog(MODULE_NAME, `\nError ${index + 1}:`);
-            debugLog(MODULE_NAME, `   Type: ${error.type}`);
-            debugLog(MODULE_NAME, `   Message: "${error.message}"`);
-            if (error.field) {
-                debugLog(MODULE_NAME, `   Field: ${error.field.tagName || 'Container'}[${error.field.type || 'unknown'}]`);
-                debugLog(MODULE_NAME, `   Field ID: "${error.field.id || 'no-id'}"`);
-                debugLog(MODULE_NAME, `   Field Name: "${error.field.name || 'no-name'}"`);
-                if (error.field.getAttribute && error.field.getAttribute('data-item-id')) {
-                    debugLog(MODULE_NAME, `   data-item-id: "${error.field.getAttribute('data-item-id')}"`);
-                }
-            }
-        });
-
-        // Show flash message for form submission failure
         this.showValidationFlashMessage();
-
-        // Show error summary at top
         this.showErrorSummary();
-
         // Collapsed sections hide required questions and make error links land on a 0x0 target.
-        this.errors.forEach(error => {
-            revealFieldForValidation(error.container || error.field);
-        });
-
-        // Highlight individual fields
-        this.errors.forEach(error => {
-            this.highlightFieldError(error);
-        });
+        this.errors.forEach((error) => revealFieldForValidation(error.container || error.field));
+        this.errors.forEach((error) => this.highlightFieldError(error));
     }
 
     showValidationFlashMessage() {
@@ -1773,12 +1332,8 @@ class FormValidator {
     }
 
     highlightFieldError(error) {
-        let { field, container, message } = error;
-
-        if (container && container.classList) {
-            container.classList.add('border-red-500', 'bg-red-50');
-            container.classList.remove('border-gray-200');
-        }
+        let { field, container } = error;
+        setContainerInvalid(container, true);
 
         if (typeof field === 'string' || typeof field === 'number') {
             field = container?.querySelector?.('input[data-cell-key], input:not([type="hidden"]), select, textarea')
@@ -1786,53 +1341,47 @@ class FormValidator {
                 || container
                 || null;
         }
+        setFieldInvalid(field, true);
 
-        if (!field || !field.classList) {
-            return;
-        }
-
-        field.classList.add('border-red-500', 'focus:border-red-500', 'focus:ring-red-500');
-        field.classList.remove('border-gray-300', 'focus:border-blue-500', 'focus:ring-blue-500');
-
-        this.showFieldErrorMessage(field, message || _t('This field is required'));
+        // A cell error belongs to the cell; everything else to the item.
+        const forItem = error.type !== 'matrix_cell' && container?.classList?.contains('form-item-block');
+        const target = forItem || !field?.classList ? container : field;
+        this.showErrorMessage(target, error.message || _t('This field is required'));
     }
 
-    showFieldErrorMessage(field, message) {
-        const errorId = matrixErrorElementId(field);
-        let errorDiv = document.getElementById(errorId);
-
+    /** Show ``message`` under an item block, or under a single field or matrix cell. */
+    showErrorMessage(target, message) {
+        if (!target) return;
+        const itemId = target.classList?.contains('form-item-block') ? target.getAttribute('data-item-id') : null;
+        let errorDiv = itemId
+            ? itemErrorElement(target)
+            : document.getElementById(matrixErrorElementId(target));
         if (!errorDiv) {
             errorDiv = document.createElement('div');
-            errorDiv.id = errorId;
-            errorDiv.className = 'text-red-600 text-sm mt-1';
-
-            // Insert after field or field container
-            const container = field.closest('.form-item-block') || field.parentElement;
-            container.appendChild(errorDiv);
+            errorDiv.id = itemId ? `error-field-${itemId}` : matrixErrorElementId(target);
+            const host = itemId ? target : (target.closest('.form-item-block') || target.parentElement || target);
+            host.appendChild(errorDiv);
         }
-
+        errorDiv.className = 'text-red-600 text-sm mt-1';
         errorDiv.textContent = message;
         errorDiv.style.display = 'block';
     }
 
     clearFieldError(field) {
         const container = field.closest('.form-item-block, .form-group');
-
-        // Remove error styling from container
-        if (container) {
-            container.classList.remove('border-red-500', 'bg-red-50');
-            container.classList.add('border-gray-200');
-        }
-
-        // Remove error styling from field
-        field.classList.remove('border-red-500', 'focus:border-red-500', 'focus:ring-red-500', 'border-yellow-500', 'focus:border-yellow-500', 'focus:ring-yellow-500');
-        field.classList.add('border-gray-300', 'focus:border-blue-500', 'focus:ring-blue-500');
+        setContainerInvalid(container, false);
+        field.classList.remove(...WARNING_FIELD_CLASSES);
+        setFieldInvalid(field, false);
 
         // Hide error message
         const errorId = matrixErrorElementId(field);
         const errorDiv = document.getElementById(errorId);
         if (errorDiv) {
             errorDiv.style.display = 'none';
+        }
+        const itemErrorDiv = itemErrorElement(container);
+        if (itemErrorDiv) {
+            itemErrorDiv.style.display = 'none';
         }
 
         // Clear percentage warning if it's a percentage field
@@ -1852,15 +1401,6 @@ class FormValidator {
             summary.remove();
         }
 
-        // Remove validation flash messages (those created by this module)
-        const flashMessages = document.querySelectorAll('.alert.alert-danger');
-        flashMessages.forEach(msg => {
-            const messageText = msg.querySelector('.alert-message')?.textContent || '';
-            if (messageText.includes('Form submission failed:') && messageText.includes('required field')) {
-                msg.remove();
-            }
-        });
-
         // Clear field errors
         this.errorFields.forEach(fieldIdentifier => {
             const field = document.getElementById(fieldIdentifier) ||
@@ -1871,9 +1411,11 @@ class FormValidator {
         });
 
         // Clear existing error divs
-        document.querySelectorAll('[id^="error-field-"], [id^="error-"]').forEach(errorDiv => {
+        document.querySelectorAll('[id^="error-"]').forEach(errorDiv => {
             errorDiv.style.display = 'none';
         });
+        document.querySelectorAll('.form-item-block.bg-red-50, .form-item-block.border-red-500')
+            .forEach((container) => setContainerInvalid(container, false));
 
         this.errors = [];
         this.errorFields.clear();
@@ -1981,98 +1523,6 @@ class FormValidator {
         }, 50);
     }
 
-    // Debug helpers
-    debugValidation() {
-        debugLog(MODULE_NAME, '🔍 Running comprehensive validation debug...');
-
-        // Debug form item blocks
-        const formItemBlocks = document.querySelectorAll('.form-item-block[data-item-id]');
-        debugLog(MODULE_NAME, `\n📋 Found ${formItemBlocks.length} form item blocks:`);
-
-        formItemBlocks.forEach((container, index) => {
-            const itemId = container.getAttribute('data-item-id');
-            const label = this.getFieldLabel(container);
-            const isRequired = this.isFieldRequired(container);
-            const isHidden = this.isFieldHidden(container);
-            const isEmpty = isRequired ? this.isContainerEmpty(container) : 'N/A';
-            const primaryField = this.getPrimaryField(container);
-
-            debugLog(MODULE_NAME, `\n${index + 1}. Container [data-item-id="${itemId}"]:`);
-            debugLog(MODULE_NAME, `   Label: "${label}"`);
-            debugLog(MODULE_NAME, `   Required: ${isRequired}`);
-            debugLog(MODULE_NAME, `   Hidden: ${isHidden}`);
-            debugLog(MODULE_NAME, `   Empty: ${isEmpty}`);
-            debugLog(MODULE_NAME, `   Primary field: ${primaryField ? `${primaryField.tagName}[${primaryField.type || 'unknown'}] #${primaryField.id || primaryField.name}` : 'None'}`);
-
-            if (isRequired && !isHidden && isEmpty) {
-                debugLog(MODULE_NAME, `   ❌ VALIDATION ERROR: This field is required but empty`);
-            }
-        });
-
-        // Debug direct required fields
-        const directRequiredFields = document.querySelectorAll('[required]');
-        debugLog(MODULE_NAME, `\n📋 Found ${directRequiredFields.length} fields with 'required' attribute:`);
-
-        directRequiredFields.forEach((field, index) => {
-            const inFormBlock = field.closest('.form-item-block[data-item-id]');
-            const inModal = this.isFieldInModal(field);
-            const inMainForm = this.isFieldInMainForm(field);
-            const isHidden = this.isFieldHidden(field);
-            const isEmpty = this.isFieldEmpty(field);
-            const label = this.getFieldLabel(field);
-
-            debugLog(MODULE_NAME, `\n${index + 1}. Field ${field.tagName}[${field.type || 'unknown'}]:`);
-            debugLog(MODULE_NAME, `   ID: "${field.id || 'no-id'}"`);
-            debugLog(MODULE_NAME, `   Name: "${field.name || 'no-name'}"`);
-            debugLog(MODULE_NAME, `   Label: "${label}"`);
-            debugLog(MODULE_NAME, `   In form block: ${!!inFormBlock}`);
-            debugLog(MODULE_NAME, `   In modal: ${inModal}`);
-            debugLog(MODULE_NAME, `   In main form: ${inMainForm}`);
-            debugLog(MODULE_NAME, `   Hidden: ${isHidden}`);
-            debugLog(MODULE_NAME, `   Empty: ${isEmpty}`);
-            debugLog(MODULE_NAME, `   Value: "${field.value || ''}"`);
-
-            const shouldValidate = !inFormBlock && !inModal && inMainForm && !isHidden;
-            debugLog(MODULE_NAME, `   Should validate: ${shouldValidate}`);
-
-            if (shouldValidate && isEmpty) {
-                debugLog(MODULE_NAME, `   ❌ VALIDATION ERROR: This required field is empty`);
-            }
-        });
-
-        // Summary
-        const totalErrors = this.countValidationErrors();
-        debugLog(MODULE_NAME, `\n📊 VALIDATION SUMMARY:`);
-        debugLog(MODULE_NAME, `   Total potential errors: ${totalErrors}`);
-        debugLog(MODULE_NAME, `   Use validateForm() to see actual validation results`);
-    }
-
-    countValidationErrors() {
-        let errorCount = 0;
-
-        // Count form item block errors
-        const formItemBlocks = document.querySelectorAll('.form-item-block[data-item-id]');
-        formItemBlocks.forEach(container => {
-            if (!this.isFieldHidden(container) && this.isFieldRequired(container) && this.isContainerEmpty(container)) {
-                errorCount++;
-            }
-        });
-
-        // Count direct required field errors
-        const directRequiredFields = document.querySelectorAll('[required]');
-        directRequiredFields.forEach(field => {
-            if (!field.closest('.form-item-block[data-item-id]') &&
-                !this.isFieldInModal(field) &&
-                this.isFieldInMainForm(field) &&
-                !this.isFieldHidden(field) &&
-                this.isFieldEmpty(field)) {
-                errorCount++;
-            }
-        });
-
-        return errorCount;
-    }
-
     // Method to manually trigger validation (for testing)
     validateNow() {
         this.clearErrors();
@@ -2085,68 +1535,17 @@ class FormValidator {
 
         return isValid;
     }
-
-    // Helper method to check if a repeat section would cause validation errors
-    wouldRepeatSectionCauseError(section) {
-        const repeatEntries = section.querySelectorAll('.repeat-entry');
-        const originalRequired = section.querySelectorAll('.space-y-6 [required]');
-
-        // If no entries but has required fields in template
-        if (repeatEntries.length === 0 && originalRequired.length > 0) {
-            return true;
-        }
-
-        // Check each repeat entry for missing required fields
-        for (const entry of repeatEntries) {
-            const requiredFields = entry.querySelectorAll('[required]');
-            for (const field of requiredFields) {
-                if (this.isFieldEmpty(field)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
 }
 
 // Initialize the validator
 let formValidator;
 
 export function initializeFormValidation() {
-    debugLog(MODULE_NAME, '🚀 FORM VALIDATION: initializeFormValidation() called');
     if (!formValidator) {
-        debugLog(MODULE_NAME, '🚀 FORM VALIDATION: Creating new FormValidator instance');
         formValidator = new FormValidator();
-        debugLog(MODULE_NAME, '✅ Form validation module initialized');
-
-        // Make validator available globally for debugging
+        // Used by the Excel import/export modules, and handy in the console
         window.formValidator = formValidator;
-        window.debugValidation = () => formValidator.debugValidation();
         window.validateForm = () => formValidator.validateNow();
-
-        // Add comprehensive diagnostic functions
-        window.checkFormValidation = () => {
-            debugLog(MODULE_NAME, '🔍 FORM VALIDATION DIAGNOSTIC:');
-            debugLog(MODULE_NAME, '- FormValidator exists:', !!window.formValidator);
-            debugLog(MODULE_NAME, '- Form element exists:', !!document.getElementById('focalDataEntryForm'));
-            debugLog(MODULE_NAME, '- Debug config:', window.debug?.getConfig());
-
-            const form = document.getElementById('focalDataEntryForm');
-            if (form) {
-                debugLog(MODULE_NAME, '- Form listeners: Use DevTools getEventListeners(form) to inspect');
-                debugLog(MODULE_NAME, '- Required fields found:', document.querySelectorAll('[required]').length);
-                debugLog(MODULE_NAME, '- Form item blocks found:', document.querySelectorAll('.form-item-block[data-item-id]').length);
-            }
-
-            return {
-                validator: !!window.formValidator,
-                form: !!form,
-                debugEnabled: window.debug?.getConfig()?.modules?.form_validation
-            };
-        };
-    } else {
-        debugLog(MODULE_NAME, 'ℹ️ FORM VALIDATION: FormValidator already exists');
     }
     return formValidator;
 }

@@ -9,6 +9,7 @@ from app import get_locale
 from app.models import FormData, FormItem, Config, FormSection, DynamicIndicatorData
 from app.utils.forms.form_localization import get_localized_indicator_name
 import json
+import math
 import re
 from typing import Dict, List, Tuple, Any, Optional
 import logging
@@ -676,7 +677,7 @@ class FormItemProcessor:
                     if cls._is_percentage_type(form_item):
                         collected_values['direct' if form_item.indirect_reach else 'total'] = float(cleaned)
                     else:
-                        collected_values['direct' if form_item.indirect_reach else 'total'] = int(cleaned)
+                        collected_values['direct' if form_item.indirect_reach else 'total'] = cls.parse_number(cleaned)
                     has_any_value = True
                 except (ValueError, TypeError):
                     current_app.logger.warning(f"Invalid number for {form_item.label}: {val_str}")
@@ -724,7 +725,7 @@ class FormItemProcessor:
                     if cls._is_percentage_type(form_item):
                         sex_values[sex_slug] = float(cleaned)
                     else:
-                        sex_values[sex_slug] = int(cleaned)
+                        sex_values[sex_slug] = cls.parse_number(cleaned)
                 except (ValueError, TypeError):
                     current_app.logger.warning(f"Invalid sex value for {form_item.label} {sex_cat}: {val_str}")
 
@@ -745,7 +746,7 @@ class FormItemProcessor:
                     if cls._is_percentage_type(form_item):
                         age_values[age_slug] = float(cleaned)
                     else:
-                        age_values[age_slug] = int(cleaned)
+                        age_values[age_slug] = cls.parse_number(cleaned)
                 except (ValueError, TypeError):
                     current_app.logger.warning(f"Invalid age value for {form_item.label} {age_group}: {val_str}")
 
@@ -769,7 +770,7 @@ class FormItemProcessor:
                         if cls._is_percentage_type(form_item):
                             sex_age_values[field_key] = float(cleaned)
                         else:
-                            sex_age_values[field_key] = int(cleaned)
+                            sex_age_values[field_key] = cls.parse_number(cleaned)
                     except (ValueError, TypeError):
                         current_app.logger.warning(f"Invalid sex-age value for {form_item.label} {sex_cat}-{age_group}: {val_str}")
 
@@ -812,7 +813,7 @@ class FormItemProcessor:
         # Process based on question type
         if form_item.type == 'number':
             try:
-                final_value = str(int(raw_value)) if raw_value and str(raw_value).strip() else None
+                final_value = str(cls.parse_number(raw_value)) if raw_value and str(raw_value).strip() else None
             except ValueError:
                 current_app.logger.warning(f"Invalid number for question {form_item.label}: {raw_value}")
                 final_value = None
@@ -900,6 +901,17 @@ class FormItemProcessor:
                 return str(int(cleaned))
         except (ValueError, TypeError):
             return None
+
+    @staticmethod
+    def parse_number(value: Any):
+        """``int`` for whole numbers, ``float`` for decimals. Raises ``ValueError`` otherwise."""
+        try:
+            return int(value)
+        except ValueError:
+            number = float(value)
+            if not math.isfinite(number):
+                raise
+            return int(number) if number.is_integer() else number
 
     @staticmethod
     def _unformat_numeric_string(value: Any) -> str:

@@ -1044,355 +1044,6 @@ class TestClearAiValidationForFormData:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# FormDataService._validate_required_field
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestValidateRequiredField:
-    def _make_field(self, item_type="indicator", label="My Field"):
-        field = MagicMock()
-        field.id = 1
-        field.label = label
-        field.is_document_field = (item_type == "document_field")
-        field.is_indicator = (item_type == "indicator")
-        field.form_section = MagicMock()
-        field.form_section.name = "Test Section"
-        return field
-
-    def test_missing_form_data_returns_invalid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            field = self._make_field()
-            aes = _make_mock_oes("AssignmentEntityStatus")
-
-            # Patch FormData.query.filter_by to return None
-            with patch("app.services.forms.data_service.FormDataService._get_data_model") as mock_model, \
-                 patch("app.services.forms.data_service.FormDataService._get_data_query_filter") as mock_filter:
-                mock_model_class = MagicMock()
-                # _validate_required_field does DataModel.query.filter_by(...).first() —
-                # DataModel is the mock's return value, so `.query` must be configured too.
-                mock_model_class.query.filter_by.return_value.first.return_value = None
-                mock_model.return_value = mock_model_class
-                mock_filter.return_value = {}
-
-                result = FormDataService._validate_required_field(field, aes)
-
-        assert result["is_valid"] is False
-        assert "missing" in result["error"].lower() or "empty" in result["error"].lower()
-
-    def test_has_meaningful_data_returns_valid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            field = self._make_field()
-            aes = _make_mock_oes("AssignmentEntityStatus")
-            entry = _make_form_data_entry(value="100")
-
-            with patch("app.services.forms.data_service.FormDataService._get_data_model") as mock_model, \
-                 patch("app.services.forms.data_service.FormDataService._get_data_query_filter") as mock_filter, \
-                 patch("app.services.forms.data_service.FormDataService._has_meaningful_data", return_value=True):
-                mock_model_class = MagicMock()
-                mock_model_class.query.filter_by.return_value.first.return_value = entry
-                mock_model.return_value = mock_model_class
-                mock_filter.return_value = {}
-
-                result = FormDataService._validate_required_field(field, aes)
-
-        assert result["is_valid"] is True
-
-    def test_document_field_no_submitted_doc_returns_invalid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            field = self._make_field(item_type="document_field", label="My Doc")
-            aes = _make_mock_oes("AssignmentEntityStatus")
-
-            with patch("app.services.forms.data_service.SubmittedDocument") as mock_doc:
-                mock_doc.query.filter_by.return_value.first.return_value = None
-                result = FormDataService._validate_required_field(field, aes)
-
-        assert result["is_valid"] is False
-
-    def test_document_field_has_submitted_doc_returns_valid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            field = self._make_field(item_type="document_field", label="My Doc")
-            aes = _make_mock_oes("AssignmentEntityStatus")
-
-            with patch("app.services.forms.data_service.SubmittedDocument") as mock_doc:
-                mock_doc.query.filter_by.return_value.first.return_value = MagicMock()
-                result = FormDataService._validate_required_field(field, aes)
-
-        assert result["is_valid"] is True
-
-    def test_public_submission_document_field(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            field = self._make_field(item_type="document_field", label="Public Doc")
-            aes = _make_mock_oes("PublicSubmission")
-
-            with patch("app.services.forms.data_service.SubmittedDocument") as mock_doc:
-                mock_doc.query.filter_by.return_value.first.return_value = None
-                result = FormDataService._validate_required_field(field, aes)
-
-        assert result["is_valid"] is False
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# FormDataService._validate_section
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestValidateSection:
-    def test_section_without_fields_ordered_returns_valid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock(spec=["section_type"])
-                section.section_type = "standard"
-                # No fields_ordered attribute
-                aes = _make_mock_oes()
-                result = FormDataService._validate_section(section, aes)
-        assert result["is_valid"] is True
-
-    def test_repeat_section_delegates_to_validate_repeat(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock()
-                section.section_type = "repeat"
-                aes = _make_mock_oes()
-                with patch.object(
-                    FormDataService, "_validate_repeat_section",
-                    return_value={"is_valid": True, "errors": []}
-                ) as mock_repeat:
-                    result = FormDataService._validate_section(section, aes)
-        assert result["is_valid"] is True
-        mock_repeat.assert_called_once()
-
-    def test_required_field_missing_invalidates_section(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                field = MagicMock()
-                field.id = 1
-                field.is_required_for_js = True
-                # Must be explicit: getattr(field, 'is_image', False) on a bare MagicMock
-                # auto-vivifies a truthy attribute instead of falling back to the default,
-                # which would wrongly skip this field as an "image" and mask the assertion below.
-                field.is_image = False
-
-                section = MagicMock()
-                section.section_type = "standard"
-                section.fields_ordered = [field]
-
-                aes = _make_mock_oes()
-                with patch.object(
-                    FormDataService, "_validate_required_field",
-                    return_value={"is_valid": False, "error": "Required field missing"}
-                ):
-                    result = FormDataService._validate_section(section, aes)
-
-        assert result["is_valid"] is False
-        assert len(result["errors"]) > 0
-
-    def test_hidden_field_not_validated(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                field = MagicMock()
-                field.id = 5
-                field.is_required_for_js = True
-
-                section = MagicMock()
-                section.section_type = "standard"
-                section.fields_ordered = [field]
-
-                aes = _make_mock_oes()
-                result = FormDataService._validate_section(section, aes, hidden_field_ids={5})
-
-        assert result["is_valid"] is True
-
-    def test_optional_field_missing_is_valid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                field = MagicMock()
-                field.id = 2
-                field.is_required_for_js = False
-
-                section = MagicMock()
-                section.section_type = "standard"
-                section.fields_ordered = [field]
-
-                aes = _make_mock_oes()
-                result = FormDataService._validate_section(section, aes)
-
-        assert result["is_valid"] is True
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# FormDataService._validate_for_submission
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestValidateForSubmission:
-    def test_all_valid_sections_returns_valid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock()
-                section.fields_ordered = []
-                aes = _make_mock_oes()
-
-                result = FormDataService._validate_for_submission([section], aes)
-
-        assert result["is_valid"] is True
-        assert result["errors"] == []
-
-    def test_invalid_section_propagates_errors(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock()
-                section.fields_ordered = []
-                aes = _make_mock_oes()
-
-                with patch.object(
-                    FormDataService, "_validate_section",
-                    return_value={"is_valid": False, "errors": ["Field X is required"]}
-                ):
-                    result = FormDataService._validate_for_submission([section], aes)
-
-        assert result["is_valid"] is False
-        assert "Field X is required" in result["errors"]
-
-    def test_hidden_fields_param_parsed(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context(
-                '/test', method='POST',
-                data={"hidden_fields_to_clear": "1,2,3"}
-            ):
-                section = MagicMock()
-                section.fields_ordered = []
-                aes = _make_mock_oes()
-
-                with patch.object(
-                    FormDataService, "_validate_section",
-                    return_value={"is_valid": True, "errors": []}
-                ) as mock_validate:
-                    result = FormDataService._validate_for_submission([section], aes)
-
-        assert result["is_valid"] is True
-
-    def test_section_without_fields_ordered_skipped(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock(spec=["section_type"])
-                section.section_type = "standard"
-                aes = _make_mock_oes()
-                result = FormDataService._validate_for_submission([section], aes)
-
-        assert result["is_valid"] is True
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# FormDataService._validate_repeat_section
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestValidateRepeatSection:
-    def test_no_instances_no_required_fields_valid(self, app):
-        from app.services.forms.data_service import FormDataService
-        from app.models import RepeatGroupInstance
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock()
-                section.name = "My Repeat Section"
-                section.fields_ordered = [MagicMock(is_required_for_js=False)]
-                aes = _make_mock_oes()
-
-                with patch("app.services.forms.data_service.RepeatGroupInstance") as mock_rgi:
-                    mock_rgi.query.filter_by.return_value.all.return_value = []
-                    result = FormDataService._validate_repeat_section(section, aes)
-
-        assert result["is_valid"] is True
-
-    def test_no_instances_with_required_fields_invalid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock()
-                section.name = "Repeat Section"
-                section.fields_ordered = [MagicMock(is_required_for_js=True, id=1)]
-                aes = _make_mock_oes()
-
-                with patch("app.services.forms.data_service.RepeatGroupInstance") as mock_rgi:
-                    mock_rgi.query.filter_by.return_value.all.return_value = []
-                    result = FormDataService._validate_repeat_section(section, aes)
-
-        assert result["is_valid"] is False
-
-    def test_has_instance_complete_returns_valid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock()
-                section.name = "Repeat Section"
-                aes = _make_mock_oes()
-
-                instance = MagicMock()
-                with patch("app.services.forms.data_service.RepeatGroupInstance") as mock_rgi, \
-                     patch.object(FormDataService, "_is_repeat_instance_complete", return_value=True):
-                    mock_rgi.query.filter_by.return_value.all.return_value = [instance]
-                    result = FormDataService._validate_repeat_section(section, aes)
-
-        assert result["is_valid"] is True
-
-    def test_has_instance_not_complete_returns_invalid(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock()
-                section.name = "Repeat Section"
-                aes = _make_mock_oes()
-
-                instance = MagicMock()
-                with patch("app.services.forms.data_service.RepeatGroupInstance") as mock_rgi, \
-                     patch.object(FormDataService, "_is_repeat_instance_complete", return_value=False):
-                    mock_rgi.query.filter_by.return_value.all.return_value = [instance]
-                    result = FormDataService._validate_repeat_section(section, aes)
-
-        assert result["is_valid"] is False
-
-    def test_public_submission_uses_public_id(self, app):
-        from app.services.forms.data_service import FormDataService
-        with app.app_context():
-            with app.test_request_context('/'):
-                section = MagicMock()
-                section.name = "Public Repeat"
-                section.fields_ordered = [MagicMock(is_required_for_js=False)]
-                aes = _make_mock_oes("PublicSubmission")
-
-                with patch("app.services.forms.data_service.RepeatGroupInstance") as mock_rgi:
-                    mock_rgi.query.filter_by.return_value.all.return_value = []
-                    result = FormDataService._validate_repeat_section(section, aes)
-
-                    # Verify it used public_submission_id
-                    call_kwargs = mock_rgi.query.filter_by.call_args[1]
-                    assert "public_submission_id" in call_kwargs
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# FormDataService._is_repeat_instance_complete
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestIsRepeatInstanceComplete:
-    def test_always_returns_true(self):
-        from app.services.forms.data_service import FormDataService
-        instance = MagicMock()
-        section = MagicMock()
-        result = FormDataService._is_repeat_instance_complete(instance, section)
-        assert result is True
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # FormDataService.save_simple_field
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -1810,6 +1461,75 @@ class TestProcessMatrixDataColumnTotal:
     def test_not_applicable_skips_the_check(self, app):
         errors = self._run(app, {'All_pct': '60'}, extra_form={'matrix_42_not_applicable': '1'})
         assert errors == []
+
+
+class TestHiddenIdsFromRequest:
+    """FormItem and FormSection ids overlap, so they are posted as two lists."""
+
+    def test_item_and_section_ids_stay_apart(self, app):
+        from app.services.forms.data_service import FormDataService
+
+        data = {'hidden_fields_to_clear': '10, 11,x,', 'hidden_sections_to_skip': '7'}
+        with app.test_request_context('/test', method='POST', data=data):
+            assert FormDataService._hidden_field_ids_from_request() == {10, 11}
+            assert FormDataService._hidden_section_ids_from_request() == {7}
+
+    def test_missing_lists_are_empty(self, app):
+        from app.services.forms.data_service import FormDataService
+
+        with app.test_request_context('/test', method='POST', data={}):
+            assert FormDataService._hidden_field_ids_from_request() == set()
+            assert FormDataService._hidden_section_ids_from_request() == set()
+
+
+class TestProcessMatrixDataHiddenRequired:
+    """Relevance-hidden required matrices must not fail submit as empty."""
+
+    def _run(self, app, *, hidden_fields='', existing_entry=None, payload=''):
+        from app.services.forms.data_service import FormDataService
+
+        matrix = MagicMock()
+        matrix.id = 3132
+        matrix.label = 'rCSI scores — Activation 2'
+        matrix.config = {}
+        matrix.is_required = True
+        form = {'field_value[3132]': payload}
+        if hidden_fields:
+            form['hidden_fields_to_clear'] = hidden_fields
+        with app.test_request_context('/test', method='POST', data=form):
+            with patch("app.services.forms.data_service.FormDataService._get_data_model") as mock_model, \
+                 patch("app.services.forms.data_service.FormDataService._get_data_query_filter") as mock_filter, \
+                 patch("app.models.db.session.add"):
+                mock_query = MagicMock()
+                mock_query.filter_by.return_value.first.return_value = existing_entry
+                mock_model.return_value.query = mock_query
+                mock_filter.return_value = {}
+                errors = []
+                changes = FormDataService._process_matrix_data(matrix, _make_mock_oes(), errors)
+        return errors, changes
+
+    def test_empty_required_matrix_is_left_for_section_validation(self, app):
+        errors, changes = self._run(app)
+        assert errors == []
+        assert changes == []
+
+    def test_hidden_required_matrix_is_not_saved_from_the_posted_payload(self, app):
+        existing_entry = _make_form_data_entry(disagg_data={"rCSI_mean": 1})
+        errors, changes = self._run(
+            app, hidden_fields='3060,3132', existing_entry=existing_entry, payload='{"rCSI_mean": 9}'
+        )
+        assert errors == []
+        assert changes == []
+        assert existing_entry.disagg_data == {"rCSI_mean": 1}
+
+    def test_other_hidden_ids_do_not_skip_a_visible_matrix(self, app):
+        existing_entry = _make_form_data_entry(disagg_data=None)
+        errors, changes = self._run(
+            app, hidden_fields='3060,3130', existing_entry=existing_entry, payload='{"rCSI_mean": 4}'
+        )
+        assert errors == []
+        assert existing_entry.disagg_data == {"rCSI_mean": 4}
+        assert len(changes) == 1
 
 
 # ─────────────────────────────────────────────────────────────────────────────

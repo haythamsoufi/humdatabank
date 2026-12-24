@@ -5,6 +5,8 @@
  * This module keeps those titles in step with the current answers.
  */
 
+import { decodeB64 } from './question-text-waf-encode.js';
+
 const VAR_PATTERN = /\[(\w+)\]/g;
 
 function readPayload() {
@@ -39,7 +41,9 @@ function currentSourceValue(itemId) {
   const input = document.getElementById(`field-${itemId}`)
     || document.querySelector(`[name="field_value[${itemId}]"]`);
   if (!input) return '';
-  return String(input.value == null ? '' : input.value).trim();
+  // Native submit wraps text answers as `b64:…` in place. Labels must keep
+  // showing the typed name while that wrap is on the input.
+  return String(decodeB64(input.value == null ? '' : input.value)).trim();
 }
 
 function liveValue(binding) {

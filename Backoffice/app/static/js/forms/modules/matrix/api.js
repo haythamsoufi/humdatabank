@@ -193,12 +193,7 @@ async searchListOptions(fieldId, lookupListId, displayColumn, filters, searchTer
                 // Re-initialize this specific matrix
                 const configData = container.dataset.matrixConfig || '{}';
                 let config = JSON.parse(configData);
-                let matrixConfig;
-                if (config.matrix_config) {
-                    matrixConfig = { ...config.matrix_config, is_required: config.is_required };
-                } else {
-                    matrixConfig = config;
-                }
+                const matrixConfig = config.matrix_config || config;
                 const existingData = this.parseExistingData(container);
                 const hiddenField = container.querySelector('input[type="hidden"][name^="field_value"]') ||
                                     container.querySelector('input[type="hidden"]');

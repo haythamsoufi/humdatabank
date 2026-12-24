@@ -1,5 +1,6 @@
 import { getUnifiedFieldValue, setUnifiedFieldValue, initializeFieldListeners } from './form-item-utils.js';
 import { debugLog, debugWarn, debugError } from './debug.js';
+import { decodeVisibleWafValue } from './question-text-waf-encode.js';
 
 export function initFieldManagement() {
     initializeFieldListeners();
@@ -173,7 +174,7 @@ function getInputValue(element) {
             return checkedRadio ? checkedRadio.value : null;
         case 'select-one':
         case 'select-multiple':
-            return element.value || null;
+            return decodeVisibleWafValue(element, element.value) || null;
         case 'number':
             // Handle number inputs specially to distinguish between 0 and empty
             if (element.value === '') return null;
@@ -181,7 +182,7 @@ function getInputValue(element) {
             return isNaN(numValue) ? null : numValue;
         default:
             // For text, textarea, etc.
-            return element.value || null;
+            return decodeVisibleWafValue(element, element.value) || null;
     }
 }
 

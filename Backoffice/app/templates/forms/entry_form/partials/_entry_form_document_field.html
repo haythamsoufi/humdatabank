@@ -1,3 +1,4 @@
+{% from "forms/entry_form/partials/_entry_form_item_attrs.html" import entry_item_attrs with context %}
 {# Shared document field block for entry form (main sections + sub-sections).
    Set before include:
      entry_form_document_field — FormItem / field object
@@ -117,13 +118,7 @@
 {% set field_label_with_period = (field_display_label ~ ' (' ~ locked_period_for_label ~ ')') if locked_period_for_label else field_display_label %}
 {% set existing_docs = existing_submitted_documents.get('field_value[' ~ field.id ~ ']') %}
 <div class="form-group form-item-block border p-4 rounded-md bg-white {{ 'ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item_doc else '' }}"
-     data-item-id="{{ doc_item_id }}"
-     data-item-type="document_field"
-     data-layout-width="{{ field.layout_column_width or 12 }}"
-     data-layout-break="{{ 'true' if field.layout_break_after else 'false' }}"
-     {% if field.conditions %}data-relevance-condition='{{ field.conditions|tojson }}'{% endif %}
-     {% if field.validation_condition %}data-validation-condition='{{ field.validation_condition|tojson }}'{% endif %}
-     {% set _val_msg = get_localized_validation_message(field) %}{% if _val_msg %}data-validation-message='{{ _val_msg|tojson }}'{% endif %}>
+     {{ entry_item_attrs(field, 'document_field', item_id=doc_item_id) }}>
     <div class="flex items-start justify-between">
         <div class="flex-1 pr-2">
             <label {{ entry_form_field_label_binding(field, is_document=true) }} class="block text-md font-semibold text-gray-800 mb-1">

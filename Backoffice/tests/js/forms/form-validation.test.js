@@ -28,7 +28,7 @@ function mountForm(innerHtml = '') {
 
 function requiredBlock({ itemId = '10', value = '', extraClass = '', extraAttrs = '', extraInputs = '' } = {}) {
   return `
-    <div class="form-item-block ${extraClass}" data-item-id="${itemId}" ${extraAttrs}>
+    <div data-required="true" class="form-item-block ${extraClass}" data-item-id="${itemId}" ${extraAttrs}>
       <label>People reached <span class="text-red-500">*</span></label>
       <input id="field-${itemId}" name="field_value[${itemId}]" required value="${value}">
       ${extraInputs}
@@ -119,7 +119,7 @@ describe('form-validation', () => {
 
   it('treats number 0 as a filled required value', async () => {
     const validator = await createValidator(`
-      <div class="form-item-block" data-item-id="10">
+      <div data-required="true" class="form-item-block" data-item-id="10">
         <label>Count <span class="text-red-500">*</span></label>
         <input id="field-10" name="field_value[10]" type="number" required value="0">
       </div>`);
@@ -129,7 +129,7 @@ describe('form-validation', () => {
 
   it('accepts a required yes/no field when a yes/no checkbox is checked', async () => {
     const validator = await createValidator(`
-      <div class="form-item-block" data-item-id="15">
+      <div data-required="true" class="form-item-block" data-item-id="15">
         <label>Ready <span class="text-red-500">*</span></label>
         <input type="checkbox" name="field_value[15]" value="yes" checked>
         <input type="checkbox" name="field_value[15]" value="no">
@@ -179,7 +179,7 @@ describe('form-validation', () => {
 
   it('treats a checked data-not-available checkbox as answered', async () => {
     const validator = await createValidator(`
-      <div class="form-item-block" data-item-id="12">
+      <div data-required="true" class="form-item-block" data-item-id="12">
         <label>Ind <span class="text-red-500">*</span></label>
         <input name="indicator_12_total_value" required>
         <input type="checkbox" name="indicator_12_data_not_available" checked>
@@ -190,7 +190,7 @@ describe('form-validation', () => {
 
   it('treats a checked not-applicable checkbox as answered', async () => {
     const validator = await createValidator(`
-      <div class="form-item-block" data-item-id="12">
+      <div data-required="true" class="form-item-block" data-item-id="12">
         <label>Ind <span class="text-red-500">*</span></label>
         <input name="indicator_12_total_value" required>
         <input type="checkbox" name="indicator_12_not_applicable" checked>
@@ -444,6 +444,62 @@ describe('form-validation', () => {
     expect(errorTypes(validator)).toContain('repeat_required');
   });
 
+  // Entry form inputs carry no `required` attribute; the item block says so.
+  const requiredQuestion = (value = '', attrs = '') => `
+    <div class="form-item-block" data-item-id="80" data-required="true" ${attrs}>
+      <label>Branch name</label>
+      <input type="text" name="repeat_5_1_name" value="${value}">
+    </div>`;
+
+  it('reads "required" from the item block, not from the asterisk', async () => {
+    const validator = await createValidator(`
+      ${requiredQuestion()}
+      <div class="form-item-block" data-item-id="81">
+        <label>Optional <span class="text-red-500">*</span></label>
+        <input type="text" name="field_value[81]" value="">
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    expect(validator.errors.map((e) => e.message)).toEqual(['Branch name is required']);
+  });
+
+  it('reports a missing answer in a repeat entry once, with the entry number', async () => {
+    const validator = await createValidator(`
+      <div id="section-container-5" data-section-type="repeat">
+        <h3>Locations</h3>
+        <div class="repeat-entry">${requiredQuestion('North')}</div>
+        <div class="repeat-entry">${requiredQuestion('')}</div>
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    expect(validator.errors.map((e) => e.message)).toEqual(['Locations: Branch name is required in entry 2']);
+  });
+
+  it('needs an entry when a repeat section has required questions and none was added', async () => {
+    const validator = await createValidator(`
+      <div id="section-container-5" data-section-type="repeat">
+        <h3>Locations</h3>
+        <div class="space-y-6">${requiredQuestion()}</div>
+      </div>`);
+    expect(validator.validateForm()).toBe(false);
+    expect(errorTypes(validator)).toContain('repeat_empty');
+  });
+
+  it('checks a title question through the select shown in the entry header', async () => {
+    const entry = (value) => `
+      <div id="section-container-5" data-section-type="repeat">
+        <div class="repeat-entry">
+          <select data-field-item-id="80"><option value="">Pick</option>
+            <option value="North" ${value ? 'selected' : ''}>North</option></select>
+          ${requiredQuestion('', 'data-repeat-entry-title-field="true" style="display:none"')}
+        </div>
+      </div>`;
+    const empty = await createValidator(entry(''));
+    expect(empty.validateForm()).toBe(false);
+    expect(errorTypes(empty)).toEqual(['repeat_required']);
+
+    const chosen = await createValidator(entry('North'));
+    expect(chosen.validateForm()).toBe(true);
+  });
+
   it('rejects non-numeric indirect reach and accepts a numeric value', async () => {
     const invalid = await createValidator(`
       <div class="form-item-block" data-item-id="40">
@@ -487,7 +543,7 @@ describe('form-validation', () => {
 
   it('accepts a required matrix whose cells were converted to data-numeric text inputs', async () => {
     const validator = await createValidator(`
-      <div class="form-item-block" data-item-id="50">
+      <div data-required="true" class="form-item-block" data-item-id="50">
         <label>People reached <span class="text-red-500">*</span></label>
         <div class="matrix-container" data-field-id="50">
           <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="1">
@@ -501,7 +557,7 @@ describe('form-validation', () => {
   it('accepts a required matrix whose hidden field is b64-encoded JSON', async () => {
     const payload = 'b64:' + btoa(JSON.stringify({ Male_m1_actual: 1 }));
     const validator = await createValidator(`
-      <div class="form-item-block" data-item-id="51">
+      <div data-required="true" class="form-item-block" data-item-id="51">
         <label>People reached <span class="text-red-500">*</span></label>
         <div class="matrix-container" data-field-id="51">
           <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="">
@@ -514,7 +570,7 @@ describe('form-validation', () => {
 
   it('still flags an empty required matrix', async () => {
     const validator = await createValidator(`
-      <div class="form-item-block" data-item-id="52">
+      <div data-required="true" class="form-item-block" data-item-id="52">
         <label>People reached <span class="text-red-500">*</span></label>
         <div class="matrix-container" data-field-id="52">
           <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="">
@@ -525,15 +581,71 @@ describe('form-validation', () => {
     expect(errorTypes(validator)).toContain('required');
   });
 
+  // The shape matrix_table.html posts: the inner matrix_config, with no is_required in it.
+  const TEMPLATE_MATRIX_CONFIG = JSON.stringify({
+    type: 'matrix',
+    rows: ['Male'],
+    columns: [{ name: 'Planned', type: 'number' }],
+  });
+
+  function requiredMatrixBlock(payload = '') {
+    return `
+      <div data-required="true" class="form-item-block" data-item-id="52">
+        <label>People reached <span class="text-red-500">*</span></label>
+        <div class="matrix-container disaggregation-inputs" data-field-id="52"
+             data-matrix-config='${TEMPLATE_MATRIX_CONFIG}'>
+          <input type="text" data-numeric="true" data-cell-key="Male_Planned" value="">
+          <input type="text" class="row-total-input" data-numeric="true" data-is-row-total="true" value="0">
+          <input type="hidden" name="field_value[52]" value='${payload}'>
+        </div>
+      </div>`;
+  }
+
+  async function createMatrixValidator(payload) {
+    const validator = await createValidator(requiredMatrixBlock(payload));
+    const { matrixHandler } = await import('../../../app/static/js/forms/modules/matrix-handler.js');
+    matrixHandler.matrices.clear();
+    matrixHandler._registerMatrixFromDom(document.querySelector('.matrix-container'));
+    return validator;
+  }
+
+  it('reports an empty required matrix once, even when a computed total shows 0', async () => {
+    const validator = await createMatrixValidator('');
+    expect(validator.validateForm()).toBe(false);
+    expect(errorTypes(validator)).toEqual(['required']);
+  });
+
+  it('accepts a required matrix whose posted data holds a value', async () => {
+    const validator = await createMatrixValidator('{"Male_Planned": 3}');
+    expect(validator.validateForm()).toBe(true);
+  });
+
+  it('clears the required flag once a matrix cell without name or id is filled in', async () => {
+    const validator = await createMatrixValidator('');
+    expect(validator.validateForm()).toBe(false);
+    validator.displayErrors();
+    const block = document.querySelector('.form-item-block[data-item-id="52"]');
+    const cell = block.querySelector('input[data-cell-key]');
+    expect(block.classList.contains('border-red-500')).toBe(true);
+
+    cell.value = '7';
+    cell.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(block.classList.contains('border-red-500')).toBe(false);
+    expect(block.querySelector('#error-field-52').style.display).toBe('none');
+    expect(cell.classList.contains('border-red-500')).toBe(false);
+    expect(validator.errors).toEqual([]);
+  });
+
   it('keeps matrix error messages on the item that failed, even when cell keys repeat', async () => {
     const validator = await createValidator(`
-      <div class="form-item-block" data-item-id="60">
+      <div data-required="true" class="form-item-block" data-item-id="60">
         <label>First matrix <span class="text-red-500">*</span></label>
         <div class="matrix-container" data-field-id="60">
           <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="">
         </div>
       </div>
-      <div class="form-item-block" data-item-id="61">
+      <div data-required="true" class="form-item-block" data-item-id="61">
         <label>Second matrix <span class="text-red-500">*</span></label>
         <div class="matrix-container" data-field-id="61">
           <input type="text" data-numeric="true" data-cell-key="Male_m1_actual" value="">
@@ -544,8 +656,51 @@ describe('form-validation', () => {
     const first = document.querySelector('.form-item-block[data-item-id="60"]');
     const second = document.querySelector('.form-item-block[data-item-id="61"]');
     expect(first.textContent).toContain('First matrix');
-    expect(first.querySelector('[id^="error-matrix-60-"]')?.textContent).toMatch(/required/i);
-    expect(second.querySelector('[id^="error-matrix-61-"]')?.textContent).toMatch(/required/i);
+    expect(first.querySelector('#error-field-60')?.textContent).toMatch(/required/i);
+    expect(second.querySelector('#error-field-61')?.textContent).toMatch(/required/i);
+  });
+
+  it('does not duplicate a real-time validation warning when submit redisplays the same error', async () => {
+    const validator = await createValidator(`
+      <div class="form-item-block" data-item-id="30"
+           data-validation-condition='${BRANCHES_LT_UNITS}'
+           data-validation-message="Branches must be less than local units">
+        <label>Branches</label>
+        <input id="field-30" name="field_value[30]" type="number" value="100">
+        <div id="error-field-30" class="text-red-600 text-sm mt-1" style="display: none;"></div>
+      </div>
+      <div class="form-item-block" data-item-id="31">
+        <label>Local units</label>
+        <input id="field-31" name="field_value[31]" type="number" value="50">
+      </div>`);
+    const input = document.querySelector('#field-30');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(validator.validateForm()).toBe(false);
+    validator.displayErrors();
+    const block = document.querySelector('.form-item-block[data-item-id="30"]');
+    const visible = Array.from(block.querySelectorAll('.text-red-600')).filter((node) => (
+      node.style.display !== 'none' && node.textContent.trim()
+    ));
+    expect(visible).toHaveLength(1);
+    expect(visible[0].textContent).toContain('Branches must be less than local units');
+    expect(block.querySelector('#validation-warning-30')).toBeNull();
+  });
+
+  it('shows an item-level message when a highlighted field cannot take a cell error', async () => {
+    const validator = await createValidator(`
+      <div data-required="true" class="form-item-block" data-item-id="70">
+        <label>People reached <span class="text-red-500">*</span></label>
+      </div>`);
+    validator.errors = [{
+      field: null,
+      container: document.querySelector('.form-item-block[data-item-id="70"]'),
+      message: 'People reached is required',
+      type: 'required',
+    }];
+    validator.displayErrors();
+    const block = document.querySelector('.form-item-block[data-item-id="70"]');
+    expect(block.classList.contains('bg-red-50')).toBe(true);
+    expect(block.querySelector('#error-field-70')?.textContent).toContain('People reached is required');
   });
 
   it('still flags a required field inside a collapsed section', async () => {
@@ -599,11 +754,11 @@ describe('form-validation', () => {
           <button type="button" class="collapse-toggle" aria-expanded="true">Collapse/Expand</button>
         </h4>
         <div data-collapsible-content>
-          <div class="form-item-block" data-item-id="3023">
+          <div data-required="true" class="form-item-block" data-item-id="3023">
             <label>How many people completed a Mental Health training <span class="text-red-500">*</span></label>
             <input id="field-3023" name="field_value[3023]" required value="1">
           </div>
-          <div class="form-item-block border-l-blue-200" data-item-id="3065">
+          <div data-required="true" class="form-item-block border-l-blue-200" data-item-id="3065">
             <label>↳ qweasd <span class="text-red-500">*</span></label>
             <input id="field-3065" name="field_value[3065]" required value="">
           </div>
@@ -620,11 +775,11 @@ describe('form-validation', () => {
     const validator = await createValidator(`
       <div id="section-container-590" data-section-type="standard">
         <h4>Health and MHPSS</h4>
-        <div class="form-item-block" data-item-id="3023">
+        <div data-required="true" class="form-item-block" data-item-id="3023">
           <label>${longLabel} <span class="text-red-500">*</span></label>
           <input id="field-3023" name="field_value[3023]" required value="1">
         </div>
-        <div class="form-item-block border-l-blue-200" data-item-id="3065">
+        <div data-required="true" class="form-item-block border-l-blue-200" data-item-id="3065">
           <label>↳ qweasd <span class="text-red-500">*</span></label>
           <input id="field-3065" name="field_value[3065]" required value="">
         </div>

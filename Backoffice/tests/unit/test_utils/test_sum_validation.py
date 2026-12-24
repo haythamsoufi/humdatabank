@@ -85,3 +85,45 @@ def test_copied_rules_point_at_the_copied_items(remap):
     rule = rule if isinstance(rule, dict) else json.loads(rule)
     assert rule["conditions"][0]["item_id"] == "90"
     assert rule["conditions"][-1]["value_item_ids"] == [110, 120]
+
+
+def test_hidden_parts_do_not_count_toward_a_visible_total(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.models import FormData, FormItem
+    from app.utils.forms.sum_validation import collect_sum_validation_errors
+
+    total = SimpleNamespace(
+        id=TOTAL, section_id=1, archived=False, item_type="number",
+        validation_condition=json.dumps({
+            "logic": "AND",
+            "conditions": [{
+                "item_id": str(TOTAL),
+                "condition_type": "equals_sum_of",
+                "value_item_ids": [PART_A, PART_B],
+            }],
+        }),
+        config={},
+        label="People reached",
+    )
+    part_a = SimpleNamespace(
+        id=PART_A, section_id=1, archived=False, item_type="number",
+        validation_condition=None, config={}, label="Slot A",
+    )
+    part_b = SimpleNamespace(
+        id=PART_B, section_id=1, archived=False, item_type="number",
+        validation_condition=None, config={}, label="Slot B",
+    )
+    rows = [
+        SimpleNamespace(form_item_id=TOTAL, value="4", disagg_data=None, data_not_available=False, not_applicable=False),
+        SimpleNamespace(form_item_id=PART_A, value="4", disagg_data=None, data_not_available=False, not_applicable=False),
+        SimpleNamespace(form_item_id=PART_B, value="9", disagg_data=None, data_not_available=False, not_applicable=False),
+    ]
+    monkeypatch.setattr(FormItem, "query", SimpleNamespace(filter=lambda *a, **k: SimpleNamespace(all=lambda: [total, part_a, part_b])))
+    monkeypatch.setattr(FormData, "query", SimpleNamespace(filter_by=lambda **k: SimpleNamespace(all=lambda: rows)))
+
+    section = SimpleNamespace(id=1, section_type="standard")
+    errors = collect_sum_validation_errors(
+        SimpleNamespace(id=1), [section], hidden_field_ids={PART_B},
+    )
+    assert errors == []

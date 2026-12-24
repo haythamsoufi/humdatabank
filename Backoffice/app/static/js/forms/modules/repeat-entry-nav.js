@@ -1,5 +1,6 @@
 import { debugLog } from './debug.js';
 import { scrollElementToStart } from '../../core/scroll-container.js';
+import { decodeB64, decodeVisibleWafValue } from './question-text-waf-encode.js';
 
 const MODULE = 'repeat-entry-nav';
 
@@ -26,7 +27,7 @@ function titleOtherText(repeatEntry, titleSelect) {
     const wrap = titleSelect.closest('.repeat-entry__title-select-wrap') || repeatEntry;
     const otherInput = wrap.querySelector('.other-text-input')
         || repeatEntry.querySelector('.other-text-input');
-    return (otherInput?.value || '').trim();
+    return String(decodeB64(otherInput?.value || '')).trim();
 }
 
 function getRepeatEntryLabelText(repeatEntry) {
@@ -34,14 +35,16 @@ function getRepeatEntryLabelText(repeatEntry) {
     if (titleSelect) {
         // The title <select> lives inside .repeat-entry__label, so label textContent
         // concatenates every <option>. Only the selected choice is the nav title.
-        if (titleSelect.value === '__other__') {
+        const selectValue = String(decodeVisibleWafValue(titleSelect, titleSelect.value) || '');
+        if (selectValue === '__other__') {
             const typed = titleOtherText(repeatEntry, titleSelect);
             if (typed) return typed;
         }
-        if (titleSelect.value) {
+        if (selectValue) {
             const selected = titleSelect.options[titleSelect.selectedIndex];
             const selectedText = selected ? selected.text.trim() : '';
-            return selectedText || titleSelect.value;
+            if (selectedText && !String(titleSelect.value).startsWith('b64:')) return selectedText;
+            return selectValue;
         }
         return defaultRepeatEntryLabel(repeatEntry);
     }

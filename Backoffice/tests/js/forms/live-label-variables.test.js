@@ -39,6 +39,12 @@ describe('live label variables', () => {
     expect(document.querySelector('.js-live-entry-label').textContent).toBe('Flood response');
   });
 
+  it('keeps the typed name when submit wraps the source as b64', () => {
+    mount({ name: 'b64:' + btoa('qweasd') });
+    applyLiveLabels(payload);
+    expect(document.querySelector('.js-live-entry-label').textContent).toBe('qweasd');
+  });
+
   it('falls back to the default when the name is empty', () => {
     mount({ name: '   ', title: 'Flood response' });
     applyLiveLabels(payload);

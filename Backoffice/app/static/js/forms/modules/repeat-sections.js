@@ -20,6 +20,7 @@ import { setupNumberInputFormatting } from './formatting.js';
 import { reinitializeDisaggregationCalculator } from './disaggregation-calculator.js';
 import { setupPerEntryDynamicInterface } from './dynamic-indicators.js';
 import { initializeFieldListeners } from './form-item-utils.js';
+import { decodeB64, decodeVisibleWafValue } from './question-text-waf-encode.js';
 
 const _t = (k) => (typeof window.t === 'function' ? window.t(k) : k);
 
@@ -83,7 +84,9 @@ function getFieldDisplayValueForRepeatLabel(repeatEntry, itemId) {
     const select = fieldBlock.querySelector('select');
     if (select && select.value) {
         const selectedOption = select.options[select.selectedIndex];
-        return (selectedOption ? selectedOption.text : select.value).trim();
+        const selectedText = selectedOption ? selectedOption.text.trim() : '';
+        if (selectedText && !String(select.value).startsWith('b64:')) return selectedText;
+        return String(decodeVisibleWafValue(select, select.value) || '').trim();
     }
 
     const checkedRadio = fieldBlock.querySelector('input[type="radio"]:checked');
@@ -105,7 +108,7 @@ function getFieldDisplayValueForRepeatLabel(repeatEntry, itemId) {
         'input[type="text"], input[type="number"], input[type="date"], input[type="datetime-local"], textarea'
     );
     if (valueInput && valueInput.value) {
-        return valueInput.value.trim();
+        return String(decodeVisibleWafValue(valueInput, valueInput.value)).trim();
     }
 
     return '';
@@ -134,7 +137,7 @@ function updateRepeatEntryLabel(repeatEntry, sectionId, instanceNumber, savedLab
 
     let displayLabel = dynamicLabel;
     if (dynamicLabel === defaultLabel && savedLabel) {
-        displayLabel = String(savedLabel).trim();
+        displayLabel = String(decodeB64(savedLabel)).trim();
     }
 
     const isCustom = displayLabel !== defaultLabel;

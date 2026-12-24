@@ -2775,6 +2775,44 @@ button.force-visible,
   }
 }
 
+/* Paginated forms hide off-page sections with display:none. Tailwind space-y
+   still gives later siblings a top margin, which leaves a gap above the first
+   section on page 2+. Flex gap skips those hidden hosts and keeps the same
+   rhythm between the sections that are actually shown. */
+.entry-form-root #sections-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (min-width: 640px) {
+  .entry-form-root #sections-container {
+    gap: 2rem;
+  }
+}
+
+.entry-form-root #sections-container > * {
+  margin-top: 0 !important;
+}
+
+.entry-form-root #sections-container > [id^="section-container-"],
+.entry-form-root #sections-container > #submitter-information-section,
+.entry-form-root #sections-container > .page-locked-banner {
+  margin-bottom: 0 !important;
+}
+
+/* mt-8 on the pager is 2rem. On small screens space-y-4 is only 1rem, so keep
+   the extra 1rem; from sm up the 2rem gap already matches mt-8. */
+.entry-form-root #sections-container > #page-navigation-controls {
+  margin-top: 1rem !important;
+}
+
+@media (min-width: 640px) {
+  .entry-form-root #sections-container > #page-navigation-controls {
+    margin-top: 0 !important;
+  }
+}
+
 @media (max-width: 1099px) {
   /* Fixed sections FAB + hover menu + global chatbot: keep last fields scrollable above them */
   .entry-form-root #sections-container {

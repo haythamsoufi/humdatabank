@@ -3,6 +3,7 @@ import { debugLog, debugWarn } from './debug.js';
 // Use both helpers: getCurrentFieldValue always prefers live DOM values.
 import { getCurrentFieldValue, getFieldValue } from './field-management.js';
 import { SUM_CONDITION, evaluateSumCondition } from './sum-condition.js';
+import { decodeVisibleWafValue } from './question-text-waf-encode.js';
 
 const MODULE_NAME = 'conditions';
 
@@ -89,7 +90,7 @@ function readBlockValue(block, conditionType) {
         const numValue = parseFloat(unformatted);
         return isNaN(numValue) ? null : numValue;
     }
-    return input.value || null;
+    return decodeVisibleWafValue(input, input.value) || null;
 }
 
 function readConditionFieldValue(fieldId, scopeElement, conditionType) {
@@ -1817,67 +1818,37 @@ window.clearFieldValues = clearFieldValues;
 window.loadSavedFieldValues = loadSavedFieldValues;
 
 /**
- * Collect all hidden field IDs and add them to the form for server processing
+ * Tell the server what relevance has hidden, so it neither requires nor keeps those answers.
+ *
+ * Posts two separate lists, because FormItem and FormSection ids overlap:
+ * - `hidden_fields_to_clear`: FormItem ids (hidden items, and every item inside a hidden section)
+ * - `hidden_sections_to_skip`: FormSection ids (hidden sections and their sub-sections)
+ *
+ * `.relevance-hidden` is the only signal. Pagination and section navigation also hide
+ * sections, and those must still be saved.
  */
 function collectHiddenFieldsForSubmission() {
-    // Collect hidden field IDs for server clearing/validation skipping.
-    //
-    // IMPORTANT:
-    // - Field-level relevance adds `.relevance-hidden` directly on `.form-item-block[data-item-id]`
-    // - Section-level relevance adds `.relevance-hidden` on the section container (e.g. `#section-container-...`)
-    //   but does NOT add `.relevance-hidden` to each child field. We still must include those child field IDs
-    //   so the backend does not enforce required fields that were not shown to the user.
-    const hiddenFieldIds = new Set();
+    // Page and section validation borrow `relevance-hidden` to narrow their scope.
+    const isHiddenByRelevance = (el) => el.classList.contains('relevance-hidden')
+        && !el.hasAttribute('data-ifrc-page-validate-scope')
+        && !el.hasAttribute('data-ifrc-section-validate-scope');
 
-    // 1) Field-level relevance-hidden
+    const hiddenFieldIds = new Set();
+    const hiddenSectionIds = new Set();
+
     document.querySelectorAll('.relevance-hidden[data-item-id]').forEach(field => {
+        if (sectionIdFromContainer(field) || !isHiddenByRelevance(field)) return;
         const fieldId = field.getAttribute('data-item-id');
-        if (fieldId) {
-            hiddenFieldIds.add(fieldId);
-            debugLog(MODULE_NAME, `📋 Collected hidden field for server clearing: ${fieldId}`);
-        }
+        if (fieldId) hiddenFieldIds.add(fieldId);
     });
 
-    // 2) Section-level hiding: include all contained form item IDs.
-    //
-    // Sections can be hidden either by relevance (ideal: `.relevance-hidden`) or temporarily via inline
-    // `display:none` during early initialization. We treat "hidden + relevance condition" as hidden-by-relevance,
-    // but we must NOT include sections hidden only due to pagination (other pages).
-    const getComputedHidden = (el) => {
-        try {
-            const cs = window.getComputedStyle(el);
-            return cs.display === 'none' || cs.visibility === 'hidden';
-        } catch (_) {
-            return false;
-        }
-    };
+    document.querySelectorAll('div[id^="section-container-"].relevance-hidden').forEach(section => {
+        if (!isHiddenByRelevance(section)) return;
 
-    const currentPageNum =
-        (window.__ifrcPagination && typeof window.__ifrcPagination.getCurrentPageNumber === 'function')
-            ? window.__ifrcPagination.getCurrentPageNumber()
-            : null;
-
-    const hiddenSectionCandidates = document.querySelectorAll('div[id^="section-container-"][data-relevance-condition], div[id^="section-container-"].relevance-hidden');
-    hiddenSectionCandidates.forEach(section => {
-        const isHiddenByClassOrStyle =
-            section.classList.contains('relevance-hidden') ||
-            section.classList.contains('hidden') ||
-            getComputedHidden(section) ||
-            section.style.display === 'none';
-
-        if (!isHiddenByClassOrStyle) return;
-
-        // If pagination is active and this section is on a different page, do NOT treat it as hidden-by-relevance.
-        if (Number.isFinite(currentPageNum)) {
-            const sectionPageNum = parseInt(section.dataset.pageNumber || '1', 10);
-            if (Number.isFinite(sectionPageNum) && sectionPageNum !== currentPageNum) {
-                return;
-            }
-        }
-
-        // Only include the section if it is tied to relevance (has a relevance condition) OR explicitly relevance-hidden.
-        const hasRelevanceCondition = section.hasAttribute('data-relevance-condition') || section.classList.contains('relevance-hidden');
-        if (!hasRelevanceCondition) return;
+        [section, ...section.querySelectorAll('[id^="section-container-"]')].forEach(container => {
+            const sectionId = sectionIdFromContainer(container);
+            if (sectionId) hiddenSectionIds.add(sectionId);
+        });
 
         section
             .querySelectorAll('.form-item-block[data-item-id]:not([data-item-type="blank"])')
@@ -1887,27 +1858,23 @@ function collectHiddenFieldsForSubmission() {
             });
     });
 
-    const hiddenFieldIdList = Array.from(hiddenFieldIds);
-
-    // Always ensure the hidden input exists and reflects current state (avoid stale values).
-    let hiddenFieldsInput = document.getElementById('hidden_fields_to_clear');
-    if (!hiddenFieldsInput) {
-        hiddenFieldsInput = document.createElement('input');
-        hiddenFieldsInput.type = 'hidden';
-        hiddenFieldsInput.name = 'hidden_fields_to_clear';
-        hiddenFieldsInput.id = 'hidden_fields_to_clear';
-        const form = document.getElementById('focalDataEntryForm');
-        if (form) {
-            form.appendChild(hiddenFieldsInput);
+    // Always write both inputs so a section that became visible again is not left in the list.
+    const form = document.getElementById('focalDataEntryForm');
+    const writeHiddenInput = (name, ids) => {
+        let input = document.getElementById(name);
+        if (!input) {
+            input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.id = name;
+            if (form) form.appendChild(input);
         }
-    }
-    if (hiddenFieldsInput) {
-        hiddenFieldsInput.value = hiddenFieldIdList.join(',');
-    }
+        input.value = Array.from(ids).join(',');
+    };
+    writeHiddenInput('hidden_fields_to_clear', hiddenFieldIds);
+    writeHiddenInput('hidden_sections_to_skip', hiddenSectionIds);
 
-    if (hiddenFieldIdList.length > 0) {
-        debugLog(MODULE_NAME, `📋 Added ${hiddenFieldIdList.length} hidden field IDs to form submission: ${hiddenFieldIdList.join(', ')}`);
-    }
+    debugLog(MODULE_NAME, `📋 Hidden by relevance: ${hiddenFieldIds.size} field(s), ${hiddenSectionIds.size} section(s)`);
 }
 
 // Make the function globally available

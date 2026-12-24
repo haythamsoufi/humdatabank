@@ -334,7 +334,7 @@ main.admin-scroll-main:has(.ui-style-root[data-ui-style="go"]) {
   border-radius: var(--dash-radius) !important;
   box-shadow: var(--dash-card-shadow) !important;
   padding: 0 !important;
-  margin-bottom: 1rem !important;
+  margin-bottom: 0 !important;
   overflow: hidden;
 }
 
@@ -361,7 +361,7 @@ main.admin-scroll-main:has(.ui-style-root[data-ui-style="go"]) {
 
 .ui-style-root[data-ui-style="go"] [id^="section-container-"].bg-gray-50 > h3,
 .ui-style-root[data-ui-style="go"] [id^="section-container-"].bg-gray-50 > h3 .text-gray-700,
-.ui-style-root[data-ui-style="go"] [id^="section-container-"].bg-gray-50 > h3 span {
+.ui-style-root[data-ui-style="go"] [id^="section-container-"].bg-gray-50 > h3 > span {
   color: var(--dash-navy) !important;
 }
 

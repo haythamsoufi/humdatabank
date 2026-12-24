@@ -32,6 +32,7 @@ from app.services.public.submission_review import (
 from app.services.public import public_form_guard
 from app.utils.audit.audit_context import set_audit_details
 from app.utils.security.client_ip import get_client_ip
+from app.utils.http.request_utils import is_json_request
 from app.utils.common.constants import SELF_REPORT_PERIOD_NAME
 from app.utils.forms.form_authorization import (
     AUTH_FORBIDDEN,
@@ -397,11 +398,17 @@ def handle_public_submission_form(submission_id, is_edit_mode=False):
         if section.section_type == 'dynamic_indicators':
             section.data_entry_display_filters_config = getattr(section, 'data_entry_display_filters_list', [])
 
+    if request.method == "POST" and not can_edit and is_json_request():
+        return json_forbidden("You cannot edit this submission.", success=False)
+
     if request.method == "POST" and can_edit:
+        is_ajax = is_json_request()
         csrf_form = FlaskForm()
         if csrf_form.validate_on_submit():
             if entry_form_is_stale(form_template, request.form.get('form_version_id')):
                 request_transaction_rollback()
+                if is_ajax:
+                    return json_error(_stale_form_message(), 409, success=False, stale_form=True)
                 flash(_stale_form_message(), "warning")
                 return redirect(url_for("forms.edit_public_submission", submission_id=submission_id))
             try:
@@ -427,6 +434,10 @@ def handle_public_submission_form(submission_id, is_edit_mode=False):
                 )
 
                 if not submission_result['success']:
+                    if is_ajax:
+                        return json_bad_request(
+                            '; '.join(submission_result['validation_errors']), success=False
+                        )
                     for error in submission_result['validation_errors']:
                         flash(error, "danger")
                     return redirect(url_for("forms.edit_public_submission", submission_id=submission_id))
@@ -453,6 +464,9 @@ def handle_public_submission_form(submission_id, is_edit_mode=False):
                         new_val = parse_field_value_for_display(change.get('new_value'))
                         current_app.logger.info(f"Field '{change.get('field_name', 'Unknown')}' {change['type']}: {old_val} -> {new_val}")
 
+                if is_ajax:
+                    return json_ok()
+
                 flash("Form data saved successfully.", "success")
                 flash("Public submission updated successfully.", "success")
 
@@ -461,9 +475,13 @@ def handle_public_submission_form(submission_id, is_edit_mode=False):
 
             except Exception as e:
                 request_transaction_rollback()
-                flash("An error occurred. Please try again.", "danger")
                 current_app.logger.error(f"Error saving public submission {submission_id}: {e}", exc_info=True)
+                if is_ajax:
+                    return json_server_error(GENERIC_ERROR_MESSAGE, success=False)
+                flash("An error occurred. Please try again.", "danger")
         else:
+            if is_ajax:
+                return json_bad_request("Security validation failed", success=False)
             flash("Form submission failed due to a security issue. Please try again.", "danger")
 
     repeat_groups_data = {}
@@ -591,7 +609,8 @@ def handle_public_submission_form(submission_id, is_edit_mode=False):
                          form_version_id=form_template.published_version_id,
                          can_return_for_revision=False,
                          can_send_for_review=False,
-                         can_finalize_submit=bool(can_edit),
+                         # A stored submission is already submitted: it can only be saved.
+                         can_finalize_submit=False,
                          country_select_form=country_select_form,
                          submission_details_form=submission_details_form,
                          collect_submitter_info=collect_submitter_info,
@@ -714,6 +733,11 @@ def _fill_public_form_impl(public_token):
     csrf_form = FlaskForm()
 
     selected_country = None
+
+    # A public form has no server-side draft, so a presave POST (older cached
+    # script) must not be stored as a submission.
+    if request.method == "POST" and request.form.get('ifrc_presave') == '1':
+        return json_ok()
 
     if request.method == "POST" and 'submit_form' in request.form:
         current_app.logger.debug(f"=== PUBLIC FORM POST DEBUG ===")

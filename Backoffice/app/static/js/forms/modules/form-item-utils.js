@@ -11,6 +11,7 @@
  */
 
 import { debugLog, debugWarn, debugError } from './debug.js';
+import { decodeB64, decodeVisibleWafValue } from './question-text-waf-encode.js';
 
 /**
  * Strip item-type prefixes so lookups work whether the caller has a bare
@@ -141,9 +142,12 @@ function getExistingDataValue(fieldId, mode) {
         return null;
     }
 
-    const existingValue = window.existingData[dataKey];
+    let existingValue = window.existingData[dataKey];
     if (existingValue === undefined || existingValue === null) {
         return null;
+    }
+    if (typeof existingValue === 'string') {
+        existingValue = decodeB64(existingValue);
     }
 
     // Handle both object and JSON string formats
@@ -453,7 +457,7 @@ export function getInputValue(element) {
 
         case 'select-one':
         case 'select-multiple':
-            return element.value || null;
+            return decodeVisibleWafValue(element, element.value) || null;
 
         case 'number':
             if (element.value === '') return null;
@@ -461,7 +465,7 @@ export function getInputValue(element) {
             return isNaN(numValue) ? null : numValue;
 
         default:
-            return element.value || null;
+            return decodeVisibleWafValue(element, element.value) || null;
     }
 }
 

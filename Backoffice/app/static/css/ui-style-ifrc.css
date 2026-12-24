@@ -296,6 +296,11 @@
   overflow: hidden;
 }
 
+.ui-style-root[data-ui-style="ifrc"] #sections-container > [id^="section-container-"],
+.ui-style-root[data-ui-style="ifrc"] #sections-container > .page-locked-banner {
+  margin-bottom: 0 !important;
+}
+
 /* Nested sub-sections: no second card — divider block inside the parent panel */
 .ui-style-root[data-ui-style="ifrc"] [data-collapsible-content] > [id^="section-container-"] {
   background: transparent !important;
@@ -325,7 +330,7 @@
 .ui-style-root[data-ui-style="ifrc"] [id^="section-container-"].bg-gray-50 > h3,
 .ui-style-root[data-ui-style="ifrc"] [id^="section-container-"].bg-gray-50 > h3 .text-gray-700,
 .ui-style-root[data-ui-style="ifrc"] [id^="section-container-"].bg-gray-50 > h3 .text-xl,
-.ui-style-root[data-ui-style="ifrc"] [id^="section-container-"].bg-gray-50 > h3 span {
+.ui-style-root[data-ui-style="ifrc"] [id^="section-container-"].bg-gray-50 > h3 > span {
   color: var(--dash-navy) !important;
 }
 
@@ -369,7 +374,7 @@
 .ui-style-root[data-ui-style="ifrc"] [data-collapsible-content] > [id^="section-container-"] > h4 .text-gray-600,
 .ui-style-root[data-ui-style="ifrc"] [data-collapsible-content] > [id^="section-container-"] > h4 .text-gray-700,
 .ui-style-root[data-ui-style="ifrc"] [data-collapsible-content] > [id^="section-container-"] > h4 .font-medium,
-.ui-style-root[data-ui-style="ifrc"] [data-collapsible-content] > [id^="section-container-"] > h4 span {
+.ui-style-root[data-ui-style="ifrc"] [data-collapsible-content] > [id^="section-container-"] > h4 > span {
   color: var(--dash-navy) !important;
 }
 

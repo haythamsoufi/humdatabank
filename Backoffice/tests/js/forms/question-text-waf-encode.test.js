@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   encodeB64,
+  decodeB64,
   findFreeTextQuestionInputs,
   findWafSensitiveInputs,
   encodeFreeTextQuestionFields,
@@ -14,9 +15,9 @@ import {
   EMPTY_DISAGG_NAME_RE,
 } from '../../../app/static/js/forms/modules/question-text-waf-encode.js';
 
-function decodeB64(wrapped) {
+function decodeWrapped(wrapped) {
   expect(wrapped.startsWith('b64:')).toBe(true);
-  return decodeURIComponent(escape(atob(wrapped.slice(4))));
+  return decodeB64(wrapped);
 }
 
 function buildForm(html) {
@@ -42,7 +43,8 @@ describe('question-text-waf-encode', () => {
     const text = 'Report: 50% increase (see Annex 1); "coordinated" response — café';
     const wrapped = encodeB64(text);
     expect(wrapped.startsWith('b64:')).toBe(true);
-    expect(decodeB64(wrapped)).toBe(text);
+    expect(decodeWrapped(wrapped)).toBe(text);
+    expect(decodeB64(text)).toBe(text);
   });
 
   it('finds text and textarea question inputs but not other field types', () => {
@@ -198,7 +200,7 @@ describe('question-text-waf-encode', () => {
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
     expect(textarea.value.startsWith('b64:')).toBe(true);
-    expect(decodeB64(textarea.value)).toBe(originalValue);
+    expect(decodeWrapped(textarea.value)).toBe(originalValue);
   });
 
   it('does not encode when submit is already cancelled', () => {
@@ -252,8 +254,8 @@ describe('question-text-waf-encode', () => {
     const select = form.querySelector('select');
 
     const restore = encodeFreeTextQuestionFields(form);
-    expect(decodeB64(hidden.value)).toBe(json);
-    expect(decodeB64(select.value)).toBe(display);
+    expect(decodeWrapped(hidden.value)).toBe(json);
+    expect(decodeWrapped(select.value)).toBe(display);
 
     restore();
     expect(hidden.value).toBe(json);

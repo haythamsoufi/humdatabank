@@ -415,6 +415,10 @@
   gap: 0.375rem;
 }
 
+.ui-style-root[data-ui-style="erp"] #sections-container > * {
+  margin-top: 0 !important;
+}
+
 .ui-style-root[data-ui-style="erp"] #sections-container > [id^="section-container-"],
 .ui-style-root[data-ui-style="erp"] [id^="section-container-"].bg-gray-50.rounded-lg,
 .ui-style-root[data-ui-style="erp"] [id^="section-container-"].bg-gray-50 {
@@ -454,7 +458,7 @@
 .ui-style-root[data-ui-style="erp"] [id^="section-container-"].bg-gray-50 > h3,
 .ui-style-root[data-ui-style="erp"] [id^="section-container-"].bg-gray-50 > h3 .text-gray-700,
 .ui-style-root[data-ui-style="erp"] [id^="section-container-"].bg-gray-50 > h3 .text-xl,
-.ui-style-root[data-ui-style="erp"] [id^="section-container-"].bg-gray-50 > h3 span {
+.ui-style-root[data-ui-style="erp"] [id^="section-container-"].bg-gray-50 > h3 > span {
   color: #323130 !important;
   font-size: 0.8125rem !important;
   font-weight: 600 !important;
@@ -494,7 +498,7 @@
 }
 
 .ui-style-root[data-ui-style="erp"] [data-collapsible-content] > [id^="section-container-"] > h4,
-.ui-style-root[data-ui-style="erp"] [data-collapsible-content] > [id^="section-container-"] > h4 span,
+.ui-style-root[data-ui-style="erp"] [data-collapsible-content] > [id^="section-container-"] > h4 > span,
 .ui-style-root[data-ui-style="erp"] [data-collapsible-content] > [id^="section-container-"] > h4 .text-gray-600,
 .ui-style-root[data-ui-style="erp"] [data-collapsible-content] > [id^="section-container-"] > h4 .text-gray-700 {
   color: #323130 !important;

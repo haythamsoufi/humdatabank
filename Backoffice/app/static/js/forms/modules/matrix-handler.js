@@ -149,9 +149,7 @@ class MatrixHandler {
             }
 
             // Handle nested matrix_config structure (some contexts wrap it)
-            const matrixConfig = parsed.matrix_config
-                ? { ...parsed.matrix_config, is_required: parsed.is_required }
-                : parsed;
+            const matrixConfig = parsed.matrix_config || parsed;
 
             const existingData = this.parseExistingData(container);
 
@@ -651,12 +649,7 @@ class MatrixHandler {
         let config = JSON.parse(configData);
 
         // Handle nested matrix_config structure
-        let matrixConfig;
-        if (config.matrix_config) {
-            matrixConfig = { ...config.matrix_config, is_required: config.is_required };
-        } else {
-            matrixConfig = config;
-        }
+        const matrixConfig = config.matrix_config || config;
 
         // Parse existing data
         const existingData = this.parseExistingData(container);

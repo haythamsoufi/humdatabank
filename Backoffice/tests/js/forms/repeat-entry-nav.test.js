@@ -107,4 +107,26 @@ describe('repeat-entry-nav title dropdown labels', () => {
         expect(document.querySelector('.repeat-entry-nav-label').textContent)
             .not.toContain('Other (please specify)');
     });
+
+    it('keeps the Other text when submit wraps that answer as b64', async () => {
+        const wrappedOther = 'b64:' + btoa('Bangladesh Population Movement (MDRBD018)');
+        const wrappedSentinel = 'b64:' + btoa('__other__');
+        mountTitleDropdownRepeat({
+            selectedValue: wrappedSentinel,
+            otherText: wrappedOther,
+            options: [
+                { value: '', text: 'Select...' },
+                { value: wrappedSentinel, text: '' },
+                { value: '__other__', text: 'Other (please specify)...' },
+            ],
+        });
+        const { syncRepeatEntryNavigation } = await loadNav();
+
+        syncRepeatEntryNavigation('12');
+
+        expect(document.querySelector('.repeat-entry-nav-label').textContent)
+            .toBe('Bangladesh Population Movement (MDRBD018)');
+        expect(document.querySelector('.repeat-entry-nav-label').textContent)
+            .not.toContain('b64:');
+    });
 });

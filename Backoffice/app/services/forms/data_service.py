@@ -18,10 +18,8 @@ CRITICAL: Maintains exact JavaScript compatibility with field naming patterns an
 from flask import request, flash, current_app, g, has_request_context
 from flask_login import current_user
 import logging
-from contextlib import suppress
 from app.models import (
-    db, FormItem, FormData, AIFormDataValidation,
-    RepeatGroupInstance, SubmittedDocument, DynamicIndicatorData
+    db, FormItem, FormData, AIFormDataValidation, DynamicIndicatorData
 )
 from app.services.monitoring.debug import (
     debug_manager, performance_monitor, debug_request_info,
@@ -33,6 +31,12 @@ from .processing_service import (
 )
 from app.utils.api.api_helpers import service_error, GENERIC_ERROR_MESSAGE
 from app.utils.forms.form_localization import get_localized_indicator_name
+from app.services.forms.submission_validation import (
+    find_rule_issues,
+    find_submission_issues,
+    has_meaningful_answer,
+    matrix_payload_issues,
+)
 from datetime import datetime
 import json
 import os
@@ -59,22 +63,6 @@ from app.services.forms.processors._common import (  # noqa: F401 re-export
 )
 
 
-def _document_field_satisfied_by_repository(field, assignment_entity_status) -> bool:
-    """True when another assignment already holds a document whose period covers this one."""
-    cfg = field.config if isinstance(getattr(field, "config", None), dict) else {}
-    from app.utils.documents.assignment_document_carryover import (
-        _config_bool_true,
-        repository_satisfied_field_ids,
-    )
-
-    if not _config_bool_true(cfg.get("cross_assignment_period_reuse")):
-        return False
-    field_id = getattr(field, "id", None)
-    if not field_id:
-        return False
-    return int(field_id) in repository_satisfied_field_ids(assignment_entity_status)
-
-
 class FormDataService(
     PluginProcessorMixin,
     IndicatorProcessorMixin,
@@ -90,6 +78,24 @@ class FormDataService(
     - data-availability.js
     - repeat-sections.js
     """
+    _WORKFLOW_ACTIONS = ('submit', 'send_for_review', 'submit_page')
+
+    @staticmethod
+    def _may_run_workflow_action(assignment_entity_status, action: str) -> bool:
+        """Whether the current user may run this submit / send-for-review action."""
+        from app.services.assignments.workflow_service import resolve_submit_action
+        from app.services.organization.authorization_service import AuthorizationService
+
+        aes, user = assignment_entity_status, current_user
+        if action == 'submit_page':
+            return (
+                AuthorizationService.can_submit_assignment(aes, user)
+                or AuthorizationService.can_send_for_review(aes, user)
+            )
+        if resolve_submit_action(aes, user, action) == 'send_for_review':
+            return AuthorizationService.can_send_for_review(aes, user)
+        return AuthorizationService.can_submit_assignment(aes, user)
+
     @staticmethod
     def _is_verbose_logging_enabled() -> bool:
         """
@@ -222,12 +228,15 @@ class FormDataService(
         action = request.form.get('action')
         if action == 'save_page':
             action = 'save'
-        # Approved assignments stay approved. A submit (including a stale
-        # button) saves the corrections and does not move the workflow back.
+        # Submitted and approved assignments stay as they are. A submit (including
+        # a stale button) saves the corrections and does not move the workflow.
         if (
             not is_public_submission
-            and action in ('submit', 'send_for_review', 'submit_page')
-            and status == AssignmentEntityStatusValue.approved.value
+            and action in cls._WORKFLOW_ACTIONS
+            and status in (
+                AssignmentEntityStatusValue.submitted.value,
+                AssignmentEntityStatusValue.approved.value,
+            )
         ):
             action = 'save'
         from app.services.assignments.page_submission_service import (
@@ -236,6 +245,7 @@ class FormDataService(
             is_page_submission_enabled,
             locked_section_ids as locked_page_section_ids,
             mark_page_in_progress,
+            locked_page_ids,
             mark_page_submitted,
             page_progress_counts,
             participating_page_ids,
@@ -276,6 +286,23 @@ class FormDataService(
                 'validation_errors': [
                     'This assignment uses per-page submission. Submit each page individually.'
                 ],
+                'field_changes': [],
+            }
+
+        # A page that is already locked is not submitted again, also by admins who
+        # may edit it: that would restamp it or drop its validation.
+        if action == 'submit_page' and target_page_id in locked_page_ids(assignment_entity_status.id):
+            action = 'save'
+
+        # Being allowed to edit is not being allowed to move the workflow.
+        if (
+            not is_public_submission
+            and action in cls._WORKFLOW_ACTIONS
+            and not cls._may_run_workflow_action(assignment_entity_status, action)
+        ):
+            return {
+                'success': False,
+                'validation_errors': ['You do not have permission to submit this assignment.'],
                 'field_changes': [],
             }
 
@@ -320,10 +347,15 @@ class FormDataService(
             verbose_section_trace = cls._is_verbose_logging_enabled()
 
             # Process each section type
+            hidden_section_ids = cls._hidden_section_ids_from_request()
             for section in all_sections:
                 if section_scope_ids is not None and section.id not in section_scope_ids:
                     continue
                 if section.id in locked_ids:
+                    continue
+                # Relevance-hidden sections were already cleared. Their inputs are
+                # still posted, so processing them would write the answers back.
+                if section.id in hidden_section_ids:
                     continue
                 if verbose_section_trace:
                     logger.debug("Processing section %s of type %s", section.id, section.section_type)
@@ -412,8 +444,6 @@ class FormDataService(
             logger.debug(f"FormDataService: Committed changes, action: {action}")
 
             if action in ('submit', 'send_for_review', 'submit_page'):
-                from app.utils.forms.sum_validation import collect_sum_validation_errors
-
                 ready_sections = current_sections = None
                 if target_page_id is not None:
                     ready_pages = submitted_page_ids(assignment_entity_status.id) | {target_page_id}
@@ -425,14 +455,13 @@ class FormDataService(
                             if page_id in ready_pages
                         }
                         current_sections = section_scope_ids
-                validation_errors.extend(
-                    collect_sum_validation_errors(
-                        assignment_entity_status, all_sections,
-                        public_submission=is_public_submission,
-                        ready_section_ids=ready_sections,
-                        submitting_section_ids=current_sections,
-                    )
-                )
+                validation_errors.extend(issue.message for issue in find_rule_issues(
+                    assignment_entity_status, all_sections,
+                    public_submission=is_public_submission,
+                    ready_section_ids=ready_sections,
+                    submitting_section_ids=current_sections,
+                    hidden_field_ids=cls._hidden_field_ids_from_request(),
+                ))
 
             if action == 'submit_page' and page_mode and target_page_id:
                 scoped_sections = [
@@ -503,7 +532,7 @@ class FormDataService(
             if effective_action in ('submit', 'send_for_review'):
                 logger.debug("FormDataService: Processing %s action", effective_action)
                 validation_result = cls._validate_for_submission(
-                    all_sections, assignment_entity_status
+                    all_sections, assignment_entity_status, locked_section_ids=locked_ids
                 )
                 if validation_result['is_valid'] and not validation_errors:
                     now = utcnow()
@@ -512,6 +541,17 @@ class FormDataService(
                         apply_entity_status_change,
                         should_apply_sent_for_review,
                     )
+
+                    if is_public_submission:
+                        # A public submission has its own review status
+                        # (pending/approved/rejected); only reviewers move it.
+                        cls._commit_or_flush()
+                        return {
+                            'success': True,
+                            'field_changes': field_changes_tracker,
+                            'validation_errors': [],
+                            'submitted': True,
+                        }
 
                     if (
                         not is_public_submission
@@ -705,6 +745,8 @@ class FormDataService(
             return field_changes
         section_items.sort(key=lambda item: getattr(item, 'order', getattr(item, 'id', 0)))
 
+        hidden_field_ids = cls._hidden_field_ids_from_request()
+        section_items = [item for item in section_items if item.id not in hidden_field_ids]
         plugin_fields = [item for item in section_items if item.item_type and item.item_type.startswith('plugin_')]
         indicators = [item for item in section_items if item.is_indicator]
         questions = [item for item in section_items if item.is_question]
@@ -737,6 +779,24 @@ class FormDataService(
             field_changes.extend(changes)
 
         return field_changes
+
+    @classmethod
+    def _hidden_field_ids_from_request(cls) -> set[int]:
+        """FormItem ids the client hid by relevance and asked the server to skip."""
+        return cls._id_set_from_form('hidden_fields_to_clear')
+
+    @classmethod
+    def _hidden_section_ids_from_request(cls) -> set[int]:
+        """FormSection ids hidden by relevance. A separate list: the two id spaces overlap."""
+        return cls._id_set_from_form('hidden_sections_to_skip')
+
+    @staticmethod
+    def _id_set_from_form(name: str) -> set[int]:
+        """Parse a posted comma-separated id list. Bad entries are ignored."""
+        if not has_request_context():
+            return set()
+        raw = request.form.get(name) or ''
+        return {int(part) for part in (p.strip() for p in raw.split(',')) if part.isdecimal()}
 
     @classmethod
     def _process_hidden_fields_clearing(
@@ -1106,7 +1166,7 @@ class FormDataService(
 
         if question.type == 'number':
             try:
-                return str(int(raw_value)) if raw_value and str(raw_value).strip() else None
+                return str(FormItemProcessor.parse_number(raw_value)) if raw_value and str(raw_value).strip() else None
             except ValueError:
                 flash(f"Invalid number for question '{question.label}'.", "warning")
                 return None
@@ -1581,259 +1641,28 @@ class FormDataService(
         return _create_dynamic_indicator_object(dynamic_assignment, section_obj=None)
 
     @classmethod
-    def _validate_for_submission(cls, all_sections: List, assignment_entity_status) -> Dict[str, Any]:
-        """Validate form data for submission"""
-        validation_errors = []
-        is_valid = True
+    def _validate_for_submission(
+        cls, all_sections: List, assignment_entity_status, *, locked_section_ids=()
+    ) -> Dict[str, Any]:
+        """Required answers and value limits for the sections being submitted.
 
-        # Frontend relevance conditions hide fields and submit their IDs in `hidden_fields_to_clear`.
-        # Those hidden fields should NOT block submission as "missing required" on the backend.
-        #
-        # We intentionally use this request-provided list instead of re-evaluating relevance
-        # server-side because relevance may depend on plugin variables / complex client state.
-        hidden_field_ids = set()
-        try:
-            hidden_fields_param = request.form.get('hidden_fields_to_clear', '').strip()
-            if hidden_fields_param:
-                hidden_field_ids = {
-                    int(fid.strip())
-                    for fid in hidden_fields_param.split(',')
-                    if fid and fid.strip().isdigit()
-                }
-        except (ValueError, TypeError):
-            # Never allow parsing issues to break submission validation
-            hidden_field_ids = set()
+        Relevance is taken from the request rather than re-evaluated: it can depend
+        on plugin variables and other client state.
+        """
+        issues = find_submission_issues(
+            assignment_entity_status,
+            all_sections,
+            public_submission=cls._is_public_submission(assignment_entity_status),
+            hidden_field_ids=cls._hidden_field_ids_from_request(),
+            hidden_section_ids=cls._hidden_section_ids_from_request(),
+            locked_section_ids=locked_section_ids,
+        )
+        return {'is_valid': not issues, 'errors': [issue.message for issue in issues]}
 
-        for section in all_sections:
-            if hasattr(section, 'fields_ordered'):
-                section_validation = cls._validate_section(section, assignment_entity_status, hidden_field_ids)
-                if not section_validation['is_valid']:
-                    is_valid = False
-                    validation_errors.extend(section_validation['errors'])
-
-        return {
-            'is_valid': is_valid,
-            'errors': validation_errors
-        }
-
-    @classmethod
-    def _validate_section(cls, section, assignment_entity_status, hidden_field_ids=None) -> Dict[str, Any]:
-        """Validate a single section"""
-        errors = []
-        is_valid = True
-
-        if hasattr(section, 'section_type') and section.section_type == 'repeat':
-            # Validate repeat sections
-            validation_result = cls._validate_repeat_section(section, assignment_entity_status, hidden_field_ids)
-            return validation_result
-
-        # Validate regular sections
-        if hasattr(section, 'fields_ordered'):
-            for field in section.fields_ordered:
-                field_id = getattr(field, 'id', None)
-                if hidden_field_ids and field_id in hidden_field_ids:
-                    # Field was hidden by relevance on the client; do not enforce required on submit.
-                    continue
-
-                if getattr(field, 'is_image', False):
-                    continue
-
-                if field.is_required_for_js:
-                    field_validation = cls._validate_required_field(field, assignment_entity_status)
-                    if not field_validation['is_valid']:
-                        is_valid = False
-                        errors.append(field_validation['error'])
-
-        return {
-            'is_valid': is_valid,
-            'errors': errors
-        }
-
-    @classmethod
-    def _validate_required_field(cls, field, assignment_entity_status) -> Dict[str, Any]:
-        """Validate a required field has meaningful data"""
-        if field.is_document_field:
-            # Check for submitted document
-            if cls._is_public_submission(assignment_entity_status):
-                submitted_doc = SubmittedDocument.query.filter_by(
-                    public_submission_id=assignment_entity_status.id,
-                    form_item_id=field.id
-                ).first()
-            else:
-                submitted_doc = SubmittedDocument.query.filter_by(
-                    assignment_entity_status_id=assignment_entity_status.id,
-                    form_item_id=field.id
-                ).first()
-            if not submitted_doc and _document_field_satisfied_by_repository(field, assignment_entity_status):
-                submitted_doc = True
-            if not submitted_doc:
-                return {
-                    'is_valid': False,
-                    'error': f"Required document '{field.label}' in section '{field.form_section.name}' is missing."
-                }
-        else:
-            # Check form data using helper methods
-            DataModel = cls._get_data_model(assignment_entity_status)
-            query_filter = cls._get_data_query_filter(assignment_entity_status, field.id)
-
-            form_data_entry = DataModel.query.filter_by(**query_filter).first()
-
-            has_meaningful_data = cls._has_meaningful_data(form_data_entry)
-            if not has_meaningful_data:
-                # Extra diagnostics: required-field validation failures are costly UX-wise;
-                # log what we found in DB to troubleshoot mode/structure mismatches.
-                try:
-                    logger.warning(
-                        "[SUBMIT VALIDATION] Required field missing/empty. "
-                        "aes_or_submission_id=%s form_item_id=%s label=%r "
-                        "entry_exists=%s value=%r disagg_data=%r data_not_available=%r not_applicable=%r "
-                        "prefilled_value=%r prefilled_disagg_data=%r imputed_value=%r imputed_disagg_data=%r",
-                        getattr(assignment_entity_status, "id", None),
-                        getattr(field, "id", None),
-                        getattr(field, "label", None),
-                        bool(form_data_entry),
-                        getattr(form_data_entry, "value", None),
-                        getattr(form_data_entry, "disagg_data", None),
-                        getattr(form_data_entry, "data_not_available", None),
-                        getattr(form_data_entry, "not_applicable", None),
-                        getattr(form_data_entry, "prefilled_value", None),
-                        getattr(form_data_entry, "prefilled_disagg_data", None),
-                        getattr(form_data_entry, "imputed_value", None),
-                        getattr(form_data_entry, "imputed_disagg_data", None),
-                    )
-                except Exception as e:
-                    current_app.logger.debug("diagnostics logging failed (non-blocking): %s", e)
-
-                return {
-                    'is_valid': False,
-                    'error': f"Required field '{field.label}' in section '{field.form_section.name}' is missing or empty."
-                }
-
-        return {'is_valid': True}
-
-    @classmethod
-    def _has_meaningful_data(cls, form_data_entry) -> bool:
+    @staticmethod
+    def _has_meaningful_data(form_data_entry) -> bool:
         """Check if form data entry has meaningful data"""
-        if not form_data_entry:
-            return False
-
-        # Data availability flags count as meaningful data
-        if form_data_entry.data_not_available or form_data_entry.not_applicable:
-            return True
-
-        def _has_meaningful_in_obj(obj) -> bool:
-            """
-            Determine if a stored JSON-like object contains meaningful values.
-            Treat 0 as meaningful (required fields may legitimately be 0).
-            """
-            if obj is None:
-                return False
-            if isinstance(obj, (int, float)):
-                return True  # includes 0
-            if isinstance(obj, str):
-                s = obj.strip()
-                return s not in ('', 'None', 'null', 'undefined')
-            if isinstance(obj, list):
-                return any(_has_meaningful_in_obj(v) for v in obj)
-            if isinstance(obj, dict):
-                # Common structure: {'mode': 'total', 'values': {...}} or {'values': {'direct': {...}, 'indirect': 0}}
-                if 'values' in obj:
-                    return _has_meaningful_in_obj(obj.get('values'))
-                return any(_has_meaningful_in_obj(v) for v in obj.values())
-            return bool(obj)
-
-        # Disaggregation/matrix/plugin data can be stored in disagg_data (not in value)
-        if getattr(form_data_entry, 'disagg_data', None) is not None:
-            if _has_meaningful_in_obj(form_data_entry.disagg_data):
-                return True
-
-        # Prefilled/imputed values should count as meaningful for required validation
-        if getattr(form_data_entry, 'prefilled_value', None) is not None:
-            if _has_meaningful_in_obj(form_data_entry.prefilled_value):
-                return True
-        if getattr(form_data_entry, 'prefilled_disagg_data', None) is not None:
-            if _has_meaningful_in_obj(form_data_entry.prefilled_disagg_data):
-                return True
-        if getattr(form_data_entry, 'imputed_value', None) is not None:
-            if _has_meaningful_in_obj(form_data_entry.imputed_value):
-                return True
-        if getattr(form_data_entry, 'imputed_disagg_data', None) is not None:
-            if _has_meaningful_in_obj(form_data_entry.imputed_disagg_data):
-                return True
-
-        if form_data_entry.value:
-            try:
-                # Try to parse as JSON for disaggregated data
-                if isinstance(form_data_entry.value, str) and form_data_entry.value.strip():
-                    stripped_value = form_data_entry.value.strip()
-                    if stripped_value.startswith('{') or stripped_value.startswith('['):
-                        with suppress(json.JSONDecodeError):
-                            parsed_data = json.loads(form_data_entry.value)
-                            if isinstance(parsed_data, dict) and 'values' in parsed_data:
-                                values = parsed_data['values']
-                                return any(v is not None and str(v).strip() for v in values.values())
-                            elif isinstance(parsed_data, list):
-                                return len(parsed_data) > 0
-
-                    # Exclude stringified-null sentinels (matches _has_meaningful_in_obj above) —
-                    # these can arrive verbatim from JS serialization bugs and are not real data.
-                    return stripped_value not in ('None', 'null', 'undefined')
-                elif form_data_entry.value not in [None, '', 'None']:
-                    return True
-            except Exception as e:
-                current_app.logger.debug("has_meaningful_value check failed: %s", e)
-                return bool(form_data_entry.value and str(form_data_entry.value).strip())
-
-        return False
-
-    @classmethod
-    def _validate_repeat_section(cls, section, assignment_entity_status, hidden_field_ids=None) -> Dict[str, Any]:
-        """Validate repeat sections have at least one complete instance"""
-        # RepeatGroupInstance is already imported at module level — do not re-import it
-        # here, since a local import would shadow (and break) test-time patching of
-        # app.services.forms.data_service.RepeatGroupInstance.
-
-        if cls._is_public_submission(assignment_entity_status):
-            repeat_instances = RepeatGroupInstance.query.filter_by(
-                public_submission_id=assignment_entity_status.id,
-                section_id=section.id
-            ).all()
-        else:
-            repeat_instances = RepeatGroupInstance.query.filter_by(
-                assignment_entity_status_id=assignment_entity_status.id,
-                section_id=section.id
-            ).all()
-
-        if not repeat_instances:
-            # Only enforce the "must have at least one entry" rule if there exists at least one
-            # required field that is not hidden by relevance at submit-time.
-            has_required_fields = any(
-                field.is_required_for_js and not (hidden_field_ids and getattr(field, 'id', None) in hidden_field_ids)
-                for field in section.fields_ordered
-            )
-            if has_required_fields:
-                return {
-                    'is_valid': False,
-                    'errors': [f"Required section '{section.name}' has no entries. Please add at least one entry."]
-                }
-            # No entries, but nothing required either — an empty optional repeat section is valid.
-            return {'is_valid': True, 'errors': []}
-
-        # Check if at least one instance has all required fields filled
-        for instance in repeat_instances:
-            if cls._is_repeat_instance_complete(instance, section):
-                return {'is_valid': True, 'errors': []}
-
-        return {
-            'is_valid': False,
-            'errors': [f"Required fields in repeat section '{section.name}' are not completed in any instance."]
-        }
-
-    @classmethod
-    def _is_repeat_instance_complete(cls, instance, section) -> bool:
-        """Check if a repeat instance is complete"""
-        # This would need to be implemented based on the original logic
-        return True
+        return has_meaningful_answer(form_data_entry)
 
     @staticmethod
     def should_create_data_availability_entry(field_value: Any, data_not_available: bool, not_applicable: bool) -> bool:
@@ -1868,6 +1697,12 @@ class FormDataService(
         field_changes = []
 
         try:
+            # Relevance-hidden matrices are cleared before section processing.
+            # The client still posts their empty inputs, and required checks
+            # must not treat that as a missing answer the user could fill.
+            if getattr(matrix, 'id', None) in cls._hidden_field_ids_from_request():
+                return field_changes
+
             # Get matrix data from form (client may base64-encode to avoid WAF
             # blocks, and may split large values across field_name/__c1/__c2).
             field_name = f'field_value[{matrix.id}]'
@@ -1910,13 +1745,13 @@ class FormDataService(
                     )
                 matrix_data = pruned_matrix_data
 
-                # Columns that must add up to a fixed number (e.g. percentages to 100).
-                # Like required-field checks, a draft save is not blocked by this.
+                # Cell, column-total and row-total rules. Like required-field checks,
+                # a draft save is not blocked by them.
                 if not skip_required_validation and not (data_not_available or not_applicable):
-                    from app.utils.forms.matrix_column_total import column_total_violations, violation_message
-
-                    for violation in column_total_violations(matrix_data, matrix_config):
-                        validation_errors.append(violation_message(violation, matrix.label or ''))
+                    validation_errors.extend(
+                        issue.message
+                        for issue in matrix_payload_issues(matrix, matrix_data, matrix_config)
+                    )
 
             # Determine final value and disagg_data
             if data_not_available:
@@ -2075,10 +1910,6 @@ class FormDataService(
                     'old_not_applicable': False,
                     'new_not_applicable': not_applicable or False
                 })
-
-            elif matrix.is_required and not skip_required_validation:
-                validation_errors.append(f"Required matrix field '{matrix.label}' has no value.")
-                logger.warning(f"Required matrix field {matrix.id} ({matrix.label}) has no value")
 
         except MatrixJsonDecodeError as e:
             # Raised before data_entry is looked up/mutated above, so the previously

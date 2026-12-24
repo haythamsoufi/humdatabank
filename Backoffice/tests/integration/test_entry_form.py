@@ -960,12 +960,13 @@ class TestFormDataService:
             assert saved.disagg_data.get('mode') == 'total'
             assert saved.disagg_data.get('values', {}).get('total') == 196411
 
-    def test_process_form_submission_submit_action(self, db_session, app, admin_user):
+    def test_process_form_submission_submit_action(self, db_session, app):
         """Test processing form submission with submit action."""
         with app.app_context():
             from flask_login import login_user
 
-            login_user(admin_user)
+            # Submitting needs assignment.submit, which an admin role alone lacks.
+            login_user(create_test_user(db_session, role="system_manager"))
 
             # Create test data
             country = create_test_country(db_session)

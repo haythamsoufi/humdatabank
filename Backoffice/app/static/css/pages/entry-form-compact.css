@@ -129,9 +129,18 @@ body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sidebar-act
     }
 }
 
-/* Top-level sections */
+/* Top-level sections. Gap owns the stack rhythm so hidden paginated pages
+   do not leave a leftover top margin on the first visible section. */
 body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container {
-    gap: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+@media (min-width: 640px) {
+    body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container {
+        gap: 2rem;
+    }
 }
 
 body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"],
@@ -142,8 +151,12 @@ body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #entry-form-
     border-radius: var(--ef-radius) !important;
     box-shadow: none !important;
     padding: 0 !important;
-    margin-bottom: 0.75rem !important;
+    margin-bottom: 0 !important;
     overflow: visible;
+}
+
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #entry-form-skeleton-main .bg-gray-50.rounded-lg {
+    margin-bottom: 0.75rem !important;
 }
 
 body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3,
@@ -173,7 +186,7 @@ body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #submitter-i
 }
 
 body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3 .text-gray-700,
-body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3 span {
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] #sections-container > [id^="section-container-"] > h3 > span {
     color: var(--ef-text);
 }
 
@@ -209,7 +222,7 @@ body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collap
     color: var(--ef-muted);
 }
 
-body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 span,
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 > span,
 body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 .text-gray-600,
 body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] [data-collapsible-content] > [id^="section-container-"] > h4 .text-gray-700 {
     color: var(--ef-text) !important;
@@ -232,7 +245,7 @@ body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .form-group.
 body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .page-locked-banner {
     border-radius: var(--ef-radius);
     border-color: var(--ef-border);
-    margin-bottom: 0.75rem;
+    margin-bottom: 0;
 }
 
 @media (max-width: 639px) {

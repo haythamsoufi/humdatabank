@@ -85,6 +85,10 @@ export function initFormEvents() {
 
     if (actionValue !== 'submit' && actionValue !== 'submit_page') return;
 
+    // Public forms have no saved draft on the server: a presave POST would be
+    // taken as the submission itself.
+    if (form.closest('[data-is-public-submission="true"]')) return;
+
     // Keep page submit and whole-form submit on separate buttons. After
     // presave we must requestSubmit the same kind of button the user clicked.
     const hiddenPageId = form.querySelector('input[name="page_id"]')?.value || '';

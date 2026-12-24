@@ -438,7 +438,7 @@ class IndicatorProcessorMixin:
 
         def parse_int(val_str, is_percentage=False):
             try:
-                return float(val_str) if is_percentage else int(val_str)
+                return float(val_str) if is_percentage else FormItemProcessor.parse_number(val_str)
             except (ValueError, TypeError):
                 return None
 

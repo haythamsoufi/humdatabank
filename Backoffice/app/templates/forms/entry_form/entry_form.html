@@ -15,6 +15,7 @@
 {% set scoped_reopenable_statuses = ['submitted', 'sent_for_review', 'approved', 'cancelled', 'requires_revision'] %}
 {% set scoped_revision_statuses = ['submitted', 'sent_for_review', 'approved'] %}
 {% from "forms/entry_form/partials/_entry_form_field_label_attrs.html" import entry_form_field_label_binding, entry_form_visible_label %}
+{% from "forms/entry_form/partials/_entry_form_item_attrs.html" import entry_item_attrs with context %}
 {% from "forms/entry_form/partials/_entry_form_section_docs_library.html" import entry_form_section_docs_library %}
 {% from "forms/entry_form/partials/_data_change_history.html" import entry_item_change_history with context %}
 {% from "components/_svg_icons.html" import svg_icon %}
@@ -777,7 +778,8 @@
                         </div>
                     {% else %}
                         <div class="flex flex-wrap gap-2">
-                            {% if not is_public_submission %}
+                            {# A public form is only submitted; a stored submission is only saved. #}
+                            {% if not is_public_submission or (submission is defined and submission) %}
                             <button type="submit" name="action" value="save"
                                     class="btn btn-success flex-1">
                                 <i class="fas fa-save w-4 h-4 mr-2"></i>
@@ -1215,14 +1217,8 @@
                                                     <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white
                                                          {% if plugin_is_prefilled %} bg-yellow-50 border-yellow-300{% elif plugin_is_imputed %} bg-blue-50 border-blue-300{% endif %}
                                                          {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item_plugin else '' }}"
-                                                         data-item-id="{{ field.id }}"
-                                                         data-item-type="plugin"
-                                                         data-plugin-type="{{ field.plugin_type }}"
-                                                         data-layout-width="{{ field.layout_column_width or 12 }}"
-                                                         data-layout-break="{{ 'true' if field.layout_break_after else 'false' }}"
-                                                         {% if field.conditions %}data-relevance-condition='{{ field.conditions|tojson }}'{% endif %}
-                                                         {% if field.validation_condition %}data-validation-condition='{{ field.validation_condition|tojson }}'{% endif %}
-                                                         {% set _val_msg = get_localized_validation_message(field) %}{% if _val_msg %}data-validation-message='{{ _val_msg|tojson }}'{% endif %}>
+                                                         {{ entry_item_attrs(field, 'plugin') }}
+                                                         data-plugin-type="{{ field.plugin_type }}">
                                                         <div class="flex items-start justify-between">
                                                             <div class="flex-1 pr-2">
                                                                 {% set field_display_label = entry_form_visible_label(field) %}
@@ -1356,14 +1352,8 @@
                                                     {% set _entry_style = field.config.get('entry_style') if field.config is mapping else none %}
                                                     <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item else '' }} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
                                                          {% if _entry_style %}data-entry-style="{{ _entry_style }}"{% endif %}
-                                                         data-item-id="{{ unified_item_id }}"
-                                                         data-item-type="{{ unified_item_type }}"
+                                                         {{ entry_item_attrs(field, unified_item_type, item_id=unified_item_id) }}
                                                          {% if field.is_question %}data-question-type="{{ field.field_type_for_js }}"{% endif %}
-                                                         data-layout-width="{{ field.layout_column_width or 12 }}"
-                                                         data-layout-break="{{ 'true' if field.layout_break_after else 'false' }}"
-                                                         {% if field.conditions %}data-relevance-condition='{{ field.conditions|tojson }}'{% endif %}
-                                                         {% if field.validation_condition %}data-validation-condition='{{ field.validation_condition|tojson }}'{% endif %}
-                                                         {% set _val_msg = get_localized_validation_message(field) %}{% if _val_msg %}data-validation-message='{{ _val_msg|tojson }}'{% endif %}
                                                          {% if is_dynamic_indicator %}data-assignment-id="{{ field.dynamic_assignment_id }}"{% endif %}
                                                          {% if is_unified_indicator %}data-indicator-bank-id="{{ field.indicator_bank_id or (field.source_indicator_from_bank.id if field.source_indicator_from_bank else '') }}"{% endif %}>
                                                          <div class="flex items-start justify-between">
@@ -2205,14 +2195,8 @@
                                                                     <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white
                                                                          {% if plugin_is_prefilled %} bg-yellow-50 border-yellow-300{% elif plugin_is_imputed %} bg-blue-50 border-blue-300{% endif %}
                                                                          {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item_plugin else '' }}"
-                                                                         data-item-id="{{ field.id }}"
-                                                                         data-item-type="plugin"
-                                                                         data-plugin-type="{{ field.plugin_type }}"
-                                                                         data-layout-width="{{ field.layout_column_width or 12 }}"
-                                                                         data-layout-break="{{ 'true' if field.layout_break_after else 'false' }}"
-                                                                         {% if field.conditions %}data-relevance-condition='{{ field.conditions|tojson }}'{% endif %}
-                                                                         {% if field.validation_condition %}data-validation-condition='{{ field.validation_condition|tojson }}'{% endif %}
-                                                                         {% set _val_msg = get_localized_validation_message(field) %}{% if _val_msg %}data-validation-message='{{ _val_msg|tojson }}'{% endif %}>
+                                                                         {{ entry_item_attrs(field, 'plugin') }}
+                                                                         data-plugin-type="{{ field.plugin_type }}">
                                                                         <div class="flex items-start justify-between">
                                                                             <div class="flex-1 pr-2">
                                                                                 {% set field_display_label = entry_form_visible_label(field) %}
@@ -2337,14 +2321,8 @@
                                                                     {% set _entry_style = field.config.get('entry_style') if field.config is mapping else none %}
                                                                     <div class="form-group form-item-block border p-3 sm:p-4 rounded-md bg-white {{ 'ml-3 sm:ml-6 border-l-4 border-l-blue-200 bg-blue-50' if is_sub_item else '' }} {{ 'border-l-4 border-l-green-300 bg-green-50' if is_dynamic_indicator else '' }}"
                                                                          {% if _entry_style %}data-entry-style="{{ _entry_style }}"{% endif %}
-                                                                         data-item-id="{{ field.id }}"
-                                                                         data-item-type="{{ 'indicator' if field.is_indicator else ('question' if field.is_question else ('matrix' if field.item_type == 'matrix' else 'document_field')) }}"
+                                                                         {{ entry_item_attrs(field, unified_item_type) }}
                                                                          {% if field.is_question %}data-question-type="{{ field.field_type_for_js }}"{% endif %}
-                                                                         data-layout-width="{{ field.layout_column_width or 12 }}"
-                                                                         data-layout-break="{{ 'true' if field.layout_break_after else 'false' }}"
-                                                                         {% if field.conditions %}data-relevance-condition='{{ field.conditions|tojson }}'{% endif %}
-                                                                         {% if field.validation_condition %}data-validation-condition='{{ field.validation_condition|tojson }}'{% endif %}
-                                                                         {% set _val_msg = get_localized_validation_message(field) %}{% if _val_msg %}data-validation-message='{{ _val_msg|tojson }}'{% endif %}
                                                                          {% if is_dynamic_indicator %}data-assignment-id="{{ field.dynamic_assignment_id }}"{% endif %}
                                                                          {% if field.is_indicator or is_dynamic_indicator %}data-indicator-bank-id="{{ field.indicator_bank_id or (field.source_indicator_from_bank.id if field.source_indicator_from_bank else '') }}"{% endif %}>
                                                                 <div class="flex items-start justify-between">
@@ -2961,13 +2939,15 @@
                     <i class="fas fa-thumbtack"></i>
                     <span class="tooltip-text">{{ _('Pin Sections Pane') }}</span>
                 </button>
+                {% if not is_public_submission or (submission is defined and submission) %}
                 <button type="button" id="fab-save-btn"
                         class="fab-tooltip w-12 h-12 rounded-full bg-green-600 hover:bg-green-700 text-white flex items-center justify-center border-2 border-white/30 mt-2"
                         aria-label="{{ _('Save')|forceescape }}">
                     <i class="fas fa-save"></i>
                     <span class="tooltip-text">{{ _('Save') }}</span>
                 </button>
-                {% if is_public_submission or ((show_whole_form_submit or enable_page_submission) and (can_finalize_submit or can_send_for_review)) %}
+                {% endif %}
+                {% if (show_whole_form_submit or enable_page_submission) and (can_finalize_submit or can_send_for_review) %}
                 <button type="button" id="fab-submit-btn"
                         class="fab-tooltip w-12 h-12 rounded-full bg-green-600 hover:bg-green-700 text-white flex items-center justify-center border-2 border-white/30 mt-2"
                         aria-label="{{ _('Submit')|forceescape }}">

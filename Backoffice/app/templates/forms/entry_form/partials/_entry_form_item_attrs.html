@@ -1,0 +1,21 @@
+{# Attributes of every answerable ``.form-item-block`` that the entry-form scripts read:
+   identity, layout, relevance, validation rule and whether an answer is required. #}
+{% macro entry_item_attrs(field, item_type, item_id=none) -%}
+data-item-id="{{ field.id if item_id is none else item_id }}"
+data-item-type="{{ item_type }}"
+data-layout-width="{{ field.layout_column_width or 12 }}"
+data-layout-break="{{ 'true' if field.layout_break_after else 'false' }}"
+{%- if field.is_required_for_js %}
+data-required="true"
+{%- endif %}
+{%- if field.conditions %}
+data-relevance-condition='{{ field.conditions|tojson }}'
+{%- endif %}
+{%- if field.validation_condition %}
+data-validation-condition='{{ field.validation_condition|tojson }}'
+{%- endif %}
+{%- set message = get_localized_validation_message(field) %}
+{%- if message %}
+data-validation-message='{{ message|tojson }}'
+{%- endif %}
+{%- endmacro %}

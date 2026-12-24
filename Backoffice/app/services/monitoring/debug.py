@@ -415,6 +415,7 @@ def debug_form_data(form_data: Dict[str, Any], logger: Optional[logging.Logger] 
         "assignment_entity_status_id",
         "submit_form",
         "hidden_fields_to_clear",
+        "hidden_sections_to_skip",
     )
     meta_parts = [f"{k}={form_data.get(k)!r}" for k in meta_keys if k in form_data]
     non_empty = sum(

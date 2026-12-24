@@ -1217,16 +1217,20 @@ class AuthorizationService:
         if hasattr(status, 'value'):
             status = status.value
 
-        # Already validated. Admins and system managers may still save
-        # corrections (can_edit_assignment) but must not submit again —
-        # that would move the assignment back to submitted.
-        if status == AssignmentEntityStatusValue.approved.value:
+        # Already submitted, validated or cancelled. Admins and system managers
+        # may still save corrections (can_edit_assignment) but must not submit
+        # again: that would move the workflow back or restamp the submission.
+        if status in {
+            AssignmentEntityStatusValue.submitted.value,
+            AssignmentEntityStatusValue.approved.value,
+            AssignmentEntityStatusValue.cancelled.value,
+        }:
             return False
 
         if AuthorizationService._assignment_is_effectively_closed(assignment_entity_status):
             return False
 
-        # System managers can submit any open assignment that is not approved.
+        # System managers can submit any other open assignment.
         if AuthorizationService.is_system_manager(user):
             return True
 
@@ -1246,9 +1250,6 @@ class AuthorizationService:
                 "assigned_form_id": assignment_entity_status.assigned_form_id,
             }
         if not AuthorizationService.has_rbac_permission(user, "assignment.submit", scope=scope):
-            return False
-
-        if status == AssignmentEntityStatusValue.cancelled.value:
             return False
 
         if status == AssignmentEntityStatusValue.sent_for_review.value:
@@ -1275,10 +1276,10 @@ class AuthorizationService:
         status = assignment_entity_status.status
         if hasattr(status, 'value'):
             status = status.value
-        if status == AssignmentEntityStatusValue.cancelled.value:
-            return False
-        # Approved work stays approved. Corrections are saved, not sent back into review.
-        if status == AssignmentEntityStatusValue.approved.value:
+        # Only draft work can be sent for review. Work that is already with the
+        # delegation, submitted, validated or cancelled is not sent again,
+        # by system managers either.
+        if status not in {m.value for m in delegation_review_source_statuses()}:
             return False
         # Delegation users submit, they don't send for review.
         # Note: system-manager check is intentionally after this — a system manager
@@ -1305,13 +1306,7 @@ class AuthorizationService:
                 "entity_id": assignment_entity_status.entity_id,
                 "assigned_form_id": assignment_entity_status.assigned_form_id,
             }
-        if not AuthorizationService.has_rbac_permission(user, "assignment.submit", scope=scope):
-            return False
-
-        status = assignment_entity_status.status
-        if hasattr(status, 'value'):
-            status = status.value
-        return status in {m.value for m in delegation_review_source_statuses()}
+        return AuthorizationService.has_rbac_permission(user, "assignment.submit", scope=scope)
 
     @staticmethod
     def can_return_for_revision(assignment_entity_status: AssignmentEntityStatus, user) -> bool:

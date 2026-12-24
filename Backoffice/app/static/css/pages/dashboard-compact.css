@@ -201,11 +201,14 @@ html[dir="rtl"] #dashboard-root.dashboard-compact .dash-assignment-row--public t
 
 #dashboard-root.dashboard-compact .dash-assignment-name__heading > a {
     min-width: 0;
-    color: var(--dash-ops-text);
+    color: #CC0000;
     font-size: 0.875rem;
     font-weight: 650;
     line-height: 1.35;
-    text-decoration: none;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+    cursor: pointer;
 }
 
 #dashboard-root.dashboard-compact .dash-assignment-name__heading .dashboard-assignment-contributors {
@@ -214,8 +217,15 @@ html[dir="rtl"] #dashboard-root.dashboard-compact .dash-assignment-row--public t
 
 #dashboard-root.dashboard-compact .dash-assignment-name__heading > a:hover,
 #dashboard-root.dashboard-compact .dash-assignment-name__heading > a:focus-visible {
-    color: var(--dash-ops-teal);
+    color: #990000;
     text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+}
+
+#dashboard-root.dashboard-compact .dash-assignment-name__heading > a:focus-visible {
+    outline: 2px solid #CC0000;
+    outline-offset: 2px;
+    border-radius: 2px;
 }
 
 #dashboard-root.dashboard-compact .dash-assignment-name__sub,
@@ -843,17 +853,17 @@ html[dir="rtl"] #dashboard-root.dashboard-compact .contributor-avatar + .contrib
     min-height: 1.75rem;
     padding: 0.3rem 0.7rem;
     background: #fff;
-    color: var(--dash-ops-teal);
-    border: 1px solid #b7d4d1;
+    color: var(--btn-warning, #ea580c);
+    border: 1px solid #fdba74;
     border-radius: 4px;
     box-shadow: none;
 }
 
 #dashboard-root.dashboard-compact .reopen-assignment-form .btn:hover,
 #dashboard-root.dashboard-compact .reopen-assignment-form .btn:focus-visible {
-    background: #eef7f6;
-    color: #115e59;
-    border-color: var(--dash-ops-teal);
+    background: #fff7ed;
+    color: var(--btn-warning-hover, #c2410c);
+    border-color: var(--btn-warning, #ea580c);
     box-shadow: none;
 }
 
@@ -1534,8 +1544,9 @@ html[dir="rtl"] #dashboard-root.dashboard-compact .contributor-avatar + .contrib
         padding-top: 0.15rem;
     }
 
-    #dashboard-root.dashboard-compact .dash-assignment-row__name {
+    #dashboard-root.dashboard-compact .dash-assignments td.dash-assignment-row__name {
         display: block;
+        width: 100%;
         padding-bottom: 0.35rem;
     }
 
@@ -1544,10 +1555,15 @@ html[dir="rtl"] #dashboard-root.dashboard-compact .contributor-avatar + .contrib
         display: none;
     }
 
-    #dashboard-root.dashboard-compact .dash-assignment-row__actions {
+    #dashboard-root.dashboard-compact .dash-assignments td.dash-assignment-row__actions {
         display: block;
+        width: 100%;
         text-align: start;
         padding-top: 0.45rem;
+    }
+
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="list"] .dash-assignment-name__heading > a {
+        flex: 1 1 auto;
     }
 
     #dashboard-root.dashboard-compact .dashboard-card-actions {
@@ -1607,6 +1623,16 @@ html[dir="rtl"] #dashboard-root.dashboard-compact .contributor-avatar + .contrib
         color: var(--dash-ops-muted);
         font-size: 0.6875rem;
         font-weight: 600;
+    }
+
+    #dashboard-root.dashboard-compact #approved-assignments-list td.dash-assignment-row__name,
+    #dashboard-root.dashboard-compact #approved-assignments-list td.dash-assignment-row__actions {
+        display: block;
+        width: 100%;
+    }
+
+    #dashboard-root.dashboard-compact #approved-assignments-list .dash-assignment-name__heading > a {
+        flex: 1 1 auto;
     }
 }
 
@@ -1725,6 +1751,8 @@ body.dash-view-coach-open {
 #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap {
     padding: 0.75rem;
     background: var(--dash-ops-bg);
+    container-type: inline-size;
+    container-name: dash-assignment-card;
 }
 
 #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignments {
@@ -2085,5 +2113,104 @@ html[dir="rtl"] #dashboard-root.dashboard-compact #current-assignments-section[d
 
     #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-progress__track {
         max-width: none;
+    }
+
+    /* Cards hide Enter Data, so a project cycle chevron is the only action.
+       Keep it on the completion row instead of dropping it onto its own line. */
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.project-cycle-nav-toggle) {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "name name"
+            "band band"
+            "completion actions";
+    }
+
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-status__person):has(.project-cycle-nav-toggle) {
+        grid-template-areas:
+            "name name"
+            "people people"
+            "band band"
+            "completion actions";
+    }
+
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.project-cycle-nav-toggle) .dash-assignment-row__actions {
+        justify-self: end;
+        align-self: end;
+    }
+}
+
+/* Status and due date share the band. When the card is too narrow for both,
+   move the due date onto the next line instead of overlapping the status. */
+@container dash-assignment-card (max-width: 19.75rem) {
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-due) {
+        grid-template-areas:
+            "name name"
+            "status status"
+            "due due"
+            "completion actions";
+    }
+
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-status__person):has(.dash-due) {
+        grid-template-areas:
+            "name name"
+            "people people"
+            "status status"
+            "due due"
+            "completion actions";
+    }
+
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-due) .dash-status > .assignment-status-pipeline-container,
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-due) .dash-status > .status-label {
+        grid-area: status;
+        max-width: none;
+        padding: 0.55rem 0 0.2rem;
+        border-top: 1px solid var(--dash-ops-border-soft);
+    }
+
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-due) td.dash-assignment-row__due {
+        grid-area: due;
+        justify-content: flex-start;
+        min-height: 0;
+        padding: 0.15rem 0 0.55rem;
+        border-top: 0;
+        text-align: start;
+    }
+
+    @media (max-width: 767px) {
+        #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-due) {
+            grid-template-areas:
+                "name name"
+                "status status"
+                "due due"
+                "completion completion"
+                "actions actions";
+        }
+
+        #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-status__person):has(.dash-due) {
+            grid-template-areas:
+                "name name"
+                "people people"
+                "status status"
+                "due due"
+                "completion completion"
+                "actions actions";
+        }
+
+        #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-due):has(.project-cycle-nav-toggle) {
+            grid-template-areas:
+                "name name"
+                "status status"
+                "due due"
+                "completion actions";
+        }
+
+        #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row:has(.dash-status__person):has(.dash-due):has(.project-cycle-nav-toggle) {
+            grid-template-areas:
+                "name name"
+                "people people"
+                "status status"
+                "due due"
+                "completion actions";
+        }
     }
 }

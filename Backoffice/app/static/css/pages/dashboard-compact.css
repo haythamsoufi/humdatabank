@@ -2096,6 +2096,8 @@ body.dash-view-coach-open {
 }
 
 #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row {
+    container-type: inline-size;
+    container-name: dash-assignment-card-body;
     display: grid;
     grid-template-columns: minmax(5.75rem, 1fr) auto;
     grid-template-areas:
@@ -2316,6 +2318,13 @@ body.dash-view-coach-open {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.65rem 1rem;
+}
+
+/* Keep approver and submitter side by side whenever the card is wide enough. */
+@container dash-assignment-card-body (max-width: 17.5rem) {
+    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-status__people--split {
+        grid-template-columns: 1fr;
+    }
 }
 
 #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-status__person {
@@ -2594,10 +2603,6 @@ html[dir="rtl"] #dashboard-root.dashboard-compact #current-assignments-section[d
             "band band"
             "completion completion"
             "actions actions";
-    }
-
-    #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-status__people--split {
-        grid-template-columns: 1fr;
     }
 
     #dashboard-root.dashboard-compact #current-assignments-section[data-assignment-view="cards"] .dash-assignments-wrap .dash-assignment-row__actions {

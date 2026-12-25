@@ -36,7 +36,7 @@ The listing above is the current ChatGPT plugin draft. It is skills-only and doe
 | Upload ZIP | Build `ifrc-network-databank-plugin.zip` from the contents of `plugin/` |
 | MCP tool annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`) | Added in `humanitarian-databank-mcp/server.py`; production `/mcp` still needs that deploy |
 | Privacy, terms, support pages | Ready in repo; production needs a Backoffice deploy |
-| Domain verification `/.well-known/openai-apps-challenge` | Route added; set `OPENAI_APPS_CHALLENGE` to the token shown in the plugin portal |
+| Domain verification `/.well-known/openai-apps-challenge` | Production and staging default to the portal token; **Deploy to Webapp** also writes `OPENAI_APPS_CHALLENGE` on the App Service |
 | Demo recording URL (`review.demo_recording_url`) | Add a reviewer-accessible walkthrough before public review |
 
 ## When to update

@@ -21,6 +21,7 @@ _MANAGED_KEYS = (
     "IFRC_INDICATORBANK_API_URL", "AI_EMBEDDING_TIMEOUT_SECONDS", "AI_EMBEDDING_MAX_ATTEMPTS",
     "AI_VECTOR_EF_SEARCH", "AI_VECTOR_FILTER_OVERFETCH", "AI_DESTRUCTIVE_CONFIRM_TTL_SECONDS",
     "MCP_UPSTREAM_CONNECT_TIMEOUT_SECONDS", "MCP_UPSTREAM_READ_TIMEOUT_SECONDS",
+    "OPENAI_APPS_CHALLENGE",
 )
 
 
@@ -85,6 +86,7 @@ def test_defaults(monkeypatch):
     assert cfg.AI_DESTRUCTIVE_CONFIRM_TTL_SECONDS == 600
     assert cfg.MCP_UPSTREAM_CONNECT_TIMEOUT_SECONDS == 5
     assert cfg.MCP_UPSTREAM_READ_TIMEOUT_SECONDS == 60
+    assert cfg.OPENAI_APPS_CHALLENGE == ""
 
 
 @pytest.mark.parametrize(
@@ -131,6 +133,24 @@ def test_integer_keys_parse_and_fall_back(monkeypatch):
 def test_optional_int_unparsable_is_none(monkeypatch):
     cfg = _load_config_module(monkeypatch, AI_EMBEDDING_TIMEOUT_SECONDS="soon").Config
     assert cfg.AI_EMBEDDING_TIMEOUT_SECONDS is None
+
+
+_OPENAI_CHALLENGE_DEFAULT = "RMpZLbNzsA8Xiw_0G03b9e-zCsoq2rgzFOcR2QbaIQw"
+
+
+def test_production_defaults_openai_apps_challenge(monkeypatch):
+    module = _load_config_module(monkeypatch)
+    assert module.ProductionConfig.OPENAI_APPS_CHALLENGE == _OPENAI_CHALLENGE_DEFAULT
+    assert module.StagingConfig.OPENAI_APPS_CHALLENGE == _OPENAI_CHALLENGE_DEFAULT
+    assert module.DevelopmentConfig.OPENAI_APPS_CHALLENGE == ""
+    assert module.TestingConfig.OPENAI_APPS_CHALLENGE == ""
+
+
+def test_openai_apps_challenge_env_overrides_production_default(monkeypatch):
+    module = _load_config_module(monkeypatch, OPENAI_APPS_CHALLENGE=" rotated-token ")
+    assert module.ProductionConfig.OPENAI_APPS_CHALLENGE == "rotated-token"
+    workflow = Path(__file__).resolve().parents[4] / ".github" / "workflows" / "deploy-to-webapp-target.yml"
+    assert _OPENAI_CHALLENGE_DEFAULT in workflow.read_text(encoding="utf-8")
 
 
 def test_string_keys_are_stripped(monkeypatch):

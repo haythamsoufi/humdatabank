@@ -44,10 +44,10 @@ after deploy. Nothing else.
    recorded in the log and does **not** block the deploy (pending; see below).
 2. **build** - builds `Backoffice/Dockerfile`, pushes `:<sha>` (immutable) and the mutable
    `:staging` / `:production` tag.
-3. **deploy** - sets `UPLOAD_FOLDER=/data/uploads` on the App Service, points it at the immutable
+3. **deploy** - sets `UPLOAD_FOLDER=/data/uploads` and `OPENAI_APPS_CHALLENGE` on the App Service, points it at the immutable
    `:<sha>` image, uploads static assets to blob storage, restarts. The job summary records the
    *previous* image and the previous `UPLOAD_FOLDER` for rollback.
-4. **smoke** - polls `<base-url>/health/ready` until it returns 200 **and** reports the deployed `git_sha`.
+4. **smoke** - polls `<base-url>/health/ready` until it returns 200 **and** reports the deployed `git_sha`. Production also checks that `/.well-known/openai-apps-challenge` returns the ChatGPT plugin domain-verification token.
 
 **Rollback:** repoint the App Service at the previous `:<sha>` image with `az webapp config container set`
 (then restart). Steps are in `Backoffice/docs/runbooks/deployment/azure-app-service.md` §7. From a

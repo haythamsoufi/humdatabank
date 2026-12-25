@@ -443,7 +443,7 @@ owner_scope_ok = document is not a submitted document OR the owner still has acc
 
 ### Public MCP connector (`/mcp`)
 
-`/mcp` is **intentionally public** (`MCP_PROXY_AUTH_MODE=public`). Claude, ChatGPT, and other remote connectors use the URL with no API key and no Backoffice login. The upstream MCP HTTP transport is stateless so clients that omit `Mcp-Session-Id` can still list and call tools.
+`/mcp` is **intentionally public** (`MCP_PROXY_AUTH_MODE=public`). Claude, ChatGPT, and other remote connectors use the URL with no API key and no Backoffice login. The upstream MCP HTTP transport is stateless so clients that omit `Mcp-Session-Id` can still list and call tools. ChatGPT plugin domain verification reads the public token at `/.well-known/openai-apps-challenge`; production and staging default that token, and **Deploy to Webapp** writes `OPENAI_APPS_CHALLENGE` on the App Service.
 
 The September 2026 review locked this route because the proxy had no guard (`mcp:use`). That lock was reversed. The upstream process (`humanitarian-databank-mcp`) only issues anonymous GETs, and `databank_client.is_public_databank_read_path` refuses any other path (`/data` with the public filter, `/indicator-bank`, and `/public/*`). Requiring a key does not hide private form data or personal data. It only blocks the connector.
 

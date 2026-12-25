@@ -1528,6 +1528,7 @@ class Config:
         or 'https://chatgpt.com/plugins/plugin_85079c7af988819192d236de74bfe58a'
     ).strip()
     # Plain-text token for ChatGPT plugin domain verification at /.well-known/openai-apps-challenge.
+    # Empty in local/dev so the route stays 404 until a token is configured.
     OPENAI_APPS_CHALLENGE = (os.environ.get('OPENAI_APPS_CHALLENGE') or '').strip()
 
     # Notification TTL configuration (days to keep notifications before expiration)
@@ -1636,6 +1637,14 @@ class ProductionConfig(Config):
     # DEBUG is inherited from Config base class (automatically False for production)
     # DATABASE_URL must be PostgreSQL. No SQLite fallback.
     SQLALCHEMY_DATABASE_URI = _normalize_database_uri(os.environ.get('DATABASE_URL'))
+
+    # Public ChatGPT plugin domain-verification token. OpenAI fetches it as plain
+    # text from https://databank.ifrc.org/.well-known/openai-apps-challenge.
+    # Override OPENAI_APPS_CHALLENGE if the plugin portal issues a new token.
+    OPENAI_APPS_CHALLENGE = (
+        (os.environ.get('OPENAI_APPS_CHALLENGE') or '').strip()
+        or 'RMpZLbNzsA8Xiw_0G03b9e-zCsoq2rgzFOcR2QbaIQw'
+    )
 
     # Add missing production settings
     upload_folder_env = os.environ.get('UPLOAD_FOLDER', '').strip()

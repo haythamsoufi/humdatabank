@@ -5,8 +5,8 @@
 #   verify  Production only from `main`. The "Backoffice CI gate" is recorded and does not
 #           block the deploy (PENDING — turn the hard gate back on; see SETUP.md).
 #   build   Docker image tagged with the immutable commit SHA (plus the mutable env tag).
-#   deploy  Sets UPLOAD_FOLDER=/data/uploads, points the App Service at the immutable
-#           `:<sha>` tag, uploads static assets, restarts.
+#   deploy  Sets UPLOAD_FOLDER=/data/uploads and OPENAI_APPS_CHALLENGE, points the
+#           App Service at the immutable `:<sha>` tag, uploads static assets, restarts.
 #   smoke   Polls /health/ready until the app reports the new GIT_SHA (OPS-8).
 #
 # rollback_to_sha, enable_ssh_server, and skip_ci_check stay on this workflow_call so the
@@ -433,6 +433,42 @@ jobs:
             echo "- UPLOAD_FOLDER: \`${previous:-<unset>}\` → \`/data/uploads\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Public ChatGPT plugin domain verification. OpenAI fetches this token from
+      # https://databank.ifrc.org/.well-known/openai-apps-challenge. The value is
+      # not a secret: the challenge URL must return it as plain text.
+      - name: Ensure OPENAI_APPS_CHALLENGE is set
+        env:
+          OPENAI_APPS_CHALLENGE: RMpZLbNzsA8Xiw_0G03b9e-zCsoq2rgzFOcR2QbaIQw
+        run: |
+          set -euo pipefail
+          az account set --subscription "${{ steps.config.outputs.subscription }}"
+          previous="$(az webapp config appsettings list \
+            --name "${{ steps.config.outputs.app_name }}" \
+            --resource-group "${{ steps.config.outputs.resource_group }}" \
+            --query "[?name=='OPENAI_APPS_CHALLENGE'].value | [0]" -o tsv || true)"
+          if [ -n "${previous}" ]; then
+            echo "Previous OPENAI_APPS_CHALLENGE: <set>"
+          else
+            echo "Previous OPENAI_APPS_CHALLENGE: <unset>"
+          fi
+          az webapp config appsettings set \
+            --name "${{ steps.config.outputs.app_name }}" \
+            --resource-group "${{ steps.config.outputs.resource_group }}" \
+            --settings "OPENAI_APPS_CHALLENGE=${OPENAI_APPS_CHALLENGE}" \
+            --output none
+          current="$(az webapp config appsettings list \
+            --name "${{ steps.config.outputs.app_name }}" \
+            --resource-group "${{ steps.config.outputs.resource_group }}" \
+            --query "[?name=='OPENAI_APPS_CHALLENGE'].value | [0]" -o tsv)"
+          if [ "${current}" != "${OPENAI_APPS_CHALLENGE}" ]; then
+            echo "::error::OPENAI_APPS_CHALLENGE was not stored on the App Service"
+            exit 1
+          fi
+          echo "OPENAI_APPS_CHALLENGE is set"
+          {
+            echo "- OPENAI_APPS_CHALLENGE: updated for ChatGPT plugin domain verification"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Deploy to Azure Web App
         uses: azure/webapps-deploy@5cfb776471c748b351e1ebf5770e208a54ace016 # v2
         with:
@@ -540,3 +576,23 @@ jobs:
           echo "${body}"
           echo "::error::Roll back by repointing the app at the previous :<sha> image (see the deploy job summary and Backoffice/docs/runbooks/deployment/azure-app-service.md §7)."
           exit 1
+
+      - name: Check ChatGPT plugin domain-verification token
+        if: inputs.environment == 'Production'
+        env:
+          OPENAI_APPS_CHALLENGE: RMpZLbNzsA8Xiw_0G03b9e-zCsoq2rgzFOcR2QbaIQw
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_BASE_URL}" ]; then
+            echo "::warning::APP_BASE_URL is not configured - domain-verification smoke check SKIPPED."
+            exit 0
+          fi
+          url="${APP_BASE_URL%/}/.well-known/openai-apps-challenge"
+          echo "Checking ${url}"
+          code="$(curl -sS -o /tmp/openai-challenge.txt -w '%{http_code}' --max-time 15 "${url}" || echo 000)"
+          body="$(cat /tmp/openai-challenge.txt 2>/dev/null || true)"
+          if [ "${code}" != "200" ] || [ "${body}" != "${OPENAI_APPS_CHALLENGE}" ]; then
+            echo "::error::${url} returned HTTP ${code}; expected 200 and the plugin portal token"
+            exit 1
+          fi
+          echo "Domain-verification token is publicly readable."

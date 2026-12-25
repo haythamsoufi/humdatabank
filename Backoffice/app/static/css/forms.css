@@ -908,8 +908,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
     height: 0.75rem;
     flex: 0 0 auto;
 }
-.matrix-container td:has(.row-total-conflict:not(.hidden)),
-.disaggregation-inputs table td:has(.row-total-conflict:not(.hidden)) {
+.matrix-container td.has-row-total-conflict,
+.disaggregation-inputs table td.has-row-total-conflict {
     position: relative;
     text-align: center;
     padding-inline-end: 1.125rem;
@@ -967,7 +967,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 /* Member rows sit in from the group label (Africa, Americas) so the two
    read as a heading and its rows. Ungrouped matrices stay flush. */
-.matrix-container:has(tr.matrix-group-header-row) tr.matrix-data-row > td[role="rowheader"] {
+.matrix-container.has-matrix-groups tr.matrix-data-row > td[role="rowheader"] {
     padding-inline-start: 2rem !important;
 }
 
@@ -987,20 +987,40 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
    Static labels stay click-through; selectable pickers on the clone are usable
    and drive the live header controls. */
 .matrix-pinned-header {
-    display: none;
+    display: block;
     position: fixed;
     z-index: 20;
     overflow: hidden;
     pointer-events: none;
     background-color: #f3f4f6;
     box-shadow: 0 1px 0 #d1d5db, 0 2px 6px rgba(15, 23, 42, 0.08);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px);
+    transition:
+        opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 240ms;
 }
 .matrix-pinned-header.is-active .matrix-header-picker,
 .matrix-pinned-header.is-active .matrix-header-other-input {
     pointer-events: auto;
 }
 .matrix-pinned-header.is-active {
-    display: block;
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    transition:
+        opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+    .matrix-pinned-header,
+    .matrix-pinned-header.is-active {
+        transform: none;
+        transition: none;
+    }
 }
 .matrix-pinned-header table {
     border-collapse: collapse;
@@ -2065,8 +2085,11 @@ body.entry-form-sidebar-resizing #main-form-area {
     align-self: flex-start !important;
     max-height: calc(100vh - 8rem) !important;
     overflow: hidden !important;
-    transform: none !important;
     opacity: 1 !important;
+  }
+
+  .entry-form-root:not(.is-entry-header-shifting) #section-navigation-sidebar:not(.force-mobile-mode) {
+    transform: none !important;
   }
 
   #entry-form-layout {
@@ -2861,8 +2884,8 @@ button.force-visible,
     padding-right: 3px !important;
   }
 
-  .entry-form-root .matrix-container table td:has(.row-total-conflict:not(.hidden)),
-  .entry-form-root .disaggregation-inputs table td:has(.row-total-conflict:not(.hidden)) {
+  .entry-form-root .matrix-container table td.has-row-total-conflict,
+  .entry-form-root .disaggregation-inputs table td.has-row-total-conflict {
     padding-inline-end: 1.125rem !important;
   }
 

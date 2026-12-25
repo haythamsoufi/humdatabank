@@ -23,6 +23,7 @@ import {
   __storedRowTotalManualScalar,
   __computedRowTotalFromData,
   __effectiveRowTotalValue,
+  __syncRowTotalConflictIndicator,
 } from '../../../app/static/js/forms/modules/matrix/totals.js';
 
 describe('__rowTotalColumnIndex', () => {
@@ -246,5 +247,21 @@ describe('matrix row-total helpers', () => {
       };
       expect(__effectiveRowTotalValue(zeroManual, 'row1', columns, true)).toBe(0);
     });
+  });
+});
+
+describe('row-total conflict cell class', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('marks the cell while the conflict indicator is visible', () => {
+    document.body.innerHTML = '<table><tr><td><span class="row-total-conflict hidden"></span></td></tr></table>';
+    const cell = document.querySelector('td');
+    const indicator = cell.querySelector('.row-total-conflict');
+    __syncRowTotalConflictIndicator(indicator, 'warning', 'Total differs');
+    expect(cell.classList.contains('has-row-total-conflict')).toBe(true);
+    __syncRowTotalConflictIndicator(indicator, null, '');
+    expect(cell.classList.contains('has-row-total-conflict')).toBe(false);
   });
 });

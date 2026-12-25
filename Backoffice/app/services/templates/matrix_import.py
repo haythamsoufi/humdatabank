@@ -48,6 +48,7 @@ class TemplateExcelMatrixMixin(TemplateExcelBase):
         'show_column_totals', 'row_total_position',
         'row_total_manual_enabled',
         'row_total_validation', 'auto_load_entities', 'highlight_manual_rows',
+        'sticky_column_headers',
         'legend_text', 'legend_text_translations', 'legend_hide', 'lookup_list_id',
         'list_display_column', 'list_filters', 'group_by_column', 'group_dropdown_enabled',
         'group_table_enabled', 'search_placeholder', 'search_placeholder_translations',

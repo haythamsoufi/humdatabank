@@ -1,9 +1,9 @@
-{# Preference behaviour: stored dashboard layout and UI language among users active in the window. #}
+{# Preference behaviour: stored UI language among users active in the window. #}
 {% set prefs = preference_analytics %}
 <div class="mt-8">
     <div class="mb-4">
         <h5 class="text-xl font-semibold text-gray-800 flex items-center">
-            <i class="fas fa-sliders-h mr-2 text-teal-500"></i> {{ _('Preference behaviour') }}
+            <i class="fas fa-sliders-h me-2 text-primary-500"></i> {{ _('Preference behaviour') }}
         </h5>
         <p class="text-xs text-gray-500 mt-1">
             {{ _('Stored choices from users active in the selected window. Use this to see which defaults people keep.') }}
@@ -22,198 +22,44 @@
         <p class="text-xs text-gray-500 mt-1">{{ _('Preference totals appear after users sign in or use the platform.') }}</p>
     </div>
     {% else %}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-        <div class="bg-white p-4 rounded-lg shadow border border-gray-200">
+    <div class="mb-6">
+        <div class="bg-white p-4 rounded-lg shadow border border-gray-200 max-w-sm">
             <h3 class="text-sm font-semibold text-gray-700 mb-2">{{ _('Active users in window') }}</h3>
             <p class="text-2xl font-bold tabular-nums text-gray-800">{{ prefs.population }}</p>
             <p class="text-xs text-gray-500 mt-1">{{ prefs.window_days }}{{ _('d window') }}</p>
         </div>
-        <div class="bg-white p-4 rounded-lg shadow border border-gray-200">
-            <h3 class="text-sm font-semibold text-gray-700 mb-2">{{ _('Layout chosen') }}</h3>
-            <p class="text-2xl font-bold tabular-nums text-teal-600">{{ prefs.layout.choice_rate_pct }}%</p>
-            <p class="text-xs text-gray-500 mt-1">{{ prefs.layout.chosen }} {{ _('of') }} {{ prefs.population }} {{ _('users decided') }}</p>
-        </div>
-        <div class="bg-white p-4 rounded-lg shadow border border-gray-200">
-            <h3 class="text-sm font-semibold text-gray-700 mb-2">{{ _('Cards among choosers') }}</h3>
-            <p class="text-2xl font-bold tabular-nums text-blue-600">{{ prefs.layout.cards_pct_of_chosen }}%</p>
-            <p class="text-xs text-gray-500 mt-1">{{ prefs.layout.cards }} {{ _('users') }}</p>
-        </div>
-        <div class="bg-white p-4 rounded-lg shadow border border-gray-200">
-            <h3 class="text-sm font-semibold text-gray-700 mb-2">{{ _('List among choosers') }}</h3>
-            <p class="text-2xl font-bold tabular-nums text-indigo-600">{{ prefs.layout.list_pct_of_chosen }}%</p>
-            <p class="text-xs text-gray-500 mt-1">{{ prefs.layout.list }} {{ _('users') }}</p>
-        </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <div class="bg-white p-4 md:p-6 rounded-lg shadow border border-gray-200">
-            <h5 class="text-lg font-semibold text-gray-800 mb-1">{{ _('Assignment layout') }}</h5>
-            <p class="text-xs text-gray-500 mb-4">{{ _('Cards is the default until a user chooses. Unchosen accounts still see cards.') }}</p>
-            <div class="space-y-2.5">
-                {% for row in prefs.layout.rows %}
-                <div class="p-3 bg-gray-50 border border-gray-200">
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                        <span class="text-sm font-semibold text-gray-800">
-                            {% if row.key == 'cards' %}{{ _('Cards') }}
-                            {% elif row.key == 'list' %}{{ _('List') }}
-                            {% else %}{{ _('Not chosen yet') }}
-                            {% endif %}
-                        </span>
-                        <span class="text-sm tabular-nums text-gray-700 whitespace-nowrap">
-                            <strong>{{ row.count }}</strong>
-                            <span class="text-gray-400 font-normal">({{ row.pct }}%)</span>
-                        </span>
-                    </div>
-                    <div class="h-2 w-full bg-gray-200 overflow-hidden border border-gray-100">
-                        <div class="h-full max-w-full {% if row.key == 'cards' %}bg-blue-500{% elif row.key == 'list' %}bg-indigo-500{% else %}bg-gray-400{% endif %}"
-                             style="width: {{ row.pct }}%;"></div>
-                    </div>
+    <div class="bg-white p-4 md:p-6 rounded-lg shadow border border-gray-200">
+        <h5 class="text-lg font-semibold text-gray-800 mb-1">{{ _('Language preference') }}</h5>
+        <p class="text-xs text-gray-500 mb-4">{{ _('Saved UI language for users active in this window. Use this to prioritise translation work.') }}</p>
+        {% if prefs.language.rows %}
+        <div class="space-y-2.5">
+            {% for row in prefs.language.rows %}
+            <div class="p-3 bg-gray-50 border border-gray-200">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <span class="text-sm font-semibold text-gray-800">
+                        {% if row.code == 'unset' %}{{ _('Not set') }}{% else %}{{ row.name }}{% endif %}
+                    </span>
+                    <span class="text-sm tabular-nums text-gray-700 whitespace-nowrap">
+                        <strong>{{ row.count }}</strong>
+                        <span class="text-gray-400 font-normal">({{ row.pct }}%)</span>
+                    </span>
                 </div>
-                {% endfor %}
-            </div>
-            <div class="mt-4 text-sm text-gray-700 space-y-1">
-                {% if prefs.layout.chosen %}
-                    {% if prefs.layout.leading == 'cards' %}
-                    <p>{{ _('Among users who chose a layout, cards is the more common saved view.') }}</p>
-                    {% elif prefs.layout.leading == 'list' %}
-                    <p>{{ _('Among users who chose a layout, list is the more common saved view.') }}</p>
-                    {% else %}
-                    <p>{{ _('Users who chose a layout are split evenly between cards and list.') }}</p>
-                    {% endif %}
-                    <p>{{ _('%(cards)s kept cards and %(list)s switched to list.', cards=prefs.layout.cards, list=prefs.layout.list) }}</p>
-                {% else %}
-                    <p>{{ _('No one in this window has saved a layout choice yet.') }}</p>
-                {% endif %}
-                {% if prefs.layout.unset %}
-                    <p>{{ _('%(count)s users have not chosen yet and still see cards.', count=prefs.layout.unset) }}</p>
-                {% endif %}
-            </div>
-        </div>
-
-        <div class="bg-white p-4 md:p-6 rounded-lg shadow border border-gray-200">
-            <h5 class="text-lg font-semibold text-gray-800 mb-1">{{ _('Language preference') }}</h5>
-            <p class="text-xs text-gray-500 mb-4">{{ _('Saved UI language for users active in this window. Use this to prioritise translation work.') }}</p>
-            {% if prefs.language.rows %}
-            <div class="space-y-2.5">
-                {% for row in prefs.language.rows %}
-                <div class="p-3 bg-gray-50 border border-gray-200">
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                        <span class="text-sm font-semibold text-gray-800">
-                            {% if row.code == 'unset' %}{{ _('Not set') }}{% else %}{{ row.name }}{% endif %}
-                        </span>
-                        <span class="text-sm tabular-nums text-gray-700 whitespace-nowrap">
-                            <strong>{{ row.count }}</strong>
-                            <span class="text-gray-400 font-normal">({{ row.pct }}%)</span>
-                        </span>
-                    </div>
-                    <div class="h-2 w-full bg-gray-200 overflow-hidden border border-gray-100">
-                        <div class="h-full max-w-full bg-teal-500" style="width: {{ row.pct }}%;"></div>
-                    </div>
+                <div class="h-2 w-full bg-gray-200 overflow-hidden border border-gray-100">
+                    <div class="h-full max-w-full bg-primary-500" style="width: {{ row.pct }}%;"></div>
                 </div>
-                {% endfor %}
             </div>
-            {% if prefs.language.leading %}
-            <p class="mt-4 text-sm text-gray-700">
-                {{ _('%(language)s is the most common saved language (%(pct)s%% of active users).', language=prefs.language.leading, pct=prefs.language.leading_pct) }}
-            </p>
-            {% endif %}
-            {% else %}
-            <p class="text-sm text-gray-600">{{ _('No language preferences recorded.') }}</p>
-            {% endif %}
+            {% endfor %}
         </div>
+        {% if prefs.language.leading %}
+        <p class="mt-4 text-sm text-gray-700">
+            {{ _('%(language)s is the most common saved language (%(pct)s%% of active users).', language=prefs.language.leading, pct=prefs.language.leading_pct) }}
+        </p>
+        {% endif %}
+        {% else %}
+        <p class="text-sm text-gray-600">{{ _('No language preferences recorded.') }}</p>
+        {% endif %}
     </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <div class="bg-white p-4 md:p-6 rounded-lg shadow border border-gray-200 overflow-x-auto">
-            <h5 class="text-lg font-semibold text-gray-800 mb-1">{{ _('Layout by user type') }}</h5>
-            <p class="text-xs text-gray-500 mb-4">{{ _('IFRC and National Society users may keep different assignment layouts.') }}</p>
-            <table class="min-w-full divide-y divide-gray-200 text-sm">
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th scope="col" class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('User type') }}</th>
-                        <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Cards') }}</th>
-                        <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('List') }}</th>
-                        <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Not chosen yet') }}</th>
-                        <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Users') }}</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200">
-                    {% for row in prefs.layout.by_user_type %}
-                    <tr>
-                        <td class="px-3 py-2 text-gray-800">
-                            {% if row.type == 'IFRC' %}{{ _('IFRC') }}
-                            {% elif row.type == 'NS' %}{{ _('National Society') }}
-                            {% else %}{{ _('Unclassified') }}
-                            {% endif %}
-                        </td>
-                        <td class="px-3 py-2 text-right tabular-nums">{{ row.cards }}</td>
-                        <td class="px-3 py-2 text-right tabular-nums">{{ row.list }}</td>
-                        <td class="px-3 py-2 text-right tabular-nums">{{ row.unset }}</td>
-                        <td class="px-3 py-2 text-right tabular-nums font-semibold">{{ row.total }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-
-        <div class="bg-white p-4 md:p-6 rounded-lg shadow border border-gray-200 overflow-x-auto">
-            <h5 class="text-lg font-semibold text-gray-800 mb-1">{{ _('Activity by saved layout') }}</h5>
-            <p class="text-xs text-gray-500 mb-4">{{ _('Average sessions and activities in this window. This compares groups; it does not prove the layout caused the difference.') }}</p>
-            <table class="min-w-full divide-y divide-gray-200 text-sm">
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th scope="col" class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Layout') }}</th>
-                        <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Users') }}</th>
-                        <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Avg sessions') }}</th>
-                        <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Avg activities') }}</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200">
-                    {% for row in prefs.layout.engagement %}
-                    <tr>
-                        <td class="px-3 py-2 text-gray-800">
-                            {% if row.key == 'cards' %}{{ _('Cards') }}
-                            {% elif row.key == 'list' %}{{ _('List') }}
-                            {% else %}{{ _('Not chosen yet') }}
-                            {% endif %}
-                        </td>
-                        <td class="px-3 py-2 text-right tabular-nums">{{ row.users }}</td>
-                        <td class="px-3 py-2 text-right tabular-nums">{% if row.avg_sessions is none %}—{% else %}{{ row.avg_sessions }}{% endif %}</td>
-                        <td class="px-3 py-2 text-right tabular-nums">{% if row.avg_activities is none %}—{% else %}{{ row.avg_activities }}{% endif %}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    {% if prefs.language.by_layout %}
-    <div class="bg-white p-4 md:p-6 rounded-lg shadow border border-gray-200 overflow-x-auto">
-        <h5 class="text-lg font-semibold text-gray-800 mb-1">{{ _('Layout by language') }}</h5>
-        <p class="text-xs text-gray-500 mb-4">{{ _('See whether list or cards is more common in each saved language.') }}</p>
-        <table class="min-w-full divide-y divide-gray-200 text-sm">
-            <thead class="bg-gray-50">
-                <tr>
-                    <th scope="col" class="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Language') }}</th>
-                    <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Cards') }}</th>
-                    <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('List') }}</th>
-                    <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Not chosen yet') }}</th>
-                    <th scope="col" class="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">{{ _('Users') }}</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-200">
-                {% for row in prefs.language.by_layout %}
-                <tr>
-                    <td class="px-3 py-2 text-gray-800">{% if row.code == 'unset' %}{{ _('Not set') }}{% else %}{{ row.name }}{% endif %}</td>
-                    <td class="px-3 py-2 text-right tabular-nums">{{ row.cards }}</td>
-                    <td class="px-3 py-2 text-right tabular-nums">{{ row.list }}</td>
-                    <td class="px-3 py-2 text-right tabular-nums">{{ row.unset }}</td>
-                    <td class="px-3 py-2 text-right tabular-nums font-semibold">{{ row.total }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% endif %}
     {% endif %}
 </div>

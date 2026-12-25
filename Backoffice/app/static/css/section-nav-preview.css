@@ -42,7 +42,6 @@
   max-height: none !important;
   margin: 0 0 0.25rem !important;
   padding: 0.85rem 0.25rem 0.65rem !important;
-  transform: none !important;
   opacity: 1 !important;
   overflow: visible !important;
   border: 0 !important;
@@ -50,6 +49,13 @@
   box-shadow: 0 1px 0 #e5e7eb !important;
   background: #fff !important;
   align-self: stretch !important;
+}
+
+.entry-form-root[data-section-nav="stepper"]:not(.is-entry-header-shifting) #section-navigation-sidebar,
+.entry-form-root[data-section-nav="stepper"]:not(.is-entry-header-shifting) #section-navigation-sidebar[data-collapsed="true"],
+.entry-form-root[data-section-nav="stepper"]:not(.is-entry-header-shifting) #section-navigation-sidebar.force-mobile-mode,
+.entry-form-root[data-section-nav="stepper"]:not(.is-entry-header-shifting) #section-navigation-sidebar.force-mobile-mode.translate-x-0 {
+  transform: none !important;
 }
 
 .entry-form-root[data-section-nav="stepper"] #section-navigation-sidebar:not([data-discussion-expanded="true"]) .entry-form-sections-pane__header {

@@ -124,10 +124,10 @@
     <div class="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
         <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
             <h3 class="text-sm font-semibold text-gray-800">
-                <i class="fas fa-sliders-h mr-2 text-teal-600"></i>{{ _('Stored preferences') }}
+                <i class="fas fa-sliders-h me-2 text-primary-600"></i>{{ _('Stored preferences') }}
             </h3>
         </div>
-        <div class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div class="p-4 sm:p-5">
             <div>
                 <dt class="text-sm font-medium text-gray-500">{{ _('Language') }}</dt>
                 <dd class="mt-1 text-lg text-gray-900">
@@ -138,25 +138,6 @@
                     {% endif %}
                 </dd>
                 <p class="text-xs text-gray-500 mt-1">{{ _('Saved UI language for this account') }}</p>
-            </div>
-            <div>
-                <dt class="text-sm font-medium text-gray-500">{{ _('Assignment layout') }}</dt>
-                <dd class="mt-1 text-lg text-gray-900">
-                    {% if preference_snapshot.assignment_view == 'cards' %}
-                        {{ _('Cards') }}
-                    {% elif preference_snapshot.assignment_view == 'list' %}
-                        {{ _('List') }}
-                    {% else %}
-                        {{ _('Not chosen yet') }}
-                    {% endif %}
-                </dd>
-                <p class="text-xs text-gray-500 mt-1">
-                    {% if preference_snapshot.assignment_view_chosen %}
-                        {{ _('Saved dashboard layout for current assignments') }}
-                    {% else %}
-                        {{ _('This user still sees the cards default until they choose') }}
-                    {% endif %}
-                </p>
             </div>
         </div>
     </div>

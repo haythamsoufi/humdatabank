@@ -192,7 +192,8 @@
    in a strip below. Used by the New theme. Action buttons stay in the executive
    header and are moved into [data-fb-header-actions-slot] so existing ids and
    handlers are preserved. Entry-form due date / status / completion move into
-   that same strip. #}
+   that same strip. Scroll collapse/expand is animated in page-header-collapse.js
+   and page-header-toolbar.css. #}
 {% macro page_header_toolbar(title_prefix=None, title_name=None, breadcrumbs=None, has_version=False, subtitle=None, collapse=True) %}
 {% if collapse %}
 <div class="page-header-collapse-sentinel" hidden aria-hidden="true"></div>

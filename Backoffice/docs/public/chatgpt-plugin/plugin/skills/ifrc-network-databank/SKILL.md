@@ -14,9 +14,11 @@ Call the plugin MCP tools. Public data and public documents only. No API key.
 | | Numbers | Narrative (plans/reports) |
 |--|---------|---------------------------|
 | **FDRS** | `databank_aggregate_global_trend`, `databank_get_public_data`, `databank_resolve_indicator`; optional `template_id=21` | `databank_search_public_documents` if public |
-| **UPR** | Same indicator tools; optional `template_id=22` or `24` | **`databank_search_public_documents`** (Unified Plan/Report, focus areas) |
+| **UPR** | Same indicator tools; fallback `template_id=33` (Unified Reporting). `template_id=24` is Unified Planning (targets, not actuals) | **`databank_search_public_documents`** (Unified Plan/Report, focus areas) |
 
-UPR / Unified Plan / UPL / Unified Report → documents via **`databank_search_public_documents`**; numbers via indicator tools.
+**FDRS priority:** use FDRS (`template_id=21`) whenever a value exists for that country and period. Other templates fill gaps only. Say so when a fallback was used.
+
+UPR / Unified Plan / UPL / Unified Report → documents via **`databank_search_public_documents`**; numbers via indicator tools. Template 33 is Unified Reporting. Template 24 is the Unified Country Plan.
 
 ## Tool priority
 
@@ -36,6 +38,7 @@ UPR / Unified Plan / UPL / Unified Report → documents via **`databank_search_p
 - Sum **`num_value`** (else parse `value`); do **not** sum percentage indicators
 - Percentage-type indicators return **0–1 decimals** (25% → `0.25`)
 - Trust **`databank_aggregate_global_trend`** for worldwide totals
+- **FDRS values are used when available. Other templates fill gaps only.** Default `by_period` is annual actuals; mid-year and plan figures are returned separately.
 - Data coverage → `databank_get_submission_coverage`; document coverage → `databank_get_documents_catalog`
 - Counts are **public coverage only**, never internal workflow status
 
@@ -64,4 +67,15 @@ Country one-pager: fill `design_template.html_template`. Prefer a real PDF when 
 
 ## Limits
 
-No private data, no full source-document PDFs (passages only). If the request is outside public Databank data or documents, say so and stop.
+Public Databank statistics and public documents only. No login.
+
+If a request is outside that scope, refuse in one or two sentences and stop. Say only that the connector provides public Databank statistics and public documents.
+
+Do not:
+- retrieve unpublished submissions, reviewer comments, or internal workflow status
+- sign in, open a login page, ask for credentials, or change assignment workflow
+- provide live staffing, personal contact details, or phone numbers
+- offer a workaround, upload path, login path, appeal lookup, document search, or any other follow-up
+- web-search or browse around the refusal
+
+No full source-document PDFs (passages only).

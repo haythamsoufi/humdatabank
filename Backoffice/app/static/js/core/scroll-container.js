@@ -117,8 +117,9 @@ export function getPinnedPageHeaderInset() {
         if (live > 0) return live;
     }
 
+    const mainEl = header.closest('main') || document.querySelector('main.admin-scroll-main');
     const cssVar = parseFloat(
-        window.getComputedStyle(document.documentElement).getPropertyValue('--pinned-page-header-height')
+        window.getComputedStyle(mainEl || document.documentElement).getPropertyValue('--pinned-page-header-height')
     );
     if (Number.isFinite(cssVar) && cssVar > 0) return Math.ceil(cssVar);
 

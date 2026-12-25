@@ -303,6 +303,7 @@ class TestCreateTemplate:
         assert mc["rows"] == [{"text": "North"}, {"text": "South"}]
         # Legacy "number" is normalized to the explicit "number_whole" type.
         assert mc["columns"] == [{"name": "Staff", "type": "number_whole"}]
+        assert mc["sticky_column_headers"] is False
 
     def test_matrix_runtime_column_flags_are_kept(
         self, db_session, app, service, user, grant_all_rbac

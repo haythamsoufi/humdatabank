@@ -47,6 +47,16 @@ class TestAnalyticsDashboard:
         resp = client.get("/admin/analytics/dashboard")
         _assert_status(resp, 302, 401, 403)
 
+    def test_dashboard_omits_assignment_layout(self, logged_in_client, db_session):
+        resp = logged_in_client.get("/admin/analytics/dashboard")
+        _assert_status(resp, 200, 302)
+        if resp.status_code == 200:
+            html = resp.get_data(as_text=True)
+            assert "Assignment layout" not in html
+            assert "Layout by user type" not in html
+            assert "Activity by saved layout" not in html
+            assert "Preference behaviour" in html
+
 
 # ---------------------------------------------------------------------------
 # page_path_analytics
@@ -328,6 +338,17 @@ class TestUserAnalytics:
             user_id = admin_user.id
         resp = logged_in_client.get(f"/admin/analytics/user/{user_id}?partial=1")
         _assert_status(resp, 200, 302)
+
+    def test_user_page_omits_assignment_layout(self, logged_in_client, db_session, app, admin_user):
+        with app.app_context():
+            user_id = admin_user.id
+        resp = logged_in_client.get(f"/admin/analytics/user/{user_id}")
+        _assert_status(resp, 200, 302)
+        if resp.status_code == 200:
+            html = resp.get_data(as_text=True)
+            assert "Assignment layout" not in html
+            assert "Stored preferences" in html
+            assert "Saved UI language for this account" in html
 
     def test_get_not_found(self, logged_in_client, db_session):
         resp = logged_in_client.get("/admin/analytics/user/999999")

@@ -68,6 +68,69 @@ class PublicDocumentScopeTooLarge(ClientInputError):
 _YEAR_RE = re.compile(r"\b(20\d{2})\b")
 
 
+def _chunk_index_key(row: Dict[str, Any]) -> tuple | None:
+    document_id = row.get("document_id") or row.get("document_public_id")
+    chunk_index = row.get("chunk_index")
+    if document_id is None or chunk_index is None:
+        return None
+    try:
+        return (str(document_id), int(chunk_index))
+    except (TypeError, ValueError):
+        return None
+
+
+def _normalized_chunk_content(row: Dict[str, Any]) -> str:
+    return re.sub(r"\s+", " ", str(row.get("content") or "").strip().lower())
+
+
+def _dedupe_rows_by_document_chunk_index(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Keep one hit per (document, chunk_index) after a re-ingest left old copies."""
+    best: Dict[tuple, Dict[str, Any]] = {}
+    order: List[tuple] = []
+    passthrough: List[Dict[str, Any]] = []
+    for row in rows:
+        key = _chunk_index_key(row)
+        if key is None:
+            passthrough.append(row)
+            continue
+        existing = best.get(key)
+        if existing is None:
+            best[key] = row
+            order.append(key)
+            continue
+        if _chunk_score(row) > _chunk_score(existing):
+            best[key] = row
+    deduped = [best[key] for key in order]
+    deduped.extend(passthrough)
+    return deduped
+
+
+def _dedupe_rows_by_identical_content(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Drop later hits whose passage text repeats an earlier hit from the same document.
+
+    Re-ingestion can leave two chunk ids with the same text. Identical wording in a
+    different country's document is a separate passage and is kept.
+    """
+    seen: set[tuple[str, str]] = set()
+    kept: List[Dict[str, Any]] = []
+    for row in rows:
+        fingerprint = _normalized_chunk_content(row)
+        document_id = row.get("document_id") or row.get("document_public_id") or ""
+        key = (str(document_id), fingerprint)
+        if fingerprint and key in seen:
+            continue
+        if fingerprint:
+            seen.add(key)
+        kept.append(row)
+    return kept
+
+
+def _dedupe_search_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    rows = _dedupe_rows_by_chunk_id(rows)
+    rows = _dedupe_rows_by_document_chunk_index(rows)
+    return _dedupe_rows_by_identical_content(rows)
+
+
 def _dedupe_rows_by_chunk_id(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Final safety net: keep the highest-scoring row per chunk_id."""
     best_by_chunk: Dict[Any, Dict[str, Any]] = {}
@@ -290,6 +353,35 @@ def _document_source_url(document: AIDocument | Dict[str, Any] | None) -> str | 
     return url or None
 
 
+def _source_url_is_fetchable(source_url: str | None) -> bool:
+    """True when Databank can fetch this stored original from an allowlisted IFRC host."""
+    if not source_url:
+        return False
+    try:
+        from app.services.ai.documents.pipeline_helpers import _validate_ifrc_fetch_url
+
+        ok, _reason = _validate_ifrc_fetch_url(source_url)
+        return bool(ok)
+    except Exception:
+        return False
+
+
+def _databank_download_url(public_id: object | None) -> str | None:
+    opaque = _parse_public_uuid(public_id) if public_id is not None else None
+    if opaque is None:
+        return None
+    try:
+        from flask import url_for
+
+        return url_for(
+            "api.public_download_ai_document",
+            public_id=opaque,
+            _external=True,
+        )
+    except RuntimeError:
+        return None
+
+
 def _ai_document_has_local_file(document: AIDocument) -> bool:
     from app.services.ai.documents.pipeline_helpers import _ai_doc_source_ready
 
@@ -323,28 +415,18 @@ def _public_document_link_fields(
     source_url: str | None = None,
     has_local_file: bool = False,
 ) -> Dict[str, str | None]:
-    """Build shareable links: external source_url and/or Databank-hosted download.
+    """Build shareable Databank links. External originals stay server-side.
 
     ``public_id`` must be the opaque UUID (never the integer primary key).
+    ``document_url`` is always the Databank download when the file can be served
+    from local storage or proxied from an allowlisted IFRC host.
     """
-    download_url = None
-    opaque = _parse_public_uuid(public_id) if public_id is not None else None
-    if opaque and has_local_file:
-        try:
-            from flask import url_for
-
-            download_url = url_for(
-                "api.public_download_ai_document",
-                public_id=opaque,
-                _external=True,
-            )
-        except RuntimeError:
-            download_url = None
-    document_url = source_url or download_url
+    can_serve = bool(has_local_file) or _source_url_is_fetchable(source_url)
+    download_url = _databank_download_url(public_id) if can_serve else None
     return {
-        "source_url": source_url,
+        "source_url": None,
         "download_url": download_url,
-        "document_url": document_url,
+        "document_url": download_url,
     }
 
 
@@ -376,10 +458,14 @@ def _document_scope_entry(document: AIDocument, *, check_local_file: bool = True
         "countries": _document_country_names(document),
     }
     # Skip the local-file/blob existence check (a storage round-trip — a network call on
-    # Azure Blob) when an external source_url is already available, or when the caller
+    # Azure Blob) when an allowlisted source_url can be proxied, or when the caller
     # passes check_local_file=False because a resolved download link isn't needed (e.g. a
     # document with no matching chunk in full-coverage search — see without_hits below).
-    has_local_file = False if (source_url or not check_local_file) else _ai_document_has_local_file(document)
+    has_local_file = (
+        False
+        if (_source_url_is_fetchable(source_url) or not check_local_file)
+        else _ai_document_has_local_file(document)
+    )
     entry.update(
         _public_document_link_fields(
             opaque_id,
@@ -647,12 +733,34 @@ def _apply_scope_filters_to_query(query, filters: Dict[str, Any] | None):
 
 
 def _document_year(document: AIDocument) -> int:
-    if document.document_date:
-        return int(document.document_date.year)
+    """Reporting year for catalog filters.
+
+    Prefer the year encoded in the filename or title (INP_AR_2024 is the 2024
+    annual report even when the PDF was published in 2025). Fall back to
+    document_date only when no reporting year is present.
+    """
+    from plugins.upr.ai.document_identity import (
+        extract_upl_year_from_title,
+        reporting_year_from_filename,
+    )
+
+    filename_year = reporting_year_from_filename(document.filename)
+    if filename_year:
+        return filename_year
+    title_year = extract_upl_year_from_title(document.title or "")
+    if title_year:
+        return title_year
     for source in (document.title, document.filename):
         years = _YEAR_RE.findall(source or "")
         if years:
             return max(int(y) for y in years)
+    extra = document.extra_metadata if isinstance(document.extra_metadata, dict) else {}
+    period = str(extra.get("reporting_period") or extra.get("plan_year") or "")
+    period_years = _YEAR_RE.findall(period)
+    if period_years:
+        return int(period_years[-1])
+    if document.document_date:
+        return int(document.document_date.year)
     if document.processed_at:
         return int(document.processed_at.year)
     if document.created_at:
@@ -678,13 +786,20 @@ def _document_type_key(document: AIDocument, query: str) -> str:
     if kind:
         return kind
 
+    from plugins.upr.ai.document_identity import (
+        upr_document_type_key,
+        upr_filename_document_type,
+    )
+
+    filename_type = upr_filename_document_type(filename)
+    if filename_type:
+        return filename_type
+
     combined = f"{title} {filename} {ifrc_label} {category}".lower()
     if re.search(r"\bmid[-\s]?year|\bmyr\b", combined, re.IGNORECASE):
         return "midyear_report"
-    if re.search(r"\bannual\s+report|\bar\b", combined, re.IGNORECASE):
+    if re.search(r"\bannual\s+report\b", combined, re.IGNORECASE):
         return "annual_report"
-    from plugins.upr.ai.document_identity import upr_document_type_key
-
     upr_type = upr_document_type_key(combined)
     if upr_type:
         return upr_type
@@ -750,7 +865,15 @@ def prioritize_latest_documents_per_country(
                     "countries": _document_country_names(doc),
                     "document_type": type_key,
                     "document_year": _document_year(doc),
-                    "source_url": _document_source_url(doc),
+                    "document_url": _public_document_link_fields(
+                        _opaque_document_id(doc),
+                        source_url=_document_source_url(doc),
+                        has_local_file=(
+                            False
+                            if _source_url_is_fetchable(_document_source_url(doc))
+                            else _ai_document_has_local_file(doc)
+                        ),
+                    )["document_url"],
                     "superseded_by_document_id": _opaque_document_id(best),
                     "superseded_by_title": best.title,
                 }
@@ -887,24 +1010,31 @@ def _catalog_document_entry(
     year: int,
     include_links: bool = True,
 ) -> Dict[str, Any]:
+    from plugins.upr.ai.document_identity import catalog_display_title
+
     opaque_id = _opaque_document_id(document)
     iso3, region = _catalog_place(document)
     published = document.document_date.isoformat() if document.document_date else None
+    countries = _document_country_names(document)
     entry: Dict[str, Any] = {
         "document_id": opaque_id,
-        "document_title": document.title,
+        "document_title": catalog_display_title(
+            title=document.title,
+            filename=document.filename,
+            country_name=countries[0] if countries else document.country_name,
+        ),
         "filename": document.filename,
         "document_type": type_key,
         "document_date": published,
         "year": year or None,
-        "countries": _document_country_names(document),
+        "countries": countries,
         "country_iso3": iso3,
         "country_region": region,
     }
     if include_links:
         source_url = _document_source_url(document)
         has_local_file = False
-        if not source_url:
+        if not _source_url_is_fetchable(source_url):
             has_local_file = _ai_document_has_local_file(document)
         entry.update(
             _public_document_link_fields(
@@ -1014,6 +1144,8 @@ def catalog_public_documents(
         "Counts only documents marked public in the AI Knowledge Base "
         "(is_public=True, searchable=True, processing_status=completed).",
         "document_type is inferred from title, filename, and IFRC type. "
+        "INP_AR files are Unified Annual Reports; INP files without AR are Unified Plans. "
+        "Year is the reporting year from the filename or title, not the publication date. "
         "emergency covers DREF, Emergency Appeal, operations updates, and situation reports "
         "(including appeal codes such as MDRSY014). "
         "Use searchPublicDocuments to read document text.",
@@ -1163,7 +1295,7 @@ def _search_public_documents_full_coverage(
         raise PublicDocumentSearchUnavailable("Document search is temporarily unavailable") from exc
 
     rows = filter_rows_to_public_documents(rows)
-    rows = _dedupe_rows_by_chunk_id(rows)
+    rows = _dedupe_search_rows(rows)
     phrase = (require_phrase or "").strip()
     phrase_dropped = 0
     if phrase:
@@ -1184,7 +1316,7 @@ def _search_public_documents_full_coverage(
         docs_with_hits.add(doc_id)
 
     # check_local_file=False: these documents have no matching chunk (nothing to cite), so
-    # skip the per-document blob/local-file existence check — free source_url is still kept.
+    # skip the per-document blob/local-file existence check.
     without_hits = [
         _document_scope_entry(doc, check_local_file=False)
         for doc_id, doc in documents_by_id.items()
@@ -1493,7 +1625,7 @@ def search_public_documents(
             raise PublicDocumentSearchUnavailable("Document search is temporarily unavailable") from exc
 
         rows = filter_rows_to_public_documents(rows)
-        rows = _dedupe_rows_by_chunk_id(rows)
+        rows = _dedupe_search_rows(rows)
         if phrase:
             rows, phrase_dropped = _filter_rows_by_literal_phrase(rows, phrase)
         filtered = [row for row in rows if _passes_relevance_floor(row, min_score)]
@@ -1646,9 +1778,24 @@ def get_public_document_chunk_context(
             AIDocumentChunk.chunk_index >= min_index,
             AIDocumentChunk.chunk_index <= max_index,
         )
-        .order_by(AIDocumentChunk.chunk_index)
+        .order_by(AIDocumentChunk.chunk_index, AIDocumentChunk.id.desc())
         .all()
     )
+
+    # Re-ingestion historically left more than one row per chunk_index. Keep the
+    # requested chunk when it is in the window; otherwise keep the newest id.
+    chosen_by_index: Dict[int, AIDocumentChunk] = {}
+    for chunk in siblings:
+        idx = int(chunk.chunk_index)
+        current = chosen_by_index.get(idx)
+        if current is None:
+            chosen_by_index[idx] = chunk
+            continue
+        if int(chunk.id) == int(target_chunk.id):
+            chosen_by_index[idx] = chunk
+        elif int(current.id) != int(target_chunk.id) and int(chunk.id) > int(current.id):
+            chosen_by_index[idx] = chunk
+    siblings = [chosen_by_index[idx] for idx in sorted(chosen_by_index)]
 
     chunks = [
         {
@@ -1666,7 +1813,11 @@ def get_public_document_chunk_context(
     links = _public_document_link_fields(
         opaque_doc_id,
         source_url=source_url,
-        has_local_file=_ai_document_has_local_file(document) if not source_url else False,
+        has_local_file=(
+            False
+            if _source_url_is_fetchable(source_url)
+            else _ai_document_has_local_file(document)
+        ),
     )
 
     return {
@@ -1688,21 +1839,115 @@ def get_public_document_chunk_context(
     }
 
 
+def _proxy_public_source_url(doc: AIDocument, source_url: str):
+    """Fetch an allowlisted IFRC/GO original and stream it from Databank.
+
+    The browser stays on the Databank download URL; GO credentials, if configured,
+    are used only on the server-side fetch.
+    """
+    import os
+    import tempfile
+
+    from flask import send_file
+
+    from app.services.ai.documents.pipeline_helpers import (
+        MAX_AI_DOCUMENT_SIZE,
+        _get_ifrc_basic_auth,
+        _ifrc_get_with_validated_redirects,
+        _validate_ifrc_fetch_url,
+    )
+    from app.services.platform.storage_service import harden_upload_response
+
+    ok, _reason = _validate_ifrc_fetch_url(source_url)
+    if not ok:
+        raise ClientInputError("Document file not available")
+
+    filename = (doc.filename or "document.pdf").replace("\\", "/").rsplit("/", 1)[-1]
+    suffix = os.path.splitext(filename)[1] or ".pdf"
+    response = None
+    temp_path = None
+    try:
+        response = _ifrc_get_with_validated_redirects(
+            source_url,
+            headers={"User-Agent": "hum-databank/1.0"},
+            auth=_get_ifrc_basic_auth(),
+            timeout=60,
+            stream=True,
+        )
+        response.raise_for_status()
+        fd, temp_path = tempfile.mkstemp(suffix=suffix)
+        downloaded = 0
+        with os.fdopen(fd, "wb") as handle:
+            for chunk in response.iter_content(chunk_size=8192):
+                if not chunk:
+                    continue
+                downloaded += len(chunk)
+                if downloaded > MAX_AI_DOCUMENT_SIZE:
+                    raise ClientInputError("Document file not available")
+                handle.write(chunk)
+    except ClientInputError:
+        if temp_path:
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+        raise
+    except Exception as exc:
+        logger.warning("Public document proxy fetch failed for %s: %s", doc.public_id, exc)
+        if temp_path:
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
+        raise ClientInputError("Document file not available") from exc
+    finally:
+        if response is not None:
+            response.close()
+
+    mimetype = (
+        "application/pdf" if filename.lower().endswith(".pdf") else "application/octet-stream"
+    )
+    flask_response = send_file(
+        temp_path,
+        as_attachment=True,
+        download_name=filename,
+        mimetype=mimetype,
+    )
+    harden_upload_response(flask_response, mimetype=mimetype, as_attachment=True)
+
+    @flask_response.call_on_close
+    def _cleanup_proxied_file():
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+
+    return flask_response
+
+
 def stream_public_ai_document_download(public_id: object):
-    """Stream or redirect a public AI document file (no login required)."""
+    """Stream a public AI document file (no login required).
+
+    Prefer a Databank-hosted copy. When the original lives on an allowlisted IFRC
+    host such as go-api.ifrc.org, fetch it server-side and stream the bytes so
+    callers never leave Databank.
+    """
     import os
 
-    from flask import redirect, send_file
+    from flask import send_file
 
-    from app.services.ai.documents.pipeline_helpers import _ai_doc_source_ready, _validate_ifrc_fetch_url
+    from app.services.ai.documents.pipeline_helpers import _ai_doc_source_ready
     from app.services.platform import storage_service as _storage
 
     doc = _load_public_ai_document(public_id)
     source_url = _document_source_url(doc)
-    if source_url:
-        ok, _reason = _validate_ifrc_fetch_url(source_url)
-        if ok:
-            return redirect(source_url, code=302)
+
+    if doc.storage_path and _ai_doc_source_ready(doc):
+        pass
+    elif source_url and _source_url_is_fetchable(source_url):
+        return _proxy_public_source_url(doc, source_url)
+    else:
+        raise ClientInputError("Document file not available")
 
     if not doc.storage_path or not _ai_doc_source_ready(doc):
         raise ClientInputError("Document file not available")

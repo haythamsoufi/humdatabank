@@ -52,4 +52,11 @@ it('moves assignment due-date meta into the toolbar strip under the title', asyn
     header.dispatchEvent(new CustomEvent('pageHeaderCollapse', { bubbles: true, detail: { collapsed: false } }));
     expect(meta.parentElement).toBe(toolbar);
     expect(toolbar.firstElementChild).toBe(meta);
+
+    const append = vi.spyOn(details, 'appendChild');
+    const insert = vi.spyOn(toolbar, 'insertBefore');
+    header.dispatchEvent(new CustomEvent('pageHeaderCollapse', { bubbles: true, detail: { collapsed: false } }));
+    expect(append).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+    expect(meta.parentElement).toBe(toolbar);
 });

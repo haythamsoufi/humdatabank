@@ -293,7 +293,9 @@ def operation_overlays() -> Dict[str, dict]:
                 "`template_id` or `assignment_id` may set `per_page` up to 50000 so one request can "
                 "return a whole template, unless API_KEY_MAX_PER_PAGE is set lower. "
                 "`include_dimensions` defaults to true for authenticated callers and false for public callers. "
-                "fact_form_values in the star layout includes static, dynamic, and repeat rows."
+                "fact_form_values in the star layout includes static, dynamic, and repeat rows. "
+                "Public rows are not dropped when several templates cover the same country and period; "
+                "FDRS (template 21) takes precedence."
             ),
             "responses": {
                 "200": _json("Flat bundle or star layout", {
@@ -408,6 +410,7 @@ def operation_overlays() -> Dict[str, dict]:
                 _q("period_name", _STR, "Limit to one reporting period."),
                 _q("max_pages", _INT, "Pages of public data to scan. Default 20."),
             ],
+            "description_extra": "FDRS values (template 21) are used when available; other templates fill gaps only. Default by_period is annual reported actuals.",
         },
         "GET /public/indicators/resolve": {
             "parameters": [
@@ -453,7 +456,7 @@ def operation_overlays() -> Dict[str, dict]:
             "parameters": [
                 _q("document_type", _STR, "annual_report, unified_plan, emergency, or a collection alias such as dref."),
                 _q("q", _STR, "Title or filename fragment (MDRSY014, UPL-2026) or a collection name."),
-                _q("year", _INT, "Calendar year."),
+                _q("year", _INT, "Reporting year from the filename or title, not the publication date."),
                 _q("country_id", _INT, "Limit to one country."),
                 _q("country_name", _STR, "Limit to one country by name."),
                 _q("file_type", _STR, "Limit by file type."),
@@ -461,7 +464,7 @@ def operation_overlays() -> Dict[str, dict]:
             ],
         },
         "GET /public/documents/{public_id}/download": {
-            "description_extra": "Streams the file. The JSON error schema applies only when the document is missing.",
+            "description_extra": "Streams the file from Databank. GO originals are fetched server-side. The JSON error schema applies only when the document is missing.",
             "responses": {
                 "200": {"description": "File bytes", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
                 "404": {"$ref": "#/components/responses/NotFound"},
@@ -475,7 +478,7 @@ def operation_overlays() -> Dict[str, dict]:
                 _q("include_prior_period", _BOOL, "Include the previous period in the KPI bundle. Default true."),
                 _q("template_style", _STR, "When set and the country resolves, `design_template` is added to the payload."),
             ],
-            "description_extra": "An unresolved country is HTTP 200 with `ok=false` and `alternatives`, not an HTTP error. The endpoint returns JSON only.",
+            "description_extra": "An unresolved country is HTTP 200 with `ok=false` and `alternatives`, not an HTTP error. The endpoint returns JSON only. FDRS values are used when available; other templates fill gaps only.",
         },
         "GET /public/reports/template": {
             "parameters": [

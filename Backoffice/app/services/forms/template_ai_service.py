@@ -1897,6 +1897,7 @@ class FormTemplateAIService:
             "columns": columns,
             "show_row_totals": _as_bool(value.get("show_row_totals")),
             "show_column_totals": _as_bool(value.get("show_column_totals")),
+            "sticky_column_headers": _as_bool(value.get("sticky_column_headers")),
         }
         if config["show_row_totals"]:
             raw_pos = value.get("row_total_position")

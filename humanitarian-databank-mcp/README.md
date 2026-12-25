@@ -5,6 +5,8 @@ It proxies the **public** IFRC Humanitarian Databank API for ChatGPT plugins, Cl
 
 **Scope:** FDRS + UPR **numeric data** and **public document** search (Unified Plans/Reports).
 
+**FDRS priority:** FDRS (`template_id=21`) is used whenever a value exists for that country and period. Other templates fill gaps only. Default global-trend `by_period` is annual reported actuals; mid-year and plan figures are returned separately.
+
 ## Tools
 
 | Tool | Purpose |
@@ -140,6 +142,8 @@ Wired in `.cursor/mcp.json` as `humanitarian-databank`. Restart Cursor after
 ## Claude.ai (remote connector)
 
 The Backoffice proxy in front of this server is **intentionally unauthenticated**. Connectors do not send a Backoffice API key or a login cookie. Do not put `mcp:use` back in front of `/mcp` unless this client starts calling a non-public route (`databank_client.is_public_databank_read_path` is what keeps that promise). Handbook: `docs/DEVELOPER-HANDBOOK.md` (Public MCP connector).
+
+HTTP is **stateless**. ChatGPT does not reliably send `Mcp-Session-Id` after `initialize`, and a browser `GET /mcp` is not a valid health check.
 
 1. Deploy to a **public HTTPS URL** (e.g. `https://databank.ifrc.org/mcp` via the Backoffice proxy).
 2. Claude → **Settings → Connectors → Add custom connector**.

@@ -5,6 +5,7 @@ import pytest
 from app.models import AssignmentEntityStatus, FormData
 from app.models.enums import EntityType
 from app.services.public.analytics_service import (
+    aggregate_global_trend,
     aggregate_submission_coverage,
     resolve_country_query,
     resolve_indicator_query,
@@ -229,7 +230,7 @@ class TestAggregateSubmissionCoverageAggregationLogic:
                 indicator_bank_id=724,
             )
         assert fdrs["programme"] == "FDRS"
-        assert upr["programme"] == "UPR"
+        assert upr["programme"] == "PNS Planning"
         assert unscoped["programme"] is None
 
     def test_truncated_flag_surfaces_as_note(self, app):
@@ -305,3 +306,152 @@ class TestResolveCountryQuery:
             out = resolve_country_query("Limitland", limit=2)
         assert out["best_match"]["id"] == base.id
         assert len(out["alternatives"]) <= 2
+
+
+def _kenya_volunteer_rows():
+    """Public Kenya volunteer rows observed on databank.ifrc.org (indicator 724)."""
+    return [
+        {
+            "country_id": 86,
+            "period_name": "2023",
+            "template_id": 21,
+            "submission_id": 424,
+            "num_value": 227863,
+            "data_status": "available",
+        },
+        {
+            "country_id": 86,
+            "period_name": "2023",
+            "template_id": 33,
+            "submission_id": 3823,
+            "num_value": 227863,
+            "data_status": "available",
+        },
+        {
+            "country_id": 86,
+            "period_name": "2024",
+            "template_id": 21,
+            "submission_id": 232,
+            "num_value": 243654,
+            "data_status": "available",
+        },
+        {
+            "country_id": 86,
+            "period_name": "2024",
+            "template_id": 33,
+            "submission_id": 3680,
+            "num_value": 243654,
+            "data_status": "available",
+        },
+        {
+            "country_id": 86,
+            "period_name": "2025",
+            "template_id": 21,
+            "submission_id": 2881,
+            "num_value": 326000,
+            "data_status": "available",
+        },
+        {
+            "country_id": 86,
+            "period_name": "2025",
+            "template_id": 33,
+            "submission_id": 3393,
+            "num_value": 280263,
+            "data_status": "available",
+        },
+        {
+            "country_id": 86,
+            "period_name": "2026",
+            "template_id": 24,
+            "submission_id": 3073,
+            "num_value": 280263,
+            "data_status": "available",
+        },
+        {
+            "country_id": 86,
+            "period_name": "Jan-Jun 2025",
+            "template_id": 33,
+            "submission_id": 3536,
+            "num_value": 227863,
+            "data_status": "available",
+        },
+    ]
+
+
+@pytest.mark.unit
+class TestAggregateGlobalTrendFdrsPriority:
+    def _run(self, rows, truncated=False, **kwargs):
+        period_name = (kwargs.get("period_name") or "").strip()
+        scoped = (
+            [row for row in rows if row.get("period_name") == period_name]
+            if period_name
+            else rows
+        )
+        with patch(
+            "app.services.public.analytics_service.fetch_public_data_rows",
+            return_value=(scoped, truncated),
+        ):
+            return aggregate_global_trend(**kwargs)
+
+    def test_kenya_2025_uses_fdrs_not_later_unified_reporting(self, app):
+        with app.app_context():
+            result = self._run(_kenya_volunteer_rows(), indicator_bank_id=724)
+        by_period = {p["period_name"]: p for p in result["by_period"]}
+        assert by_period["2025"]["total"] == 326000
+        assert by_period["2025"]["sources"] == {"fdrs": 1, "fallback": {}}
+        assert by_period["2025"]["used_fallback"] is False
+        assert by_period["2024"]["total"] == 243654
+        assert result["dedupe_strategy"] == "fdrs_then_latest_submission_per_country_period"
+        assert result["fdrs_priority"] is True
+        assert any("FDRS values are used when available" in note for note in result["notes"])
+
+    def test_fallback_when_country_has_no_fdrs_value(self, app):
+        rows = [
+            {
+                "country_id": 99,
+                "period_name": "2025",
+                "template_id": 33,
+                "submission_id": 10,
+                "num_value": 1500,
+                "data_status": "available",
+            },
+            {
+                "country_id": 99,
+                "period_name": "2025",
+                "template_id": 33,
+                "submission_id": 20,
+                "num_value": 1800,
+                "data_status": "available",
+            },
+        ]
+        with app.app_context():
+            result = self._run(rows, indicator_bank_id=724)
+        period = result["by_period"][0]
+        assert period["period_name"] == "2025"
+        assert period["total"] == 1800
+        assert period["sources"] == {"fdrs": 0, "fallback": {"33": 1}}
+        assert period["used_fallback"] is True
+        assert result["used_fallback"] is True
+
+    def test_plan_and_midyear_stay_out_of_default_actuals(self, app):
+        with app.app_context():
+            result = self._run(_kenya_volunteer_rows(), indicator_bank_id=724)
+        actual_names = [p["period_name"] for p in result["by_period"]]
+        assert actual_names == ["2023", "2024", "2025"]
+        assert [p["period_name"] for p in result["plan_periods"]] == ["2026"]
+        assert result["plan_periods"][0]["period_kind"] == "plan"
+        assert result["plan_periods"][0]["total"] == 280263
+        assert [p["period_name"] for p in result["midyear_periods"]] == ["Jan-Jun 2025"]
+        assert result["midyear_periods"][0]["period_kind"] == "midyear"
+
+    def test_named_plan_period_is_returned_labelled(self, app):
+        with app.app_context():
+            result = self._run(
+                _kenya_volunteer_rows(),
+                indicator_bank_id=724,
+                period_name="2026",
+            )
+        assert len(result["by_period"]) == 1
+        assert result["by_period"][0]["period_name"] == "2026"
+        assert result["by_period"][0]["period_kind"] == "plan"
+        assert result["by_period"][0]["total"] == 280263

@@ -3,9 +3,11 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 
+import { __configFlag } from '../../../app/static/js/forms/modules/matrix/formatting.js';
 import {
   liveMatrixHeaderControl,
   matrixHeaderPinTop,
+  pageHeaderVisualBottom,
   pinMatrixColumnHeaders,
   shouldPinMatrixHeader,
   visibleMatrixHeaderPickerTrigger,
@@ -13,6 +15,14 @@ import {
 
 const header = (top, bottom) => ({ top, bottom });
 const table = (bottom) => ({ bottom });
+
+describe('sticky column headers config', () => {
+  it('stays off unless the matrix opts in', () => {
+    expect(__configFlag(undefined, false)).toBe(false);
+    expect(__configFlag(false, false)).toBe(false);
+    expect(__configFlag(true, false)).toBe(true);
+  });
+});
 
 describe('shouldPinMatrixHeader', () => {
   it('pins once the header has scrolled above the nav and the table is still on screen', () => {
@@ -36,6 +46,21 @@ describe('shouldPinMatrixHeader', () => {
 
   it('ignores a header with no height', () => {
     expect(shouldPinMatrixHeader(header(0, 0), table(900), 56)).toBe(false);
+  });
+});
+
+describe('pageHeaderVisualBottom', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('uses the clipped edge while the page header is pinning shut', () => {
+    document.body.innerHTML = '<header class="fb-toolbar-header"></header>';
+    const header = document.querySelector('header');
+    header.getBoundingClientRect = () => ({ top: 56, bottom: 170, height: 114 });
+    header.getClientRects = () => [{ top: 56, bottom: 170, height: 114 }];
+    header.style.clipPath = 'inset(0px 0px 44px 0px)';
+    expect(pageHeaderVisualBottom(header)).toBe(126);
   });
 });
 

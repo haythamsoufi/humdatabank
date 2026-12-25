@@ -265,7 +265,7 @@ def public_get_document_chunk_context(chunk_public_id):
 @api_bp.route("/public/documents/<uuid:public_id>", methods=["GET"])
 @api_rate_limit()
 def public_get_document(public_id):
-    """Public metadata for one AI document (title, countries, source_url).
+    """Public metadata for one AI document (title, countries, Databank download links).
 
     Path uses the opaque ``public_id`` UUID only — integer PKs do not match this route
     (404), which prevents sequential enumeration of public documents.
@@ -293,7 +293,7 @@ def public_get_document(public_id):
 @api_bp.route("/public/documents/<uuid:public_id>/download", methods=["GET"])
 @api_rate_limit()
 def public_download_ai_document(public_id):
-    """Download or redirect to a public AI Knowledge Base document (no login).
+    """Stream a public AI Knowledge Base document from Databank (no login).
 
     Path uses the opaque ``public_id`` UUID only — integer PKs do not match (404).
     """

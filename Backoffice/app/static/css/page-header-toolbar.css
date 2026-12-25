@@ -2,6 +2,11 @@
    Breadcrumbs sit above the title; actions sit in a strip below.
    Scrolling collapses this header into a compact sticky row. */
 
+@property --pinned-page-header-height {
+    syntax: "*";
+    inherits: false;
+}
+
 .page-header-collapse-sentinel {
     height: 1px;
     width: 100%;
@@ -18,7 +23,7 @@
 }
 
 .fb-header-label-short {
-    display: none;
+    display: inline-block;
 }
 
 [data-fb-header-style-root][data-fb-header-style="toolbar"] .executive-page-header,
@@ -47,7 +52,8 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
     --page-header-action: #374151;
     --page-header-action-hover: #e9ecef;
     --page-header-version-bg: #f3f4f6;
-    --page-header-collapse-ms: 180ms;
+    --page-header-collapse-ms: 360ms;
+    --page-header-collapse-ease: cubic-bezier(0.22, 1, 0.36, 1);
     background: var(--page-header-surface);
     border: 1px solid var(--page-header-border);
     color: var(--page-header-text);
@@ -58,14 +64,14 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
     z-index: 20;
 }
 
-.page-header-style-root:has(.fb-toolbar-header.page-header--collapsible) {
+.page-header-style-root.has-collapsible-page-header {
     display: contents;
 }
 
 /* Mobile layout sets overflow-x:hidden on the page container, which turns
    overflow-y into auto and stops the sticky header from pinning to <main>. */
 @media (max-width: 768px) {
-    #pageContentContainer:has(.fb-toolbar-header.page-header--collapsible) {
+    #pageContentContainer.has-collapsible-page-header {
         overflow-x: clip !important;
         overflow-y: visible !important;
     }
@@ -75,10 +81,60 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
     position: sticky;
     top: 0;
     z-index: 25;
+    overflow-anchor: none;
     transition:
-        box-shadow var(--page-header-collapse-ms) ease,
-        border-color var(--page-header-collapse-ms) ease,
-        background-color var(--page-header-collapse-ms) ease;
+        box-shadow var(--page-header-collapse-ms) var(--page-header-collapse-ease),
+        border-color var(--page-header-collapse-ms) var(--page-header-collapse-ease),
+        background-color var(--page-header-collapse-ms) var(--page-header-collapse-ease);
+}
+
+.fb-toolbar-header.page-header.page-header--collapsible.is-header-pinning,
+[data-fb-header-style-root][data-fb-header-style="toolbar"] .fb-toolbar-header.is-collapsed.is-header-pinning,
+html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-header.is-collapsed.is-header-pinning {
+    overflow: hidden;
+    flex-wrap: wrap;
+    align-content: flex-start;
+}
+
+.fb-toolbar-header.page-header.is-entry-header-pinning,
+.fb-toolbar-header.page-header.is-collapsed.is-entry-header-pinning {
+    box-shadow: none;
+    border-bottom-color: transparent;
+    /* The pinning rule below transitions border-color and box-shadow.
+       Those fades would sit on top of the moving ::after line and read
+       as a thicker divider for the whole collapse. */
+    transition-property: none !important;
+}
+
+.fb-toolbar-header.is-entry-header-pinning::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--page-header-painted-height, 100%) - 1px);
+    height: 1px;
+    background: var(--page-header-border);
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Expand drops is-collapsed immediately, which restores the toolbar
+   divider while the clip edge and ::after line are still on that same
+   row. The stacked 1px strokes read as one thicker divider. Hide the
+   divider only until the moving bottom edge has cleared it. */
+.fb-toolbar-header.is-entry-header-pinning.is-entry-divider-pending .page-header__toolbar {
+    border-top-width: 0;
+}
+
+.fb-toolbar-header.is-header-pin-measure,
+.fb-toolbar-header.is-header-pin-measure * {
+    transition: none !important;
+}
+
+.fb-toolbar-header.is-header-pinning,
+.fb-toolbar-header.is-header-pinning * {
+    transition-property: opacity, background-color, border-color, color, box-shadow, max-width !important;
+    transition-duration: var(--page-header-collapse-ms) !important;
+    transition-timing-function: var(--page-header-collapse-ease) !important;
 }
 
 .fb-toolbar-header.page-header.is-collapsed {
@@ -89,9 +145,27 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
         0 10px 24px -8px rgb(15 23 42 / 18%);
 }
 
-.fb-toolbar-header.is-collapsed .page-header__breadcrumbs,
-.fb-toolbar-header.is-collapsed .page-header__prefix {
+.fb-toolbar-header .page-header__breadcrumbs,
+.fb-toolbar-header .page-header__prefix {
+    transition: opacity var(--page-header-collapse-ms) var(--page-header-collapse-ease);
+}
+
+.fb-toolbar-header.is-collapsed:not(.is-header-pinning) .page-header__breadcrumbs,
+.fb-toolbar-header.is-collapsed:not(.is-header-pinning) .page-header__prefix {
     display: none;
+}
+
+.fb-toolbar-header.is-collapsed.is-header-pinning .page-header__content {
+    position: relative;
+}
+
+.fb-toolbar-header.is-collapsed.is-header-pinning .page-header__breadcrumbs,
+.fb-toolbar-header.is-collapsed.is-header-pinning .page-header__prefix {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    opacity: 0;
+    pointer-events: none;
 }
 
 [data-fb-header-style-root][data-fb-header-style="toolbar"] .fb-toolbar-header.is-collapsed,
@@ -110,7 +184,7 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
     align-items: flex-start;
     justify-content: center;
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     padding: 0;
 }
 
@@ -162,7 +236,9 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
     flex: 0 0 auto;
     padding: 0;
     background: transparent;
-    border-top: 0;
+    /* Keep the resting divider colour. `border-top: 0` resets it to
+       currentColor, and the expand transition then paints a dark line. */
+    border-top-width: 0;
 }
 
 .fb-toolbar-header.is-collapsed .page-header__toolbar .professional-action-btn,
@@ -174,14 +250,38 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
     padding: 6px 10px;
 }
 
+.fb-toolbar-header .fb-header-label-full,
+.fb-toolbar-header .fb-header-label-short {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: bottom;
+    white-space: nowrap;
+    transition:
+        opacity var(--page-header-collapse-ms) var(--page-header-collapse-ease),
+        max-width var(--page-header-collapse-ms) var(--page-header-collapse-ease);
+}
+
+.fb-toolbar-header .fb-header-label-full {
+    max-width: 16rem;
+    opacity: 1;
+}
+
+.fb-toolbar-header .fb-header-label-short {
+    max-width: 0;
+    opacity: 0;
+}
+
 .fb-toolbar-header.is-collapsed .professional-action-btn:has(.fb-header-label-short) .fb-header-label-full,
 .fb-toolbar-header.is-collapsed a:has(.fb-header-label-short) .fb-header-label-full,
 .fb-toolbar-header.is-collapsed button:has(.fb-header-label-short) .fb-header-label-full {
-    display: none;
+    max-width: 0;
+    opacity: 0;
 }
 
 .fb-toolbar-header.is-collapsed .fb-header-label-short {
-    display: inline;
+    display: inline-block;
+    max-width: 8rem;
+    opacity: 1;
 }
 
 .fb-toolbar-header.is-collapsed #versions-modal-btn {
@@ -270,7 +370,7 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
     text-align: center;
 }
 
-main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) {
+main.admin-scroll-main.has-pinned-page-header {
     scroll-padding-top: var(--pinned-page-header-height, 56px);
 }
 
@@ -296,32 +396,36 @@ main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) {
 /* Cut off content at the sticky toolbar without creating a scroll container.
    The matrix header copies live outside this clip. Don't animate the clip:
    it must follow the scrollbar without the form pane's resize transition. */
-.entry-form-root:has(.fb-toolbar-header.is-collapsed) #main-form-area {
-    clip-path: var(--entry-form-content-clip, none);
+#main-form-area.has-header-clip {
     transition-property: width, max-width, flex-basis;
 }
 
 /* Keep the sections pane and jumped-to sections below the pinned header. */
 @media (min-width: 1100px) {
-    main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) #section-navigation-sidebar:not(.force-mobile-mode),
-    main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) .entry-form-sections-pane:not(.force-mobile-mode) {
+    main.admin-scroll-main.has-pinned-page-header #section-navigation-sidebar:not(.force-mobile-mode),
+    main.admin-scroll-main.has-pinned-page-header .entry-form-sections-pane:not(.force-mobile-mode) {
         top: calc(var(--pinned-page-header-height, 56px) + 8px) !important;
         max-height: calc(100vh - var(--pinned-page-header-height, 56px) - 6rem) !important;
     }
 }
 
-main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) .page-locked-banner {
+main.admin-scroll-main.has-pinned-page-header .page-locked-banner {
     top: var(--pinned-page-header-height, 56px);
 }
 
-main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) .entry-form-root[data-section-nav="stepper"] #section-navigation-sidebar,
-main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) .entry-form-root[data-section-nav="stepper"] #section-navigation-sidebar[data-collapsed="true"],
-main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) .entry-form-root[data-section-nav="stepper"] #section-navigation-sidebar.force-mobile-mode {
+main.admin-scroll-main.has-pinned-page-header .entry-form-root[data-section-nav="stepper"] #section-navigation-sidebar,
+main.admin-scroll-main.has-pinned-page-header .entry-form-root[data-section-nav="stepper"] #section-navigation-sidebar[data-collapsed="true"],
+main.admin-scroll-main.has-pinned-page-header .entry-form-root[data-section-nav="stepper"] #section-navigation-sidebar.force-mobile-mode {
     top: var(--pinned-page-header-height, 56px) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .fb-toolbar-header.page-header.page-header--collapsible {
+    .fb-toolbar-header.page-header.page-header--collapsible,
+    .fb-toolbar-header .page-header__breadcrumbs,
+    .fb-toolbar-header .page-header__prefix,
+    .fb-toolbar-header .page-header__toolbar,
+    .fb-toolbar-header .fb-header-label-full,
+    .fb-toolbar-header .fb-header-label-short {
         transition: none;
     }
 }
@@ -544,6 +648,9 @@ html[dir='rtl'] .fb-toolbar-header .completion-info-tooltip .tooltip-text::after
     padding: 6px 12px;
     background: #f8f9fa;
     border-top: 1px solid #dfe2e6;
+    transition:
+        background-color var(--page-header-collapse-ms) var(--page-header-collapse-ease),
+        border-color var(--page-header-collapse-ms) var(--page-header-collapse-ease);
 }
 
 .fb-toolbar-header .page-header__toolbar:empty,
@@ -759,7 +866,7 @@ html[dir='rtl'] .fb-toolbar-header .page-header__name {
         width: 100%;
         padding: 0;
         background: transparent;
-        border-top: 0;
+        border-top-width: 0;
         justify-content: flex-start;
     }
 
@@ -781,7 +888,7 @@ html[dir='rtl'] .fb-toolbar-header .page-header__name {
         min-width: 0;
         padding: 0;
         background: transparent;
-        border-top: 0;
+        border-top-width: 0;
     }
 
     .fb-toolbar-header.is-collapsed.has-page-header-actions .page-header__toolbar.has-mixed-controls > a,

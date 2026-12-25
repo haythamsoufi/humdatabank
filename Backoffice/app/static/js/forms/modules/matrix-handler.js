@@ -735,7 +735,9 @@ class MatrixHandler {
             this._ensureTotalsRowAtTop(tbody);
         }
 
-        pinMatrixColumnHeaders(container);
+        if (__configFlag(matrixConfig.sticky_column_headers, false)) {
+            pinMatrixColumnHeaders(container);
+        }
 
         debugLog('matrix-handler', `Initialized matrix for field ${fieldId}`, config);
         return pending;

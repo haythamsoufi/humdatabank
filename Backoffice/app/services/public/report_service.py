@@ -31,10 +31,15 @@ from typing import Any, Dict, List, Optional, Tuple
 from flask import current_app
 
 from app.services.public.analytics_service import (
+    FDRS_PRIORITY_NOTE,
+    UNIFIED_REPORTING_TEMPLATE_ID,
     _dedupe_rows,
+    _is_plan_row,
     _parse_num_value,
+    _template_id,
     aggregate_submission_coverage,
     fetch_public_scoped_rows,
+    period_kind,
     resolve_country_query,
 )
 from app.services.public.document_service import search_public_documents
@@ -133,6 +138,29 @@ def resolve_period_for_country(*, country_id: int, period_hint: str = "") -> Dic
         },
         key=_period_sort_key,
     )
+    used_fallback_periods = False
+    if not available:
+        try:
+            fallback_coverage = aggregate_submission_coverage(
+                template_id=UNIFIED_REPORTING_TEMPLATE_ID,
+                country_id=country_id,
+            )
+        except Exception as exc:  # noqa: BLE001
+            current_app.logger.warning(
+                "Unified Reporting coverage lookup failed for country_id=%s: %s", country_id, exc
+            )
+            fallback_coverage = {"by_period": []}
+        available = sorted(
+            {
+                bucket["period_name"]
+                for bucket in (fallback_coverage.get("by_period") or [])
+                if bucket.get("countries_submitted")
+                and bucket.get("period_name")
+                and period_kind(bucket["period_name"], UNIFIED_REPORTING_TEMPLATE_ID) == "actual"
+            },
+            key=_period_sort_key,
+        )
+        used_fallback_periods = bool(available)
 
     result: Dict[str, Any] = {
         "available_periods": available,
@@ -140,10 +168,16 @@ def resolve_period_for_country(*, country_id: int, period_hint: str = "") -> Dic
         "prior_period": None,
         "requested_year": None,
         "match_note": None,
+        "used_fallback": used_fallback_periods,
     }
     if not available:
         result["match_note"] = "No public FDRS data found for this country in any period."
         return result
+    if used_fallback_periods:
+        result["match_note"] = (
+            "No public FDRS data found for this country; using Unified Reporting actuals as fallback."
+        )
+        result["used_fallback"] = True
 
     hint = (period_hint or "").strip()
     hint_year = _extract_year(hint)
@@ -180,41 +214,51 @@ def resolve_period_for_country(*, country_id: int, period_hint: str = "") -> Dic
     return result
 
 
-def _fetch_kpi_series(country_id: int, indicator_id: int) -> Tuple[Dict[str, float], bool]:
-    """Every public FDRS value for one indicator/country, keyed by period_name.
+def _fetch_kpi_series(
+    country_id: int, indicator_id: int
+) -> Tuple[Dict[str, float], bool, bool]:
+    """Public actuals for one indicator/country, keyed by period_name.
 
-    Always scoped to ``template_id=FDRS_TEMPLATE_ID`` — indicator_bank ids can be
-    reused by non-FDRS templates (e.g. UPR planning) under overlapping period_name
-    strings, which would otherwise blend unrelated reporting cycles into an FDRS
-    trend/KPI. One page (5000 rows) comfortably covers one country's full history
-    for a single indicator.
+    FDRS (template 21) wins when present. Unified Reporting fills a gap only
+    when that country has no FDRS value for the same period. Planning templates
+    are excluded so carried-forward plan figures are not treated as actuals.
+    One page (5000 rows) comfortably covers one country's full history for a
+    single indicator.
+
+    Returns ``(values, truncated, used_fallback)``.
     """
     try:
         rows, truncated = fetch_public_scoped_rows(
             indicator_bank_id=indicator_id,
-            template_id=FDRS_TEMPLATE_ID,
             country_id=country_id,
             max_pages=1,
         )
     except Exception as exc:  # noqa: BLE001 - one bad KPI should not fail the whole report
         current_app.logger.warning("KPI series fetch failed for indicator_bank_id=%s: %s", indicator_id, exc)
-        return {}, False
+        return {}, False, False
 
+    actual_rows = [row for row in rows if not _is_plan_row(row)]
     values: Dict[str, float] = {}
-    for row in _dedupe_rows(rows):
+    used_fallback = False
+    for row in _dedupe_rows(actual_rows):
         period = row.get("period_name")
         if not period:
+            continue
+        if period_kind(period, _template_id(row)) == "plan":
             continue
         val = _parse_num_value(row)
         if val is not None:
             values[period] = val
-    return values, truncated
+            tid = _template_id(row)
+            if tid is not None and tid != FDRS_TEMPLATE_ID:
+                used_fallback = True
+    return values, truncated, used_fallback
 
 
 def _fetch_all_kpi_series(
     country_id: int,
     kpi_ids: Dict[str, int],
-) -> Dict[str, Tuple[Dict[str, float], bool]]:
+) -> Dict[str, Tuple[Dict[str, float], bool, bool]]:
     """One scoped fetch per resolved headline KPI, shared by headline values and the trend."""
     return {code: _fetch_kpi_series(country_id, indicator_id) for code, indicator_id in kpi_ids.items()}
 
@@ -223,7 +267,7 @@ def _build_headline_kpis(
     resolved_period: Optional[str],
     prior_period: Optional[str],
     kpi_ids: Dict[str, int],
-    series_by_code: Dict[str, Tuple[Dict[str, float], bool]],
+    series_by_code: Dict[str, Tuple[Dict[str, float], bool, bool]],
 ) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for kpi in HEADLINE_KPIS:
@@ -231,7 +275,7 @@ def _build_headline_kpis(
         indicator_id = kpi_ids.get(code)
         if indicator_id is None:
             continue
-        series, _truncated = series_by_code.get(code, ({}, False))
+        series, _truncated, _used_fallback = series_by_code.get(code, ({}, False, False))
         current = series.get(resolved_period) if resolved_period else None
         prior = series.get(prior_period) if prior_period else None
         change_pct = None
@@ -252,14 +296,16 @@ def _build_headline_kpis(
 
 def _build_trend(
     kpi_ids: Dict[str, int],
-    series_by_code: Dict[str, Tuple[Dict[str, float], bool]],
+    series_by_code: Dict[str, Tuple[Any, ...]],
 ) -> Dict[str, Any]:
     indicator_id = kpi_ids.get(TREND_KPI_CODE)
     trend_label = next((k["label"] for k in HEADLINE_KPIS if k["code"] == TREND_KPI_CODE), TREND_KPI_CODE)
     if indicator_id is None:
         return {"included": False}
 
-    values, truncated = series_by_code.get(TREND_KPI_CODE, ({}, False))
+    packed = series_by_code.get(TREND_KPI_CODE, ({}, False, False))
+    values, truncated = packed[0], packed[1]
+    used_fallback = packed[2] if len(packed) > 2 else False
     series = [{"period_name": period, "value": value} for period, value in values.items()]
     series.sort(key=lambda item: _period_sort_key(item["period_name"]))
 
@@ -270,6 +316,9 @@ def _build_trend(
         "label": trend_label,
         "series": series,
         "truncated": truncated,
+        "fdrs_priority": True,
+        "used_fallback": used_fallback,
+        "note": FDRS_PRIORITY_NOTE,
     }
 
 
@@ -277,6 +326,27 @@ def _narrative_query(country_name: str, hint_midyear: bool, *, year: Optional[in
     doc_phrase = "midyear report" if hint_midyear else "unified plan annual report"
     year_part = f" {year}" if year is not None else ""
     return f"{country_name} {doc_phrase}{year_part} focus areas achievements"
+
+
+def _normalize_theme_content(content: str | None) -> str:
+    return re.sub(r"\s+", " ", (content or "").strip().lower())
+
+
+def _chunk_year(chunk: Dict[str, Any]) -> Optional[int]:
+    for source in (
+        chunk.get("document_title"),
+        chunk.get("document_filename"),
+        str(chunk.get("document_date") or ""),
+    ):
+        year = _extract_year(str(source or ""))
+        if year:
+            return year
+    return None
+
+
+def _search_narrative_chunks(query: str, country_id: int) -> List[Dict[str, Any]]:
+    result = search_public_documents(query, country_id=country_id, top_k=8, min_score=0.2)
+    return list(result.get("chunks") or [])
 
 
 def _build_narrative(
@@ -287,24 +357,28 @@ def _build_narrative(
 ) -> Dict[str, Any]:
     """Cited narrative themes from public Unified Plan/Report/Midyear Report chunks.
 
-    Deliberately omits the year from the first search attempt: ``search_public_documents``
-    auto-detects a year mentioned in free-text queries and applies it as a hard filter on
-    ``document_date``, but that field has been observed to disagree with the actual
-    title/content year for at least some real documents — including the year up front can
-    silently miss the right document. Omitting it relies on the "snapshot" behavior (newest
-    document per country/type), which is what most one-pager requests want. Only retry with
-    an explicit year for genuinely historical requests, where "newest" would otherwise be
-    the wrong document.
+    Searches Unified Plan and annual/mid-year report separately so a combined
+    query that mentions "annual report" does not hide plan documents. Themes
+    are deduped by passage text (combined FDRS PDFs are often registered as
+    several catalog rows). Documents matching the resolved reporting year are
+    preferred; older passages are kept only to fill remaining slots and labelled.
     """
-    current_year = datetime.now(timezone.utc).year
-    query = _narrative_query(country_name, hint_midyear, year=None)
+    queries = []
+    if hint_midyear:
+        queries.append(f"{country_name} midyear report {year} focus areas achievements")
+    else:
+        queries.append(f"{country_name} unified plan {year} focus areas")
+        queries.append(f"{country_name} annual report {year} achievements")
+
+    chunks: List[Dict[str, Any]] = []
+    query_used = " | ".join(queries)
     try:
-        result = search_public_documents(query, country_id=country_id, top_k=6, min_score=0.2)
-        chunks = result.get("chunks") or []
-        if not chunks and year < current_year:
-            query = _narrative_query(country_name, hint_midyear, year=year)
-            result = search_public_documents(query, country_id=country_id, top_k=6, min_score=0.2)
-            chunks = result.get("chunks") or []
+        for query in queries:
+            chunks.extend(_search_narrative_chunks(query, country_id))
+        if not chunks:
+            fallback_query = _narrative_query(country_name, hint_midyear, year=None)
+            query_used = fallback_query
+            chunks = _search_narrative_chunks(fallback_query, country_id)
     except Exception as exc:  # noqa: BLE001 - narrative is best-effort, never fail the report for it
         current_app.logger.warning("Narrative search failed for country_id=%s: %s", country_id, exc)
         return {"included": False, "reason": f"Document search failed: {exc}"}
@@ -312,22 +386,43 @@ def _build_narrative(
     if not chunks:
         return {
             "included": False,
-            "query_used": query,
+            "query_used": query_used,
             "reason": f"No public Unified Plan/Report document found for {country_name}.",
         }
 
-    themes = [
-        {
+    ranked = sorted(
+        chunks,
+        key=lambda chunk: (
+            0 if _chunk_year(chunk) == year else 1,
+            -(chunk.get("score") or 0),
+        ),
+    )
+    themes: List[Dict[str, Any]] = []
+    seen_content: set[str] = set()
+    for chunk in ranked:
+        fingerprint = _normalize_theme_content(chunk.get("content"))
+        if not fingerprint or fingerprint in seen_content:
+            continue
+        seen_content.add(fingerprint)
+        chunk_year = _chunk_year(chunk)
+        theme = {
             "content": chunk.get("content"),
             "document_title": chunk.get("document_title"),
             "page_number": chunk.get("page_number"),
             "document_url": chunk.get("document_url"),
+            "document_year": chunk_year,
         }
-        for chunk in chunks[:5]
-    ]
+        if chunk_year and chunk_year != year:
+            theme["period_note"] = (
+                f"This passage is from {chunk_year}, not the resolved reporting year {year}."
+            )
+        themes.append(theme)
+        if len(themes) >= 5:
+            break
+
     return {
         "included": True,
-        "query_used": query,
+        "query_used": query_used,
         "count": len(themes),
         "themes": themes,
     }
@@ -376,15 +471,20 @@ def build_country_report(
     }
     headline_kpis: List[Dict[str, Any]] = []
     trend: Dict[str, Any] = {"included": False}
+    used_fallback = False
 
     if normalized_type in ("fdrs", "combined"):
         period_info = resolve_period_for_country(country_id=country_id, period_hint=hint)
+        used_fallback = bool(period_info.get("used_fallback"))
         kpi_ids = _resolve_headline_kpi_ids()
         if period_info.get("resolved_period") and kpi_ids:
             series_by_code = _fetch_all_kpi_series(country_id, kpi_ids)
             prior = period_info.get("prior_period") if include_prior_period else None
             headline_kpis = _build_headline_kpis(period_info["resolved_period"], prior, kpi_ids, series_by_code)
             trend = _build_trend(kpi_ids, series_by_code)
+            used_fallback = used_fallback or any(
+                packed[2] for packed in series_by_code.values() if len(packed) > 2
+            )
 
     narrative_year = period_info.get("requested_year") or _extract_year(hint) or datetime.now(timezone.utc).year
     narrative: Dict[str, Any] = {"included": False}
@@ -408,6 +508,8 @@ def build_country_report(
             "available_periods": period_info.get("available_periods", []),
         },
         "coverage": coverage,
+        "fdrs_priority": True,
+        "used_fallback": used_fallback,
         "headline_kpis": headline_kpis,
         "trend": trend,
         "narrative": narrative,
@@ -415,7 +517,8 @@ def build_country_report(
         "visibility": "public_only",
         "source": "IFRC Network Databank public API (databank.ifrc.org) — public data/documents only.",
         "notes": [
-            "Numbers reflect public FDRS submissions only (data_status='available' on privacy=public items).",
+            FDRS_PRIORITY_NOTE,
+            "Numbers prefer public FDRS submissions (template 21). Unified Reporting fills a gap only when FDRS has no value for that country and period.",
             "Narrative themes are drawn only from public Unified Plan/Report document chunks — "
             "do not add outside knowledge; cite document_title + page_number per claim.",
             "If coverage.fdrs_data_available or coverage.narrative_available is false, say so "

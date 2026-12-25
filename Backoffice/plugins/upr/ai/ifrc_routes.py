@@ -715,6 +715,9 @@ def import_ifrc_api_document():
             temp_path, filename, file_size, content_hash, file_type = _download_ifrc_document(url)
             if not title:
                 title = filename
+            from plugins.upr.ai.document_identity import catalog_display_title
+
+            title = catalog_display_title(title=title, filename=filename)
 
             processor = AIDocumentProcessor()
             if not processor.is_supported_file(filename):

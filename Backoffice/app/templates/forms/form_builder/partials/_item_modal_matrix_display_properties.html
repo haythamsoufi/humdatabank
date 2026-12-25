@@ -27,6 +27,11 @@
             <input type="checkbox" id="matrix-show-column-totals" class="form-checkbox h-4 w-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500" checked>
             <span class="ml-2 text-sm text-gray-700">{{ _('Show Column Totals') }}</span>
         </label>
+        <label class="inline-flex items-center gap-2">
+            <input type="checkbox" id="matrix-sticky-column-headers" class="form-checkbox h-4 w-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500">
+            <span class="text-sm text-gray-700">{{ _('Keep column headers visible while scrolling') }}</span>
+            {{ field_help(_('When enabled, this matrix keeps its column headers on screen as you scroll down the table. Leave this off for short matrices.')) }}
+        </label>
         <div>
             <label class="inline-flex items-center hidden" id="matrix-auto-load-entities-wrapper">
                 <input type="checkbox" id="matrix-auto-load-entities" class="form-checkbox h-4 w-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500">

@@ -19990,6 +19990,11 @@ msgstr "Хранить данные и архивировать предметы
 msgid "Keep all placeholders exactly as they appear, for example:"
 msgstr "Оставляйте все заглушки точно такими, какими они появляются, например:"
 
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:32
+msgid "Keep column headers visible while scrolling"
+msgstr ""
+
 #: app/templates/admin/assignments/_project_mode.html:132
 msgid "Keep editing"
 msgstr ""
@@ -42953,6 +42958,12 @@ msgstr ""
 "не отображается в выделениях отсутствующих полей. Изменение этого "
 "параметра пересчитывает сохранённые показатели выполнения для назначений "
 "в этом шаблоне, у которых уже есть прогресс (задано и превышает 0%)."
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:33
+msgid ""
+"When enabled, this matrix keeps its column headers on screen as you "
+"scroll down the table. Leave this off for short matrices."
+msgstr ""
 
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:176
 msgid ""

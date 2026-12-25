@@ -1149,6 +1149,7 @@ sortMatrixRows(fieldId) {
 
     // Remove any existing group header and subtotal rows before re-sorting.
     tbody.querySelectorAll('.matrix-group-header-row, .matrix-group-total-row').forEach(h => h.remove());
+    matrix.container.classList.remove('has-matrix-groups');
 
     const dataRows = Array.from(tbody.querySelectorAll('tr.matrix-data-row'));
     if (dataRows.length <= 1 && !matrix.config?.group_by_column) {
@@ -1216,6 +1217,10 @@ sortMatrixRows(fieldId) {
     });
 
     this._ensureTotalsRowAtTop(tbody);
+    matrix.container.classList.toggle(
+        'has-matrix-groups',
+        !!tbody.querySelector('tr.matrix-group-header-row')
+    );
     this.applyManualRowHighlighting(fieldId);
     if (groupTotalsEnabled && effectiveGroupByColumn && typeof this.calculateMatrixTotals === 'function') {
         this.calculateMatrixTotals(fieldId);

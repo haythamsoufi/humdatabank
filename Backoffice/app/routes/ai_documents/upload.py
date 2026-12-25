@@ -915,6 +915,10 @@ def _process_document_sync(document_id: int, file_path: str, filename: str):
         db.session.commit()
 
         logger.info(f"Creating {len(chunks)} chunk records for document {document_id}")
+        # Idempotent ingest: a previous attempt may have committed chunks before failing.
+        AIDocumentChunk.query.filter_by(document_id=document_id).delete()
+        AIEmbedding.query.filter_by(document_id=document_id).delete()
+        db.session.commit()
         chunk_records = []
 
         for chunk in chunks:

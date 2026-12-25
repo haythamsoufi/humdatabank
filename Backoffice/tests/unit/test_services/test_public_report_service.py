@@ -176,13 +176,80 @@ class TestFetchKpiSeries:
                 "app.services.public.report_service.fetch_public_scoped_rows",
                 return_value=(rows, False),
             ) as mock_fetch:
-                values, truncated = _fetch_kpi_series(1, 724)
+                values, truncated, used_fallback = _fetch_kpi_series(1, 724)
         assert values == {"Annual 2024": 150.0, "Annual 2023": 42.0}
         assert truncated is False
+        assert used_fallback is False
         call_kwargs = mock_fetch.call_args.kwargs
         assert call_kwargs["indicator_bank_id"] == 724
-        assert call_kwargs["template_id"] == FDRS_TEMPLATE_ID
         assert call_kwargs["country_id"] == 1
+        assert "template_id" not in call_kwargs or call_kwargs.get("template_id") is None
+
+    def test_prefers_fdrs_over_later_unified_reporting_submission(self, app):
+        rows = [
+            {
+                "country_id": 86,
+                "period_name": "2025",
+                "template_id": 21,
+                "submission_id": 2881,
+                "num_value": 326000,
+                "data_status": "available",
+            },
+            {
+                "country_id": 86,
+                "period_name": "2025",
+                "template_id": 33,
+                "submission_id": 3393,
+                "num_value": 280263,
+                "data_status": "available",
+            },
+            {
+                "country_id": 86,
+                "period_name": "2026",
+                "template_id": 24,
+                "submission_id": 3073,
+                "num_value": 280263,
+                "data_status": "available",
+            },
+        ]
+        with app.app_context():
+            with patch(
+                "app.services.public.report_service.fetch_public_scoped_rows",
+                return_value=(rows, False),
+            ):
+                values, truncated, used_fallback = _fetch_kpi_series(86, 724)
+        assert values == {"2025": 326000.0}
+        assert truncated is False
+        assert used_fallback is False
+
+    def test_fallback_when_country_has_no_fdrs_value(self, app):
+        rows = [
+            {
+                "country_id": 99,
+                "period_name": "2025",
+                "template_id": 33,
+                "submission_id": 10,
+                "num_value": 1500,
+                "data_status": "available",
+            },
+            {
+                "country_id": 99,
+                "period_name": "2025",
+                "template_id": 33,
+                "submission_id": 20,
+                "num_value": 1800,
+                "data_status": "available",
+            },
+        ]
+        with app.app_context():
+            with patch(
+                "app.services.public.report_service.fetch_public_scoped_rows",
+                return_value=(rows, False),
+            ):
+                values, truncated, used_fallback = _fetch_kpi_series(99, 724)
+        assert values == {"2025": 1800.0}
+        assert truncated is False
+        assert used_fallback is True
 
     def test_error_returns_empty(self, app):
         with app.app_context():
@@ -190,9 +257,10 @@ class TestFetchKpiSeries:
                 "app.services.public.report_service.fetch_public_scoped_rows",
                 side_effect=RuntimeError("down"),
             ):
-                values, truncated = _fetch_kpi_series(1, 724)
+                values, truncated, used_fallback = _fetch_kpi_series(1, 724)
         assert values == {}
         assert truncated is False
+        assert used_fallback is False
 
 
 class TestBuildTrend:
@@ -204,6 +272,7 @@ class TestBuildTrend:
             {"period_name": "2023", "value": 8.0},
             {"period_name": "2024", "value": 12.0},
         ]
+        assert out["fdrs_priority"] is True
 
     def test_missing_indicator_id_not_included(self):
         out = _build_trend({}, {})
@@ -223,8 +292,7 @@ class TestBuildNarrative:
                 out = _build_narrative(167, "Syria", current_year, True)
         assert out["included"] is False
         assert "Syria" in out["reason"]
-        mock_search.assert_called_once()
-        assert str(current_year) not in mock_search.call_args.args[0]
+        assert mock_search.call_count >= 1
 
     def test_finds_document_on_first_snapshot_search(self, app):
         chunks = [
@@ -245,7 +313,6 @@ class TestBuildNarrative:
         assert out["themes"][0]["document_title"] == "Syria 2026 Unified Plan"
         call_kwargs = mock_search.call_args.kwargs
         assert call_kwargs["country_id"] == 167
-        assert "2026" not in mock_search.call_args.args[0]
 
     def test_historical_year_retries_with_year_in_query_when_snapshot_misses(self, app):
         with app.app_context():
@@ -253,13 +320,51 @@ class TestBuildNarrative:
                 "app.services.public.report_service.search_public_documents",
                 side_effect=[
                     {"chunks": []},
+                    {"chunks": []},
                     {"chunks": [{"content": "2019 highlights.", "document_title": "Syria 2019 Annual Report", "page_number": 1}]},
                 ],
             ) as mock_search:
                 out = _build_narrative(167, "Syria", 2019, False)
         assert out["included"] is True
-        assert mock_search.call_count == 2
-        assert "2019" in out["query_used"]
+        assert mock_search.call_count == 3
+        assert "2019" in (out["themes"][0].get("document_title") or "")
+
+    def test_dedupes_identical_theme_passages_and_labels_older_years(self, app):
+        shared = "Youth have improved knowledge, skills and experience."
+        chunks = [
+            {
+                "content": shared,
+                "document_title": "Unaudited Financial Statement - Kenya (2025)",
+                "document_filename": "Annual Report_unaudited Financial Statement_Kenya_2025.pdf",
+                "page_number": 33,
+                "score": 0.9,
+            },
+            {
+                "content": shared,
+                "document_title": "Annual Report - Kenya (2025)",
+                "document_filename": "Annual Report_Kenya_2025.pdf",
+                "page_number": 33,
+                "score": 0.8,
+            },
+            {
+                "content": "Governance refresher sessions.",
+                "document_title": "Annual Report - Kenya (2023)",
+                "document_filename": "Annual Report_Kenya_2023.pdf",
+                "page_number": 67,
+                "score": 0.7,
+            },
+        ]
+        with app.app_context():
+            with patch(
+                "app.services.public.report_service.search_public_documents",
+                return_value={"chunks": chunks},
+            ):
+                out = _build_narrative(86, "Kenya", 2025, False)
+        assert out["included"] is True
+        contents = [theme["content"] for theme in out["themes"]]
+        assert contents.count(shared) == 1
+        older = next(theme for theme in out["themes"] if theme["document_year"] == 2023)
+        assert "2023" in older["period_note"]
 
     def test_search_error_is_non_fatal(self, app):
         with app.app_context():
@@ -331,6 +436,10 @@ class TestBuildCountryReport:
         assert out["headline_kpis"][0]["prior_value"] == 180
         assert out["headline_kpis"][0]["change_pct"] == pytest.approx(11.1, abs=0.1)
         assert out["trend"]["included"] is True
+        assert out["trend"]["fdrs_priority"] is True
+        assert out["fdrs_priority"] is True
+        assert out["used_fallback"] is False
+        assert any("FDRS values are used when available" in note for note in out["notes"])
         assert out["narrative"]["included"] is True
         assert out["coverage"]["fdrs_data_available"] is True
         assert out["coverage"]["narrative_available"] is True

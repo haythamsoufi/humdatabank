@@ -4,7 +4,7 @@ Humanitarian Databank MCP server — public API tools for Claude / Cursor.
 
 Transports:
   - stdio (default): local Cursor / Claude Desktop
-  - streamable-http: remote Claude.ai custom connector
+  - streamable-http: remote Claude.ai / ChatGPT custom connector (stateless HTTP)
 
 Env:
   DATABANK_API_BASE     default https://databank.ifrc.org/api/v1
@@ -161,10 +161,13 @@ def databank_aggregate_global_trend(
 ) -> str:
     """Global totals grouped by reporting period (preferred for network-wide trends).
 
-    Provide query (e.g. 'volunteers', 'staff') or indicator_bank_id. Deduplicates
-    multiple submissions per country+period on the server. Only includes public data
-    with data_status='available'. Returns compact by_period totals — do not sum raw
-    databank_get_public_data rows for worldwide totals.
+    Provide query (e.g. 'volunteers', 'staff') or indicator_bank_id. FDRS values
+    (template 21) are used when available; other templates fill gaps only. Within
+    the same template the latest submission_id wins. Default by_period is annual
+    reported actuals; mid-year figures are in midyear_periods and plan figures in
+    plan_periods. Each period includes sources and used_fallback. Only includes
+    public data with data_status='available'. Do not sum raw databank_get_public_data
+    rows for worldwide totals.
     """
     try:
         result = get_public_global_trend(
@@ -320,7 +323,7 @@ def databank_get_documents_catalog(
 
 @mcp.tool(title="Get public document", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_public_document(document_id: str) -> str:
-    """Get public metadata for one AI document (title, countries, source_url, links).
+    """Get public metadata for one AI document (title, countries, Databank download links).
 
     ``document_id`` is the opaque UUID from search/catalog results (never an integer).
     Use when a databank_search_public_documents chunk lacks document_url and the
@@ -409,9 +412,11 @@ def databank_get_public_data(
 
     Requires at least one scope filter. By default returns data[] and pagination
     only (dimension tables stripped). Never set include_dimensions=true unless the
-    user explicitly needs join tables. Multiple submissions may exist per
-    country+period — use databank_aggregate_global_trend for network totals.
-    FDRS-only: template_id=21; UPR numeric: template_id=22 or 24.
+    user explicitly needs join tables. Rows are not dropped: multiple templates
+    may cover the same country+period. FDRS (template 21) takes precedence when
+    several templates cover the same country and period. Use
+    databank_aggregate_global_trend for network totals. FDRS-only: template_id=21;
+    Unified Reporting: template_id=33; Unified Plan: template_id=24.
     """
     try:
         result = get_public_data_page(
@@ -452,8 +457,10 @@ def databank_get_public_data_all_pages(
     """Fetch and merge multiple pages of public /data.
 
     Automatically paginates up to max_pages (default 20, max 5000 rows/page).
-    Dimension tables are stripped by default. WARNING: rows are not deduplicated;
-    for global totals by period use databank_aggregate_global_trend instead.
+    Dimension tables are stripped by default. WARNING: rows are not deduplicated
+    and are not dropped; when several templates cover the same country and period,
+    FDRS (template 21) takes precedence. For global totals by period use
+    databank_aggregate_global_trend instead.
     """
     try:
         result = get_public_data_all_pages(
@@ -486,11 +493,12 @@ def databank_build_country_report(
     """Assemble a one-country report spec (headline KPIs + trend + cited narrative themes).
 
     Use for "build/generate a report/one-pager for <country> using <period> data" — this
-    single call resolves the country and reporting period, fetches a curated FDRS headline
+    single call resolves the country and reporting period, fetches a curated headline
     KPI bundle (volunteers, staff, branches, local units, governing board, income,
     expenditure, blood donations, first-aid trained) for the resolved period plus the prior
     one, a multi-period volunteers trend, and cited themes from public Unified
-    Plan/Report/Midyear Report documents. Render the actual visual one-pager yourself from
+    Plan/Report/Midyear Report documents. FDRS values are used when available; Unified
+    Reporting fills a gap only when FDRS has no value for that country and period. Render the actual visual one-pager yourself from
     the returned JSON (chart + KPI cards + narrative bullets) — this tool never returns
     HTML or images.
 
@@ -588,9 +596,12 @@ def databank_api_info() -> str:
                 "report_template": "databank_get_report_template(style='default')",
             },
             "notes": (
-                "Unscoped /data returns 401. Multiple submissions per country+period "
-                "require dedupe — use databank_aggregate_global_trend for network totals, or "
+                "Unscoped /data returns 401. FDRS values are used when available; other templates "
+                "fill gaps only. Multiple submissions per country+period require dedupe — use "
+                "databank_aggregate_global_trend for network totals, or "
                 "databank_get_submission_coverage to count countries that submitted (not sum values). "
+                "Raw /data rows are not dropped; FDRS takes precedence when several templates cover "
+                "the same country and period. "
                 "Use databank_get_documents_catalog to count/list public documents by type/year/country "
                 "instead of paginating databank_search_public_documents. "
                 "Document answers must cite chunks from databank_search_public_documents only. "
@@ -602,7 +613,8 @@ def databank_api_info() -> str:
 
 
 # ASGI app for gunicorn/uvicorn: gunicorn server:app -k uvicorn.workers.UvicornWorker
-app = mcp.http_app(transport="streamable-http")
+# ChatGPT does not reliably echo Mcp-Session-Id, so HTTP is stateless.
+app = mcp.http_app(transport="streamable-http", stateless_http=True)
 
 
 def main() -> None:
@@ -616,6 +628,7 @@ def main() -> None:
             host=host,
             port=port,
             path=path,
+            stateless_http=True,
         )
     else:
         mcp.run(transport="stdio")

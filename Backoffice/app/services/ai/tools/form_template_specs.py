@@ -198,6 +198,8 @@ _ITEM_SCHEMA: Dict[str, Any] = {
                 "lookup_list_id + list_display_column (list_library mode), "
                 "show_row_totals, show_column_totals "
                 "(when enabled, calculated totals are also included in API output), "
+                "sticky_column_headers (optional bool, default false; keep column headers "
+                "on screen while scrolling a tall matrix), "
                 "row_total_position (optional int; index among data columns where the "
                 "Total column appears when show_row_totals is on; omit to keep it last)}. "
                 "Tick columns may set exclusive_group (same group = only one tick per row). "

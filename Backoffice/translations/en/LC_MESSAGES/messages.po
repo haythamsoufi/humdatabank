@@ -20260,6 +20260,10 @@ msgstr "Keep Data and Archive Item"
 msgid "Keep all placeholders exactly as they appear, for example:"
 msgstr "Keep all placeholders exactly as they appear, for example:"
 
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:32
+msgid "Keep column headers visible while scrolling"
+msgstr "Keep column headers visible while scrolling"
+
 #: app/templates/admin/assignments/_project_mode.html:132
 msgid "Keep editing"
 msgstr "Keep editing"
@@ -43056,6 +43060,14 @@ msgstr ""
 "and will not appear in missing-field highlights. Changing this setting "
 "recalculates stored completion rates for assignments on this template that "
 "already have progress (completion rate is set and greater than 0%%)."
+
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:33
+msgid ""
+"When enabled, this matrix keeps its column headers on screen as you "
+"scroll down the table. Leave this off for short matrices."
+msgstr ""
+"When enabled, this matrix keeps its column headers on screen as you "
+"scroll down the table. Leave this off for short matrices."
 
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:176
 msgid ""

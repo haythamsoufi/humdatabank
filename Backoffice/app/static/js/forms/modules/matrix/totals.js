@@ -173,6 +173,12 @@ export function __createRowTotalConflictIndicator() {
 }
 
 
+function __syncRowTotalConflictCellClass(indicator) {
+    const cell = indicator && indicator.closest ? indicator.closest('td') : null;
+    if (!cell) return;
+    cell.classList.toggle('has-row-total-conflict', !!(indicator && !indicator.classList.contains('hidden')));
+}
+
 export function __syncRowTotalConflictIndicator(indicator, conflictType, msg) {
     if (!indicator) return;
     if (conflictType) {
@@ -190,6 +196,7 @@ export function __syncRowTotalConflictIndicator(indicator, conflictType, msg) {
         indicator.removeAttribute('role');
         indicator.setAttribute('aria-hidden', 'true');
     }
+    __syncRowTotalConflictCellClass(indicator);
 }
 
 
@@ -514,6 +521,7 @@ function __clearCalculatedOverride(cell, input) {
     if (indicator) {
         indicator.className = `${__ROW_TOTAL_CONFLICT_INDICATOR_BASE} calculated-value-conflict hidden`;
         indicator.setAttribute('aria-hidden', 'true');
+        cell.classList.remove('has-row-total-conflict');
     }
     cell._calculatedOverride = false;
     __teardownRowTotalConflictTooltip(cell);

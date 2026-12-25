@@ -66,21 +66,25 @@ class TestPublicDocumentHelpers:
         assert len(slim["content"]) <= 101
         assert slim["content"].endswith("…")
 
-    def test_slim_public_document_chunk_includes_source_url(self):
+    def test_slim_public_document_chunk_uses_databank_download_url(self, app):
+        opaque = "965550f8-5415-5260-9d2c-087e7aba7b80"
         row = {
             "chunk_id": 1,
             "document_id": 9,
-            "document_public_id": "965550f8-5415-5260-9d2c-087e7aba7b80",
+            "document_public_id": opaque,
             "chunk_public_id": "dcedca15-2b94-5a1b-9188-1996c31e8537",
             "document_title": "Syria Unified Plan 2026",
-            "source_url": "https://idrl.ifrc.org/Document/Download/12345",
-            "has_local_file": True,
+            "source_url": "https://go-api.ifrc.org/api/DownloadFile/12345/Syria_INP_2026",
+            "has_local_file": False,
             "content": "Migration programmes.",
             "combined_score": 0.82,
         }
-        slim = slim_public_document_chunk(row, max_content_chars=500)
-        assert slim["source_url"] == "https://idrl.ifrc.org/Document/Download/12345"
-        assert slim["document_url"] == "https://idrl.ifrc.org/Document/Download/12345"
+        with app.test_request_context():
+            slim = slim_public_document_chunk(row, max_content_chars=500)
+        assert slim["source_url"] is None
+        assert slim["document_url"] == slim["download_url"]
+        assert slim["document_url"].endswith(f"/public/documents/{opaque}/download")
+        assert "go-api.ifrc.org" not in (slim["document_url"] or "")
 
     def test_public_document_link_fields_prefers_local_download_when_no_source(self):
         opaque = "11111111-1111-4111-8111-111111111111"
@@ -90,6 +94,19 @@ class TestPublicDocumentHelpers:
             f"/public/documents/{opaque}/download"
         )
         assert links["document_url"] == links["download_url"]
+
+    def test_public_document_link_fields_hides_go_api_source_url(self, app):
+        opaque = "11111111-1111-4111-8111-111111111111"
+        with app.test_request_context():
+            links = _public_document_link_fields(
+                opaque,
+                source_url="https://go-api.ifrc.org/api/DownloadFile/88085/Kenya_INP_2024",
+                has_local_file=False,
+            )
+        assert links["source_url"] is None
+        assert links["document_url"] == links["download_url"]
+        assert links["document_url"].endswith(f"/public/documents/{opaque}/download")
+        assert "go-api.ifrc.org" not in (links["document_url"] or "")
 
     def test_public_document_link_fields_rejects_integer_ids(self):
         # Integer PKs must not build public download URLs (anti-enumeration).
@@ -1153,7 +1170,7 @@ class TestCatalogPublicDocuments:
     def test_include_documents_true_skips_blob_check_when_source_url_present(self, app, db_session):
         from unittest.mock import patch
 
-        with app.app_context():
+        with app.test_request_context():
             self._doc(
                 db_session,
                 title="Kenya Annual Report 2024",
@@ -1161,17 +1178,21 @@ class TestCatalogPublicDocuments:
                 country_name="Kenya",
                 document_date=datetime.date(2024, 1, 1),
                 storage_path="kenya_ar_2024.pdf",
-                source_url="https://example.org/kenya-ar-2024.pdf",
+                source_url="https://go-api.ifrc.org/api/DownloadFile/1/kenya_ar_2024",
             )
 
             with patch(
                 "app.services.public.document_service._ai_document_has_local_file",
-                side_effect=AssertionError("blob check not needed when source_url is set"),
+                side_effect=AssertionError("blob check not needed when source_url is fetchable"),
             ) as mock_has_local:
                 out = catalog_public_documents(document_type="annual_report", include_documents=True)
 
         mock_has_local.assert_not_called()
-        assert out["by_country"][0]["documents"][0]["document_url"] == "https://example.org/kenya-ar-2024.pdf"
+        entry = out["by_country"][0]["documents"][0]
+        assert entry["source_url"] is None
+        assert entry["document_url"] == entry["download_url"]
+        assert entry["document_url"].endswith(f"/public/documents/{entry['document_id']}/download")
+        assert "go-api.ifrc.org" not in (entry["document_url"] or "")
 
     def test_document_type_key_detects_annual_report_and_unified_plan(self, app, db_session):
         with app.app_context():
@@ -1182,6 +1203,37 @@ class TestCatalogPublicDocuments:
         assert _document_type_key(ar, "") == "annual_report"
         assert _document_type_key(upl, "") == "unified_plan"
         assert _document_type_key(other, "") == "other"
+
+    def test_inp_ar_filename_is_annual_report_and_uses_reporting_year(self, app, db_session):
+        from app.services.public.document_service import _document_year
+
+        with app.app_context():
+            annual = self._doc(
+                db_session,
+                title="Kenya 2024 Unified Plan (UPL-2024-MAAKE002)",
+                filename="Kenya_INP_AR_2024.pdf",
+                country_name="Kenya",
+                document_date=datetime.date(2025, 8, 8),
+            )
+            plan = self._doc(
+                db_session,
+                title="Kenya 2024 Unified Plan (UPL-2024-MAAKE002)",
+                filename="Kenya_INP_2024.pdf",
+                country_name="Kenya",
+                document_date=datetime.date(2024, 6, 27),
+            )
+            catalog = catalog_public_documents(country_name="Kenya", include_documents=True)
+
+        assert _document_type_key(annual, "") == "annual_report"
+        assert _document_type_key(plan, "") == "unified_plan"
+        assert _document_year(annual) == 2024
+        assert _document_year(plan) == 2024
+        docs = {doc["filename"]: doc for bucket in catalog["by_country"] for doc in bucket["documents"]}
+        assert docs["Kenya_INP_AR_2024.pdf"]["document_type"] == "annual_report"
+        assert docs["Kenya_INP_AR_2024.pdf"]["year"] == 2024
+        assert "Unified Annual Report" in docs["Kenya_INP_AR_2024.pdf"]["document_title"]
+        assert docs["Kenya_INP_2024.pdf"]["document_type"] == "unified_plan"
+        assert docs["Kenya_INP_2024.pdf"]["year"] == 2024
 
     def test_emergency_catalog_lists_dref_and_sitrep_for_a_country(self, app, db_session):
         with app.app_context():
@@ -1241,6 +1293,49 @@ class TestPublicDocumentSearchFixes:
         assert out[0]["combined_score"] == 0.9
         assert out[1]["chunk_id"] == 2
 
+    def test_search_dedupes_same_index_and_identical_passages(self):
+        from app.services.public.document_service import _dedupe_search_rows
+
+        rows = [
+            {
+                "chunk_id": 1,
+                "document_id": 9,
+                "chunk_index": 86,
+                "combined_score": 0.8,
+                "content": "Volunteer Endowment Fund.",
+            },
+            {
+                "chunk_id": 2,
+                "document_id": 9,
+                "chunk_index": 86,
+                "combined_score": 0.9,
+                "content": "Volunteer Endowment Fund.",
+            },
+            {
+                "chunk_id": 3,
+                "document_id": 10,
+                "chunk_index": 12,
+                "combined_score": 0.7,
+                "content": "Volunteer Endowment Fund.",
+            },
+            {
+                "chunk_id": 4,
+                "document_id": 9,
+                "chunk_index": 87,
+                "combined_score": 0.6,
+                "content": "Membership numbers.",
+            },
+            {
+                "chunk_id": 5,
+                "document_id": 9,
+                "chunk_index": 88,
+                "combined_score": 0.5,
+                "content": "Volunteer Endowment Fund.",
+            },
+        ]
+        out = _dedupe_search_rows(rows)
+        assert [row["chunk_id"] for row in out] == [2, 3, 4]
+
     def test_build_search_filters_require_phrase(self):
         filters = _build_search_filters("postal partnerships", require_phrase="post office")
         assert filters is not None
@@ -1287,19 +1382,22 @@ class TestPublicDocumentSearchFixes:
     def test_api_route_chunk_context_returns_payload(self, client, app):
         from unittest.mock import patch
 
+        chunk_id = "20d3c3f1-19c9-52fc-844a-67e89109f4d2"
         payload = {
-            "document_id": 244,
-            "document_public_id": "767989a1-8121-5d0a-b6c4-fe78f7076c9b",
-            "chunk_public_id": "20d3c3f1-19c9-52fc-844a-67e89109f4d2",
+            "document_id": "767989a1-8121-5d0a-b6c4-fe78f7076c9b",
             "document_title": "Lithuania Annual Report 2025",
-            "requested_chunk_id": 17842,
+            "requested_chunk_id": chunk_id,
             "requested_chunk_index": 40,
             "before": 1,
             "after": 1,
             "count": 2,
             "chunks": [
-                {"chunk_id": 17841, "chunk_index": 39, "is_requested_chunk": False},
-                {"chunk_id": 17842, "chunk_index": 40, "is_requested_chunk": True},
+                {
+                    "chunk_id": "aaaaaaaa-1111-5222-8333-444444444441",
+                    "chunk_index": 39,
+                    "is_requested_chunk": False,
+                },
+                {"chunk_id": chunk_id, "chunk_index": 40, "is_requested_chunk": True},
             ],
             "notes": [],
         }
@@ -1309,12 +1407,12 @@ class TestPublicDocumentSearchFixes:
                 return_value=payload,
             ) as mock_context:
                 resp = client.get(
-                    "/api/v1/public/documents/chunks/17842/context?before=1&after=1"
+                    f"/api/v1/public/documents/chunks/{chunk_id}/context?before=1&after=1"
                 )
 
         assert resp.status_code == 200
-        assert resp.get_json()["requested_chunk_id"] == 17842
-        mock_context.assert_called_once_with(17842, before=1, after=1)
+        assert resp.get_json()["requested_chunk_id"] == chunk_id
+        mock_context.assert_called_once_with(uuid.UUID(chunk_id), before=1, after=1)
 
     def test_api_route_chunk_context_returns_404_for_unknown_chunk(self, client, app):
         from unittest.mock import patch
@@ -1576,12 +1674,16 @@ class TestAutoBatchingForLargeScope:
 
         docs = [FakeDoc(i) for i in range(1, 5)]  # 4 docs, batch size patched to 2 => 2 batches
 
+        leaked_chunk_id = 999
+        leaked_chunk_public_id = "99999999-9999-5999-8999-999999999999"
+
         class FakeStore:
             def hybrid_search_per_document(self, raw_query, doc_ids, **kwargs):
                 # Simulate chunk_id=999 leaking into both batches with different scores.
                 return [
                     {
-                        "chunk_id": 999,
+                        "chunk_id": leaked_chunk_id,
+                        "chunk_public_id": leaked_chunk_public_id,
                         "document_id": doc_ids[0],
                         "document_title": "Duplicate-prone doc",
                         "content": "Post Office partnership content with enough relevance.",
@@ -1606,7 +1708,7 @@ class TestAutoBatchingForLargeScope:
             svc.AIVectorStore = original
 
         chunk_ids = [c["chunk_id"] for c in out["chunks"]]
-        assert chunk_ids.count(999) == 1
+        assert chunk_ids.count(leaked_chunk_public_id) == 1
         assert out["count"] == 1
 
 
@@ -1794,30 +1896,69 @@ class TestStreamPublicAiDocumentDownload:
             as_attachment=True,
         )
 
-    def test_redirects_to_trusted_source_url(self, app):
+    def test_proxies_trusted_source_url_instead_of_redirecting(self, app):
         from types import SimpleNamespace
-        from unittest.mock import patch
+        from unittest.mock import MagicMock, patch
 
         from app.services.public import document_service as svc
 
         doc = SimpleNamespace(
             id=10,
+            public_id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
             title="External plan",
             filename="plan.pdf",
-            source_url="https://www.ifrc.org/docs/plan.pdf",
+            source_url="https://go-api.ifrc.org/api/DownloadFile/1/plan",
+            storage_path=None,
+            submitted_document_id=None,
+        )
+        upstream = MagicMock()
+        upstream.iter_content.return_value = [b"%PDF-1.4 test"]
+        upstream.raise_for_status.return_value = None
+
+        with app.test_request_context():
+            with patch.object(svc, "_load_public_ai_document", return_value=doc), patch(
+                "app.services.ai.documents.pipeline_helpers._ai_doc_source_ready",
+                return_value=False,
+            ), patch(
+                "app.services.ai.documents.pipeline_helpers._validate_ifrc_fetch_url",
+                return_value=(True, None),
+            ), patch(
+                "app.services.ai.documents.pipeline_helpers._ifrc_get_with_validated_redirects",
+                return_value=upstream,
+            ) as mock_fetch:
+                result = svc.stream_public_ai_document_download(doc.public_id)
+
+        mock_fetch.assert_called_once()
+        assert result.status_code == 200
+        assert result.headers.get("Location") is None
+        result.direct_passthrough = False
+        assert b"%PDF-1.4 test" in result.get_data()
+        result.close()
+
+    def test_untrusted_source_url_is_not_proxied(self, app):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from app.services.public import document_service as svc
+        from app.utils.api.api_errors import ClientInputError
+
+        doc = SimpleNamespace(
+            id=12,
+            public_id="dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            title="Untrusted plan",
+            filename="plan.pdf",
+            source_url="https://evil.example.com/plan.pdf",
             storage_path=None,
             submitted_document_id=None,
         )
 
         with app.app_context():
             with patch.object(svc, "_load_public_ai_document", return_value=doc), patch(
-                "app.services.ai.documents.pipeline_helpers._validate_ifrc_fetch_url",
-                return_value=(True, None),
+                "app.services.ai.documents.pipeline_helpers._ai_doc_source_ready",
+                return_value=False,
             ):
-                result = svc.stream_public_ai_document_download("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
-
-        assert result.status_code == 302
-        assert result.headers["Location"] == "https://www.ifrc.org/docs/plan.pdf"
+                with pytest.raises(ClientInputError, match="not available"):
+                    svc.stream_public_ai_document_download(doc.public_id)
 
     def test_missing_file_raises_client_input_error(self, app):
         from types import SimpleNamespace

@@ -1956,12 +1956,14 @@ class TestNormalizeMatrixItemConfig:
             'row_total_manual_enabled': True,
             'row_total_validation': 'strict',
             'row_total_position': 1,
+            'sticky_column_headers': True,
         }
         normalized = TemplateExcelService._normalize_matrix_item_config('matrix', flat)
         mc = normalized['matrix_config']
         assert mc['row_total_manual_enabled'] is True
         assert mc['row_total_validation'] == 'strict'
         assert mc['row_total_position'] == 1
+        assert mc['sticky_column_headers'] is True
 
     def test_hoists_root_column_groups_into_matrix_config(self):
         config = {

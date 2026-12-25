@@ -9,6 +9,7 @@ from flask import current_app
 from app.utils.api.api_errors import ClientInputError
 
 from app.services.indicators.bank_service import IndicatorBankFilters, get_indicator_list
+from app.utils.indicators.data_quality_constants import FDRS_TEMPLATE_ID
 
 CANONICAL_METRICS: Dict[str, Dict[str, Any]] = {
     "volunteers": {
@@ -20,14 +21,26 @@ CANONICAL_METRICS: Dict[str, Dict[str, Any]] = {
 
 SEARCH_SUMMARY_FIELDS = ("id", "name", "type", "unit", "fdrs_kpi_code", "sector")
 
+# Unified Reporting (annual + mid-year actuals). Used only when FDRS has no value.
+UNIFIED_REPORTING_TEMPLATE_ID = 33
+# Planning templates: targets / carried-forward baselines, not reported actuals.
+PLAN_TEMPLATE_IDS = frozenset({22, 24})
+
+FDRS_PRIORITY_NOTE = (
+    "FDRS values are used when available. Other templates fill gaps only."
+)
+FDRS_DEDUPE_STRATEGY = "fdrs_then_latest_submission_per_country_period"
+
 # Known questionnaire template ids, for informational labelling only (not a security boundary).
 _TEMPLATE_PROGRAMME_LABELS: Dict[int, str] = {
     21: "FDRS",
-    22: "UPR",
-    23: "UPR",
-    24: "UPR",
-    33: "UPR",
+    22: "PNS Planning",
+    23: "PNS Reporting",
+    24: "Unified Planning",
+    33: "Unified Reporting",
 }
+
+_MIDYEAR_PERIOD_RE = re.compile(r"jan|jun|half|semi|\bh1\b|\bh2\b|mid", re.IGNORECASE)
 
 COUNTRY_SEARCH_SUMMARY_FIELDS = ("id", "name", "iso3", "iso2", "region")
 
@@ -111,17 +124,80 @@ def _parse_num_value(row: Dict[str, Any]) -> Optional[float]:
         return None
 
 
+def _template_id(row: Dict[str, Any]) -> Optional[int]:
+    raw = row.get("template_id")
+    if raw in (None, ""):
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _submission_id(row: Dict[str, Any]) -> int:
+    try:
+        return int(row.get("submission_id") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _is_fdrs_row(row: Dict[str, Any]) -> bool:
+    return _template_id(row) == FDRS_TEMPLATE_ID
+
+
+def _is_plan_row(row: Dict[str, Any]) -> bool:
+    tid = _template_id(row)
+    return tid in PLAN_TEMPLATE_IDS if tid is not None else False
+
+
+def period_kind(period_name: str, template_id: Optional[int] = None) -> str:
+    """Classify a reporting period as actual, midyear, or plan."""
+    if template_id in PLAN_TEMPLATE_IDS:
+        return "plan"
+    if _MIDYEAR_PERIOD_RE.search(period_name or ""):
+        return "midyear"
+    return "actual"
+
+
+def _row_beats(candidate: Dict[str, Any], incumbent: Dict[str, Any]) -> bool:
+    """True when *candidate* should replace *incumbent* for the same country+period.
+
+    FDRS (template 21) wins whenever it is present. Within the same template,
+    the latest submission_id wins. A non-FDRS row never displaces an FDRS row.
+    """
+    cand_fdrs = _is_fdrs_row(candidate)
+    inc_fdrs = _is_fdrs_row(incumbent)
+    if cand_fdrs and not inc_fdrs:
+        return True
+    if inc_fdrs and not cand_fdrs:
+        return False
+    return _submission_id(candidate) > _submission_id(incumbent)
+
+
 def _dedupe_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Keep one available row per (country_id, period_name), preferring FDRS."""
     best: Dict[Tuple[Any, Any], Dict[str, Any]] = {}
     for row in rows:
         if row.get("data_status") != "available":
             continue
         key = (row.get("country_id"), row.get("period_name"))
         prev = best.get(key)
-        sid = row.get("submission_id") or 0
-        if prev is None or sid > (prev.get("submission_id") or 0):
+        if prev is None or _row_beats(row, prev):
             best[key] = row
     return list(best.values())
+
+
+def _sources_for_rows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    fdrs = 0
+    fallback: Dict[str, int] = {}
+    for row in rows:
+        if _is_fdrs_row(row):
+            fdrs += 1
+            continue
+        tid = _template_id(row)
+        key = str(tid) if tid is not None else "unknown"
+        fallback[key] = fallback.get(key, 0) + 1
+    return {"fdrs": fdrs, "fallback": fallback}
 
 
 def _period_sort_key(period_name: str) -> Tuple[Any, ...]:
@@ -229,6 +305,34 @@ def fetch_public_scoped_rows(
     return rows, truncated
 
 
+def _empty_period_bucket(period: str, kind: str) -> Dict[str, Any]:
+    return {
+        "period_name": period,
+        "period_kind": kind,
+        "total": 0.0,
+        "countries_reporting": 0,
+        "_rows": [],
+    }
+
+
+def _finalize_period_buckets(buckets: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    periods = sorted(buckets.values(), key=lambda p: _period_sort_key(p["period_name"]))
+    out: List[Dict[str, Any]] = []
+    for bucket in periods:
+        rows = bucket.pop("_rows")
+        sources = _sources_for_rows(rows)
+        item = {
+            "period_name": bucket["period_name"],
+            "period_kind": bucket["period_kind"],
+            "total": round(bucket["total"]),
+            "countries_reporting": bucket["countries_reporting"],
+            "sources": sources,
+            "used_fallback": bool(sources["fallback"]),
+        }
+        out.append(item)
+    return out
+
+
 def aggregate_global_trend(
     *,
     indicator_bank_id: Optional[int] = None,
@@ -236,7 +340,13 @@ def aggregate_global_trend(
     period_name: str = "",
     max_pages: int = 20,
 ) -> Dict[str, Any]:
-    """Return deduplicated global totals grouped by period (compact JSON)."""
+    """Return deduplicated global totals grouped by period (compact JSON).
+
+    Default ``by_period`` is annual reported actuals. FDRS (template 21) wins
+    per country and period; Unified Reporting (template 33) fills gaps.
+    Mid-year actuals and planning figures are returned separately so they are
+    not mixed into the default actuals series.
+    """
     resolved_from: Optional[str] = None
     indicator_meta: Dict[str, Any]
 
@@ -259,40 +369,56 @@ def aggregate_global_trend(
         max_pages=max_pages,
     )
     deduped = _dedupe_rows(rows)
+    requested_period = period_name.strip() or None
 
-    by_period: Dict[str, Dict[str, Any]] = {}
+    actuals: Dict[str, Dict[str, Any]] = {}
+    midyear: Dict[str, Dict[str, Any]] = {}
+    plans: Dict[str, Dict[str, Any]] = {}
     for row in deduped:
         period = row.get("period_name") or "Unknown"
         val = _parse_num_value(row)
         if val is None:
             continue
-        bucket = by_period.setdefault(
-            period,
-            {"period_name": period, "total": 0.0, "countries_reporting": 0},
-        )
+        kind = period_kind(period, _template_id(row))
+        target = actuals if kind == "actual" else midyear if kind == "midyear" else plans
+        # A caller who asked for one named period still gets that period in
+        # by_period, labelled with its kind, even when it is not an annual actual.
+        if requested_period and period == requested_period:
+            target = actuals
+        bucket = target.setdefault(period, _empty_period_bucket(period, kind))
         bucket["total"] += val
         bucket["countries_reporting"] += 1
+        bucket["_rows"].append(row)
 
-    periods = sorted(by_period.values(), key=lambda p: _period_sort_key(p["period_name"]))
-    for bucket in periods:
-        bucket["total"] = round(bucket["total"])
+    periods = _finalize_period_buckets(actuals)
+    midyear_periods = _finalize_period_buckets(midyear)
+    plan_periods = _finalize_period_buckets(plans)
 
     notes = [
+        FDRS_PRIORITY_NOTE,
         "Totals sum deduplicated public submissions across all National Societies.",
-        "Dedupe keeps the latest submission_id per (country_id, period_name).",
+        "Dedupe keeps FDRS (template 21) when present; otherwise the latest submission_id from another template.",
+        "Default by_period is annual reported actuals. Mid-year figures are in midyear_periods; Unified Plan / PNS plan figures are in plan_periods.",
         "Only rows with data_status='available' are included.",
+        "Raw /data rows are not dropped; when several templates cover the same country and period, FDRS takes precedence.",
     ]
     if truncated:
         notes.append(f"Stopped after {max_pages} pages; totals may be incomplete.")
+
+    used_fallback = any(p.get("used_fallback") for p in periods + midyear_periods + plan_periods)
 
     return {
         "indicator": indicator_meta,
         "indicator_bank_id": indicator_bank_id,
         "resolved_from": resolved_from,
-        "dedupe_strategy": "latest_submission_per_country_period",
+        "dedupe_strategy": FDRS_DEDUPE_STRATEGY,
+        "fdrs_priority": True,
         "raw_rows_fetched": len(rows),
         "rows_after_dedupe": len(deduped),
         "by_period": periods,
+        "midyear_periods": midyear_periods,
+        "plan_periods": plan_periods,
+        "used_fallback": used_fallback,
         "notes": notes,
         "truncated": truncated,
     }

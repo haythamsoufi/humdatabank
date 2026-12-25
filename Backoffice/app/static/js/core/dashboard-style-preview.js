@@ -141,12 +141,18 @@
             if (toolbarMode && el.hasAttribute('data-fb-header-meta')) {
                 var pinned = toolbarHeader && toolbarHeader.classList.contains('is-collapsed');
                 if (pinned && slot) {
-                    slot.appendChild(el);
+                    if (el.parentNode !== slot) {
+                        slot.appendChild(el);
+                    }
                 } else if (toolbar) {
-                    toolbar.insertBefore(el, toolbar.firstChild);
+                    if (el.parentNode !== toolbar || toolbar.firstElementChild !== el) {
+                        toolbar.insertBefore(el, toolbar.firstChild);
+                    }
                 }
             } else if (toolbarMode && slot) {
-                slot.appendChild(el);
+                if (el.parentNode !== slot) {
+                    slot.appendChild(el);
+                }
             } else {
                 restoreHome(el);
             }

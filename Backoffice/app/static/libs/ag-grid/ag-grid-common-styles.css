@@ -93,7 +93,7 @@
    .ag-header-viewport and .ag-body-viewport. A second scrollable layer here causes
    body rows to move while headers stay fixed and “infinite” sideways scroll. */
 .ag-grid-container,
-:where([id$="-container"], [id$="Grid-container"]):has([class*="ag-theme-"]) {
+:where([id$="-container"], [id$="Grid-container"]):has(.ag-theme-alpine, .ag-theme-balham, .ag-theme-quartz, .ag-theme-material) {
     overflow-x: hidden;
     overflow-y: visible;
     position: relative;
@@ -343,28 +343,18 @@
 /* Nowrap text must stay inside its column. A flex .ag-cell-value grows with
    the text and paints over the next cell. Block layout plus a max-width lets
    the line ellipsize instead. Actions menus are allowed to overflow. */
-.ag-cell[style*="white-space: nowrap"]:not([col-id="actions"]),
-.ag-cell[style*="white-space:nowrap"]:not([col-id="actions"]),
 .ag-cell:not(.ag-cell-wrap-text):not([col-id="actions"]):not([col-id="ag-Grid-SelectionColumn"]):not(.ag-selection-column-cell),
-.ag-cell[style*="white-space: nowrap"]:not([col-id="actions"]) .ag-cell-wrapper,
-.ag-cell[style*="white-space:nowrap"]:not([col-id="actions"]) .ag-cell-wrapper,
 .ag-cell:not(.ag-cell-wrap-text):not([col-id="actions"]):not([col-id="ag-Grid-SelectionColumn"]):not(.ag-selection-column-cell) .ag-cell-wrapper,
-.ag-cell[style*="white-space: nowrap"]:not([col-id="actions"]) .ag-cell-value,
-.ag-cell[style*="white-space:nowrap"]:not([col-id="actions"]) .ag-cell-value,
 .ag-cell:not(.ag-cell-wrap-text):not([col-id="actions"]):not([col-id="ag-Grid-SelectionColumn"]):not(.ag-selection-column-cell) .ag-cell-value {
     overflow: hidden;
     max-width: 100%;
     min-width: 0;
 }
 
-.ag-cell[style*="white-space: nowrap"]:not([col-id="actions"]) .ag-cell-value,
-.ag-cell[style*="white-space:nowrap"]:not([col-id="actions"]) .ag-cell-value,
 .ag-cell:not(.ag-cell-wrap-text):not([col-id="actions"]):not([col-id="ag-Grid-SelectionColumn"]):not(.ag-selection-column-cell) .ag-cell-value {
     display: block !important;
 }
 
-.ag-cell[style*="white-space: nowrap"]:not([col-id="actions"]) .ag-cell-value > *,
-.ag-cell[style*="white-space:nowrap"]:not([col-id="actions"]) .ag-cell-value > *,
 .ag-cell:not(.ag-cell-wrap-text):not([col-id="actions"]):not([col-id="ag-Grid-SelectionColumn"]):not(.ag-selection-column-cell) .ag-cell-value > * {
     max-width: 100%;
     overflow: hidden;

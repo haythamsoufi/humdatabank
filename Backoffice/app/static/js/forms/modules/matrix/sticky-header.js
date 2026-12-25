@@ -21,10 +21,28 @@ export function shouldPinMatrixHeader(headerRect, tableRect, pinTop, hasPinnedPa
 }
 
 function visibleBottom(el) {
-    if (!el || el.getClientRects().length === 0) return 0;
-    const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') return 0;
-    const bottom = el.getBoundingClientRect().bottom;
+    if (!el || el.hidden) return 0;
+    const rect = el.getBoundingClientRect();
+    if (!(rect.height > 0) || !(rect.bottom > 0)) return 0;
+    return rect.bottom;
+}
+
+/** Layout bottom is not the painted edge while the page header is clipping shut. */
+export function pageHeaderVisualBottom(header) {
+    if (!header || header.hidden) return 0;
+    const rect = header.getBoundingClientRect();
+    if (!(rect.height > 0)) return 0;
+    let insetBottom = 0;
+    const clip = window.getComputedStyle(header).clipPath || '';
+    if (clip.startsWith('inset(') && clip.endsWith(')')) {
+        const parts = clip.slice(6, -1).trim().split(/\s+/);
+        if (parts.length === 1 || parts.length === 2) {
+            insetBottom = parseFloat(parts[0]) || 0;
+        } else if (parts.length >= 3) {
+            insetBottom = parseFloat(parts[2]) || 0;
+        }
+    }
+    const bottom = rect.bottom - insetBottom;
     return bottom > 0 ? bottom : 0;
 }
 
@@ -41,7 +59,8 @@ function pinBoundary() {
     if (!navEl || !navEl.isConnected) {
         navEl = document.getElementById('appTopNav');
     }
-    const pageHeaderBottom = visibleBottom(document.querySelector(`${PAGE_HEADER}.is-collapsed`));
+    const pageHeader = document.querySelector(`${PAGE_HEADER}.is-collapsed, ${PAGE_HEADER}.is-header-pinning`);
+    const pageHeaderBottom = pageHeaderVisualBottom(pageHeader);
     const stepper = document.querySelector(STEPPER);
     const stepperPosition = stepper && window.getComputedStyle(stepper).position;
     return {
@@ -315,6 +334,8 @@ function ensureListening() {
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', scheduleFromResize);
     document.addEventListener('scroll', schedule, { passive: true, capture: true });
+    document.addEventListener('pageHeaderPinFrame', updateAllPins);
+    document.addEventListener('pageHeaderCollapse', schedule);
     if (typeof ResizeObserver === 'function') {
         const observer = new ResizeObserver(schedule);
         document.querySelectorAll('.entry-form-root .fb-toolbar-header, .entry-form-root #section-navigation-sidebar')

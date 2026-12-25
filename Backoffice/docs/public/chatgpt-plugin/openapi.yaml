@@ -306,7 +306,7 @@ paths:
     get:
       operationId: getPublicDocument
       summary: Public document metadata
-      description: Title, countries, source_url, download_url, document_url for one public AI document. document_id is an opaque UUID from search/catalog (never a sequential integer).
+      description: Title, countries, download_url, document_url for one public AI document. document_id is an opaque UUID from search/catalog (never a sequential integer). document_url is the Databank download link.
       parameters:
         - name: document_id
           in: path
@@ -316,7 +316,7 @@ paths:
             format: uuid
       responses:
         "200":
-          description: document_id (UUID), document_title, document_url, source_url, download_url
+          description: document_id (UUID), document_title, document_url, download_url
         "404":
           description: Document not found or not public
 
@@ -324,7 +324,7 @@ paths:
     get:
       operationId: downloadPublicDocument
       summary: Download public AI document
-      description: Streams a Databank-hosted file or redirects to external source_url. Use document_url from search when sharing links. Path uses the opaque UUID document_id only.
+      description: Streams the file from Databank. GO / IFRC originals are fetched server-side so callers stay on Databank. Use document_url from search when sharing links. Path uses the opaque UUID document_id only.
       parameters:
         - name: document_id
           in: path
@@ -335,8 +335,6 @@ paths:
       responses:
         "200":
           description: File stream
-        "302":
-          description: Redirect to external source_url
         "404":
           description: Document not found or file unavailable
 

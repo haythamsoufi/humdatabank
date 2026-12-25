@@ -85,6 +85,7 @@ describe('matrix group totals', () => {
     expect(document.querySelector('tr.matrix-group-header-row[data-group="Africa"] td[role="rowheader"]').textContent)
       .toContain('Africa');
     expect(document.querySelectorAll('tr.matrix-group-total-row')).toHaveLength(0);
+    expect(document.querySelector('.matrix-container').classList.contains('has-matrix-groups')).toBe(true);
 
     const order = [...document.querySelectorAll('#matrix-tbody-1303 > tr')].map((row) => (
       row.classList.contains('matrix-group-header-row') ? `header:${row.dataset.group}` : row.dataset.rowLabel

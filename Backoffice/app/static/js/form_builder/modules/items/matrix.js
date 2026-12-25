@@ -226,6 +226,7 @@ export const MatrixItem = {
         const searchPlaceholderTranslationsInput = modalElement.querySelector('#matrix-search-placeholder-translations');
         const rowTotalsCheckbox = modalElement.querySelector('#matrix-show-row-totals');
         const columnTotalsCheckbox = modalElement.querySelector('#matrix-show-column-totals');
+        const stickyColumnHeadersCheckbox = modalElement.querySelector('#matrix-sticky-column-headers');
         const autoLoadCheckbox = modalElement.querySelector('#matrix-auto-load-entities');
         const highlightManualRowsCheckbox = modalElement.querySelector('#matrix-highlight-manual-rows');
         const legendTextInput = modalElement.querySelector('#matrix-legend-text');
@@ -265,6 +266,7 @@ export const MatrixItem = {
         if (searchPlaceholderTranslationsInput) searchPlaceholderTranslationsInput.value = '{}';
         if (rowTotalsCheckbox) rowTotalsCheckbox.checked = true;
         if (columnTotalsCheckbox) columnTotalsCheckbox.checked = true;
+        if (stickyColumnHeadersCheckbox) stickyColumnHeadersCheckbox.checked = false;
         const rowTotalManualCheckbox = modalElement.querySelector('#matrix-row-total-manual-enabled');
         const rowTotalValidationSelect = modalElement.querySelector('#matrix-row-total-validation');
         if (rowTotalManualCheckbox) rowTotalManualCheckbox.checked = false;
@@ -2592,6 +2594,7 @@ export const MatrixItem = {
     setupDisplayOptions(modalElement) {
         const rowTotalsCheckbox = Utils.getElementById('matrix-show-row-totals');
         const columnTotalsCheckbox = Utils.getElementById('matrix-show-column-totals');
+        const stickyColumnHeadersCheckbox = Utils.getElementById('matrix-sticky-column-headers');
         const rowTotalManualCheckbox = Utils.getElementById('matrix-row-total-manual-enabled');
         const rowTotalValidationSelect = Utils.getElementById('matrix-row-total-validation');
         const autoLoadCheckbox = Utils.getElementById('matrix-auto-load-entities');
@@ -2643,6 +2646,14 @@ export const MatrixItem = {
                     this.updateConfig(modalElement);
                 });
                 columnTotalsCheckbox._matrixConfigListenerAdded = true;
+            }
+        }
+        if (stickyColumnHeadersCheckbox) {
+            if (!stickyColumnHeadersCheckbox._matrixConfigListenerAdded) {
+                stickyColumnHeadersCheckbox.addEventListener('change', () => {
+                    this.updateConfig(modalElement);
+                });
+                stickyColumnHeadersCheckbox._matrixConfigListenerAdded = true;
             }
         }
         if (autoLoadCheckbox) {
@@ -3627,6 +3638,7 @@ export const MatrixItem = {
         });
         const showRowTotals = Utils.getElementById('matrix-show-row-totals')?.checked !== false;
         const showColumnTotals = Utils.getElementById('matrix-show-column-totals')?.checked !== false;
+        const stickyColumnHeaders = Utils.getElementById('matrix-sticky-column-headers')?.checked === true;
         const rowTotalManualEnabled = Utils.getElementById('matrix-row-total-manual-enabled')?.checked === true;
         const rowTotalValidation = Utils.getElementById('matrix-row-total-validation')?.value || 'none';
         const autoLoadEntities = Utils.getElementById('matrix-auto-load-entities')?.checked === true;
@@ -3641,6 +3653,7 @@ export const MatrixItem = {
             columns: columns,
             show_row_totals: showRowTotals,
             show_column_totals: showColumnTotals,
+            sticky_column_headers: stickyColumnHeaders,
             row_mode: selectedMode,
             highlight_manual_rows: highlightManualRows
         };
@@ -4032,6 +4045,7 @@ export const MatrixItem = {
                 }
                 const rowTotalsCheckbox = Utils.getElementById('matrix-show-row-totals');
                 const columnTotalsCheckbox = Utils.getElementById('matrix-show-column-totals');
+                const stickyColumnHeadersCheckbox = Utils.getElementById('matrix-sticky-column-headers');
                 const autoLoadCheckbox = Utils.getElementById('matrix-auto-load-entities');
                 const highlightManualRowsCheckbox = Utils.getElementById('matrix-highlight-manual-rows');
                 const legendTextInput = Utils.getElementById('matrix-legend-text');
@@ -4048,6 +4062,7 @@ export const MatrixItem = {
                 }
                 this.updateRowTotalOptionsVisibility(modalElement);
                 if (columnTotalsCheckbox) columnTotalsCheckbox.checked = matrixConfig.show_column_totals !== false;
+                if (stickyColumnHeadersCheckbox) stickyColumnHeadersCheckbox.checked = matrixConfig.sticky_column_headers === true;
                 if (autoLoadCheckbox) autoLoadCheckbox.checked = matrixConfig.auto_load_entities === true;
                 this._restoreIncludeOwnMatrixRows(modalElement, matrixConfig.include_own_matrix_rows);
                 if (highlightManualRowsCheckbox) highlightManualRowsCheckbox.checked = matrixConfig.highlight_manual_rows === true;

@@ -62,7 +62,8 @@ class AIDocument(db.Model):
     file_type = Column(String(50), nullable=False)  # pdf, docx, xlsx, txt, md
     file_size_bytes = Column(Integer, nullable=True)
     storage_path = Column(String(1000), nullable=True)  # Path to original file
-    # When set, document is reference-only: no local file; download/hyperlinks use this URL
+    # When set, the original lives on an IFRC/GO host. Public MCP/API links still
+    # use the Databank download URL; this value is fetched server-side.
     source_url = Column(String(2000), nullable=True, index=True)
 
     # Country linkage (optional)
@@ -256,6 +257,11 @@ class AIDocumentChunk(db.Model):
             'idx_ai_document_chunk_content_fts',
             sa.text("to_tsvector('simple', content)"),
             postgresql_using='gin',
+        ),
+        db.UniqueConstraint(
+            'document_id',
+            'chunk_index',
+            name='uq_ai_document_chunks_document_id_chunk_index',
         ),
     )
 

@@ -1341,7 +1341,11 @@ function initDataQualityDashboard() {
     if (tabs.length) activate(tabs[0]);
 }
 
+// Temporarily force cards-only. Set true to restore list view + toggle.
+const ASSIGNMENT_LIST_VIEW_ENABLED = false;
+
 function resolvedAssignmentView(view) {
+    if (!ASSIGNMENT_LIST_VIEW_ENABLED) return 'cards';
     return view === 'list' ? 'list' : 'cards';
 }
 
@@ -1476,7 +1480,13 @@ function chooseAssignmentView(view) {
 
 function initializeAssignmentViewToggle() {
     const section = document.getElementById('current-assignments-section');
-    if (!section || !section.querySelector('[data-assignment-view-btn]')) return;
+    if (!section) return;
+    if (!ASSIGNMENT_LIST_VIEW_ENABLED) {
+        applyAssignmentView('cards');
+        hideAssignmentViewNotice();
+        return;
+    }
+    if (!section.querySelector('[data-assignment-view-btn]')) return;
     const browserView = readBrowserAssignmentView();
     if (browserView) {
         applyAssignmentView(browserView);

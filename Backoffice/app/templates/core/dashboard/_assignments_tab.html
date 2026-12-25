@@ -1,9 +1,11 @@
-        {% set assignment_view = dashboard_assignment_view|default('cards') %}
+        {# Temporarily force cards-only. Set assignment_list_view_enabled to true to restore list view + toggle. #}
+        {% set assignment_list_view_enabled = false %}
+        {% set assignment_view = (dashboard_assignment_view|default('cards')) if assignment_list_view_enabled else 'cards' %}
         {% set assignment_view_chosen = dashboard_assignment_view_chosen|default(false) %}
         <section id="current-assignments-section"
                  class="dash-panel"
                  data-assignment-view="{{ assignment_view }}"
-                 data-assignment-view-chosen="{{ '1' if assignment_view_chosen else '0' }}"
+                 data-assignment-view-chosen="{{ '1' if (assignment_view_chosen or not assignment_list_view_enabled) else '0' }}"
                  data-assignment-view-user="{{ current_user.id }}"
                  data-assignment-view-url="{{ url_for('main.save_dashboard_assignment_view') }}">
             <header class="dash-panel__header">
@@ -11,7 +13,7 @@
                     <i class="fas fa-clipboard-list" aria-hidden="true"></i>
                     {{ _('Current assignments') }}
                 </h2>
-                {% if current_assignments %}
+                {% if assignment_list_view_enabled and current_assignments %}
                 <div class="dash-view-toggle" role="group" aria-label="{{ _('View')|forceescape }}">
                     <button type="button"
                             class="dash-view-toggle__btn{% if assignment_view == 'cards' %} is-active{% endif %}"
@@ -32,7 +34,7 @@
                 </div>
                 {% endif %}
             </header>
-            {% if current_assignments and not assignment_view_chosen %}
+            {% if assignment_list_view_enabled and current_assignments and not assignment_view_chosen %}
             <div id="assignment-view-notice" class="dash-view-coach" role="dialog" aria-modal="true" aria-labelledby="assignment-view-notice-title" aria-describedby="assignment-view-notice-desc">
                 <div class="dash-view-coach__backdrop" aria-hidden="true"></div>
                 <div class="dash-view-coach__popover">
@@ -321,6 +323,7 @@
             </div>
         {% endif %}
         </section>
+        {% if assignment_list_view_enabled %}
         <script nonce="{{ csp_nonce() }}">
         (function () {
             var section = document.getElementById('current-assignments-section');
@@ -344,3 +347,15 @@
             if (notice) notice.remove();
         })();
         </script>
+        {% else %}
+        <script nonce="{{ csp_nonce() }}">
+        (function () {
+            var section = document.getElementById('current-assignments-section');
+            if (!section) return;
+            section.setAttribute('data-assignment-view', 'cards');
+            section.setAttribute('data-assignment-view-chosen', '1');
+            var notice = document.getElementById('assignment-view-notice');
+            if (notice) notice.remove();
+        })();
+        </script>
+        {% endif %}

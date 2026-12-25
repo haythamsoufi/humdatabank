@@ -68,7 +68,7 @@ OFFICIAL_CYCLES: tuple[ReportCycle, ...] = (
     ReportCycle("Y1Q1", dt.date(2026, 9, 17), dt.date(2026, 12, 20), dt.date(2027, 1, 8), dt.date(2027, 1, 15), dt.date(2027, 1, 22), dt.date(2027, 1, 30)),
     ReportCycle("Y1Q2", dt.date(2026, 12, 21), dt.date(2027, 3, 20), dt.date(2027, 4, 8), dt.date(2027, 4, 15), dt.date(2027, 4, 22), dt.date(2027, 4, 30)),
     ReportCycle("Y1Q3", dt.date(2027, 3, 21), dt.date(2027, 6, 20), dt.date(2027, 7, 8), dt.date(2027, 7, 15), dt.date(2027, 7, 22), dt.date(2027, 7, 30)),
-    ReportCycle("Final", AWARD_START, AWARD_END, dt.date(2027, 10, 15), dt.date(2027, 11, 5), dt.date(2027, 12, 1), dt.date(2028, 1, 14), kind="final"),
+    ReportCycle("Final", dt.date(2027, 6, 21), AWARD_END, dt.date(2027, 10, 15), dt.date(2027, 11, 5), dt.date(2027, 12, 1), dt.date(2028, 1, 14), kind="final"),
 )
 
 

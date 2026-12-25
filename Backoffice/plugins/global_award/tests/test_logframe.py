@@ -14,7 +14,6 @@ from plugins.global_award.importer.files import repo_workbooks
 from plugins.global_award.importer.match import BankIndex, BankRow, question_type_for
 from plugins.global_award.importer.schedule import (
     AWARD_END,
-    AWARD_START,
     official_cycles,
     quarterly_cycles,
     relevance_for_countries,
@@ -296,7 +295,7 @@ def test_official_reporting_calendar():
     assert cycles[2].start == dt.date(2027, 3, 21) and cycles[2].end == dt.date(2027, 6, 20)
     final = cycles[-1]
     assert final.kind == "final"
-    assert final.start == AWARD_START == dt.date(2026, 9, 17)
+    assert final.start == dt.date(2027, 6, 21)
     assert final.end == AWARD_END == dt.date(2027, 9, 16)
     assert final.country_due == dt.date(2027, 10, 15)
     assert final.dhr_due == dt.date(2028, 1, 14)

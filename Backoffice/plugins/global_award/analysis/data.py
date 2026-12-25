@@ -1972,8 +1972,8 @@ def _country_summaries(
 def _latest_open_report(project_reports: List[dict]) -> Optional[dict]:
     """The latest cycle that has an answer; otherwise the latest opened quarter.
 
-    Final stays open for the whole award, so a pending Final report would otherwise
-    hide the quarter the country has actually filled in.
+    A pending Final report would otherwise hide the quarter the country has
+    actually filled in.
     """
     if not project_reports:
         return None

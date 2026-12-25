@@ -70,7 +70,7 @@ def test_cycle_catalog_flags_active_and_passed_for_the_presentation():
     assert rows["Y1Q1"]["phase"] == "passed" and rows["Y1Q1"]["present"] is True
     assert rows["Y1Q2"]["phase"] == "active" and rows["Y1Q2"]["present"] is True
     assert rows["Y1Q3"]["phase"] == "upcoming" and rows["Y1Q3"]["present"] is False
-    assert rows["Final"]["phase"] == "active" and rows["Final"]["present"] is True
+    assert rows["Final"]["phase"] == "upcoming" and rows["Final"]["present"] is False
 
     before = {row["slot"]: row for row in cycle_catalog(dt.date(2026, 8, 1))}
     assert not any(row["present"] for row in before.values())

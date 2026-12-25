@@ -37,13 +37,31 @@
         return icon ? icon.className : '';
     }
 
-    function toolbarActions(header) {
+    function isDropdownMenuControl(control) {
+        return !!(control.closest('.action-dropdown-menu') || control.closest('.action-dropdown [role="menu"]'));
+    }
+
+    function isDropdownTrigger(control) {
+        var dropdown = control.closest('.action-dropdown');
+        return !!(dropdown && dropdown.contains(control) && !isDropdownMenuControl(control));
+    }
+
+    function toolbarActions(header, flattenDropdowns) {
         var toolbar = header.querySelector('[data-fb-header-actions-slot]');
         if (!toolbar) {
             return [];
         }
         return Array.prototype.slice.call(toolbar.querySelectorAll('a, button')).filter(function (control) {
-            return !control.classList.contains('hidden') && !control.hidden && !control.closest('[data-fb-header-meta]');
+            if (control.classList.contains('hidden') || control.hidden || control.closest('[data-fb-header-meta]')) {
+                return false;
+            }
+            if (isDropdownMenuControl(control)) {
+                return !!flattenDropdowns;
+            }
+            if (flattenDropdowns && isDropdownTrigger(control)) {
+                return false;
+            }
+            return true;
         });
     }
 
@@ -147,7 +165,7 @@
                 return;
             }
             menu.innerHTML = '';
-            toolbarActions(header).forEach(function (control, index) {
+            toolbarActions(header, true).forEach(function (control, index) {
                 var item = document.createElement('button');
                 item.type = 'button';
                 item.className = 'page-header__actions-item';

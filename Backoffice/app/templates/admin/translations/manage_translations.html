@@ -99,8 +99,7 @@
             aria-haspopup="true"
             aria-expanded="false">
         <i class="fas fa-tools"></i>
-        <span>{{ _('Build & Apply') }}</span>
-        <i class="fas fa-chevron-down" style="font-size:10px;margin-left:4px;"></i>
+        <span>{{ _('Build & Apply') }} <i class="fas fa-chevron-down" style="font-size:10px;" aria-hidden="true"></i></span>
     </button>
     <div class="action-dropdown-menu hidden" id="build-apply-menu" role="menu">
         <form action="{{ url_for('utilities.extract_update_translations') }}" method="POST" style="display:contents;">

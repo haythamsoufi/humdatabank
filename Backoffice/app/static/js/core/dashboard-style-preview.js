@@ -179,11 +179,21 @@
     }
 
     function isToolbarActionSlot(el) {
-        return el.matches('a, button, form, .upr-scope');
+        return el.matches('a, button, form, .upr-scope, .action-dropdown');
     }
 
     function isVisibleToolbarControl(el) {
         return el && !el.classList.contains('hidden') && !el.hidden;
+    }
+
+    function isIgnorableToolbarChild(el) {
+        if (!el) {
+            return true;
+        }
+        if (!isVisibleToolbarControl(el)) {
+            return true;
+        }
+        return el.matches('input[type="hidden"], script, style, template, [role="dialog"], .modal-backdrop');
     }
 
     function toolbarActionSlotCount(toolbar) {
@@ -197,7 +207,7 @@
                 });
                 return;
             }
-            if ((el.matches('a, button, .upr-scope')) && isVisibleToolbarControl(el)) {
+            if ((el.matches('a, button, .upr-scope, .action-dropdown')) && isVisibleToolbarControl(el)) {
                 count += 1;
             }
         });
@@ -210,7 +220,7 @@
         }
         var mixed = false;
         Array.prototype.forEach.call(toolbar.children, function (el) {
-            if (!isToolbarActionSlot(el)) {
+            if (!isIgnorableToolbarChild(el) && !isToolbarActionSlot(el)) {
                 mixed = true;
             }
         });

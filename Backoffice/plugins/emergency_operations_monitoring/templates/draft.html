@@ -63,14 +63,13 @@
         ],
         actions=header_actions.items
     ) %}
-        <div class="relative" id="dref-export">
+        <div class="relative action-dropdown" id="dref-export">
             <button type="button" class="professional-action-btn" id="dref-export-btn"
                     aria-haspopup="menu" aria-expanded="false" aria-controls="dref-export-menu">
                 <i class="fas fa-download" aria-hidden="true"></i>
-                <span>{{ dref_tr('Export') }}</span>
-                <i class="fas fa-chevron-down text-xs" aria-hidden="true"></i>
+                <span>{{ dref_tr('Export') }} <i class="fas fa-chevron-down text-xs" aria-hidden="true"></i></span>
             </button>
-            <div id="dref-export-menu" class="hidden absolute right-0 z-50 mt-1 w-48 rounded-md border border-gray-200 bg-white py-1 shadow-lg" role="menu">
+            <div id="dref-export-menu" class="action-dropdown-menu hidden absolute right-0 z-50 mt-1 w-48 rounded-md border border-gray-200 bg-white py-1 shadow-lg" role="menu">
                 <a class="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" role="menuitem" data-dref-export
                    href="{{ url_for('emergency_operations_monitoring.draft_docx_route', operation_id=operation.id, draft_id=draft.id) }}">
                     <i class="fas fa-file-word" aria-hidden="true"></i>

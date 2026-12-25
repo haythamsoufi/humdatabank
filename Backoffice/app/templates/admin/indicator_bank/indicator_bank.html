@@ -321,8 +321,7 @@
             aria-haspopup="true"
             aria-expanded="false">
         <i class="fas fa-cogs"></i>
-        <span>{{ _('Actions') }}</span>
-        <i class="fas fa-chevron-down" style="font-size:10px;margin-left:4px;"></i>
+        <span>{{ _('Actions') }} <i class="fas fa-chevron-down" style="font-size:10px;" aria-hidden="true"></i></span>
     </button>
     <div class="action-dropdown-menu hidden" id="actions-dropdown-menu" role="menu">
         {% if can_create_indicators %}

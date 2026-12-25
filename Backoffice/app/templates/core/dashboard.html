@@ -97,7 +97,7 @@
         {% endif %}
 
         {% if (selected_entity or selected_country) and self_report_templates %}
-            <div class="relative">
+            <div class="relative action-dropdown">
                 <button type="button"
                         id="self-report-templates-button"
                         aria-haspopup="true"
@@ -106,7 +106,7 @@
                     <i class="fas fa-plus-circle mr-2"></i>{{ _('Create a Report') }}
                 </button>
                 <div id="self-report-templates-dropdown"
-                     class="origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none hidden z-50"
+                     class="action-dropdown-menu origin-top-right absolute right-0 mt-2 w-56 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none hidden z-50"
                      role="menu" aria-orientation="vertical" aria-labelledby="self-report-templates-button">
                     <div class="py-1" role="none">
                         {% for template in self_report_templates %}

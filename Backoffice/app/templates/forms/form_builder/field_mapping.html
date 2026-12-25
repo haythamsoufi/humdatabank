@@ -185,15 +185,9 @@
 {% block content %}
 <div class="sharp-ui">
     {% set deploy_form_html %}
-    <form method="POST" action="{{ deploy_form_action }}" class="inline-block">
+    <form method="POST" action="{{ deploy_form_action }}" class="inline-block" id="field-mapping-header-deploy">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="version_id" value="{{ draft_version.id }}">
-        {% if mapping_summary.orphaned_items_with_data %}
-        <label class="flex items-start gap-2 text-xs text-amber-800 max-w-xs">
-            <input type="checkbox" name="acknowledge_orphaned_data" value="1" required class="mt-0.5">
-            <span>{{ _('%(count)s live field(s) with submitted data have no match in this draft. Their data stays on the archived version but will no longer appear in the live form or exports. I understand.', count=mapping_summary.orphaned_items_with_data) }}</span>
-        </label>
-        {% endif %}
         <button type="submit" class="professional-action-btn professional-action-btn-green" title="{{ _('Publish this draft and remap submission data')|forceescape }}">
             <i class="fas fa-rocket" aria-hidden="true"></i>
             <span>{{ _('Deploy draft') }}</span>
@@ -244,6 +238,13 @@
              data-mark-new-message="{{ _('Mark this as a new field? Submission data will not carry forward to it on deploy.')|forceescape }}"
              data-mark-new-confirm="{{ _('Mark as new')|forceescape }}"
              data-cancel="{{ _('Cancel')|forceescape }}"></div>
+
+        {% if mapping_summary.orphaned_items_with_data %}
+        <label class="mb-6 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <input type="checkbox" name="acknowledge_orphaned_data" value="1" required class="mt-0.5" form="field-mapping-header-deploy">
+            <span>{{ _('%(count)s live field(s) with submitted data have no match in this draft. Their data stays on the archived version but will no longer appear in the live form or exports. I understand.', count=mapping_summary.orphaned_items_with_data) }}</span>
+        </label>
+        {% endif %}
 
         {# Version context #}
         <div class="mb-6 rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-sm">

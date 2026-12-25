@@ -611,6 +611,17 @@ class TestBuildLocaleCatalog:
         )
         assert [(e.msgid, e.msgstr) for e in catalog] == [("Hello", "Bonjour")]
 
+    def test_unreviewed_machine_text_is_still_served(self):
+        """Review status is not a runtime gate; unreviewed msgstr still belongs in the catalog."""
+        catalog = build_locale_catalog(
+            "es",
+            [_pot_entry("Review requested")],
+            {"Review requested": _db_row("Reseña solicitada")},
+        )
+        assert [(e.msgid, e.msgstr) for e in catalog] == [
+            ("Review requested", "Reseña solicitada")
+        ]
+
     def test_msgid_without_db_row_is_written_untranslated(self):
         """A brand new extracted string still belongs in the catalog, empty."""
         catalog = build_locale_catalog("fr", [_pot_entry("Hello")], {})

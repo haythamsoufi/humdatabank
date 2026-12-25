@@ -45,6 +45,8 @@ KEYWORDS = [
     "babel_ngettext",
     # app.services.notification.core.translate_notification_message — dict literals are NOT extracted
     "_notification_msgid:1",
+    # Email builders alias flask_babel.gettext as _g so force_locale can wrap the callback.
+    "_g",
 ]
 
 

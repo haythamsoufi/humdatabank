@@ -34,6 +34,7 @@ EXTRACT_KEYWORDS = (
     "babel_",
     "babel_ngettext",
     "_notification_msgid:1",
+    "_g",
 )
 
 _SKIP_DIR_NAMES = {

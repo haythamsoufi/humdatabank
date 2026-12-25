@@ -188,3 +188,15 @@ def test_committed_catalogs_pass_the_content_gate():
         locale = po_file.parent.parent.name
         po = polib.pofile(str(po_file))
         assert gate.validate_po(po, locale, baseline) == [], locale
+
+
+def test_extract_keywords_include_email_gettext_alias():
+    """Email builders call flask_babel.gettext as _g; extraction must see those literals."""
+    import extract_update_translations as extract
+    from app.services.translation.catalog_source import EXTRACT_KEYWORDS as source_keywords
+
+    assert "_g" in extract.KEYWORDS
+    assert "_g" in gate.EXTRACT_KEYWORDS
+    assert "_g" in source_keywords
+    assert list(extract.KEYWORDS) == list(gate.EXTRACT_KEYWORDS)
+    assert tuple(extract.KEYWORDS) == tuple(source_keywords)

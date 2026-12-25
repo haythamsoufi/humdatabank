@@ -536,15 +536,11 @@ def _read_existing_catalog(po_path: str) -> Tuple[Dict[str, str], Dict[str, Any]
     return dict(catalog.metadata or {}), entries
 
 
-def compile_locale_from_db(locale: str) -> int:
-    """Rebuild the .po artifact for *locale* from the POT and translation_string, then compile .mo.
+def _locale_catalog_from_db(locale: str):
+    """Return ``(po_path, catalog)`` built from the POT plus translation_string.
 
-    The catalog is regenerated rather than patched, so a missing, truncated, or
-    partially-written .po is restored from the database instead of skipped. This
-    is what makes the artifacts disposable: a container can materialize them at
-    boot rather than carrying them on persistent storage.
-
-    Returns the number of entries written.
+    Every non-empty database row is used, including unreviewed machine text.
+    Review status is a quality signal, not a runtime gate.
     """
     import polib
 
@@ -553,12 +549,10 @@ def compile_locale_from_db(locale: str) -> int:
         _translations_po_path,
         _translations_pot_path,
     )
-    from app.utils.i18n.po_lock import po_file_lock
-    from app.utils.i18n.po_persistence import finalize_translation_writes
 
     locale = (locale or "").strip().lower()
     if not locale:
-        return 0
+        return None, None
 
     pot_path = _translations_pot_path()
     if not os.path.exists(pot_path):
@@ -566,7 +560,7 @@ def compile_locale_from_db(locale: str) -> int:
             "compile_locale_from_db: no messages.pot at %s; cannot materialize %s",
             pot_path, locale,
         )
-        return 0
+        return None, None
 
     pot_entries = [
         entry for entry in polib.pofile(pot_path)
@@ -590,6 +584,25 @@ def compile_locale_from_db(locale: str) -> int:
         metadata=metadata,
         baseline_by_msgid=baseline,
     )
+    return po_path, catalog
+
+
+def compile_locale_from_db(locale: str) -> int:
+    """Rebuild the .po artifact for *locale* from the POT and translation_string, then compile .mo.
+
+    The catalog is regenerated rather than patched, so a missing, truncated, or
+    partially-written .po is restored from the database instead of skipped. This
+    is what makes the artifacts disposable: a container can materialize them at
+    boot rather than carrying them on persistent storage.
+
+    Returns the number of entries written.
+    """
+    from app.utils.i18n.po_lock import po_file_lock
+    from app.utils.i18n.po_persistence import finalize_translation_writes
+
+    po_path, catalog = _locale_catalog_from_db(locale)
+    if not po_path or catalog is None:
+        return 0
 
     os.makedirs(os.path.dirname(po_path), exist_ok=True)
     with po_file_lock(po_path):
@@ -599,6 +612,42 @@ def compile_locale_from_db(locale: str) -> int:
     # look like an edit and trigger a rebuild in every other container.
     finalize_translation_writes([locale], refresh=True, bump_version=False)
     return len(catalog)
+
+
+def compile_locale_mo_from_db(locale: str) -> int:
+    """Compile *locale*'s .mo from the database without rewriting the git-tracked .po.
+
+    Local ``python run.py`` uses this so unreviewed ``translation_string`` values
+    reach Flask-Babel while the committed catalogs stay the git fallback.
+    """
+    from app.utils.i18n.po_lock import po_file_lock
+
+    po_path, catalog = _locale_catalog_from_db(locale)
+    if not po_path or catalog is None:
+        return 0
+
+    mo_path = po_path.replace(".po", ".mo")
+    os.makedirs(os.path.dirname(mo_path), exist_ok=True)
+    with po_file_lock(po_path):
+        catalog.save_as_mofile(mo_path)
+    return len(catalog)
+
+
+def materialize_runtime_mo(locales: Optional[Iterable[str]] = None) -> Dict[str, int]:
+    """Rebuild every locale's .mo from the POT and translation_string."""
+    if locales is None:
+        locales = current_app.config.get("SUPPORTED_LANGUAGES") or ["en", "fr", "es", "ar", "ru", "zh"]
+    written: Dict[str, int] = {}
+    for locale in locales:
+        code = str(locale or "").strip().lower()
+        if not code:
+            continue
+        try:
+            written[code] = compile_locale_mo_from_db(code)
+        except Exception:
+            logger.exception("materialize_runtime_mo: failed to rebuild %s", code)
+            written[code] = 0
+    return written
 
 
 CATALOG_VERSION_ROW_ID = 1

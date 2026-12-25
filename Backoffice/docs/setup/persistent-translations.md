@@ -90,7 +90,7 @@ Delete the relevant `translation_string` rows and rebuild; the catalogs fall bac
 
 ### Local development
 
-`python run.py` uses the catalogs in `Backoffice/translations/` directly and does not rebuild them at boot. Use the admin UI, or `scripts/i18n/extract_update_translations.py` when adding new strings.
+`python run.py` compiles `.mo` files from `translation_string` at boot, including unreviewed rows, and leaves the git-tracked `.po` files unchanged. Use the admin UI, or `scripts/i18n/extract_update_translations.py` when adding new strings.
 
 **`compile-catalog` overwrites the git-tracked catalogs** with the contents of whatever database you are pointed at. Against an empty or scratch database that quietly replaces the committed translations with the same files minus every msgstr, which is easy to miss in a large diff. Point `BACKOFFICE_TRANSLATIONS_DIR` at a scratch directory before running it locally, and check `git status` afterwards.
 

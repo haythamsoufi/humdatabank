@@ -59,11 +59,16 @@ from pathlib import Path
 
 CURRENT_DIR = Path(__file__).resolve().parent
 BACKOFFICE_DIR = CURRENT_DIR.parent.parent
+I18N_SCRIPTS_DIR = BACKOFFICE_DIR / "scripts" / "i18n"
 DEFAULT_MIN_COVERAGE = 60.0
 CONTENT_BASELINE = Path(__file__).resolve().parent / "translation_content_baseline.txt"
 BABEL_CFG = BACKOFFICE_DIR / "config" / "babel.cfg"
 TRANSLATIONS_DIR = BACKOFFICE_DIR / "translations"
 COMMITTED_POT = TRANSLATIONS_DIR / "messages.pot"
+
+if str(I18N_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(I18N_SCRIPTS_DIR))
+from extract_update_translations import KEYWORDS as EXTRACT_KEYWORDS  # noqa: E402
 
 errors: list[str] = []
 baselined: dict[str, int] = {}
@@ -99,19 +104,22 @@ def check_staleness() -> None:
         tmp_pot = Path(tmp.name)
 
     try:
+        extract_cmd = [
+            sys.executable,
+            "-m",
+            "babel.messages.frontend",
+            "extract",
+            "-F",
+            str(BABEL_CFG),
+            "-o",
+            str(tmp_pot),
+            "--sort-output",
+        ]
+        for keyword in EXTRACT_KEYWORDS:
+            extract_cmd.extend(["-k", keyword])
+        extract_cmd.append(".")
         result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "babel.messages.frontend",
-                "extract",
-                "-F",
-                str(BABEL_CFG),
-                "-o",
-                str(tmp_pot),
-                "--sort-output",
-                ".",
-            ],
+            extract_cmd,
             cwd=str(BACKOFFICE_DIR),
             capture_output=True,
             text=True,

@@ -156,7 +156,7 @@ def _assignment_snapshot_note(locale: str, has_attachments: bool) -> str:
     if not has_attachments:
         return ''
     return (
-        _with_user_locale(locale, lambda g: g('A snapshot of this assignment is attached.'))
+        _with_user_locale(locale, lambda _g: _g('A snapshot of this assignment is attached.'))
         or 'A snapshot of this assignment is attached.'
     )
 
@@ -269,14 +269,11 @@ def _with_user_locale(locale: str, callback):
 
 def _digest_subject(frequency: str, count: int, locale: str) -> str:
     freq_lower = frequency.lower()
-    msgid = (
-        'Weekly Notification Digest - %(count)d new notification(s)'
-        if freq_lower == 'weekly'
-        else 'Daily Notification Digest - %(count)d new notification(s)'
-    )
 
     def _make(_g):
-        return _g(msgid, count=count)
+        if freq_lower == 'weekly':
+            return _g('Weekly Notification Digest - %(count)d new notification(s)', count=count)
+        return _g('Daily Notification Digest - %(count)d new notification(s)', count=count)
 
     translated = _with_user_locale(locale, _make)
     if translated is not None:
@@ -1064,7 +1061,7 @@ def send_assignment_submitted_team_email(
     # "New Notification: Team update: …".
     subject = title
     i18n = _build_instant_email_i18n(locale, '', False, 'assignment_submitted')
-    i18n['greeting'] = _with_user_locale(locale, lambda g: g('Hello,')) or 'Hello,'
+    i18n['greeting'] = _with_user_locale(locale, lambda _g: _g('Hello,')) or 'Hello,'
 
     base_url = (current_app.config.get('BASE_URL') or 'http://localhost:5000').rstrip('/')
     org_name = get_org_name()

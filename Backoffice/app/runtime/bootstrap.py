@@ -431,6 +431,21 @@ def init_flask_extensions(app, config_class, startup_start):
     from app.utils.i18n.translation_watcher import init_translation_watcher
     init_translation_watcher(app)
 
+    # DEBUG disables the catalog watcher, and local boot does not rewrite the
+    # git-tracked .po files. Compile .mo from translation_string anyway so
+    # unreviewed database translations are what Flask-Babel actually serves.
+    if app.config.get("DEBUG") and not app.config.get("TESTING"):
+        try:
+            with app.app_context():
+                from flask_babel import refresh
+                from app.services.translation.catalog_service import materialize_runtime_mo
+
+                counts = materialize_runtime_mo()
+                refresh()
+            app.logger.info("Compiled runtime translation catalogs from the database: %s", counts)
+        except Exception as exc:
+            app.logger.warning("Runtime translation catalog compile skipped: %s", exc)
+
 
 def register_favicon_routes(app, static_folder_path):
     """Register favicon and optional debug static test routes."""

@@ -25,7 +25,7 @@ from plugins.metadata import FirstPartyPluginMetadata
 from app.utils.forms.schema_validation import validate_plugin_config, validate_plugin_data, sanitize_plugin_data
 
 
-VERSION = "1.0.1"  # keep equal to plugin.json
+VERSION = "1.0.2"  # keep equal to plugin.json
 _APP_CONFIG_KEYS = ('INTERACTIVE_MAP_DEFAULT_CENTER', 'INTERACTIVE_MAP_TILE_PROVIDER')
 
 
@@ -54,7 +54,7 @@ class InteractiveMapFieldType(BaseFieldType):
 
     @property
     def version(self) -> str:
-        return "1.0.1"
+        return VERSION
 
     def get_form_builder_config(self) -> Dict[str, Any]:
         return {

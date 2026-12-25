@@ -9,9 +9,10 @@ import {
   decodeB64,
   findFreeTextQuestionInputs,
   findWafSensitiveInputs,
+  findStructuredPayloadInputs,
   encodeFreeTextQuestionFields,
+  encodeWafSensitiveFormData,
   pruneEmptyWafRiskFields,
-  installNativeSubmitTextEncoder,
   EMPTY_DISAGG_NAME_RE,
 } from '../../../app/static/js/forms/modules/question-text-waf-encode.js';
 
@@ -166,25 +167,56 @@ describe('question-text-waf-encode', () => {
     expect(input.value).toBe('b64:aGVsbG8=');
   });
 
-  it('does not affect number/matrix/plugin/document fields', () => {
+  it('does not affect number or document fields', () => {
     const form = buildForm(`
       <div class="form-item-block" data-item-type="question" data-question-type="number">
         <input type="number" name="field_value[1]" value="123">
       </div>
-      <div class="form-item-block" data-item-type="matrix">
-        <input type="hidden" name="field_value[2]" value='{"a":1}'>
+      <div class="form-item-block" data-item-type="document">
+        <input type="file" name="field_value[3]">
       </div>
     `);
     const numberInput = form.querySelector('input[name="field_value[1]"]');
-    const matrixInput = form.querySelector('input[name="field_value[2]"]');
 
     encodeFreeTextQuestionFields(form);
 
     expect(numberInput.value).toBe('123');
-    expect(matrixInput.value).toBe('{"a":1}');
   });
 
-  it('installNativeSubmitTextEncoder wraps free-text fields on native form submit', () => {
+  it('wraps indicator narrative, matrix JSON, and plugin JSON on FormData only', () => {
+    const matrixJson = '{"1_Amount":7}';
+    const pluginJson = '{"markers":[{"lat":1,"lng":2}]}';
+    const form = buildForm(`
+      <div class="form-item-block" data-item-type="indicator">
+        <textarea name="field_value[11]">Indicator notes; with punctuation.</textarea>
+      </div>
+      <div class="form-item-block" data-item-type="matrix">
+        <input type="hidden" name="field_value[12]" value='${matrixJson}'>
+      </div>
+      <div class="form-item-block" data-item-type="plugin">
+        <input type="hidden" name="field_value[13]" value='${pluginJson}'>
+      </div>
+    `);
+    const indicator = form.querySelector('textarea[name="field_value[11]"]');
+    const matrix = form.querySelector('input[name="field_value[12]"]');
+    const plugin = form.querySelector('input[name="field_value[13]"]');
+    const formData = new FormData(form);
+
+    encodeWafSensitiveFormData(form, formData);
+
+    expect(indicator.value).toBe('Indicator notes; with punctuation.');
+    expect(matrix.value).toBe(matrixJson);
+    expect(plugin.value).toBe(pluginJson);
+    expect(decodeWrapped(formData.get('field_value[11]'))).toBe(indicator.value);
+    expect(decodeWrapped(formData.get('field_value[12]'))).toBe(matrixJson);
+    expect(decodeWrapped(formData.get('field_value[13]'))).toBe(pluginJson);
+    expect(findStructuredPayloadInputs(form).map((el) => el.name)).toEqual([
+      'field_value[12]',
+      'field_value[13]',
+    ]);
+  });
+
+  it('encodes WAF-sensitive FormData values without changing the visible fields', () => {
     const form = buildForm(`
       <div class="form-item-block" data-item-type="question" data-question-type="textarea">
         <textarea name="field_value[1]">Some narrative text; with punctuation.</textarea>
@@ -192,82 +224,12 @@ describe('question-text-waf-encode', () => {
     `);
     const textarea = form.querySelector('textarea[name="field_value[1]"]');
     const originalValue = textarea.value;
+    const formData = new FormData(form);
 
-    installNativeSubmitTextEncoder();
-    // Calling twice must stay idempotent (no duplicate listeners / double-encoding).
-    installNativeSubmitTextEncoder();
-
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-
-    expect(textarea.value.startsWith('b64:')).toBe(true);
-    expect(decodeWrapped(textarea.value)).toBe(originalValue);
-  });
-
-  it('does not encode when submit is already cancelled', () => {
-    const form = buildForm(`
-      <div class="form-item-block" data-item-type="question" data-question-type="textarea">
-        <textarea name="field_value[1]">Some narrative text; with punctuation.</textarea>
-      </div>
-    `);
-    const textarea = form.querySelector('textarea[name="field_value[1]"]');
-    const originalValue = textarea.value;
-
-    installNativeSubmitTextEncoder();
-    const submitEvent = new Event('submit', { bubbles: true, cancelable: true });
-    submitEvent.preventDefault();
-    form.dispatchEvent(submitEvent);
+    encodeWafSensitiveFormData(form, formData);
 
     expect(textarea.value).toBe(originalValue);
-  });
-
-  it('restores visible text if a later handler cancels submit', async () => {
-    const form = buildForm(`
-      <div class="form-item-block" data-item-type="question" data-question-type="textarea">
-        <textarea name="field_value[1]">Some narrative text; with punctuation.</textarea>
-      </div>
-    `);
-    const textarea = form.querySelector('textarea[name="field_value[1]"]');
-    const originalValue = textarea.value;
-
-    installNativeSubmitTextEncoder();
-    document.addEventListener('submit', (event) => {
-      event.preventDefault();
-    }, { once: true });
-
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    expect(textarea.value.startsWith('b64:')).toBe(true);
-
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(textarea.value).toBe(originalValue);
-  });
-
-  it('restores a long textarea after wrap, chunking, and a cancelled submit', async () => {
-    const { installNativeSubmitMatrixChunker } = await import(
-      '../../../app/static/js/forms/modules/matrix-field-chunking.js'
-    );
-    const originalValue = 'The five categories do not allow to show the entire PNS staff presence. '.repeat(8);
-    const form = buildForm(`
-      <div class="form-item-block" data-item-type="question" data-question-type="textarea">
-        <textarea name="field_value[1489]"></textarea>
-      </div>
-    `);
-    const textarea = form.querySelector('textarea[name="field_value[1489]"]');
-    textarea.value = originalValue;
-
-    installNativeSubmitTextEncoder();
-    installNativeSubmitMatrixChunker();
-    document.addEventListener('submit', (event) => {
-      event.preventDefault();
-    }, { once: true });
-
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    expect(textarea.value.startsWith('b64:')).toBe(true);
-
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(textarea.value).toBe(originalValue);
-    expect(form.querySelectorAll('input[name="field_value[1489]__c1"]')).toHaveLength(0);
+    expect(decodeWrapped(formData.get('field_value[1]'))).toBe(originalValue);
   });
 
   it('wraps emergency metadata JSON and emergency select values', () => {

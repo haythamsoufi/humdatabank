@@ -276,8 +276,8 @@ describe('ajax-save', () => {
 
   it('restores a long textarea after WAF wrap and chunking, including after save', async () => {
     // Assignment Comments can exceed the 350-byte chunk threshold once
-    // base64-wrapped. Chunk restore snapshots that wrapped value, so it must
-    // run before the free-text restore or the visible field stays `b64:`.
+    // base64-wrapped. Wrap and chunk the outbound FormData only, so the
+    // visible field never shows `b64:` while save is in flight.
     const originalText = 'The five categories do not allow to show the entire PNS staff presence. '.repeat(8);
     const parsed = new DOMParser().parseFromString(
       `<form id="focalDataEntryForm" action="/forms/entry/1">

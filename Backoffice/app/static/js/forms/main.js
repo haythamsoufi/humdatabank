@@ -18,8 +18,7 @@ import { initializeFormValidation } from './modules/form-validation.js';
 import { initAjaxSave, triggerSave, isSavingForm } from './modules/ajax-save.js';
 import { initSectionLocks } from './modules/section-lock.js';
 import { initScopedNavActions } from './modules/scoped-nav-actions.js';
-import { installNativeSubmitTextEncoder } from './modules/question-text-waf-encode.js';
-import { installNativeSubmitMatrixChunker } from './modules/matrix-field-chunking.js';
+import { installNativeSubmitWafPayload } from './modules/waf-form-payload.js';
 import { initSessionKeepalive } from './modules/session-keepalive.js';
 import { initPublicDrafts } from './modules/public-drafts.js';
 import { initAuthDrafts, prepareAuthDraftsStore } from './modules/auth-drafts.js';
@@ -226,15 +225,10 @@ async function initializeEntryForm() {
         safeInit('initSectionLocks', () => initSectionLocks());
         safeInit('initScopedNavActions', () => initScopedNavActions());
 
-        // WAF-safe encoding for free-text question answers on the native
-        // (non-AJAX) final "Submit" path — the AJAX autosave path is covered
-        // inside ajax-save.js itself. See question-text-waf-encode.js.
-        safeInit('installNativeSubmitTextEncoder', () => installNativeSubmitTextEncoder());
-
-        // Split oversized matrix field_value[id] blobs on the same native
-        // Submit path so an argument-length WAF rule cannot fire. AJAX path
-        // is covered inside ajax-save.js. See matrix-field-chunking.js.
-        safeInit('installNativeSubmitMatrixChunker', () => installNativeSubmitMatrixChunker());
+        // WAF-safe encode/chunk for the final Submit POST. Visible fields stay
+        // unchanged; the wrap lives only on the outbound FormData. AJAX save
+        // uses the same helper inside ajax-save.js.
+        safeInit('installNativeSubmitWafPayload', () => installNativeSubmitWafPayload());
 
         // Keep session alive while the user is actively filling the form.
         // The keepalive fires every 60 min (well within the 2-hour inactivity

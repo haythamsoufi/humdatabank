@@ -1058,28 +1058,6 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
             });
         }
 
-        // ── Base64 WAF bypass: encode text fields before POST ──────────────
-        // Natural-language text (apostrophes, accented chars, ampersands) can
-        // trigger WAF SQL-injection / HTML-injection false positives.  We
-        // base64-encode every title and description field on submit so the
-        // wire payload is plain ASCII.  The Flask route decodes the values
-        // before WTForms validation, so server-side logic is unaffected.
-        (function () {
-            var SKIP = { csrf_token: 1, document_year: 1 };
-            function toB64(str) {
-                try { return btoa(unescape(encodeURIComponent(str))); }
-                catch (_) { return str; }
-            }
-            var frm = document.querySelector('form[enctype="multipart/form-data"]');
-            if (frm) {
-                frm.addEventListener('submit', function () {
-                    frm.querySelectorAll('input[type="text"], textarea').forEach(function (el) {
-                        if (!el.value || SKIP[el.name] || el.name.indexOf('external_url_') === 0) return;
-                        el.value = toB64(el.value);
-                    });
-                });
-            }
-        }());
     });
 
     // ── Auto-translate logic ───────────────────────────────────────────────
@@ -1155,4 +1133,8 @@ img[data-thumbnail-preview]:hover { opacity:.8; }
     }
 })();
 </script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ static_url('js/admin/resource-form-waf.js') }}" defer></script>
 {% endblock %}

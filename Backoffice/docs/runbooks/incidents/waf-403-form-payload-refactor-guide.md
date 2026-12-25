@@ -114,16 +114,20 @@ argument-length block **more** likely, not less.
 matrix/plugin hidden input, and any other `b64:`-prefixed value over 350
 bytes (a conservative margin under the CRS *example* `tx.arg_length` default
 of 400), across sibling form fields (`name`, `name__c1`, `name__c2`, ...)
-immediately before submission (AJAX via `ajax-save.js`, native Submit via a
-`document`-level listener from `main.js`). That includes long narrative
-answers *after* they are base64-wrapped — encoding without chunking would
-make a length block *more* likely. `read_waf_protected_form_value()` in
+on the outbound `FormData` immediately before submission (AJAX via
+`ajax-save.js`, final Submit via `waf-form-payload.js`). That includes long
+narrative answers *after* they are base64-wrapped — encoding without
+chunking would make a length block *more* likely. Visible inputs keep the
+typed text; wrap and chunk never write `b64:` into the live form.
+Matrix and plugin hidden inputs keep raw JSON; Save/Submit wrap those
+values on the outbound FormData copy. Indicator `text`/`textarea`
+answers use the same outbound wrap.
+`read_waf_protected_form_value()` in
 `app/services/forms/processors/_common.py` reassembles then decodes
-transparently (matrix, plugin, question, repeat-group, emergency metadata).
+transparently (matrix, plugin, question, indicator narrative, repeat-group, emergency metadata).
 Repeat-group parsing skips `__cN` sibling keys so they are not mistaken for
-new fields. Native encode/chunk listeners no-op when submit is already
-cancelled and restore on the next tick if a later handler `preventDefault`s,
-so a failed validation cannot leave base64 in the visible inputs.
+new fields. The Submit listener no-ops when submit is already cancelled, so
+a failed validation cannot leave base64 in the visible inputs.
 
 If a future incident's WAF logs still point at `920360`/`920370`/`920380`/
 `920390` after this ships (e.g. a plugin field, or a single matrix *row/cell*
@@ -186,9 +190,9 @@ inventing a third.
 
 | | Full-payload envelope (preferred) | Field-level `b64:` prefix |
 |---|---|---|
-| **Used by** | `/admin/settings`, `manage-settings.js`, email template editor, form-builder saves, **AI chat** (`POST /api/ai/v1/chat`, `/chat/stream`, WS `/api/ai/v1/ws`) | Assignment entry-form save: matrix fields, plugin fields (`field_value[id]`), `text`/`textarea` question answers (including repeat-group instances), emergency-operations select values, `*_emergency_metadata` / `field_disagg_metadata[id]` JSON, and single_choice/multiple_choice "Other" selects (`data-allow-other="true"`) plus their `.other-text-input` free-text companion |
+| **Used by** | `/admin/settings`, `manage-settings.js`, email template editor, form-builder saves, **AI chat** (`POST /api/ai/v1/chat`, `/chat/stream`, WS `/api/ai/v1/ws`) | Assignment entry-form save: matrix fields, plugin fields (`field_value[id]`), `text`/`textarea` question and indicator answers (including repeat-group instances), emergency-operations select values, `*_emergency_metadata` / `field_disagg_metadata[id]` JSON, and single_choice/multiple_choice "Other" selects (`data-allow-other="true"`) plus their `.other-text-input` free-text companion. Resource edit encodes title/description fields on the outbound multipart body via `resource-form-waf.js`. |
 | **Wire format** | Whole body becomes `{"payload": "<b64 of JSON.stringify(everything)>"}` (plus `payload__c1`… when the b64 string is over 350 chars), sent as `Content-Type: application/json` | Individual `field_value[id]` values become the string `"b64:<b64 of that field's JSON>"`; rest of the request stays `multipart/form-data`/form-urlencoded |
-| **Client helper** | `stringifyWafJsonBody()` / `wrapWafJsonBody()` in `app/static/js/lib/waf-json-body.js` (chat, and form-builder item saves via `encodeFormBuilderAjaxBody()` in `form-submit-ui.js`). `manage-settings.js` (`wrapEmailTemplateApiJsonBody`) still sends one unchunked `btoa` payload | `__serializeMatrixData()` in `app/static/js/forms/modules/matrix/formatting.js`; `encodeFreeTextQuestionFields()` / `installNativeSubmitTextEncoder()` in `app/static/js/forms/modules/question-text-waf-encode.js` for question text/textarea |
+| **Client helper** | `stringifyWafJsonBody()` / `wrapWafJsonBody()` in `app/static/js/lib/waf-json-body.js` (chat, and form-builder item saves via `encodeFormBuilderAjaxBody()` in `form-submit-ui.js`). `manage-settings.js` (`wrapEmailTemplateApiJsonBody`) still sends one unchunked `btoa` payload | `__serializeMatrixData()` keeps raw JSON in the hidden input; `encodeWafSensitiveFormData()` / `protectFormDataForWaf()` wrap matrix, plugin, question, and indicator values on the outbound FormData. Resource edit uses `resource-form-waf.js`. |
 | **Server helper** | `unwrap_waf_json_envelope()` / `get_request_data()` in `app/utils/http/request_utils.py` — reassembles `payload__cN` then base64-decodes into the inner JSON object. Chat must chunk: a single ~5KB `payload` argument (3.9KB JSON × 4/3) is in the `920370` range — see event 899 (`POST /api/ai/v1/chat/stream`). | `get_possibly_chunked_form_value()` then `decode_b64_matrix_json()` in `app/services/forms/processors/_common.py` (reused as-is for question text — it's a generic base64→UTF-8 decoder; the JSON-specific `json.loads()` happens only in matrix/plugin callers, not in `FormItemProcessor._process_question_data`). Matrix values may also arrive split across `field_value[id]` / `__c1` / `__c2` — reassemble *before* decode. |
 | **Why not the same one everywhere** | Requires the route to read every field from one `data = get_request_data()` object instead of `request.form` directly | The assignment-save pipeline reads `request.form` directly in 50+ call sites across `data_service.py` and processor mixins (`indicator.py`, `plugin.py`, `repeat_group.py`, `document.py`), **and** the same request carries real file uploads (`request.files`, see `processors/document.py`) — switching the whole endpoint to a JSON body would break uploads and requires threading a proxy through every call site. The narrower per-field prefix avoids that refactor. |
 
@@ -199,9 +203,9 @@ text a user typed**, not structural JSON. Base64-wrapping them hides that text
 from the WAF's `REQUEST-941-*`/`REQUEST-942-*` signature inspection — the same
 trade-off already accepted for matrix/plugin fields, but now applied to
 free-form user content instead of JSON keys/values. This was a deliberate,
-scoped decision (only `text`/`textarea` **question** items, not indicators,
-choices — repeat-group text/textarea, emergency-operations selects, and
-emergency metadata JSON are now covered too), made because:
+scoped decision (`text`/`textarea` question and indicator items,
+repeat-group text/textarea, emergency-operations selects, and
+emergency metadata JSON), made because:
 
 - The two 2026-08 `platform_403_forbidden` incidents (`/assignment/4100`,
   `/assignment/1610`) could not be traced to a specific WAF `ruleId` (no

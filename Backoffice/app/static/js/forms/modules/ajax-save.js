@@ -1,8 +1,8 @@
 // AJAX Save Module - Handle form saving without page reload
 import { debugLog } from './debug.js';
 import { applyEntryFormProgress, coerceCompletionRate, refreshVisibleCompletionRate } from './entry-form-progress.js';
-import { encodeFreeTextQuestionFields, pruneEmptyWafRiskFields } from './question-text-waf-encode.js';
-import { chunkLargeMatrixFields } from './matrix-field-chunking.js';
+import { pruneEmptyWafRiskFields } from './question-text-waf-encode.js';
+import { protectFormDataForWaf } from './waf-form-payload.js';
 
 const MODULE_NAME = 'ajax-save';
 const _t = (k) => (typeof window.t === 'function' ? window.t(k) : k);
@@ -185,14 +185,6 @@ async function saveFormOnce(options = {}) {
 
     // Keep original formatted numeric values to restore after sending
     let originalNumericValues = null;
-    // Restores free-text question inputs to their human-readable value after
-    // FormData has snapshotted the WAF-safe base64-wrapped version (see
-    // question-text-waf-encode.js).
-    let restoreFreeTextFields = null;
-    // Removes the temporary sibling inputs used to split large matrix values
-    // into multiple WAF-safe-length arguments after FormData has snapshotted
-    // them (see matrix-field-chunking.js).
-    let restoreChunkedMatrixFields = null;
     let autoFilledSnapshot = null;
 
     try {
@@ -206,17 +198,6 @@ async function saveFormOnce(options = {}) {
         if (window.matrixHandler && typeof window.matrixHandler.snapshotAutoFilledVariableCells === 'function') {
             autoFilledSnapshot = window.matrixHandler.snapshotAutoFilledVariableCells();
         }
-
-        // Base64-wrap free-text / emergency JSON / emergency select values
-        // so WAF signature rules don't false-positive. Reverted immediately
-        // after FormData snapshots the wrapped values (not after fetch).
-        restoreFreeTextFields = encodeFreeTextQuestionFields(form);
-
-        // Split any oversized matrix field value across multiple sibling
-        // inputs so no single WAF argument-length rule (e.g. OWASP CRS
-        // 920370) can fire, regardless of the matrix table's size. Reverted
-        // immediately after FormData snapshots the chunks.
-        restoreChunkedMatrixFields = chunkLargeMatrixFields(form);
 
         // Unformat numeric inputs (thousand separators) before collecting FormData.
         // Include type=number as well as data-numeric text inputs used by the formatter.
@@ -233,25 +214,10 @@ async function saveFormOnce(options = {}) {
             try { input.value = unformatFn(input.value); } catch (_) { /* no-op */ }
         });
 
-        // Create FormData from the form (now with raw numeric values)
+        // Create FormData from the form (now with raw numeric values).
+        // WAF wrap/chunk happens on this copy so visible fields stay readable.
         const formData = new FormData(form);
-
-        // FormData has snapshotted the WAF-wrapped / chunked values. Put the
-        // live controls back *before* we await fetch — otherwise the browser
-        // paints `b64:…` (or a truncated first chunk) into visible textareas
-        // for the whole round-trip. finally{} is only a safety net.
-        //
-        // Restore chunking *before* free-text: chunkLargeMatrixFields snapshots
-        // the already-wrapped `b64:` value, so restoring it last would put
-        // base64 back into the visible textarea after the text restore.
-        if (restoreChunkedMatrixFields) {
-            restoreChunkedMatrixFields();
-            restoreChunkedMatrixFields = null;
-        }
-        if (restoreFreeTextFields) {
-            restoreFreeTextFields();
-            restoreFreeTextFields = null;
-        }
+        protectFormDataForWaf(form, formData);
 
         pruneEmptyWafRiskFields(formData);
         const saveAction = (options && options.action) || 'save';
@@ -433,12 +399,6 @@ async function saveFormOnce(options = {}) {
                 try { input.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) { /* no-op */ }
             });
         }
-
-        // Safety net: restore if FormData construction threw before the
-        // early restore above (normal path already cleared these to null).
-        // Chunk restore first — see the comment on the early restore above.
-        if (restoreChunkedMatrixFields) restoreChunkedMatrixFields();
-        if (restoreFreeTextFields) restoreFreeTextFields();
 
         isSaving = false;
         if (buttonStateEnabled) updateSaveButtonState(false);

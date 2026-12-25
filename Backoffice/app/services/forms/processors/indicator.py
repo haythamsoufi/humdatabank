@@ -101,10 +101,18 @@ class IndicatorProcessorMixin:
             return cls._handle_field_clearing(indicator, assignment_entity_status, field_changes)
 
         # Use FormItemProcessor for unified processing
-        processed_value, has_value, data_not_available, not_applicable = \
-            FormItemProcessor.process_form_item_data(
-                indicator, request.form, assignment_entity_status.id, field_prefix
+        try:
+            processed_value, has_value, data_not_available, not_applicable = \
+                FormItemProcessor.process_form_item_data(
+                    indicator, request.form, assignment_entity_status.id, field_prefix
+                )
+        except MatrixJsonDecodeError as e:
+            logger.error("Indicator %s: %s", indicator.id, e)
+            validation_errors.append(
+                f"Indicator '{indicator.label}': submitted data could not be decoded. "
+                "Refresh the page and try again."
             )
+            return field_changes
 
         total_value_field = f'{field_prefix}_total_value'
         standard_value_field = f'{field_prefix}_standard_value'

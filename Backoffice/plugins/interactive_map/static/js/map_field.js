@@ -1892,17 +1892,10 @@ export class InteractiveMapField {
         };
 
         const json = JSON.stringify(mapData);
-        // Base64-encode to avoid WAF false-positives on nested marker/shape JSON
-        // (coordinate arrays, punctuation-heavy titles/descriptions) in
-        // form-urlencoded bodies — same convention as matrix fields
-        // (see __serializeMatrixData in modules/matrix/formatting.js).
-        // Server decodes the b64: prefix via decode_b64_matrix_json() before
-        // json.loads() in plugin_data_processor.process_plugin_field_data().
-        try {
-            this.hiddenInput.value = 'b64:' + btoa(unescape(encodeURIComponent(json)));
-        } catch (_e) {
-            this.hiddenInput.value = json;
-        }
+        // Keep the hidden input as raw JSON. Entry-form Save/Submit wrap
+        // `b64:` on the outbound FormData copy (same path as matrix fields).
+        // Server still accepts raw JSON or a `b64:` prefix.
+        this.hiddenInput.value = json;
 
         // Trigger change event for form validation
         this.hiddenInput.dispatchEvent(new Event('change', { bubbles: true }));

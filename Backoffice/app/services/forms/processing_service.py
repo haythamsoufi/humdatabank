@@ -502,7 +502,11 @@ class FormItemProcessor:
         else:
             val_str = form_data.get(f'{field_prefix}_standard_value', '').strip()
             if not val_str:
-                val_str = form_data.get(f'field_value[{form_item.id}]', '').strip()
+                from app.services.forms.processors._common import read_waf_protected_form_value
+                raw_indicator = read_waf_protected_form_value(
+                    form_data, f'field_value[{form_item.id}]', default=''
+                )
+                val_str = str(raw_indicator or '').strip()
             if val_str:
                 processed_value = val_str
                 has_value = True

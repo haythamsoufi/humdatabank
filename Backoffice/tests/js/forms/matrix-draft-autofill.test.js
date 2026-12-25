@@ -23,6 +23,13 @@ describe('__deserializeMatrixData', () => {
     expect(__deserializeMatrixData('b64:***')).toBeNull();
     expect(__deserializeMatrixData('not json')).toBeNull();
   });
+
+  it('serializes matrix data as raw JSON for the hidden input', async () => {
+    const { __serializeMatrixData } = await import('../../../app/static/js/forms/modules/matrix/formatting.js');
+    const payload = __serializeMatrixData({ '1_A': 'x' });
+    expect(payload.startsWith('b64:')).toBe(false);
+    expect(JSON.parse(payload)).toEqual({ '1_A': 'x' });
+  });
 });
 
 describe('matrix draft handling', () => {

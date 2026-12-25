@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import {
   findChunkableMatrixInputs,
   chunkLargeMatrixFields,
-  installNativeSubmitMatrixChunker,
+  chunkLargeFormDataValues,
 } from '../../../app/static/js/forms/modules/matrix-field-chunking.js';
 
 function buildForm(html) {
@@ -131,33 +131,24 @@ describe('matrix-field-chunking', () => {
     expect(form.querySelectorAll('input[name^="field_value[9]__c"]')).toHaveLength(0);
   });
 
-  it('installNativeSubmitMatrixChunker chunks large matrix fields on native form submit', () => {
+  it('chunks oversized FormData values without changing the live matrix input', () => {
     const bigValue = 'b64:' + 'B'.repeat(900);
     const form = buildForm(matrixBlock(1, bigValue));
     const originalInput = form.querySelector('input[name="field_value[1]"]');
+    const formData = new FormData(form);
 
-    installNativeSubmitMatrixChunker();
-    // Calling twice must stay idempotent (no duplicate listeners / double-chunking).
-    installNativeSubmitMatrixChunker();
-
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-
-    expect(originalInput.value.length).toBeLessThan(bigValue.length);
-    const chunkInputs = form.querySelectorAll('input[name^="field_value[1]__c"]');
-    expect(chunkInputs.length).toBeGreaterThan(0);
-  });
-
-  it('does not chunk when submit is already cancelled', () => {
-    const bigValue = 'b64:' + 'B'.repeat(900);
-    const form = buildForm(matrixBlock(1, bigValue));
-    const originalInput = form.querySelector('input[name="field_value[1]"]');
-
-    installNativeSubmitMatrixChunker();
-    const submitEvent = new Event('submit', { bubbles: true, cancelable: true });
-    submitEvent.preventDefault();
-    form.dispatchEvent(submitEvent);
+    chunkLargeFormDataValues(form, formData);
 
     expect(originalInput.value).toBe(bigValue);
     expect(form.querySelectorAll('input[name^="field_value[1]__c"]')).toHaveLength(0);
+    expect(formData.get('field_value[1]').length).toBeLessThan(bigValue.length);
+    expect(formData.get('field_value[1]__c1')).toBeTruthy();
+    const reassembled = formData.get('field_value[1]')
+      + Array.from(formData.keys())
+        .filter((key) => key.startsWith('field_value[1]__c'))
+        .sort()
+        .map((key) => formData.get(key))
+        .join('');
+    expect(reassembled).toBe(bigValue);
   });
 });

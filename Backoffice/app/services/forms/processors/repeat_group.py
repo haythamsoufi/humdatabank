@@ -609,8 +609,11 @@ class RepeatGroupProcessorMixin:
                             logger.info(f"Found text value '{val_str}' in key '{key}' for field {field.id}")
                             break
 
-        if val_str and val_str.strip():
-            return val_str
+        if val_str and str(val_str).strip():
+            text = str(val_str)
+            if text.startswith('b64:'):
+                text = decode_b64_matrix_json(text)
+            return text
 
         return None
 

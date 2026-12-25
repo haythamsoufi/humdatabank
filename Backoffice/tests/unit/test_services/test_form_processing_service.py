@@ -1551,6 +1551,22 @@ class TestProcessIndicatorData:
         assert val == "Some Text"
         assert has_val is True
 
+    def test_text_indicator_b64_field_value_is_decoded(self, app):
+        import base64
+        from app.services.forms.processing_service import FormItemProcessor
+        fi = _make_form_item(item_type="indicator", field_type_for_js="textarea", type_="textarea")
+        fi.id = 10
+        fi.indirect_reach = False
+        fi.allow_disability_questions = False
+        fi.allowed_disaggregation_options = ["total"]
+        raw = 'Notes; with punctuation and "quotes"'
+        wrapped = "b64:" + base64.b64encode(raw.encode("utf-8")).decode("ascii")
+        form_data = {"field_value[10]": wrapped}
+        with app.app_context():
+            val, has_val, dna, na = FormItemProcessor._process_indicator_data(fi, form_data, "indicator_10")
+        assert val == raw
+        assert has_val is True
+
     def test_numeric_indicator_no_disaggregation(self, app):
         from app.services.forms.processing_service import FormItemProcessor
         fi = _make_form_item(item_type="indicator", field_type_for_js="number", type_="number")

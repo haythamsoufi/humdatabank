@@ -7,8 +7,8 @@
 // though they contain no attack payload — see
 // docs/runbooks/incidents/waf-403-form-payload-refactor-guide.md.
 //
-// Matrix/plugin fields already dodge this by base64-wrapping their JSON with
-// a `b64:` prefix (see modules/matrix/formatting.js::__serializeMatrixData).
+// Matrix/plugin JSON is wrapped with a `b64:` prefix on the outbound
+// FormData copy (see encodeWafSensitiveFormData). Hidden inputs keep raw JSON.
 // This module extends that exact convention to plain `text`/`textarea`
 // question answers. Server-side, the same generic decoder
 // (`decode_b64_matrix_json()` in app/services/forms/processors/_common.py) is
@@ -18,11 +18,9 @@
 //
 // Trade-off (intentional, documented): base64-wrapping hides these answers
 // from the WAF's signature inspection, the same trade-off already accepted
-// for matrix/plugin JSON. Scope is deliberately narrow — only `text`/
-// `textarea` *question* answers identified via `data-question-type` on their
-// `.form-item-block` container (see entry_form.html) — so other field types
-// (numbers, choices, matrix/plugin, which have their own protection) are
-// untouched.
+// for matrix/plugin JSON. Narrative `text`/`textarea` answers are wrapped
+// for both questions and indicators. Numbers, dates, and ordinary choices
+// stay unwrapped.
 //
 // Repeat-group instances rename `field_value[id]` to
 // `repeat_<sectionId>_<instance>_field_<fieldIndex>_<inputIndex>` on clone
@@ -47,8 +45,10 @@
 //     rule ID.
 //
 // Empty unused sex/age/sexage/indirect_reach inputs are stripped from the
-// AJAX FormData (and already name-stripped on native submit by
+// outbound FormData (native submit also name-strips empty demographics via
 // form-optimization.js). That cuts ~300 arguments on a typical UPR page.
+// Save and Submit encode this wrap on the FormData copy only, so a blocked
+// submit cannot leave `b64:` in the visible Comments field.
 
 const FREE_TEXT_SELECTOR = [
     '.form-item-block[data-item-type="question"][data-question-type="text"] input[name^="field_value["]',
@@ -56,6 +56,18 @@ const FREE_TEXT_SELECTOR = [
     '.form-item-block[data-item-type="question"][data-question-type="text"] input[name^="repeat_"]',
     '.form-item-block[data-item-type="question"][data-question-type="textarea"] textarea[name^="repeat_"]',
     'input.other-text-input[name]',
+].join(', ');
+
+const INDICATOR_NARRATIVE_SELECTOR = [
+    '.form-item-block[data-item-type="indicator"] input[type="text"][name^="field_value["]',
+    '.form-item-block[data-item-type="indicator"] textarea[name^="field_value["]',
+    '.form-item-block[data-item-type="indicator"] input[type="text"][name^="repeat_"]',
+    '.form-item-block[data-item-type="indicator"] textarea[name^="repeat_"]',
+].join(', ');
+
+const STRUCTURED_HIDDEN_SELECTOR = [
+    '.form-item-block[data-item-type="matrix"] input[type="hidden"][name]',
+    '.form-item-block[data-item-type="plugin"] input[type="hidden"][name]',
 ].join(', ');
 
 const JSON_HIDDEN_SELECTOR =
@@ -115,11 +127,20 @@ export function findFreeTextQuestionInputs(formEl) {
     return _enabledNamedInputs(formEl, FREE_TEXT_SELECTOR);
 }
 
+export function findStructuredPayloadInputs(formEl) {
+    return _enabledNamedInputs(formEl, STRUCTURED_HIDDEN_SELECTOR).filter((el) => {
+        const name = el.name || '';
+        return name.startsWith('field_value[') || name.startsWith('repeat_');
+    });
+}
+
 export function findWafSensitiveInputs(formEl) {
     return [
         ...findFreeTextQuestionInputs(formEl),
+        ..._enabledNamedInputs(formEl, INDICATOR_NARRATIVE_SELECTOR),
         ..._enabledNamedInputs(formEl, JSON_HIDDEN_SELECTOR),
         ..._enabledNamedInputs(formEl, PROTECTED_SELECT_SELECTOR),
+        ...findStructuredPayloadInputs(formEl),
     ];
 }
 
@@ -144,6 +165,23 @@ export function pruneEmptyWafRiskFields(formData) {
 }
 
 /**
+ * Base64-wrap WAF-sensitive values already copied into `formData`.
+ * Visible inputs stay unchanged: the wrap exists only on the outbound payload.
+ */
+export function encodeWafSensitiveFormData(formEl, formData) {
+    if (!formEl || !formData || typeof formData.has !== 'function') return formData;
+    findWafSensitiveInputs(formEl).forEach((input) => {
+        if (!input.name || !formData.has(input.name)) return;
+        const values = formData.getAll(input.name);
+        if (values.length !== 1 || typeof values[0] !== 'string') return;
+        const value = values[0];
+        if (!value || value.startsWith('b64:')) return;
+        formData.set(input.name, encodeB64(value));
+    });
+    return formData;
+}
+
+/**
  * Base64-wrap the *current* value of every free-text question input, in
  * place, on the live DOM element.
  *
@@ -154,6 +192,9 @@ export function pruneEmptyWafRiskFields(formData) {
  * input/textarea would show base64 garbage to the user. Callers that trigger
  * a real browser navigation (native form submit) do not need to call
  * `restore()` since the page unloads before a repaint could show it.
+ *
+ * Save and Submit no longer use this in-place wrap. They encode the outbound
+ * FormData instead, so a blocked submit cannot leave `b64:` in the UI.
  */
 function _encodeSelectInPlace(select, wrapped) {
     // Setting select.value to a string that matches no <option> clears the
@@ -204,39 +245,3 @@ export function encodeFreeTextQuestionFields(formEl) {
     };
 }
 
-let _nativeSubmitEncoderInstalled = false;
-
-/**
- * Install a document-level `submit` listener that base64-wraps free-text
- * question answers before the browser serializes a *native* (non-AJAX) form
- * submit. Mirrors matrix-handler.js's own
- * `document.addEventListener('submit', () => this.collectMatrixData())` hook,
- * so the final "Submit" action (which posts via a real browser form submit,
- * not fetch/FormData) gets the same WAF protection as the AJAX autosave path
- * wired up in ajax-save.js.
- *
- * Idempotent / safe to call once during page init.
- */
-export function installNativeSubmitTextEncoder() {
-    if (_nativeSubmitEncoderInstalled || typeof document === 'undefined') return;
-    _nativeSubmitEncoderInstalled = true;
-
-    document.addEventListener('submit', (event) => {
-        const target = event.target;
-        if (!target || typeof target.matches !== 'function' || !target.matches('form')) return;
-        if (event.defaultPrevented) return;
-        const restore = encodeFreeTextQuestionFields(target);
-        // Validation (or another listener) may preventDefault after we run.
-        // Restore after the next tick so the user never sees base64 in the inputs.
-        // Nested timeout: matrix-field-chunking.js restores on the first timeout
-        // and would otherwise write the wrapped `b64:` snapshot back over this
-        // restore when a long answer was split across `__cN` fields.
-        setTimeout(() => {
-            setTimeout(() => {
-                try {
-                    if (event.defaultPrevented) restore();
-                } catch (_) { /* no-op */ }
-            }, 0);
-        }, 0);
-    });
-}

@@ -2,9 +2,9 @@
 //
 // Why this exists
 // ----------------
-// Large matrix tables serialize into one JSON blob, base64-wrapped with a
-// `b64:` prefix to dodge WAF content-signature rules (see
-// __serializeMatrixData in modules/matrix/formatting.js). Base64 inflates
+// Large matrix tables serialize into one JSON blob. Save/Submit wrap that
+// blob with a `b64:` prefix on the outbound FormData (see
+// encodeWafSensitiveFormData). Base64 inflates
 // the JSON by ~33%, and a single `field_value[id]` argument holding that
 // whole blob can trip a *separate* WAF rule family that signature-avoidance
 // does nothing for: OWASP CRS's per-argument length limit (920360-920390,
@@ -15,11 +15,12 @@
 // docs/runbooks/incidents/waf-403-form-payload-refactor-guide.md.
 //
 // This module splits any oversized value across sibling form fields
-// (`name`, `name__c1`, `name__c2`, ...) immediately before submission so
-// an argument-*length* rule cannot fire. Covered: matrix/plugin hidden
+// (`name`, `name__c1`, `name__c2`, ...) on the outbound FormData so an
+// argument-*length* rule cannot fire. Covered: matrix/plugin hidden
 // inputs, and any other `b64:`-prefixed value (narrative text, emergency
 // metadata, repeat-group fields). Base64 *inflates* size, so encoding
 // without chunking can trip 920370 on long answers. Selects are skipped.
+// Visible controls stay unchanged.
 //
 // Server reassembly: get_possibly_chunked_form_value() /
 // read_waf_protected_form_value() in processors/_common.py. Repeat-group
@@ -72,6 +73,42 @@ function splitIntoChunks(value, maxBytes) {
         chunks.push(value.slice(i, i + maxBytes));
     }
     return chunks;
+}
+
+function formDataValueShouldChunk(formEl, name, value) {
+    if (typeof value !== 'string' || !isOversized(value) || CHUNK_NAME_RE.test(name)) return false;
+    if (value.startsWith('b64:')) return true;
+    if (!formEl || typeof formEl.querySelector !== 'function') return false;
+    const escaped = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+        ? CSS.escape(name)
+        : String(name).replace(/[^a-zA-Z0-9_-]/g, (ch) => `\\${ch}`);
+    const el = formEl.querySelector(`[name="${escaped}"]`);
+    const block = el && typeof el.closest === 'function' ? el.closest('.form-item-block') : null;
+    const itemType = block && block.getAttribute('data-item-type');
+    return itemType === 'matrix' || itemType === 'plugin';
+}
+
+/**
+ * Split oversized outbound values across `name` / `name__cN` in FormData.
+ * The live form is left unchanged, including visible textareas.
+ */
+export function chunkLargeFormDataValues(formEl, formData) {
+    if (!formData || typeof formData.keys !== 'function') return formData;
+    const names = Array.from(new Set(formData.keys()));
+    names.forEach((name) => {
+        const values = formData.getAll(name);
+        if (values.length !== 1) return;
+        const value = values[0];
+        if (!formDataValueShouldChunk(formEl, name, value)) return;
+        const chunks = splitIntoChunks(value, MAX_CHUNK_BYTES);
+        if (chunks.length < 2) return;
+        formData.delete(name);
+        formData.append(name, chunks[0]);
+        for (let i = 1; i < chunks.length; i += 1) {
+            formData.append(`${name}__c${i}`, chunks[i]);
+        }
+    });
+    return formData;
 }
 
 /**
@@ -127,28 +164,3 @@ export function chunkLargeMatrixFields(formEl) {
     };
 }
 
-let _nativeSubmitChunkerInstalled = false;
-
-/**
- * Install a document-level `submit` listener that chunks large matrix
- * fields before the browser serializes a *native* (non-AJAX) form submit.
- * Mirrors installNativeSubmitTextEncoder() in question-text-waf-encode.js.
- */
-export function installNativeSubmitMatrixChunker() {
-    if (_nativeSubmitChunkerInstalled || typeof document === 'undefined') return;
-    _nativeSubmitChunkerInstalled = true;
-
-    document.addEventListener('submit', (event) => {
-        const target = event.target;
-        if (!target || typeof target.matches !== 'function' || !target.matches('form')) return;
-        if (event.defaultPrevented) return;
-        const restore = chunkLargeMatrixFields(target);
-        // Validation (or another listener) may preventDefault after we run.
-        // Restore on the next tick so the user never sees a half-chunked form.
-        setTimeout(() => {
-            try {
-                if (event.defaultPrevented) restore();
-            } catch (_) { /* no-op */ }
-        }, 0);
-    });
-}

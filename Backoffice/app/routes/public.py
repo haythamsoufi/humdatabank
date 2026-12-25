@@ -27,18 +27,18 @@ _PDF_THUMB_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
 _PDF_THUMB_LOCK = Lock()
 _PDF_THUMB_MAX_ENTRIES = 128
 
-_ALLOWED_CUSTOM_GPT_HOSTS = frozenset({'chatgpt.com', 'www.chatgpt.com'})
+_ALLOWED_PLUGIN_HOSTS = frozenset({'chatgpt.com', 'www.chatgpt.com'})
 
 
-def _custom_gpt_redirect_url() -> str:
-    """Return a validated Custom GPT URL from app config, or abort 404."""
-    url = (current_app.config.get('CUSTOM_GPT_URL') or '').strip()
+def _plugin_redirect_url() -> str:
+    """Return a validated ChatGPT plugin listing URL from app config, or abort 404."""
+    url = (current_app.config.get('CHATGPT_PLUGIN_URL') or '').strip()
     if not url:
         abort(404)
     parsed = urlparse(url)
     host = (parsed.hostname or '').lower()
-    if parsed.scheme != 'https' or host not in _ALLOWED_CUSTOM_GPT_HOSTS:
-        current_app.logger.error('Invalid CUSTOM_GPT_URL configured: %s', url)
+    if parsed.scheme != 'https' or host not in _ALLOWED_PLUGIN_HOSTS:
+        current_app.logger.error('Invalid CHATGPT_PLUGIN_URL configured: %s', url)
         abort(404)
     return url
 
@@ -328,31 +328,28 @@ def landing_page():
 
 @bp.route("/gpt", methods=["GET"])
 @bp.route("/assistant", methods=["GET"])
-def custom_gpt_redirect():
-    """Short public link to the IFRC Network Databank Custom GPT on ChatGPT."""
-    return redirect(_custom_gpt_redirect_url(), code=302)
+def plugin_redirect():
+    """Short public link to the IFRC Network Databank ChatGPT plugin."""
+    return redirect(_plugin_redirect_url(), code=302)
 
 
-@bp.route("/privacy", methods=["GET"])
-@bp.route("/privacy-policy", methods=["GET"])
-def privacy_policy():
-    """Public privacy policy for the portal, public API, and MCP integrations."""
+def _render_public_markdown(rel_path: str, endpoint: str):
+    """Render a public markdown page with the shared privacy layout."""
     from app.services.documentation import service as docs
 
     root = docs.docs_root()
-    file_path = Path(root) / "public" / "privacy-policy.md"
+    file_path = Path(root) / rel_path
     if not file_path.is_file():
-        current_app.logger.error("Missing public privacy policy markdown: %s", file_path)
+        current_app.logger.error("Missing public markdown: %s", file_path)
         abort(404)
 
-    privacy_url = url_for("public.privacy_policy")
-
+    page_url = url_for(endpoint)
     content_html = docs.render_markdown_file(
         root=Path(root),
         file_path=file_path,
-        current_rel="public/privacy-policy.md",
-        doc_url_builder=lambda _rel: privacy_url,
-        asset_url_builder=lambda _rel: privacy_url,
+        current_rel=rel_path,
+        doc_url_builder=lambda _rel: page_url,
+        asset_url_builder=lambda _rel: page_url,
     )
     return render_template(
         "public/privacy.html",
@@ -360,6 +357,41 @@ def privacy_policy():
         content_html=content_html,
         current_year=utcnow().year,
     )
+
+
+@bp.route("/privacy", methods=["GET"])
+@bp.route("/privacy-policy", methods=["GET"])
+def privacy_policy():
+    """Public privacy policy for the portal, public API, and MCP integrations."""
+    return _render_public_markdown("public/privacy-policy.md", "public.privacy_policy")
+
+
+@bp.route("/terms", methods=["GET"])
+@bp.route("/terms-of-use", methods=["GET"])
+def terms_of_use():
+    """Public terms of use for the public API, MCP endpoint, and ChatGPT plugin."""
+    return _render_public_markdown("public/terms.md", "public.terms_of_use")
+
+
+@bp.route("/support", methods=["GET"])
+def public_support():
+    """Public support contact for the public API, MCP endpoint, and ChatGPT plugin."""
+    return _render_public_markdown("public/support.md", "public.public_support")
+
+
+@bp.route("/.well-known/openai-apps-challenge", methods=["GET"])
+def openai_apps_challenge():
+    """Serve the ChatGPT plugin domain-verification token as plain text."""
+    token = (
+        current_app.config.get("OPENAI_APPS_CHALLENGE")
+        or os.environ.get("OPENAI_APPS_CHALLENGE")
+        or ""
+    ).strip()
+    if not token:
+        abort(404)
+    response = make_response(token)
+    response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    return response
 
 
 @bp.route("/health", methods=["GET"])

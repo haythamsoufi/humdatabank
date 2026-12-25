@@ -79,9 +79,10 @@ Detailed setup for optional features and production:
 
 Documentation is shown in the language selected in **Account settings**. Supported guide languages include **English**, **French**, **Spanish**, **Arabic**, and **Russian**. If a page is not yet translated, the English version is shown.
 
-## Public integrations (Custom GPT)
+## Public integrations (ChatGPT plugin)
 
-- [Custom GPT configuration](public/custom-gpt/README.md) — maintained instructions and OpenAPI schema for the shareable ChatGPT assistant (`/gpt` short link)
+- [ChatGPT plugin configuration](public/chatgpt-plugin/README.md) — plugin package, skill, and MCP connection for the shareable ChatGPT assistant (`/gpt` short link)
+- [Public terms of use](public/terms.md) and [public support](public/support.md)
 
 ## Interactive tours (workflows)
 

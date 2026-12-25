@@ -60,7 +60,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastmcp import FastMCP
-from mcp.types import Icon
+from mcp.types import Icon, ToolAnnotations
 from starlette.requests import Request
 from starlette.responses import FileResponse, Response
 
@@ -118,6 +118,14 @@ def _json_text(payload: Any) -> str:
 _DOCUMENT_SEARCH_MAX_CONCURRENT = max(1, int(os.environ.get("MCP_MAX_CONCURRENT_DOCUMENT_SEARCHES", "1")))
 _DOCUMENT_SEARCH_SEMAPHORE = threading.Semaphore(_DOCUMENT_SEARCH_MAX_CONCURRENT)
 
+# ChatGPT plugin review requires explicit annotations on every tool.
+_READ_ONLY_ANNOTATIONS = ToolAnnotations(
+    readOnlyHint=True,
+    destructiveHint=False,
+    openWorldHint=False,
+    idempotentHint=True,
+)
+
 
 def _tool_error(exc: BaseException) -> str:
     if isinstance(exc, DatabankAPIError):
@@ -131,7 +139,7 @@ def _tool_error(exc: BaseException) -> str:
     return f"Error: {exc}"
 
 
-@mcp.tool()
+@mcp.tool(title="Resolve indicator", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_resolve_indicator(query: str, limit: int = 5) -> str:
     """Resolve a natural-language or numeric indicator reference to an indicator bank id.
 
@@ -144,7 +152,7 @@ def databank_resolve_indicator(query: str, limit: int = 5) -> str:
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Aggregate global trend", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_aggregate_global_trend(
     query: str = "",
     indicator_bank_id: Optional[int] = None,
@@ -170,7 +178,7 @@ def databank_aggregate_global_trend(
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get submission coverage", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_submission_coverage(
     template_id: Optional[int] = None,
     indicator_bank_id: Optional[int] = None,
@@ -203,7 +211,7 @@ def databank_get_submission_coverage(
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Resolve country", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_resolve_country(query: str, limit: int = 5) -> str:
     """Resolve a country name, ISO2/ISO3 code, or numeric id to Country reference fields.
 
@@ -216,7 +224,7 @@ def databank_resolve_country(query: str, limit: int = 5) -> str:
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Search public documents", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_search_public_documents(
     query: str,
     full_coverage: bool = False,
@@ -271,7 +279,7 @@ def databank_search_public_documents(
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get documents catalog", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_documents_catalog(
     document_type: str = "",
     q: str = "",
@@ -310,7 +318,7 @@ def databank_get_documents_catalog(
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get public document", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_public_document(document_id: str) -> str:
     """Get public metadata for one AI document (title, countries, source_url, links).
 
@@ -324,7 +332,7 @@ def databank_get_public_document(document_id: str) -> str:
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get chunk context", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_chunk_context(chunk_id: str, before: int = 1, after: int = 1) -> str:
     """Fetch chunks immediately before/after a databank_search_public_documents result.
 
@@ -340,7 +348,7 @@ def databank_get_chunk_context(chunk_id: str, before: int = 1, after: int = 1) -
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Search indicators", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_search_indicators(
     search: str = "",
     indicator_type: str = "",
@@ -372,7 +380,7 @@ def databank_search_indicators(
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get indicator", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_indicator(indicator_id: int) -> str:
     """Get full metadata for one indicator bank entry by numeric id."""
     try:
@@ -381,7 +389,7 @@ def databank_get_indicator(indicator_id: int) -> str:
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get public data", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_public_data(
     indicator_bank_id: Optional[int] = None,
     indicator_bank_ids: str = "",
@@ -425,7 +433,7 @@ def databank_get_public_data(
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get public data all pages", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_public_data_all_pages(
     indicator_bank_id: Optional[int] = None,
     indicator_bank_ids: str = "",
@@ -467,7 +475,7 @@ def databank_get_public_data_all_pages(
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Build country report", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_build_country_report(
     country: str,
     period_hint: str = "",
@@ -520,7 +528,7 @@ def databank_build_country_report(
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get report template", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_get_report_template(style: str = "default") -> str:
     """Return an HTML/CSS one-pager skeleton plus design tokens for country reports.
 
@@ -545,7 +553,7 @@ def databank_get_report_template(style: str = "default") -> str:
         return _tool_error(exc)
 
 
-@mcp.tool()
+@mcp.tool(title="Get API info", annotations=_READ_ONLY_ANNOTATIONS)
 def databank_api_info() -> str:
     """Return configured API base URL and public endpoint summary."""
     return _json_text(

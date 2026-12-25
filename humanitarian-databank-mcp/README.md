@@ -1,31 +1,33 @@
 # IFRC Network Databank MCP
 
-MCP server aligned with the [Custom GPT configuration](../Backoffice/docs/public/custom-gpt/README.md).
-It proxies the **public** IFRC Humanitarian Databank API for Claude, Cursor, and other MCP clients.
+MCP server aligned with the [ChatGPT plugin configuration](../Backoffice/docs/public/chatgpt-plugin/README.md).
+It proxies the **public** IFRC Humanitarian Databank API for ChatGPT plugins, Claude, Cursor, and other MCP clients.
 
 **Scope:** FDRS + UPR **numeric data** and **public document** search (Unified Plans/Reports).
 
 ## Tools
 
-| Tool | Custom GPT Action | Purpose |
-|------|-------------------|---------|
-| `databank_aggregate_global_trend` | `getGlobalTrend` | **Preferred** — deduped global totals by period |
-| `databank_resolve_indicator` | `resolveIndicator` | Map natural-language metric names to indicator IDs |
-| `databank_get_submission_coverage` | `getSubmissionCoverage` | **Preferred** — count countries with public data by template/period |
-| `databank_resolve_country` | `resolveCountry` | Map a country name / ISO2/ISO3 / id to reference fields |
-| `databank_search_public_documents` | `searchPublicDocuments` | Public UPR/FDRS document chunks (cited Q&A) |
-| `databank_get_chunk_context` | — | Chunks immediately before/after a search result (verify/expand a truncated match) |
-| `databank_get_documents_catalog` | `getPublicDocumentsCatalog` | **Preferred** — count/list public documents by type, year, country |
-| `databank_get_public_document` | `getPublicDocument` | One document's metadata (title, countries, shareable link) |
-| `databank_search_indicators` | `getIndicatorBank` | Search indicator bank (ranked, slim, capped) |
-| `databank_get_indicator` | `getIndicatorById` | One indicator's metadata |
-| `databank_get_public_data` | `getPublicData` | One page of scoped public `/data` |
-| `databank_get_public_data_all_pages` | — | Auto-paginate public `/data` (raw rows; not deduped) |
-| `databank_build_country_report` | `getCountryReport` | **One-pager builder** — headline KPIs + trend + cited narrative for one country/period |
-| `databank_get_report_template` | `getReportTemplate` | HTML/CSS layout skeleton + design tokens for the one-pager |
-| `databank_api_info` | — | Configured base URL and endpoint summary |
+| Tool | Purpose |
+|------|---------|
+| `databank_aggregate_global_trend` | **Preferred** — deduped global totals by period |
+| `databank_resolve_indicator` | Map natural-language metric names to indicator IDs |
+| `databank_get_submission_coverage` | **Preferred** — count countries with public data by template/period |
+| `databank_resolve_country` | Map a country name / ISO2/ISO3 / id to reference fields |
+| `databank_search_public_documents` | Public UPR/FDRS document chunks (cited Q&A) |
+| `databank_get_chunk_context` | Chunks immediately before/after a search result (verify/expand a truncated match) |
+| `databank_get_documents_catalog` | **Preferred** — count/list public documents by type, year, country |
+| `databank_get_public_document` | One document's metadata (title, countries, shareable link) |
+| `databank_search_indicators` | Search indicator bank (ranked, slim, capped) |
+| `databank_get_indicator` | One indicator's metadata |
+| `databank_get_public_data` | One page of scoped public `/data` |
+| `databank_get_public_data_all_pages` | Auto-paginate public `/data` (raw rows; not deduped) |
+| `databank_build_country_report` | **One-pager builder** — headline KPIs + trend + cited narrative for one country/period |
+| `databank_get_report_template` | HTML/CSS layout skeleton + design tokens for the one-pager |
+| `databank_api_info` | Configured base URL and endpoint summary |
 
-Server instructions mirror [`instructions-core.md`](../Backoffice/docs/public/custom-gpt/instructions-core.md).
+Every tool is annotated `readOnlyHint=true`, `destructiveHint=false`, `openWorldHint=false` for ChatGPT plugin review.
+
+Server instructions mirror [`instructions-core.md`](../Backoffice/docs/public/chatgpt-plugin/instructions-core.md).
 
 ### Recommended flows
 
@@ -89,7 +91,7 @@ databank_get_documents_catalog(document_type="annual_report")
 **Do not** sum raw `/data` rows for network-wide totals — use `databank_aggregate_global_trend`.
 **Do not** paginate `/data` or `searchPublicDocuments` just to count countries — use
 `databank_get_submission_coverage` / `databank_get_documents_catalog` instead.
-**Do not** set `include_dimensions=true` unless explicitly needed (matches Custom GPT).
+**Do not** set `include_dimensions=true` unless explicitly needed (matches the ChatGPT plugin skill).
 
 Both counting tools report **public data/document coverage only** — never internal
 assignment or workflow status (submitted/pending/approved), which requires an API key.
@@ -100,8 +102,8 @@ assignment or workflow status (submitted/pending/approved), which requires an AP
 Backoffice's `GET /public/reports/country` and `GET /public/reports/template` — all
 orchestration (period resolution, KPI fetch, narrative search) and the template skeletons
 themselves live server-side in `Backoffice/app/services/public/report_service.py` and
-`Backoffice/app/services/public/report_styles/<style>.html` (+ `<style>.tokens.json`), shared with the
-Custom GPT's `getCountryReport` / `getReportTemplate` Actions. Add a new style by dropping
+`Backoffice/app/services/public/report_styles/<style>.html` (+ `<style>.tokens.json`), shared with
+the ChatGPT plugin skill (`databank_build_country_report` / `databank_get_report_template`). Add a new style by dropping
 files in that Backoffice folder — no MCP code changes or redeploy needed, the endpoint lists
 `available_styles` from the directory contents.
 

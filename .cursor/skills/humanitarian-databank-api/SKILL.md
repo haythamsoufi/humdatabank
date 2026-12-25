@@ -11,7 +11,7 @@ description: >-
 
 **Mode:** User runs curl (or browser) → pastes JSON → you analyze.  
 **Or:** use the **IFRC Network Databank** MCP connector when enabled (live fetch).  
-Full schemas: [reference.md](reference.md). Custom GPT parity: [`Backoffice/docs/public/custom-gpt/`](../../../Backoffice/docs/public/custom-gpt/README.md).
+Full schemas: [reference.md](reference.md). ChatGPT plugin parity: [`Backoffice/docs/public/chatgpt-plugin/`](../../../Backoffice/docs/public/chatgpt-plugin/README.md).
 
 ---
 
@@ -20,22 +20,22 @@ Full schemas: [reference.md](reference.md). Custom GPT parity: [`Backoffice/docs
 If the **humanitarian-databank** / **IFRC Network Databank** MCP tools are connected,
 call them directly — do not curl or web_fetch:
 
-| Tool | Custom GPT | Use for |
-|------|------------|---------|
-| `databank_aggregate_global_trend` | `getGlobalTrend` | **Global totals by year** (deduped; preferred) |
-| `databank_resolve_indicator` | `resolveIndicator` | Map "volunteers" / "staff" → indicator id |
-| `databank_get_submission_coverage` | `getSubmissionCoverage` | **Count countries with public data** by template/period (preferred) |
-| `databank_resolve_country` | `resolveCountry` | Map a country name/ISO code/id → id, iso2, iso3, region |
-| `databank_search_public_documents` | `searchPublicDocuments` | **UPR/FDRS public document chunks** (cite title + page) |
-| `databank_get_documents_catalog` | `getPublicDocumentsCatalog` | **Count/list public documents** by type, year, country (preferred) |
-| `databank_get_public_document` | `getPublicDocument` | One document's metadata (title, countries, shareable link) |
-| `databank_search_indicators` | `getIndicatorBank` | Find indicator ids by keyword (ranked, capped) |
-| `databank_get_indicator` | `getIndicatorById` | Full metadata for one id |
-| `databank_get_public_data` | `getPublicData` | One page of scoped public data (raw rows) |
-| `databank_get_public_data_all_pages` | — | Raw multi-page export (not deduped) |
-| `databank_build_country_report` | `getCountryReport` | **One-country one-pager** — headline KPIs + trend + cited narrative in one call |
-| `databank_get_report_template` | `getReportTemplate` | HTML/CSS layout skeleton + design tokens to fill with one-pager data |
-| `databank_get_chunk_context` | — | Neighboring chunks before/after a search result (expand a truncated match) |
+| Tool | Use for |
+|------|---------|
+| `databank_aggregate_global_trend` | **Global totals by year** (deduped; preferred) |
+| `databank_resolve_indicator` | Map "volunteers" / "staff" → indicator id |
+| `databank_get_submission_coverage` | **Count countries with public data** by template/period (preferred) |
+| `databank_resolve_country` | Map a country name/ISO code/id → id, iso2, iso3, region |
+| `databank_search_public_documents` | **UPR/FDRS public document chunks** (cite title + page) |
+| `databank_get_documents_catalog` | **Count/list public documents** by type, year, country (preferred) |
+| `databank_get_public_document` | One document's metadata (title, countries, shareable link) |
+| `databank_search_indicators` | Find indicator ids by keyword (ranked, capped) |
+| `databank_get_indicator` | Full metadata for one id |
+| `databank_get_public_data` | One page of scoped public data (raw rows) |
+| `databank_get_public_data_all_pages` | Raw multi-page export (not deduped) |
+| `databank_build_country_report` | **One-country one-pager** — headline KPIs + trend + cited narrative in one call |
+| `databank_get_report_template` | HTML/CSS layout skeleton + design tokens to fill with one-pager data |
+| `databank_get_chunk_context` | Neighboring chunks before/after a search result (expand a truncated match) |
 
 **FDRS numeric:** resolve → aggregate_global_trend or get_public_data (`template_id=21` for FDRS-only).  
 **UPR documents:** `databank_search_public_documents` — answer only from `chunks[].content`; use `full_coverage=true` for cross-country themes.  

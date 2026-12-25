@@ -1,8 +1,8 @@
 # Privacy policy — public API and integrations
 
-**Last updated:** August 2026
+**Last updated:** December 2026
 
-This page describes how the IFRC Network Databank (**Databank**) handles information when you use **public, read-only** services such as the public REST API, the Model Context Protocol (MCP) endpoint, and third-party assistants (for example ChatGPT Custom GPTs) configured to call those services.
+This page describes how the IFRC Network Databank (**Databank**) handles information when you use **public, read-only** services such as the public REST API, the Model Context Protocol (MCP) endpoint, and third-party assistants (for example ChatGPT plugins) configured to call those services.
 
 It does **not** replace your organisation’s policies for logged-in use of the Databank portal, mobile app, or authenticated API access.
 
@@ -19,7 +19,7 @@ Public integrations allow software (including AI assistants) to **read** humanit
 - Compact analytics for AI assistants (`/api/v1/public/global-trend`, `/api/v1/public/indicators/resolve`)
 - Search public document chunks (`/api/v1/public/documents/search`) from the AI Knowledge Base
 
-Configuration for the official Custom GPT is maintained in [`docs/public/custom-gpt/`](custom-gpt/README.md).
+The official ChatGPT plugin uses the public MCP endpoint at `https://databank.ifrc.org/mcp`. Support and terms for these public integrations are on the [support](https://databank.ifrc.org/support) and [terms](https://databank.ifrc.org/terms) pages.
 
 No login is required for these scoped public reads. Integrations **cannot** use the public endpoints to access private or internal-only form items, authenticated exports, or user account data.
 
@@ -50,7 +50,7 @@ We do not sell personal data from public API use.
 - **Authentication:** None for public tools
 - **Data flow:** Your assistant → Databank MCP/proxy → public API → aggregated public statistics returned to your assistant
 
-Configure assistants to use only official IFRC Databank URLs. Do not enter portal passwords or API keys into public GPT instructions unless your organisation explicitly approves authenticated access.
+Configure assistants to use only official IFRC Databank URLs. Do not enter portal passwords or API keys into public plugin instructions unless your organisation explicitly approves authenticated access.
 
 ## Data retention and security
 
@@ -60,7 +60,7 @@ Configure assistants to use only official IFRC Databank URLs. Do not enter porta
 
 ## Your responsibilities
 
-If you build or publish a Custom GPT, MCP client, or other integration:
+If you build or publish a ChatGPT plugin, MCP client, or other integration:
 
 - Use only **public** endpoints unless you have contractual authorisation for authenticated access
 - Do not republish raw exports in ways that violate National Society data-sharing rules
@@ -72,6 +72,8 @@ For questions about this policy or the public API:
 
 - Use your National Society or IFRC Databank administrator contact channel
 - Portal: [https://databank.ifrc.org](https://databank.ifrc.org)
+- Support: [https://databank.ifrc.org/support](https://databank.ifrc.org/support)
+- Terms: [https://databank.ifrc.org/terms](https://databank.ifrc.org/terms)
 
 ## Related internal guidance
 

@@ -268,7 +268,7 @@ EXTERNAL_API_REGISTRY = [
     # ── Public assistant API  /api/v1/public/* ────────────────────────────────
     {'group': 'Public API', 'path': '/api/v1/public/global-trend', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'Compact global totals by reporting period for one public indicator',
      'query_params': [
          {'name': 'indicator_bank_id', 'type': 'number', 'placeholder': '724',
@@ -280,7 +280,7 @@ EXTERNAL_API_REGISTRY = [
      ]},
     {'group': 'Public API', 'path': '/api/v1/public/indicators/resolve', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'Map a metric name to an indicator bank id',
      'query_params': [
          {'name': 'query', 'type': 'text', 'placeholder': 'volunteers',
@@ -290,7 +290,7 @@ EXTERNAL_API_REGISTRY = [
      ]},
     {'group': 'Public API', 'path': '/api/v1/public/submissions/coverage', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'How many countries have a public submitted value for a template or indicator, by period',
      'query_params': [
          {'name': 'template_id', 'type': 'number', 'placeholder': '21',
@@ -304,7 +304,7 @@ EXTERNAL_API_REGISTRY = [
      ]},
     {'group': 'Public API', 'path': '/api/v1/public/countries/resolve', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'Resolve a country name, ISO code, or numeric id',
      'query_params': [
          {'name': 'query', 'type': 'text', 'placeholder': 'Kenya',
@@ -314,7 +314,7 @@ EXTERNAL_API_REGISTRY = [
      ]},
     {'group': 'Public API', 'path': '/api/v1/public/documents/search', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'Search public document chunks. The caller writes the answer from the returned text.',
      'query_params': [
          {'name': 'query', 'type': 'text', 'placeholder': 'health',
@@ -332,19 +332,19 @@ EXTERNAL_API_REGISTRY = [
      ]},
     {'group': 'Public API', 'path': '/api/v1/public/documents/chunks/<uuid:chunk_public_id>/context', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'Neighboring chunks around one public document chunk (opaque UUID chunk_public_id)'},
     {'group': 'Public API', 'path': '/api/v1/public/documents/<uuid:public_id>', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'Public metadata for one document (opaque public_id UUID; title, countries, source URL)'},
     {'group': 'Public API', 'path': '/api/v1/public/documents/<uuid:public_id>/download', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'Download or redirect to a public document file (opaque public_id UUID)'},
     {'group': 'Public API', 'path': '/api/v1/public/documents/catalog', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'Look up public documents by type, country, year, and title. Inventory, not a text search. Includes emergency operations (DREF, appeals, situation reports).',
      'query_params': [
          {'name': 'document_type', 'type': 'text', 'placeholder': 'emergency',
@@ -358,7 +358,7 @@ EXTERNAL_API_REGISTRY = [
      ]},
     {'group': 'Public API', 'path': '/api/v1/public/reports/country', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'One-country report data: headline indicators, a trend, and cited document themes',
      'query_params': [
          {'name': 'country', 'type': 'text', 'placeholder': 'Kenya',
@@ -368,7 +368,7 @@ EXTERNAL_API_REGISTRY = [
      ]},
     {'group': 'Public API', 'path': '/api/v1/public/reports/template', 'methods': ['GET'],
      'auth': 'public', 'rate_limited': True, 'paginated': False,
-     'consumers': 'Custom GPT, Website, MCP',
+     'consumers': 'ChatGPT plugin, Website, MCP',
      'description': 'HTML skeleton and design tokens for rendering a country report',
      'query_params': [
          {'name': 'style', 'type': 'text', 'placeholder': 'default',

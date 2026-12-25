@@ -1,4 +1,4 @@
-"""Compact public document search for Custom GPT and other external integrations."""
+"""Compact public document search for ChatGPT plugin and other external integrations."""
 
 from __future__ import annotations
 
@@ -439,7 +439,7 @@ def slim_public_document_chunk(
     max_content_chars: int,
     require_phrase: str | None = None,
 ) -> Dict[str, Any]:
-    """Project a vector-store hit to a compact shape for Custom GPT Actions."""
+    """Project a vector-store hit to a compact shape for ChatGPT plugin."""
     countries = row.get("document_countries") or []
     country_names = [c.get("name") for c in countries if isinstance(c, dict) and c.get("name")]
     if not country_names and row.get("document_country_name"):
@@ -1044,7 +1044,7 @@ def catalog_public_documents(
     }
 
     # Trim per-country document listings (not the counts) if the response would exceed the
-    # Custom GPT Actions response-size limit — mirrors the full_coverage trimming above.
+    # ChatGPT plugin response-size limit — mirrors the full_coverage trimming above.
     trimmed = False
     while include_documents and any(b["documents"] for b in by_country) and _estimate_json_chars(payload) > PUBLIC_DOC_ACTION_MAX_RESPONSE_CHARS:
         trimmed = True
@@ -1065,7 +1065,7 @@ def filter_rows_to_public_documents(rows: List[Dict[str, Any]]) -> List[Dict[str
     Defense-in-depth: drop any chunk whose parent document is not public/searchable.
 
     Vector search already applies permission filters; this re-validates before responding
-    to unauthenticated Custom GPT callers.
+    to unauthenticated ChatGPT plugin callers.
     """
     doc_ids = {
         int(row["document_id"])
@@ -1212,7 +1212,7 @@ def _search_public_documents_full_coverage(
             f"searched across {batch_count} sequential server-side queries."
         )
 
-    # Shrink page size if the JSON would exceed Custom GPT Actions limit (~100k chars).
+    # Shrink page size if the JSON would exceed ChatGPT plugin limit (~100k chars).
     while page_hits and _estimate_json_chars({"chunks": page_hits, "coverage": coverage}) > PUBLIC_DOC_ACTION_MAX_RESPONSE_CHARS:
         if len(page_hits) == 1:
             slim = dict(page_hits[0])
@@ -1399,7 +1399,7 @@ def search_public_documents(
     """
     Search public AI document chunks (is_public=True only).
 
-    Returns slim chunk payloads suitable for Custom GPT synthesis.
+    Returns slim chunk payloads suitable for ChatGPT plugin synthesis.
     """
     raw_query = (query or "").strip()
     if not raw_query:
@@ -1520,7 +1520,7 @@ def search_public_documents(
         notes.append(
             "Full coverage: searched every public document in scope; returns all chunks with "
             f"score>={min_score}. Paginate with page/per_page if coverage.has_more_pages. "
-            f"Custom GPT Actions cap responses at ~{PUBLIC_DOC_ACTION_MAX_RESPONSE_CHARS} chars."
+            f"Public document search caps responses at ~{PUBLIC_DOC_ACTION_MAX_RESPONSE_CHARS} chars."
         )
         if query_requests_multi_year_documents(raw_query):
             notes.append("Multi-year query: all matching years kept (latest-per-country dedupe skipped).")

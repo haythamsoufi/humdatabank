@@ -1522,11 +1522,13 @@ class Config:
     MCP_UPSTREAM_CONNECT_TIMEOUT_SECONDS = _parse_int_env('MCP_UPSTREAM_CONNECT_TIMEOUT_SECONDS', 5)
     MCP_UPSTREAM_READ_TIMEOUT_SECONDS = _parse_int_env('MCP_UPSTREAM_READ_TIMEOUT_SECONDS', 60)
 
-    # Shareable short link target for the IFRC Network Databank Custom GPT (GET /gpt, /assistant).
-    CUSTOM_GPT_URL = (
-        os.environ.get('CUSTOM_GPT_URL')
-        or 'https://chatgpt.com/g/g-6a7217c375ac81919b0913bdd4ef15b6-ifrc-network-databank'
+    # Shareable short link target for the IFRC Network Databank ChatGPT plugin (GET /gpt, /assistant).
+    CHATGPT_PLUGIN_URL = (
+        os.environ.get('CHATGPT_PLUGIN_URL')
+        or 'https://chatgpt.com/plugins/plugin_85079c7af988819192d236de74bfe58a'
     ).strip()
+    # Plain-text token for ChatGPT plugin domain verification at /.well-known/openai-apps-challenge.
+    OPENAI_APPS_CHALLENGE = (os.environ.get('OPENAI_APPS_CHALLENGE') or '').strip()
 
     # Notification TTL configuration (days to keep notifications before expiration)
     # Default is 90 days if not specified for a notification type

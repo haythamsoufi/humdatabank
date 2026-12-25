@@ -1,4 +1,4 @@
-"""Public integration services (Custom GPT Actions, MCP, unauthenticated API)."""
+"""Public integration services (ChatGPT plugin, MCP, unauthenticated API)."""
 
 from app.services.public.analytics_service import (
     aggregate_global_trend,

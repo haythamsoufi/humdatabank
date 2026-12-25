@@ -291,7 +291,7 @@ API_ENDPOINTS = [
             "Only approved country assignments are included. "
             "Filters: iso2, iso3, year."
         ),
-        "consumers": "Power BI, browser, Custom GPT, MCP",
+        "consumers": "Power BI, browser, ChatGPT plugin, MCP",
         "paginated": False,
         "query_params": [
             {

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: IFRC Humanitarian Databank Public API
   version: 1.3.0
-  description: Public FDRS stats and UPR data plus Unified Plan/report documents. Prefer /public/* routes. No auth. Privacy https://databank.ifrc.org/privacy
+  description: Public FDRS stats and UPR data plus Unified Plan/report documents. Prefer /public/* routes. No auth. Privacy https://databank.ifrc.org/privacy. ChatGPT plugins call these routes through the MCP server at https://databank.ifrc.org/mcp.
 
 servers:
   - url: https://databank.ifrc.org/api/v1
@@ -166,7 +166,7 @@ paths:
           schema:
             type: integer
             default: 80
-          description: Chunks per page for full_coverage (keeps response under GPT 100k char limit)
+          description: Chunks per page for full_coverage (keeps the response under the 100k character limit)
         - name: latest_per_country
           in: query
           required: false
@@ -470,7 +470,7 @@ paths:
               - "true"
               - "false"
             default: "false"
-          description: Must stay false for GPT
+          description: Must stay false for public plugin and MCP clients
       responses:
         "200":
           description: Paginated data rows with num_value and data_status. Percentage indicators return 0-1 decimals (25% → 0.25).

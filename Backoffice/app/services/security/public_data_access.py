@@ -14,7 +14,7 @@ from app.utils.api.api_helpers import api_error
 
 PUBLIC_DATA_MAX_PER_PAGE = 5000
 
-# Fact-row fields kept when include_dimensions is not requested (AI / Custom GPT integrations).
+# Fact-row fields kept when include_dimensions is not requested (AI / ChatGPT plugin integrations).
 PUBLIC_DATA_SLIM_ROW_FIELDS = frozenset(
     {
         'id',

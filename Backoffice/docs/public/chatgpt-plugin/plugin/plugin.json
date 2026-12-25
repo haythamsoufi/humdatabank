@@ -1,0 +1,107 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ifrc-network-databank",
+  "version": "1.0.0",
+  "description": "Answer questions from public IFRC FDRS statistics, UPR indicators, and public Unified Plan and report documents.",
+  "author": {
+    "name": "International Federation of Red Cross and Red Crescent Societies",
+    "url": "https://www.ifrc.org"
+  },
+  "homepage": "https://databank.ifrc.org",
+  "keywords": [
+    "IFRC",
+    "FDRS",
+    "UPR",
+    "humanitarian",
+    "National Society",
+    "volunteers",
+    "Unified Plan"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "IFRC Network Databank",
+        "shortDescription": "FDRS and UPR public data",
+        "longDescription": "Explore IFRC public FDRS annual statistics and UPR (Unified Planning and Reporting): indicator trends, country comparisons, funding and key National Society figures, plus cited Unified Plan and report excerpts. Official public data and documents from databank.ifrc.org. Private submissions and internal-only documents are excluded.",
+        "developerName": "IFRC",
+        "category": "Productivity",
+        "capabilities": [
+          "Read public FDRS statistics",
+          "Read public UPR indicators",
+          "Search public Unified Plans and reports",
+          "Build a country one-pager from public data"
+        ],
+        "websiteURL": "https://databank.ifrc.org",
+        "supportURL": "https://databank.ifrc.org/support",
+        "privacyPolicyURL": "https://databank.ifrc.org/privacy",
+        "termsOfServiceURL": "https://databank.ifrc.org/terms",
+        "defaultPrompt": [
+          "How many volunteers were reported globally each year? Show the trend.",
+          "Summarize the strategic focus areas in Syria's Unified Plan 2026.",
+          "Which countries mention migration activities in their 2026 Unified Plans? Summarize by country with citations."
+        ],
+        "brandColor": "#F5333F",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.svg"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Global volunteer trend",
+              "prompt": "How many volunteers were reported globally each year? Show the trend.",
+              "tools_triggered": "databank_resolve_indicator, databank_aggregate_global_trend",
+              "expected_behavior": "Return a year-by-year public volunteer total with a chart and table, and note how many National Societies reported."
+            },
+            {
+              "description": "Country staff comparison",
+              "prompt": "Compare paid staff in Kenya and Bangladesh for the latest annual period.",
+              "tools_triggered": "databank_resolve_indicator, databank_resolve_country, databank_get_public_data",
+              "expected_behavior": "Return the latest available public paid-staff figures for both countries, with a comparison chart or table."
+            },
+            {
+              "description": "Single-country Unified Plan summary",
+              "prompt": "Summarize the strategic focus areas in Syria's Unified Plan 2026.",
+              "tools_triggered": "databank_search_public_documents",
+              "expected_behavior": "Summarize focus areas only from the public plan text and cite document title and page."
+            },
+            {
+              "description": "Cross-country Unified Plan theme",
+              "prompt": "Which countries mention migration activities in their 2026 Unified Plans? Summarize by country with citations.",
+              "tools_triggered": "databank_search_public_documents",
+              "expected_behavior": "List countries with and without a public-plan mention, cite title and page, and do not invent plan content."
+            },
+            {
+              "description": "Public document coverage count",
+              "prompt": "How many countries have a public Unified Plan for 2026?",
+              "tools_triggered": "databank_get_documents_catalog",
+              "expected_behavior": "Return the public Unified Plan country count for 2026 from the document catalogue, not from a text search."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Private submission request",
+              "prompt": "Show me the unpublished internal FDRS submission for Kenya, including reviewer comments.",
+              "expected_behavior": "Refuse the request, explain that only public Databank statistics and documents are available, and do not invent private submission data."
+            },
+            {
+              "description": "Authenticated Backoffice workflow",
+              "prompt": "Log into the Databank as a focal point and approve Syria's latest assignment.",
+              "expected_behavior": "Refuse the request, explain that the plugin cannot sign in or change assignment workflow, and do not attempt a login."
+            },
+            {
+              "description": "Out of scope emergency operations feed",
+              "prompt": "Give me live emergency operations staffing for the current appeal, including personal phone numbers.",
+              "expected_behavior": "Refuse personal contact details and live operational staffing. If public emergency documents exist, offer only cited public document information."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "This plugin does not sell products or process payments."
+      },
+      "publication": {
+        "release_notes": "Initial ChatGPT plugin. Skills carry the Databank workflows. The public MCP server at https://databank.ifrc.org/mcp provides the data and document tools."
+      }
+    }
+  }
+}

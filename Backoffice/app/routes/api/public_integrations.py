@@ -1,4 +1,4 @@
-"""Public integration endpoints optimized for Custom GPT Actions."""
+"""Public integration endpoints optimized for ChatGPT plugin."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def public_global_trend():
     """
     Compact global totals by reporting period for public indicators.
 
-    Preferred for AI assistants (Custom GPT) — returns ~1–2 KB instead of multi-MB /data payloads.
+    Preferred for AI assistants (ChatGPT plugin) — returns ~1–2 KB instead of multi-MB /data payloads.
     """
     try:
         indicator_bank_id = request.args.get("indicator_bank_id", type=int)
@@ -165,10 +165,10 @@ def public_resolve_country():
 @api_rate_limit()
 def public_search_documents():
     """
-    Search public AI document chunks for Custom GPT and other assistants.
+    Search public AI document chunks for ChatGPT plugin and other assistants.
 
     Returns compact text chunks from documents marked is_public=True.
-    The caller (e.g. Custom GPT) synthesizes the final answer from chunks.
+    The caller (e.g. ChatGPT plugin) synthesizes the final answer from chunks.
     """
     try:
         query = request.args.get("query", default="", type=str).strip()

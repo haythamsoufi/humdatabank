@@ -13,7 +13,7 @@
 
 Production was **mostly healthy for normal browser users** today (form work, CSRF refreshes, scheduled digests). The actionable noise is concentrated on:
 
-1. **`GET /api/v1/public/documents/search`** — hybrid/vector queries ran **18–374 seconds**, tripped Postgres **`statement_timeout` (~18 s)** → HTTP **503**, and produced **32 `[STUCK_REQUEST]`** alerts. Traffic was predominantly **`python-httpx/0.28.1`** (MCP / Custom GPT Actions / automation), including `TESTQUERY_ONE`…`FIVE` and broad `full_coverage=true` searches.
+1. **`GET /api/v1/public/documents/search`** — hybrid/vector queries ran **18–374 seconds**, tripped Postgres **`statement_timeout` (~18 s)** → HTTP **503**, and produced **32 `[STUCK_REQUEST]`** alerts. Traffic was predominantly **`python-httpx/0.28.1`** (MCP / ChatGPT plugin / automation), including `TESTQUERY_ONE`…`FIVE` and broad `full_coverage=true` searches.
 2. **`GET /api/v1/indicator-bank?search=appeal&emergency=true`** → HTTP **500** — confirmed SQL bug: **`ILIKE` on boolean `emergency` column**.
 3. **AI bulk reprocess** — 7× Word processing failures, 2× oversize files (54.2 MB > 50 MB cap), **1× WORKER TIMEOUT** during PDF processing, **1× platform 504** on reprocess status polling.
 
@@ -102,7 +102,7 @@ $all | Select-String 'STUCK_REQUEST|WORKER TIMEOUT|OperationalError|indicator.ba
 ### 5.1 P1 — Public document search slow / 503 / worker pressure
 
 **Endpoint:** `GET /api/v1/public/documents/search`  
-**Client:** `python-httpx/0.28.1` (MCP server, Custom GPT Actions, or direct httpx scripts)  
+**Client:** `python-httpx/0.28.1` (MCP server, ChatGPT plugin, or direct httpx scripts)  
 **User-Agent on some calls:** `-` (no browser UA)
 
 **Evidence (sample log lines):**
@@ -132,7 +132,7 @@ GET …/public/documents/search?query=blood… HTTP/1.1" 503 144 "-" "python-htt
 | `Backoffice/app/services/public/document_service.py` | Public search orchestration, `full_coverage`, `PUBLIC_DOC_SCOPED_SEARCH_MAX_DOCS`, 503 mapping |
 | `Backoffice/app/services/ai/documents/vector_store.py` | `hybrid_search_per_document`, `_search_similar_with_embedding` — where tracebacks point |
 | `Backoffice/app/routes/api/public_integrations.py` | Route handler, `full_coverage` param parsing |
-| `Backoffice/docs/public/custom-gpt/instructions-core.md` | Instructs GPT to use `full_coverage=true` for cross-country themes |
+| `Backoffice/docs/public/chatgpt-plugin/instructions-core.md` | Instructs GPT to use `full_coverage=true` for cross-country themes |
 
 **Recent fixes (may not be on prod yet — verify deploy):**
 
@@ -323,7 +323,7 @@ MCP is deployed separately (`.github/workflows/deploy-mcp.yml`) — prod MCP may
 
 ## 9. Related docs & code
 
-- [Custom GPT instructions (full_coverage guidance)](../../Backoffice/docs/public/custom-gpt/instructions-core.md)
+- [ChatGPT plugin instructions (full_coverage guidance)](../../Backoffice/docs/public/chatgpt-plugin/instructions-core.md)
 - [Azure App Service deploy & log streaming](../../Backoffice/docs/runbooks/deployment/azure-app-service.md)
 - [MCP README](../../humanitarian-databank-mcp/README.md)
 - [Developer handbook — public API section](../../docs/DEVELOPER-HANDBOOK.md)

@@ -499,7 +499,7 @@ def get_country_report(
     """One-country report spec (headline KPIs + trend + cited narrative) via GET /public/reports/country.
 
     Thin proxy — all orchestration (period resolution, KPI fetch, narrative search) lives
-    server-side in Backoffice's ``public.report_service`` so the MCP and Custom GPT Actions
+    server-side in Backoffice's ``public.report_service`` so the MCP and ChatGPT plugin
     share one implementation instead of two independently maintained copies.
     """
     raw = (country or "").strip()

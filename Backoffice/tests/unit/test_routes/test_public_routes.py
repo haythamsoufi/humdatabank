@@ -38,19 +38,19 @@ class TestLandingPage:
         assert "current_year" in kwargs
 
 
-class TestCustomGptRedirect:
-    def test_gpt_redirects_to_chatgpt(self, client):
+class TestPluginRedirect:
+    def test_gpt_redirects_to_plugin_listing(self, client):
         resp = client.get("/gpt")
         assert resp.status_code == 302
-        assert resp.headers["Location"].startswith("https://chatgpt.com/g/")
+        assert resp.headers["Location"].startswith("https://chatgpt.com/plugins/")
 
-    def test_assistant_alias_redirects_to_chatgpt(self, client):
+    def test_assistant_alias_redirects_to_plugin_listing(self, client):
         resp = client.get("/assistant")
         assert resp.status_code == 302
-        assert "ifrc-network-databank" in resp.headers["Location"]
+        assert "plugin_85079c7af988819192d236de74bfe58a" in resp.headers["Location"]
 
     def test_gpt_redirect_404_when_url_invalid(self, app, client):
-        app.config["CUSTOM_GPT_URL"] = "https://evil.example.com/gpt"
+        app.config["CHATGPT_PLUGIN_URL"] = "https://evil.example.com/gpt"
         resp = client.get("/gpt")
         assert resp.status_code == 404
 
@@ -69,6 +69,34 @@ class TestPrivacyPolicy:
         resp = client.get("/privacy")
         assert b"databank.ifrc.org/mcp" in resp.data or b"/mcp" in resp.data
         assert b"/api/v1" in resp.data
+        assert b"ChatGPT plugin" in resp.data or b"plugin" in resp.data.lower()
+
+
+class TestPublicPluginPages:
+    def test_terms_returns_200_without_login(self, client):
+        resp = client.get("/terms")
+        assert resp.status_code == 200
+        assert b"Terms of use" in resp.data or b"terms" in resp.data.lower()
+
+    def test_terms_alias_returns_200(self, client):
+        resp = client.get("/terms-of-use")
+        assert resp.status_code == 200
+
+    def test_support_returns_200_without_login(self, client):
+        resp = client.get("/support")
+        assert resp.status_code == 200
+        assert b"Support" in resp.data or b"support" in resp.data.lower()
+
+    def test_openai_challenge_404_when_unset(self, client):
+        resp = client.get("/.well-known/openai-apps-challenge")
+        assert resp.status_code == 404
+
+    def test_openai_challenge_returns_plain_token(self, app, client):
+        app.config["OPENAI_APPS_CHALLENGE"] = "plugin-domain-token"
+        resp = client.get("/.well-known/openai-apps-challenge")
+        assert resp.status_code == 200
+        assert resp.data == b"plugin-domain-token"
+        assert "text/plain" in (resp.headers.get("Content-Type") or "")
 
 
 # =====================================================================

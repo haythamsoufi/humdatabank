@@ -4,7 +4,7 @@ Revision ID: add_ai_document_public_id
 Revises: fix_car_pending_unique
 Create Date: 2026-10-27
 
-Public MCP / Custom GPT document APIs previously exposed sequential integer
+Public MCP / ChatGPT plugin document APIs previously exposed sequential integer
 primary keys in paths and JSON (``document_id``, ``chunk_id``, download URLs),
 so every public AI document could be probed by counting. Authorization
 (``is_public`` + searchable + completed) remains the primary control; these

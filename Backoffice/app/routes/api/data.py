@@ -675,7 +675,7 @@ def _resolve_include_dimensions(args, *, public_data_access: bool) -> bool:
 
     Polarity differs by auth path so the default never changes for existing callers:
       - Public (unauthenticated) requests: default False, opt in with include_dimensions=true
-        (see public_include_dimensions — used by the Custom GPT integration, which prefers
+        (see public_include_dimensions — used by the ChatGPT plugin integration, which prefers
         the compact data[]-only shape).
       - Authenticated requests (session or API key): default True (unchanged historical
         behavior), opt out with include_dimensions=false when a client already has these

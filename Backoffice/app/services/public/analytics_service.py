@@ -1,4 +1,4 @@
-"""Compact public analytics for Custom GPT and other external integrations."""
+"""Compact public analytics for ChatGPT plugin and other external integrations."""
 
 from __future__ import annotations
 

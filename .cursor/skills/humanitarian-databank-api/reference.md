@@ -100,7 +100,7 @@ Single indicator object (same shape, not wrapped in `"indicators"`).
 
 ## §2 Compact public endpoints (prefer over raw `/data`)
 
-No authentication. Purpose-built for AI assistants (Custom GPT Actions, MCP) —
+No authentication. Purpose-built for AI assistants (ChatGPT plugin, MCP) —
 each returns a small, already-aggregated payload instead of raw paginated rows.
 Same privacy enforcement as `/data`: only `privacy=public` form items and
 `is_public=True` documents are ever visible. See also the MCP tool table in

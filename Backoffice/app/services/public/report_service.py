@@ -1,7 +1,7 @@
-"""Country report builder for Custom GPT Actions and the MCP connector.
+"""Country report builder for the ChatGPT plugin and the MCP connector.
 
 The single, canonical implementation behind both ``GET /public/reports/country``
-(Custom GPT's ``getCountryReport`` Action) and the MCP connector's
+and the MCP connector's
 ``databank_build_country_report`` tool, which proxies this same endpoint over HTTP
 (see ``humanitarian-databank-mcp/databank_client.get_country_report``) rather than
 duplicating the orchestration. Composes country/period resolution, a curated FDRS
@@ -9,7 +9,7 @@ headline KPI bundle, a multi-period trend, and cited narrative themes from publi
 documents into one compact report spec — calling the existing public
 analytics/document *services* directly in-process (no HTTP round-trip to itself).
 
-This module never renders HTML or charts — callers (Custom GPT, or the LLM behind
+This module never renders HTML or charts — callers (ChatGPT plugin, or the LLM behind
 the MCP tool) render the actual visual one-pager themselves from the returned JSON,
 optionally guided by :func:`get_report_template`.
 
@@ -437,7 +437,7 @@ def list_report_styles() -> List[str]:
 def get_report_template(style: str = "default") -> Dict[str, Any]:
     """Return an HTML/CSS one-pager skeleton plus design tokens for a given style name.
 
-    The caller (Custom GPT, or the MCP connector proxying ``GET /public/reports/template``)
+    The caller (ChatGPT plugin, or the MCP connector proxying ``GET /public/reports/template``)
     applies this layout/palette/typography to the report spec from
     :func:`build_country_report` — this function only loads static assets, it does not
     render or merge data itself.

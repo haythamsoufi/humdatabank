@@ -188,10 +188,11 @@
 {% endif %}
 {% endmacro %}
 
-{# Toolbar page header: breadcrumbs above the title, actions in a strip below.
-   Used by the New theme. Action buttons stay in the executive
+{# Toolbar page header: breadcrumbs above the title, assignment meta and actions
+   in a strip below. Used by the New theme. Action buttons stay in the executive
    header and are moved into [data-fb-header-actions-slot] so existing ids and
-   handlers are preserved. #}
+   handlers are preserved. Entry-form due date / status / completion move into
+   that same strip. #}
 {% macro page_header_toolbar(title_prefix=None, title_name=None, breadcrumbs=None, has_version=False, subtitle=None, collapse=True) %}
 {% if collapse %}
 <div class="page-header-collapse-sentinel" hidden aria-hidden="true"></div>

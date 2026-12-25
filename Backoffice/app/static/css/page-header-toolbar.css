@@ -121,13 +121,15 @@ html[data-fb-header-style="toolbar"] [data-fb-header-style-root] .fb-toolbar-hea
 }
 
 .fb-toolbar-header.is-collapsed .page-header__details .page-subtitle,
-.fb-toolbar-header.is-collapsed .page-header__details [data-fb-header-meta] {
+.fb-toolbar-header.is-collapsed .page-header__details [data-fb-header-meta],
+.fb-toolbar-header.is-collapsed .page-header__toolbar > [data-fb-header-meta] {
     color: var(--page-header-muted);
     font-size: 12px;
     line-height: 1.35;
 }
 
-.fb-toolbar-header.is-collapsed .page-header__details [data-fb-header-meta] {
+.fb-toolbar-header.is-collapsed .page-header__details [data-fb-header-meta],
+.fb-toolbar-header.is-collapsed .page-header__toolbar > [data-fb-header-meta] {
     display: flex;
     flex-wrap: wrap;
     row-gap: 2px;
@@ -448,11 +450,21 @@ html[dir='rtl'] .fb-toolbar-header .page-header__breadcrumbs .breadcrumb-separat
 }
 
 .fb-toolbar-header .page-header__details .page-subtitle,
-.fb-toolbar-header .page-header__details [data-fb-header-meta] {
+.fb-toolbar-header .page-header__details [data-fb-header-meta],
+.fb-toolbar-header .page-header__toolbar > [data-fb-header-meta] {
     margin-top: 0;
     color: #4b5563;
     font-size: 13px;
     line-height: 1.45;
+}
+
+.fb-toolbar-header .page-header__toolbar > [data-fb-header-meta] {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+    margin-inline-end: auto;
+    padding-block: 4px;
 }
 
 .fb-toolbar-header .page-header__details .page-subtitle + [data-fb-header-meta] {
@@ -734,6 +746,24 @@ html[dir='rtl'] .fb-toolbar-header .page-header__name {
         display: none;
     }
 
+    .fb-toolbar-header.is-collapsed.has-page-header-actions .page-header__toolbar:has(> [data-fb-header-meta]) {
+        display: flex;
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+        padding: 0;
+        background: transparent;
+        border-top: 0;
+        justify-content: flex-start;
+    }
+
+    .fb-toolbar-header.is-collapsed.has-page-header-actions .page-header__toolbar:has(> [data-fb-header-meta]) > a,
+    .fb-toolbar-header.is-collapsed.has-page-header-actions .page-header__toolbar:has(> [data-fb-header-meta]) > button,
+    .fb-toolbar-header.is-collapsed.has-page-header-actions .page-header__toolbar:has(> [data-fb-header-meta]) > form,
+    .fb-toolbar-header.is-collapsed.has-page-header-actions .page-header__toolbar:has(> [data-fb-header-meta]) > .upr-scope {
+        display: none;
+    }
+
     .fb-toolbar-header.is-collapsed.has-page-header-actions .page-header__mobile-actions {
         display: flex;
     }
@@ -806,6 +836,35 @@ html[dir='rtl'] .fb-toolbar-header .page-header__name {
 
     .fb-toolbar-header .page-header__toolbar.has-mixed-controls > :not(a):not(button):not(form):not(.upr-scope) {
         flex: 1 1 100%;
+    }
+
+    .fb-toolbar-header .page-header__toolbar > [data-fb-header-meta] {
+        margin-inline-end: 0;
+        padding-block: 2px 6px;
+    }
+
+    /* Meta sits above the action grid; keep the original equal-width buttons. */
+    .fb-toolbar-header .page-header__toolbar.has-mixed-controls:has(> [data-fb-header-meta]) {
+        display: grid;
+        grid-template-columns: repeat(var(--fb-header-action-count, 4), minmax(0, 1fr));
+        padding: 8px 0 0;
+        gap: 0;
+        justify-content: stretch;
+    }
+
+    .fb-toolbar-header .page-header__toolbar.has-mixed-controls:has(> [data-fb-header-meta]) > [data-fb-header-meta] {
+        grid-column: 1 / -1;
+        padding-inline: 12px;
+    }
+
+    .fb-toolbar-header .page-header__toolbar.has-mixed-controls:has(> [data-fb-header-meta]) .professional-action-btn,
+    .fb-toolbar-header .page-header__toolbar.has-mixed-controls:has(> [data-fb-header-meta]) .professional-action-btn-blue,
+    .fb-toolbar-header .page-header__toolbar.has-mixed-controls:has(> [data-fb-header-meta]) .professional-action-btn-purple,
+    .fb-toolbar-header .page-header__toolbar.has-mixed-controls:has(> [data-fb-header-meta]) .professional-action-btn-green,
+    .fb-toolbar-header .page-header__toolbar.has-mixed-controls:has(> [data-fb-header-meta]) .professional-action-btn-orange,
+    .fb-toolbar-header .page-header__toolbar.has-mixed-controls:has(> [data-fb-header-meta]) .professional-action-btn-red {
+        flex: 1 1 auto;
+        width: 100%;
     }
 
     .fb-toolbar-header .page-header__toolbar .upr-scope {

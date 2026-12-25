@@ -43,7 +43,7 @@
             return [];
         }
         return Array.prototype.slice.call(toolbar.querySelectorAll('a, button')).filter(function (control) {
-            return !control.classList.contains('hidden') && !control.hidden;
+            return !control.classList.contains('hidden') && !control.hidden && !control.closest('[data-fb-header-meta]');
         });
     }
 
@@ -99,6 +99,10 @@
             }
             collapsed = want;
             header.classList.toggle('is-collapsed', collapsed);
+            header.dispatchEvent(new CustomEvent('pageHeaderCollapse', {
+                bubbles: true,
+                detail: { collapsed: collapsed }
+            }));
             syncPinnedHeaderHeight();
             window.requestAnimationFrame(syncPinnedHeaderHeight);
             scheduleFormClip();

@@ -134,15 +134,34 @@
     function syncHeaderDetails(root, toolbarMode) {
         var toolbarHeader = root.querySelector('.fb-toolbar-header');
         var slot = toolbarHeader ? toolbarHeader.querySelector('[data-fb-header-details-slot]') : null;
+        var toolbar = toolbarHeader ? toolbarHeader.querySelector('[data-fb-header-actions-slot]') : null;
         var nodes = root.querySelectorAll('[data-fb-header-subtitle], [data-fb-header-meta]');
         nodes.forEach(function (el) {
             rememberHome(el);
-            if (toolbarMode && slot) {
+            if (toolbarMode && el.hasAttribute('data-fb-header-meta')) {
+                var pinned = toolbarHeader && toolbarHeader.classList.contains('is-collapsed');
+                if (pinned && slot) {
+                    slot.appendChild(el);
+                } else if (toolbar) {
+                    toolbar.insertBefore(el, toolbar.firstChild);
+                }
+            } else if (toolbarMode && slot) {
                 slot.appendChild(el);
             } else {
                 restoreHome(el);
             }
         });
+    }
+
+    function syncPinnedHeaderMeta(header) {
+        var root = header && header.closest('[data-fb-header-style-root]');
+        if (!root) {
+            return;
+        }
+        var toolbarMode = root.getAttribute('data-fb-header-style') === 'toolbar';
+        var toolbar = header.querySelector('[data-fb-header-actions-slot]');
+        syncHeaderDetails(root, toolbarMode);
+        syncFbHeaderDividers(toolbar, toolbarMode);
     }
 
     function syncHeaderHeadingControls(root, toolbarMode) {
@@ -196,7 +215,9 @@
             }
         });
         toolbar.classList.toggle('has-mixed-controls', mixed);
-        var actions = toolbar.querySelectorAll('a, button');
+        var actions = Array.prototype.filter.call(toolbar.querySelectorAll('a, button'), function (el) {
+            return !el.closest('[data-fb-header-meta]');
+        });
         actions.forEach(function (el, index) {
             el.classList.toggle('action-divider', enabled && index > 0);
         });
@@ -339,6 +360,12 @@
             return;
         }
         window.__uiStylePreviewInit = true;
+
+        document.addEventListener('pageHeaderCollapse', function (event) {
+            if (event.target && event.target.classList && event.target.classList.contains('fb-toolbar-header')) {
+                syncPinnedHeaderMeta(event.target);
+            }
+        });
 
         var switcher = document.getElementById('dev-tools');
         initUiStylePreview(switcher);

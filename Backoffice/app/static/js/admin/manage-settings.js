@@ -269,11 +269,28 @@
   if (!modal) return;
 
   function decodeEntities(s) {
-    if (window.decodeHtmlEntities) return window.decodeHtmlEntities(s);
     if (!s) return '';
-    var txt = document.createElement('textarea');
-    txt.textContent = s;
-    return txt.value;
+    return String(s)
+      .replace(/&quot;/g, '"')
+      .replace(/&#34;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
+  }
+
+  function parseJsonSafe(raw, fallback) {
+    var text = raw == null ? '' : String(raw).trim();
+    if (!text) return fallback;
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      try {
+        return JSON.parse(decodeEntities(text));
+      } catch (__) {
+        return fallback;
+      }
+    }
   }
 
   function getChips(container) {
@@ -287,7 +304,7 @@
 
   function getChipTranslations(chip) {
     var raw = chip.getAttribute('data-translations') || '{}';
-    try { return normalizeTranslationsObject(JSON.parse(decodeEntities(raw))); } catch (_) { return {}; }
+    try { return normalizeTranslationsObject(parseJsonSafe(raw, {})); } catch (_) { return {}; }
   }
 
   function normalizeTranslationsObject(input) {
@@ -318,7 +335,8 @@
     var raw = (jsonInput.value || '').trim();
     if (!raw) return {};
     try {
-      var parsed = JSON.parse(decodeEntities(raw));
+      var parsed = parseJsonSafe(raw, null);
+      if (parsed == null) return {};
       if (typeof parsed === 'string') {
         try { parsed = JSON.parse(parsed); } catch (_) { return {}; }
       }
@@ -859,12 +877,19 @@
   var templateInitialData = {};
   var emailTemplatesDirty = false;
 
-  /* Decode HTML entities that Jinja's forceescape may introduce */
-  function decodeEntities(s) {
-    if (!s) return '';
-    var t = document.createElement('textarea');
-    t.innerHTML = s;
-    return t.value;
+  /* Parse hidden translation JSON. input.value is already entity-decoded.
+     Do not assign the payload to innerHTML: template HTML tags would be stripped. */
+  function parseTemplateHiddenJson(raw) {
+    if (window.SettingsEmailTemplateChange && typeof window.SettingsEmailTemplateChange.parseJson === 'function') {
+      return window.SettingsEmailTemplateChange.parseJson(raw, {});
+    }
+    var text = raw == null ? '' : String(raw).trim();
+    if (!text) return {};
+    try {
+      return JSON.parse(text) || {};
+    } catch (_) {
+      return {};
+    }
   }
 
   function stableStringify(obj) {
@@ -960,11 +985,11 @@
   /* Initialise in-memory data from hidden inputs */
   document.querySelectorAll('.email-template-editor').forEach(function (editor) {
     var hiddenInput = editor.querySelector('input[type="hidden"][id$="-translations"]');
-    var textarea    = editor.querySelector('textarea');
+    var textarea    = editor.querySelector('textarea.email-template-body-textarea');
     if (!hiddenInput || !textarea) return;
     var key = textarea.id;
     var parsed = {};
-    try { parsed = JSON.parse(decodeEntities(hiddenInput.value)) || {}; } catch (_) {}
+    parsed = parseTemplateHiddenJson(hiddenInput.value) || {};
     if (typeof parsed !== 'object' || Array.isArray(parsed)) parsed = {};
     templateInitialData[key] = normalizeTemplateMap(parsed);
     templateLangData[key] = Object.assign({}, templateInitialData[key]);
@@ -2829,14 +2854,6 @@
     log('ui-restored');
   }
 
-  function decodeEntities(s) {
-    if (window.decodeHtmlEntities) return window.decodeHtmlEntities(s);
-    if (!s) return '';
-    var t = document.createElement('textarea');
-    t.textContent = s;
-    return t.value;
-  }
-
   function base64EncodeUtf8(str) {
     try {
       return btoa(unescape(encodeURIComponent(String(str || ''))));
@@ -2899,47 +2916,44 @@
     return { ok: true, skipped: false, paths: paths };
   }
 
-  function collectEmailTemplatesFromHidden() {
-    // Each hidden input contains JSON { lang: html }
-    var out = {};
-    document.querySelectorAll('input[data-settings-email-template-hidden="1"]').forEach(function (inp) {
-      var id = inp.id || '';
-      if (!id || id.indexOf('-translations') === -1) return;
-      var key = id.replace(/-translations$/, '');
-      var parsed = {};
-      try { parsed = JSON.parse(decodeEntities(inp.value || '') || '{}') || {}; } catch (_) { parsed = {}; }
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) parsed = {};
-      out[key] = parsed;
-    });
-    return out;
+  var EmailTplChange = window.SettingsEmailTemplateChange;
+  if (!EmailTplChange) {
+    throw new Error('SettingsEmailTemplateChange is not available');
   }
 
-  function stableJson(obj) {
-    try { return JSON.stringify(obj || {}); } catch (_) { return '{}'; }
+  /* Snapshot at load. Hidden inputs use the HTML default value mode, so .value
+     writes also update defaultValue; comparing against defaultValue later would
+     miss email-template translations and campaign metadata edits. */
+  var emailTemplatesInitial = EmailTplChange.snapshotSystemTemplates();
+  var campaignEmailTemplatesInitial = EmailTplChange.snapshotCampaignTemplates();
+  var campaignMetadataInitial = EmailTplChange.snapshotCampaignMetadata();
+
+  function collectEmailTemplatesFromHidden() {
+    return EmailTplChange.snapshotSystemTemplates();
+  }
+
+  function syncOrgBrandingEnglishHidden() {
+    [
+      ['organization-name-en-input', 'organization-name-translations-input'],
+      ['organization-short-name-en-input', 'organization-short-name-translations-input']
+    ].forEach(function (pair) {
+      var enInput = document.getElementById(pair[0]);
+      var hidden = document.getElementById(pair[1]);
+      if (!enInput || !hidden) return;
+      var translations = EmailTplChange.parseJson(hidden.value || '{}', {});
+      if (!translations || typeof translations !== 'object' || Array.isArray(translations)) {
+        translations = {};
+      }
+      var enValue = String(enInput.value || '').trim();
+      if (enValue) translations.en = enValue;
+      else delete translations.en;
+      hidden.value = JSON.stringify(translations);
+    });
   }
 
   async function saveEmailTemplatesIfChanged() {
     var currentTemplates = collectEmailTemplatesFromHidden();
-
-    // Initial template values are already present in the hidden inputs on load; we compare raw JSON.
-    var templatesInitialRaw = {};
-    document.querySelectorAll('input[data-settings-email-template-hidden="1"]').forEach(function (inp) {
-      var id = inp.id || '';
-      var key = id.replace(/-translations$/, '');
-      templatesInitialRaw[key] = (decodeEntities(inp.defaultValue || inp.value || '') || '').trim() || '{}';
-    });
-
-    var templatesNowRaw = {};
-    Object.keys(currentTemplates || {}).forEach(function (k) {
-      templatesNowRaw[k] = stableJson(currentTemplates[k]);
-    });
-
-    var templatesChanged = false;
-    Object.keys(templatesNowRaw).forEach(function (k) {
-      if ((templatesInitialRaw[k] || '{}') !== templatesNowRaw[k]) templatesChanged = true;
-    });
-
-    if (!templatesChanged) {
+    if (!EmailTplChange.langMapsChanged(emailTemplatesInitial, currentTemplates)) {
       return { success: true, skipped: true };
     }
 
@@ -2959,7 +2973,11 @@
     });
 
     var csrf = getCsrfToken();
-    var resp = await ((window.getFetch && window.getFetch()) || fetch)(cfg.urls.apiEmailTemplates, {
+    var emailTemplatesUrl = cfg.urls.emailTemplates || cfg.urls.apiEmailTemplates;
+    if (!emailTemplatesUrl) {
+      throw new Error('Email templates save URL is not configured');
+    }
+    var resp = await ((window.getFetch && window.getFetch()) || fetch)(emailTemplatesUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -2984,17 +3002,7 @@
   }
 
   function collectCampaignEmailTemplatesFromHidden() {
-    var out = {};
-    document.querySelectorAll('input[data-campaign-email-template-hidden="1"]').forEach(function (inp) {
-      var id = inp.id || '';
-      if (!id || id.indexOf('-translations') === -1) return;
-      var key = id.replace(/-translations$/, '');
-      var parsed = {};
-      try { parsed = JSON.parse(decodeEntities(inp.value || '') || '{}') || {}; } catch (_) { parsed = {}; }
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) parsed = {};
-      out[key] = parsed;
-    });
-    return out;
+    return EmailTplChange.snapshotCampaignTemplates();
   }
 
   function collectCampaignTemplateMetadataFromEditors() {
@@ -3033,31 +3041,18 @@
 
     syncCampaignTemplateMetadataHidden();
     var currentTemplates = collectCampaignEmailTemplatesFromHidden();
-    var currentMetadata = collectCampaignTemplateMetadataFromEditors();
+    var currentMetadata = EmailTplChange.normalizeCampaignMetadataMap(
+      collectCampaignTemplateMetadataFromEditors()
+    );
 
-    var templatesInitialRaw = {};
-    document.querySelectorAll('input[data-campaign-email-template-hidden="1"]').forEach(function (inp) {
-      var id = inp.id || '';
-      var key = id.replace(/-translations$/, '');
-      templatesInitialRaw[key] = (decodeEntities(inp.defaultValue || inp.value || '') || '').trim() || '{}';
-    });
-
-    var metadataHidden = document.getElementById('campaign-template-metadata-json');
-    var metadataInitialRaw = metadataHidden
-      ? (decodeEntities(metadataHidden.defaultValue || metadataHidden.value || '') || '').trim() || '{}'
-      : '{}';
-
-    var templatesNowRaw = {};
-    Object.keys(currentTemplates || {}).forEach(function (k) {
-      templatesNowRaw[k] = stableJson(currentTemplates[k]);
-    });
-    var metadataNowRaw = stableJson(currentMetadata);
-
-    var templatesChanged = false;
-    Object.keys(templatesNowRaw).forEach(function (k) {
-      if ((templatesInitialRaw[k] || '{}') !== templatesNowRaw[k]) templatesChanged = true;
-    });
-    var metadataChanged = metadataInitialRaw !== metadataNowRaw;
+    var templatesChanged = EmailTplChange.langMapsChanged(
+      campaignEmailTemplatesInitial,
+      currentTemplates
+    );
+    var metadataChanged = EmailTplChange.metadataChanged(
+      campaignMetadataInitial,
+      currentMetadata
+    );
     if (!templatesChanged && !metadataChanged) {
       return { success: true, skipped: true };
     }
@@ -3110,6 +3105,7 @@
     setSaveButtonSaving(true);
 
     try {
+      syncOrgBrandingEnglishHidden();
       log('email-templates');
       var emailTemplatesSaveResult = await saveEmailTemplatesIfChanged();
       log('email-templates-done');

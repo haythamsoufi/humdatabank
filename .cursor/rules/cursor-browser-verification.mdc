@@ -19,6 +19,8 @@ Do **not** use Playwright MCP, an external Chrome, curl, or a screenshot-only pa
 
 A single screenshot is not verification. Confirm behavior.
 
+Cursor's in-app browser stores screenshots under the user temp folder. Playwright MCP does not: a bare `filename` is written to the repository root. Prefer Cursor browser tools; if Playwright MCP is required, omit `filename` or save under `.playwright-mcp/screenshots/`.
+
 ## Local Backoffice login
 
 On `/login` in DEBUG, use the yellow **Act as (dev only)** presets. Switch roles via `/logout` first. Do not ask for credentials when those presets are available.

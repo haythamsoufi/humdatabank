@@ -15,7 +15,7 @@ If you also enable Playwright MCP in user-level Cursor config, **disable that en
 
 **Base URL:** `http://127.0.0.1:5000` (matches the Flask dev server bind address).
 
-**Screenshots / file artifacts:** Prefer omitting `filename` so files land under `--output-dir` (`.playwright-mcp/screenshots/`). If you pass `filename`, use a **basename only** (e.g. `access-request.png`) — never an absolute path and never a path outside `.playwright-mcp/screenshots/`. Playwright MCP resolves explicit `filename` against the workspace root (ignores `--output-dir`); project hooks rewrite/move strays into `.playwright-mcp/screenshots/` (gitignored).
+**Screenshots / file artifacts:** Omit `filename` so files land under `--output-dir` (`.playwright-mcp/screenshots/`). A bare basename such as `access-request.png` is saved in the repository root (`C:\Humanitarian Databank\*.png`) because Playwright MCP ignores `--output-dir` for explicit filenames. If a name is required, pass `.playwright-mcp/screenshots/<basename>` only.
 
 ## Logging In (Local Dev)
 

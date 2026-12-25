@@ -71,7 +71,7 @@ See [`MobileApp/README.md`](MobileApp/README.md). iOS `Podfile.lock` cannot be r
 
 ## Dev environment tips
 
-- Verify UI in Cursor's in-app browser (`cursor-ide-browser`). Do not use Playwright MCP as the default verification browser. See `.cursor/rules/cursor-browser-verification.mdc`.
+- Verify UI in Cursor's in-app browser (`cursor-ide-browser`). Do not use Playwright MCP as the default verification browser. See `.cursor/rules/cursor-browser-verification.mdc`. If Playwright MCP is required, omit screenshot `filename` or save under `.playwright-mcp/screenshots/`; a bare basename lands in the repository root.
 - Local Backoffice login in `DEBUG` on loopback: open `/login` and use the yellow **Act as (dev only)** presets (`sys_manager`, `admin`, `focal`). Do not ask for credentials when those presets are available. Switch roles via `/logout` first.
 - After JS/CSS/template changes, a normal reload can still serve stale assets. Clear the service worker and Cache API, then reload.
 - Chatbot prompts go through `flask ai-chat` from `Backoffice/`, not `POST /api/ai/v1/chat`:

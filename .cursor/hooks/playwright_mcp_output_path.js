@@ -7,7 +7,8 @@
 const fs = require("fs");
 const path = require("path");
 
-const OUTPUT_DIR = ".playwright-mcp/screenshots";
+const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const OUTPUT_DIR = path.join(REPO_ROOT, ".playwright-mcp", "screenshots");
 const FILE_TOOLS = new Set([
   "browser_take_screenshot",
   "browser_pdf_save",
@@ -49,11 +50,21 @@ function mcpToolBaseName(toolName) {
 function rewrittenFilename(filename) {
   if (!filename || typeof filename !== "string") return null;
   const posix = filename.replace(/\\/g, "/").replace(/^\.\/+/, "");
-  if (posix === OUTPUT_DIR || posix.startsWith(`${OUTPUT_DIR}/`)) return null;
+  const outputPosix = OUTPUT_DIR.replace(/\\/g, "/");
+  if (
+    posix === ".playwright-mcp/screenshots" ||
+    posix.startsWith(".playwright-mcp/screenshots/") ||
+    posix.toLowerCase() === outputPosix.toLowerCase() ||
+    posix.toLowerCase().startsWith(`${outputPosix.toLowerCase()}/`)
+  ) {
+    return null;
+  }
 
   const base = path.posix.basename(posix);
   if (!base || base === "." || base === "..") return null;
-  return `${OUTPUT_DIR}/${base}`;
+  // Relative POSIX path: Playwright MCP rejects some absolute Windows paths
+  // even when they sit under the allowed screenshot root.
+  return `.playwright-mcp/screenshots/${base}`;
 }
 
 function rewritePlainMcp(toolInput) {
@@ -94,7 +105,7 @@ async function main() {
   let updated = null;
   let dest = null;
 
-  if (toolName === "CallDynamicTool") {
+  if (toolName === "CallDynamicTool" || /CallDynamicTool$/i.test(toolName)) {
     updated = rewriteCallDynamic(toolInput);
     dest = updated?.arguments?.filename;
   } else if (FILE_TOOLS.has(mcpToolBaseName(toolName))) {

@@ -49,7 +49,7 @@ before a release. Prefer [Key Vault references](https://learn.microsoft.com/azur
 
 Since commit `c8ad926a` (7 December 2026, review item OPS-8) the default image runs as the unprivileged user `app` (uid 10001), not root. `init_upload_storage` creates that directory during `create_app`, and `flask db upgrade` imports the app before migrations run. A path uid 10001 cannot create makes the container exit 1. Azure still reports the site as Running, and `/health` stays on the platform 503 page. The Dockerfile creates `/data/uploads` and `/app/instance` and gives them to uid 10001. `/home/site/wwwroot/uploads` is not writable: `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false`, and uid 10001 cannot create `/home/site`.
 
-Set `UPLOAD_FOLDER=/data/uploads` on every app that runs this image, before the new container starts. The one-time bootstrap `Backoffice/azure/azure-deploy.ps1` used to write `/home/site/wwwroot/uploads`; that is the value staging and production still had. On 8 December 2026 the non-root image (`31d3a717`) crash-looped on staging until the setting was changed, after which the log read `Azure Blob storage active — local temp dir: /data/uploads/temp` and migrations ran. Production (`ifrc-databank-app`) still has `/home/site/wwwroot/uploads` and is still on `databank_backend:production` from 7 November 2026, which runs as root, so the live site is fine. Apply `/data/uploads` before the first container built from `c8ad926a` or later is started. Applying it earlier is safe on that November image (root can create `/data/uploads`; the blob account stays the same) and recycles the app. Starting the new image while the old path is still set crash-loops production the same way.
+Set `UPLOAD_FOLDER=/data/uploads` on every app that runs this image, before the new container starts. The one-time bootstrap `Backoffice/azure/azure-deploy.ps1` used to write `/home/site/wwwroot/uploads`. On 8 December 2026 the non-root image (`31d3a717`) crash-looped on staging until the setting was changed, after which the log read `Azure Blob storage active — local temp dir: /data/uploads/temp` and migrations ran. On 25 December 2026 production crash-looped the same way on the first non-root deploy: alembic stayed at `add_assigned_form_scope_project` because `flask db upgrade` imports the app before migrations run. **Deploy to Webapp** now sets `UPLOAD_FOLDER=/data/uploads` on the target App Service before the new container starts. Startup also falls back to `/data/uploads` when the configured folder is not writable.
 
 ---
 
@@ -227,7 +227,7 @@ Run after every deployment to staging and production:
 Every deploy points the app at `ifrcimage.azurecr.io/databank_backend:<git-sha>`, and every `<git-sha>` image stays in ACR. To roll back:
 
 1. Find the previous good commit SHA: the **Record the currently deployed image** step in the previous deploy's job summary shows it (`DOCKER|ifrcimage.azurecr.io/databank_backend:<sha>`), or `git log` / the Actions run history.
-2. Repoint the container at that image (the Actions form does not offer this; restoring a `rollback_to_sha` input is a TODO in `.github/workflows/SETUP.md`):
+2. Repoint the container at that image. From Actions, run **Deploy to Webapp** with `rollback_to_sha` set to the previous 40-character commit SHA. From Azure CLI:
 
 ```bash
 az webapp config container set \

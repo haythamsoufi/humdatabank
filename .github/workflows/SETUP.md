@@ -37,15 +37,16 @@ Third-party actions are pinned to full commit SHAs with the tag in a trailing co
 Run **Actions -> Deploy to Webapp -> Run workflow**. Deployment is manual only (there is no `release`
 trigger any more).
 
-The Run workflow form asks for the target environment, a release label, and whether to restart
-after deploy. Nothing else.
+The Run workflow form asks for the target environment, a release label, whether to restart
+after deploy, and an optional `rollback_to_sha`.
 
 1. **verify** - Production must run from `main`. The **Backoffice CI gate** for this commit is
    recorded in the log and does **not** block the deploy (pending; see below).
 2. **build** - builds `Backoffice/Dockerfile`, pushes `:<sha>` (immutable) and the mutable
    `:staging` / `:production` tag.
-3. **deploy** - points the App Service at the immutable `:<sha>` image, uploads static assets to blob
-   storage, restarts. The job summary records the *previous* image for rollback.
+3. **deploy** - sets `UPLOAD_FOLDER=/data/uploads` on the App Service, points it at the immutable
+   `:<sha>` image, uploads static assets to blob storage, restarts. The job summary records the
+   *previous* image and the previous `UPLOAD_FOLDER` for rollback.
 4. **smoke** - polls `<base-url>/health/ready` until it returns 200 **and** reports the deployed `git_sha`.
 
 **Rollback:** repoint the App Service at the previous `:<sha>` image with `az webapp config container set`
@@ -53,19 +54,19 @@ after deploy. Nothing else.
 workstation, `azure-webapp/azure_webapp_deploy.ps1 -SkipBuild` does the same thing for the commit you
 have checked out, as long as that image is already in ACR.
 
-### Hidden deploy inputs (TODO)
+### Break-glass deploy inputs
 
-`deploy-to-webapp-target.yml` still accepts three break-glass inputs. `deploy-to-webapp.yml` does not
-put them on the Run workflow form, so a normal deploy cannot set them. Put them back on
-`workflow_dispatch` and pass them through `with:` when they should show up again.
+`rollback_to_sha` is on the **Deploy to Webapp** form. Leave it empty for a normal deploy. A full
+40-character commit SHA skips the build and redeploys that existing `:<sha>` image.
+
+`enable_ssh_server` and `skip_ci_check` stay hidden on the form. `deploy-to-webapp-target.yml` still
+accepts them.
 
 | Input | What it does | Use it again for |
 |---|---|---|
 | `rollback_to_sha` | Skip the build and redeploy an existing immutable `:<sha>` image (full 40-character commit SHA). | Rolling back from the Actions page instead of the Azure CLI. |
 | `enable_ssh_server` | Ignored. `sshd` is in every image and starts unless `ENABLE_SSH=false`. The input remains so older callers do not fail. | Nothing. See `Backoffice/docs/runbooks/operations/container-ssh-access.md`. |
 | `skip_ci_check` | Skip the green **Backoffice CI gate** check. Honoured for Staging only; Production always verifies. | A Staging-only escape hatch once the hard gate is back on. The workstation script still enforces the gate unless you pass `-SkipCiCheck`. |
-
-While they stay hidden, every Actions deploy builds this commit and ships the image without sshd.
 
 ### CI gate on deploy — pending
 

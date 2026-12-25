@@ -79,6 +79,54 @@ class TestInitUploadStorage:
 
         assert 'uploads' in flask_app.config['UPLOAD_FOLDER']
 
+    def test_unwritable_upload_folder_falls_back_to_container_default(self, tmp_path):
+        """A non-writable UPLOAD_FOLDER must not crash container startup."""
+        from app.runtime.bootstrap import init_upload_storage
+
+        blocked = str(tmp_path / "blocked")
+        fallback = str(tmp_path / "data-uploads")
+        flask_app = _make_flask_app(
+            UPLOAD_FOLDER=blocked,
+            UPLOAD_STORAGE_PROVIDER='azure_blob',
+        )
+
+        real_makedirs = os.makedirs
+
+        def fake_makedirs(path, exist_ok=False):
+            if os.path.normpath(path).startswith(os.path.normpath(blocked)):
+                raise PermissionError(13, "Permission denied", path)
+            return real_makedirs(path, exist_ok=exist_ok)
+
+        with patch('app.runtime.bootstrap._CONTAINER_UPLOAD_FALLBACK', fallback), \
+                patch('app.runtime.bootstrap.os.makedirs', side_effect=fake_makedirs):
+            with flask_app.app_context():
+                init_upload_storage(flask_app)
+
+        assert flask_app.config['UPLOAD_FOLDER'] == fallback
+        assert os.path.isdir(os.path.join(fallback, 'temp'))
+
+    def test_unwritable_fallback_reraises_original_error(self, tmp_path):
+        """If /data/uploads is also unwritable, keep the original startup failure."""
+        from app.runtime.bootstrap import init_upload_storage
+
+        blocked = str(tmp_path / "blocked")
+        fallback = str(tmp_path / "also-blocked")
+        flask_app = _make_flask_app(
+            UPLOAD_FOLDER=blocked,
+            UPLOAD_STORAGE_PROVIDER='filesystem',
+        )
+
+        def fake_makedirs(path, exist_ok=False):
+            raise PermissionError(13, "Permission denied", path)
+
+        with patch('app.runtime.bootstrap._CONTAINER_UPLOAD_FALLBACK', fallback), \
+                patch('app.runtime.bootstrap.os.makedirs', side_effect=fake_makedirs):
+            with flask_app.app_context():
+                with pytest.raises(PermissionError):
+                    init_upload_storage(flask_app)
+
+        assert flask_app.config['UPLOAD_FOLDER'] == blocked
+
 
 # ---------------------------------------------------------------------------
 # load_dynamic_settings

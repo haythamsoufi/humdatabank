@@ -5,16 +5,16 @@
 #   verify  Production only from `main`. The "Backoffice CI gate" is recorded and does not
 #           block the deploy (PENDING — turn the hard gate back on; see SETUP.md).
 #   build   Docker image tagged with the immutable commit SHA (plus the mutable env tag).
-#   deploy  Points the App Service at the immutable `:<sha>` tag, uploads static assets, restarts.
+#   deploy  Sets UPLOAD_FOLDER=/data/uploads, points the App Service at the immutable
+#           `:<sha>` tag, uploads static assets, restarts.
 #   smoke   Polls /health/ready until the app reports the new GIT_SHA (OPS-8).
 #
-# rollback_to_sha, enable_ssh_server, and skip_ci_check stay on this workflow_call so the
-# behaviour can be switched back on, but deploy-to-webapp.yml does not expose them (TODO,
-# see that file and .github/workflows/SETUP.md "Hidden deploy inputs"). Callers that omit
-# them get the defaults: build and deploy this commit. sshd is in every image.
+# rollback_to_sha is on the Deploy to Webapp form. enable_ssh_server and
+# skip_ci_check stay on this workflow_call only. Callers that omit them get the
+# defaults: build and deploy this commit. sshd is in every image.
 # enable_ssh_server is ignored. The CI gate is
 # recorded and does not block (pending; see SETUP.md).
-# Image rollback today: Backoffice/docs/runbooks/deployment/azure-app-service.md §7.
+# Image rollback: Backoffice/docs/runbooks/deployment/azure-app-service.md §7.
 #
 # Azure auth: service-principal secret (AZURE_CREDENTIALS) by default; set the repository/environment
 # variable AZURE_USE_OIDC=true plus AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID for
@@ -399,7 +399,37 @@ jobs:
             echo "### Deploy ${{ env.EFFECTIVE_ENV }}"
             echo "- New image tag: \`${DEPLOY_IMAGE_TAG}\`"
             echo "- Previous image: \`${current:-unknown}\`"
-            echo "- Roll back by repointing the app at the previous \`:<sha>\` image (Backoffice/docs/runbooks/deployment/azure-app-service.md §7). The workflow form input for this is hidden; see .github/workflows/SETUP.md."
+            echo "- Roll back by repointing the app at the previous \`:<sha>\` image (Backoffice/docs/runbooks/deployment/azure-app-service.md §7)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Non-root image (uid 10001) cannot create /home/site/wwwroot/uploads.
+      # Staging was corrected by hand after the 8 Dec crash-loop; production was not.
+      # Set the live App Service value on every deploy so a stale path cannot take the site down.
+      - name: Ensure UPLOAD_FOLDER is /data/uploads
+        run: |
+          set -euo pipefail
+          az account set --subscription "${{ steps.config.outputs.subscription }}"
+          previous="$(az webapp config appsettings list \
+            --name "${{ steps.config.outputs.app_name }}" \
+            --resource-group "${{ steps.config.outputs.resource_group }}" \
+            --query "[?name=='UPLOAD_FOLDER'].value | [0]" -o tsv || true)"
+          echo "Previous UPLOAD_FOLDER: ${previous:-<unset>}"
+          az webapp config appsettings set \
+            --name "${{ steps.config.outputs.app_name }}" \
+            --resource-group "${{ steps.config.outputs.resource_group }}" \
+            --settings UPLOAD_FOLDER=/data/uploads \
+            --output none
+          current="$(az webapp config appsettings list \
+            --name "${{ steps.config.outputs.app_name }}" \
+            --resource-group "${{ steps.config.outputs.resource_group }}" \
+            --query "[?name=='UPLOAD_FOLDER'].value | [0]" -o tsv)"
+          echo "UPLOAD_FOLDER=${current}"
+          if [ "${current}" != "/data/uploads" ]; then
+            echo "::error::UPLOAD_FOLDER is '${current}', expected /data/uploads"
+            exit 1
+          fi
+          {
+            echo "- UPLOAD_FOLDER: \`${previous:-<unset>}\` → \`/data/uploads\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy to Azure Web App

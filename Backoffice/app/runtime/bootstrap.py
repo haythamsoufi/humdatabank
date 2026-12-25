@@ -12,6 +12,18 @@ from app.runtime.logging_config import validate_email_configuration
 from app.utils.api.api_responses import json_error
 from app.utils.http.request_utils import is_json_request
 
+# Image default. App Service used to set UPLOAD_FOLDER=/home/site/wwwroot/uploads,
+# which uid 10001 cannot create when WEBSITES_ENABLE_APP_SERVICE_STORAGE=false.
+_CONTAINER_UPLOAD_FALLBACK = '/data/uploads'
+
+
+def _prepare_upload_dirs(upload_folder, provider):
+    """Create the local upload directory, or the blob temp subdirectory."""
+    if provider == 'azure_blob':
+        os.makedirs(os.path.join(upload_folder, 'temp'), exist_ok=True)
+    else:
+        os.makedirs(upload_folder, exist_ok=True)
+
 
 def init_upload_storage(app):
     """Resolve UPLOAD_FOLDER and create local directories when needed."""
@@ -21,12 +33,29 @@ def init_upload_storage(app):
         app.config['UPLOAD_FOLDER'] = upload_folder
 
     provider = app.config.get('UPLOAD_STORAGE_PROVIDER', 'filesystem')
+    try:
+        _prepare_upload_dirs(upload_folder, provider)
+    except OSError as exc:
+        fallback = _CONTAINER_UPLOAD_FALLBACK
+        if os.path.normpath(upload_folder) == os.path.normpath(fallback):
+            raise
+        try:
+            _prepare_upload_dirs(fallback, provider)
+        except OSError:
+            raise exc
+        app.logger.warning(
+            "UPLOAD_FOLDER %s is not writable (%s); using %s",
+            upload_folder,
+            exc,
+            fallback,
+        )
+        upload_folder = fallback
+        app.config['UPLOAD_FOLDER'] = upload_folder
+
     if provider == 'azure_blob':
         temp_dir = os.path.join(upload_folder, 'temp')
-        os.makedirs(temp_dir, exist_ok=True)
         app.logger.info("Azure Blob storage active — local temp dir: %s", temp_dir)
     else:
-        os.makedirs(upload_folder, exist_ok=True)
         app.logger.info("Filesystem storage active — upload folder: %s", upload_folder)
 
 

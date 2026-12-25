@@ -7,11 +7,11 @@ Uses Flask-Babel for proper internationalization.
 import logging
 from contextlib import suppress
 
-from flask import session
+from flask import has_request_context, session
 
 logger = logging.getLogger(__name__)
 from flask_babel import gettext as _
-from app import get_locale
+from flask_babel import get_locale as babel_get_locale
 from typing import Dict, Any, Optional
 
 
@@ -21,6 +21,27 @@ from config import Config
 # NOTE:
 # We do not use legacy per-language DB columns (name_french, etc.) anymore.
 # All translations are JSON dicts keyed by ISO language code in *_translations fields.
+
+
+def get_locale():
+    """
+    Active language for JSON translation dictionaries.
+
+    Uses Flask-Babel so ``force_locale()`` wins over the request selector.
+    The request selector alone follows the browsing user and would keep a
+    submitter's language while an email is rendered for someone else.
+    """
+    babel_locale = None
+    with suppress(Exception):
+        babel_locale = babel_get_locale()
+    if babel_locale:
+        return str(babel_locale)
+
+    with suppress(Exception):
+        if has_request_context():
+            from app.i18n import get_locale as request_get_locale
+            return request_get_locale()
+    return None
 
 
 def get_translation_key(locale: Optional[str] = None) -> str:
@@ -33,8 +54,18 @@ def get_translation_key(locale: Optional[str] = None) -> str:
     IMPORTANT:
     - We standardize JSON translation dictionaries across the app to use ISO codes only.
     - This function intentionally does NOT return language-name keys; it uses ISO codes only.
+    - Callers that pass an explicit locale, or wrap work in ``force_locale()``, get that
+      language even when the current request belongs to a user with another preference.
     """
-    current_locale = locale or (str(get_locale()) if get_locale() else None) or session.get('language') or 'en'
+    resolved_locale = None
+    if not locale:
+        detected = get_locale()
+        if detected:
+            resolved_locale = str(detected)
+        else:
+            with suppress(Exception):
+                resolved_locale = session.get('language')
+    current_locale = locale or resolved_locale or 'en'
     # Normalize 'en_US' -> 'en'
     if isinstance(current_locale, str) and '_' in current_locale:
         current_locale = current_locale.split('_', 1)[0]

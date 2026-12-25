@@ -284,27 +284,38 @@ def _digest_subject(frequency: str, count: int, locale: str) -> str:
     return f"{frequency} Notification Digest - {count} new notification(s)"
 
 
+def _notification_title_for_locale(notification, locale: str) -> str:
+    """Return the notification title in *locale*, falling back to the stored title."""
+    stored_title = getattr(notification, 'title', None) or ''
+    title_key = getattr(notification, 'title_key', None)
+    if not isinstance(title_key, str) or not title_key.strip():
+        return stored_title
+    translated_title, _ = _translate_notification_for_email(notification, locale)
+    return translated_title or stored_title
+
+
 def _instant_notification_subject(notification, locale: str) -> str:
+    title = _notification_title_for_locale(notification, locale)
     if notification.priority in ('high', 'urgent'):
-        return notification.title
+        return title
 
     nt_val = getattr(getattr(notification, 'notification_type', None), 'value', None)
     if nt_val == 'assignment_created':
         def _make_assignment(_g):
-            return _g('New assignment: %(title)s', title=notification.title)
+            return _g('New assignment: %(title)s', title=title)
 
         translated = _with_user_locale(locale, _make_assignment)
         if translated is not None:
             return translated
-        return f"New assignment: {notification.title}"
+        return f"New assignment: {title}"
 
     def _make(_g):
-        return _g('New Notification: %(title)s', title=notification.title)
+        return _g('New Notification: %(title)s', title=title)
 
     translated = _with_user_locale(locale, _make)
     if translated is not None:
         return translated
-    return f"New Notification: {notification.title}"
+    return f"New Notification: {title}"
 
 
 def _build_digest_email_i18n(locale: str, user_name: str, notification_count: int, frequency: str) -> dict:

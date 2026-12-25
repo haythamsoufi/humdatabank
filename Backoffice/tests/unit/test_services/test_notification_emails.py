@@ -1874,3 +1874,101 @@ class TestAssignmentSnapshotInstantEmail:
                 )
 
         assert 'attachments' not in captured
+
+
+class TestReviewRequestedEmailRecipientLanguage:
+    def test_english_recipient_keeps_english_assignment_name_during_spanish_request(
+        self, app, db_session
+    ):
+        from flask_login import login_user
+        from app import db
+        from app.models import AssignedForm, AssignmentEntityStatus, Notification, User
+        from app.models.enums import EntityType, NotificationType
+        from app.services.notification.creation import create_notification
+        from app.services.notification.emails import (
+            _instant_notification_subject,
+            render_instant_email,
+        )
+        from tests.factories import create_test_country, create_test_template
+
+        country = create_test_country(db_session, name="Chile Email Lang", preferred_language="en")
+        template = create_test_template(db_session, name="Unified Country Plan")
+        assignment = AssignedForm(
+            template_id=template.id,
+            period_name="2027",
+            custom_name="Unified Country Plan 2027",
+            custom_name_translations={"es": "Plan Unificado de País 2027"},
+        )
+        db_session.add(assignment)
+        db_session.flush()
+        aes = AssignmentEntityStatus(
+            assigned_form_id=assignment.id,
+            entity_type=EntityType.country.value,
+            entity_id=country.id,
+            status="sent_for_review",
+        )
+        db_session.add(aes)
+
+        submitter = User(
+            email="spanish-submitter-review@example.com",
+            name="Spanish Submitter",
+            active=True,
+            preferred_language="es",
+        )
+        submitter.set_password("pw")
+        recipient = User(
+            email="english-reviewer@example.com",
+            name="English Reviewer",
+            active=True,
+            preferred_language="en",
+        )
+        recipient.set_password("pw")
+        db_session.add_all([submitter, recipient])
+        db_session.commit()
+
+        with app.test_request_context("/"):
+            login_user(submitter)
+            with patch("app.services.notification.emails.send_instant_notification_email"), \
+                 patch("app.services.notification.push.PushNotificationService"), \
+                 patch("app.utils.realtime.ws_manager.broadcast_notification"), \
+                 patch("app.utils.realtime.ws_manager.broadcast_unread_count"):
+                created = create_notification(
+                    user_ids=recipient.id,
+                    notification_type=NotificationType.assignment_sent_for_review,
+                    title_key="notification.assignment_sent_for_review.title",
+                    title_params={
+                        "assignment_title": assignment.display_name,
+                        "country": country.name,
+                    },
+                    message_key="notification.assignment_sent_for_review.message",
+                    message_params={
+                        "assignment_title": assignment.display_name,
+                        "country": country.name,
+                        "submitter_name": submitter.name,
+                        "template": "Unified Country Plan",
+                        "period": "2027",
+                    },
+                    entity_type=EntityType.country.value,
+                    entity_id=country.id,
+                    related_object_type="assignment",
+                    related_object_id=aes.id,
+                    related_url=f"/assignment/{aes.id}",
+                    send_email_notifications=False,
+                    send_push_notifications=False,
+                )
+
+            notification = created[0]
+            if isinstance(notification, dict):
+                notification = db.session.get(Notification, notification["id"])
+
+            assert "Unified Country Plan 2027" in (notification.title or "")
+            assert "Plan Unificado de País 2027" not in (notification.title or "")
+
+            html = render_instant_email(recipient, notification, locale="en")
+            subject = _instant_notification_subject(notification, "en")
+
+        assert "Unified Country Plan 2027" in html
+        assert "Plan Unificado de País 2027" not in html
+        assert "Unified Country Plan 2027" in subject
+        assert "Plan Unificado de País 2027" not in subject
+        assert "Review requested" in html

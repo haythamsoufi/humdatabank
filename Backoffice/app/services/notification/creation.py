@@ -337,6 +337,36 @@ def create_notification(
             current_app.logger.error("create_notification called without required translation keys (title_key and message_key)")
             raise ValueError("title_key and message_key are required for notification creation")
 
+        # Resolve assignment names in English before storing fallback copy. The
+        # actor's request language must not leak into the saved title/params.
+        title_params = dict(title_params) if isinstance(title_params, dict) else title_params
+        message_params = dict(message_params) if isinstance(message_params, dict) else message_params
+        if related_object_type == 'assignment' and related_object_id:
+            try:
+                from types import SimpleNamespace
+                from app.services.notification.service import NotificationService
+
+                stub = SimpleNamespace(
+                    id=None,
+                    related_object_type=related_object_type,
+                    related_object_id=related_object_id,
+                    entity_type=entity_type,
+                    entity_id=entity_id,
+                )
+                if title_key in NotificationService._ASSIGNMENT_TITLE_KEYS:
+                    title_params = NotificationService._ensure_assignment_title_param(
+                        stub, title_params if isinstance(title_params, dict) else {}, locale='en'
+                    )
+                if message_key in NotificationService._ASSIGNMENT_TITLE_KEYS:
+                    message_params = NotificationService._ensure_assignment_title_param(
+                        stub, message_params if isinstance(message_params, dict) else {}, locale='en'
+                    )
+            except Exception:
+                current_app.logger.debug(
+                    "Could not resolve English assignment title for notification fallback",
+                    exc_info=True,
+                )
+
         # Generate English fallback text for database storage (used as fallback if translation fails)
         # This is stored in the title/message fields for database compatibility
         from flask_babel import force_locale

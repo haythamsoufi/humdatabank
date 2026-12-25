@@ -99,6 +99,31 @@ class TestGetTranslationKey:
             result = get_translation_key()
         assert result == "zh"
 
+    def test_force_locale_overrides_authenticated_user_language(self, app, db_session):
+        from flask_babel import force_locale
+        from flask_login import login_user
+        from app.models import User
+        from app.utils.forms.form_localization import get_translation_key
+        from app import db
+
+        with app.app_context():
+            user = User(
+                email="force-locale-es@example.com",
+                name="Spanish User",
+                active=True,
+                preferred_language="es",
+            )
+            user.set_password("pw")
+            db.session.add(user)
+            db.session.commit()
+
+            with app.test_request_context("/"):
+                login_user(user)
+                assert get_translation_key() == "es"
+                with force_locale("en"):
+                    assert get_translation_key() == "en"
+                assert get_translation_key() == "es"
+
 
 # ---------------------------------------------------------------------------
 # get_localized_indicator_type

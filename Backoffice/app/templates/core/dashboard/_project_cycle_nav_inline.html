@@ -1,4 +1,4 @@
-{# Chevron + menu for switching reporting cycles. Parent provides [data-project-cycle-nav]. #}
+{# Schedule menu for switching project reporting rounds. Parent provides [data-project-cycle-nav]. #}
 {% set _nav_active = project_cycle_nav_active_idx|default(0)|int %}
 {% set ns = namespace(overdue_count=0) %}
 {% for c in project_cycle_nav_cycles %}
@@ -7,28 +7,26 @@
         {% set ns.overdue_count = ns.overdue_count + 1 %}
     {% endif %}
 {% endfor %}
-{% set _toggle_variant = project_cycle_toggle_variant|default('primary') %}
-{% set _toggle_standalone = project_cycle_toggle_standalone|default(false) %}
     <button type="button"
-            class="project-cycle-nav-toggle btn btn-{{ _toggle_variant }} btn-sm"
+            class="project-cycle-nav-toggle"
             data-project-cycle-nav-toggle
             aria-haspopup="true"
             aria-expanded="false"
             aria-controls="project-cycle-menu-{{ project_cycle_nav_id }}"
-            title="{{ _('Browse reporting cycles')|forceescape }}"
-            aria-label="{{ _('Browse reporting cycles')|forceescape }}">
-        {% if _toggle_standalone %}
-        <span>{{ _('Reporting cycles') }}</span>
-        {% endif %}
+            title="{{ _('Schedule')|forceescape }}"
+            aria-label="{{ _('Schedule')|forceescape }}">
+        <i class="fas fa-calendar-alt project-cycle-nav-icon" aria-hidden="true"></i>
+        <span>{{ _('Schedule') }}</span>
         {% if ns.overdue_count %}
         <span class="inline-block w-2 h-2 rounded-full bg-red-500" title="{{ _('Overdue cycles')|forceescape }}: {{ ns.overdue_count }}"></span>
         {% endif %}
-        <i class="fas fa-chevron-down text-[10px] project-cycle-nav-chevron" aria-hidden="true"></i>
+        <i class="fas fa-chevron-down project-cycle-nav-chevron" aria-hidden="true"></i>
     </button>
     <div id="project-cycle-menu-{{ project_cycle_nav_id }}"
-         class="project-cycle-nav-menu hidden absolute bottom-full mb-2 w-72 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-lg bg-white shadow-xl ring-1 ring-black/10 z-50 py-1"
+         class="project-cycle-nav-menu hidden absolute bottom-full mb-2 w-72 max-w-[calc(100vw-2rem)] z-50"
          role="menu">
-        <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{{ _('Reporting cycles') }}</p>
+        <p class="project-cycle-nav-menu__title">{{ _('Schedule') }}</p>
+        <div class="project-cycle-nav-menu__list">
         {% for cycle in project_cycle_nav_cycles %}
         {% set af = cycle.item_object.assigned_form %}
         {% set period = cycle.cycle_label if cycle.cycle_label is defined and cycle.cycle_label else (af.period_name if af else _('Cycle')) %}
@@ -36,18 +34,29 @@
         {% set done = cycle.status in ['submitted', 'approved', 'requires_revision', 'sent_for_review', 'cancelled'] %}
         {% set is_current = loop.index0 == _nav_active %}
         {% set is_late = due and due < current_date and not done %}
+        {% set is_upcoming = assignment_display_status(cycle.item_object) == 'upcoming' %}
+        {% set cycle_locked = not can_open_assignment(cycle.item_object) %}
         {% if is_current %}
             {% set tag_text = _('Current') %}{% set tag_cls = 'bg-blue-100 text-blue-800' %}{% set dot = 'bg-blue-500' %}
+        {% elif is_upcoming %}
+            {% set tag_text = _('Upcoming') %}{% set tag_cls = 'bg-gray-100 text-gray-600' %}{% set dot = 'bg-gray-300' %}
         {% elif is_late %}
             {% set tag_text = _('Overdue') %}{% set tag_cls = 'bg-red-100 text-red-700' %}{% set dot = 'bg-red-500' %}
         {% elif loop.index0 > _nav_active %}
-            {% set tag_text = _('Upcoming') %}{% set tag_cls = 'bg-gray-100 text-gray-600' %}{% set dot = 'bg-gray-300' %}
+            {% set tag_text = _('Open') %}{% set tag_cls = 'bg-gray-100 text-gray-600' %}{% set dot = 'bg-green-500' %}
         {% else %}
             {% set tag_text = _('Past') %}{% set tag_cls = 'bg-gray-100 text-gray-600' %}{% set dot = 'bg-green-500' if done else 'bg-gray-400' %}
         {% endif %}
+        {% if cycle_locked %}
+        <div role="menuitem"
+             aria-disabled="true"
+             class="project-cycle-nav-item is-locked flex items-center gap-3 px-3 py-2 text-sm"
+             title="{{ _('This reporting cycle is upcoming. Data entry is disabled until it opens.')|forceescape }}">
+        {% else %}
         <a href="{{ url_for('assignments.view_assignment', aes_id=cycle.item_object.id) }}"
            role="menuitem"
-           class="project-cycle-nav-item flex items-center gap-3 px-3 py-2 text-sm hover:bg-gray-50 focus:bg-gray-50 focus:outline-none {% if is_current %}bg-blue-50/60{% endif %}">
+           class="project-cycle-nav-item flex items-center gap-3 px-3 py-2 text-sm focus:outline-none{% if is_current %} is-current{% endif %}">
+        {% endif %}
             <span class="inline-block w-2.5 h-2.5 rounded-full shrink-0 {{ dot }}" aria-hidden="true"></span>
             <span class="min-w-0 flex-1">
                 <span class="block font-semibold text-gray-900 truncate">{{ period }}</span>
@@ -56,6 +65,11 @@
                 {% endif %}
             </span>
             <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium {{ tag_cls }}">{{ tag_text }}</span>
+        {% if cycle_locked %}
+        </div>
+        {% else %}
         </a>
+        {% endif %}
         {% endfor %}
+        </div>
     </div>

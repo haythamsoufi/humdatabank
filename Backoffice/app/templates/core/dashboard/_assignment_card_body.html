@@ -7,16 +7,32 @@
 {% set cr = item.completion_rate|default(0)|float %}
 {% set cr_width = 0 if cr < 0 else (100 if cr > 100 else cr) %}
 {% set cr_tone = 'good' if cr >= 80 else ('mid' if cr >= 25 else 'low') %}
-<tr class="dash-assignment-row{% if is_overdue %} dash-assignment-row--overdue{% endif %}{% if item.is_public %} dash-assignment-row--public{% endif %}"
+{% set show_deadline_countdown = (
+    item.type == 'assigned'
+    and item.date_info
+    and item.status in ['pending', 'in_progress', 'requires_revision']
+) %}
+{% set deadline_days = (item.date_info.date() - current_date).days if show_deadline_countdown else none %}
+{% set show_project_schedule = (
+    item.type == 'assigned'
+    and dashboard_project_cycle|default(false)
+    and project_cycle_nav_cycles is defined
+    and (project_cycle_nav_cycles|length) > 1
+) %}
+<tr class="dash-assignment-row{% if is_overdue %} dash-assignment-row--overdue{% endif %}{% if item.is_public %} dash-assignment-row--public{% endif %}{% if show_deadline_countdown %} dash-assignment-row--deadline{% endif %}"
     {% if dashboard_project_cycle|default(false) %}data-project-dashboard-card{% endif %}>
     <td class="dash-assignment-row__name" data-label="{{ _('Assignment')|forceescape }}">
         <div class="dash-assignment-name">
             <div class="dash-assignment-name__text">
                 <div class="dash-assignment-name__heading">
                     {% if dashboard_project_cycle|default(false) %}
+                        {% if can_open_assignment(item.item_object) %}
                         <a href="{{ url_for('assignments.view_assignment', aes_id=item.item_object.id) }}">
                             {{ project_card_title or _('Assignment') }}
                         </a>
+                        {% else %}
+                        <span>{{ project_card_title or _('Assignment') }}</span>
+                        {% endif %}
                     {% elif item.type == 'assigned' %}
                         <a href="{{ url_for('assignments.view_assignment', aes_id=item.item_object.id) }}">
                             {% if item.item_object.assigned_form.custom_name %}
@@ -101,6 +117,27 @@
                     _ui_language,
                     item.item_object
                 ) }}
+                {% if show_deadline_countdown %}
+                    {% set deadline_days_abs = deadline_days if deadline_days >= 0 else -deadline_days %}
+                    <div class="dash-countdown{% if deadline_days < 0 %} dash-countdown--overdue{% elif deadline_days == 0 %} dash-countdown--today{% endif %}">
+                        <div class="dash-countdown__lead">
+                            {% if deadline_days == 0 %}
+                                <span class="dash-countdown__value">{{ _('Today') }}</span>
+                                <span class="dash-countdown__caption">{{ _('Due today') }}</span>
+                            {% else %}
+                                <span class="dash-countdown__value">{{ ngettext('%(num)d day', '%(num)d days', deadline_days_abs, num=deadline_days_abs) }}</span>
+                                <span class="dash-countdown__caption">{% if deadline_days < 0 %}{{ _('Past the deadline') }}{% else %}{{ _('Until the deadline') }}{% endif %}</span>
+                            {% endif %}
+                        </div>
+                        <div class="dash-countdown__due">
+                            <span class="dash-countdown__due-row">
+                                <span class="dash-countdown__due-value">{{ item.date_info|format_date_localized('medium') }}</span>
+                                {{ assignment_due_dates_info(item.item_object) }}
+                            </span>
+                            <span class="dash-countdown__due-label">{{ _('Due date') }}</span>
+                        </div>
+                    </div>
+                {% endif %}
                 {% if _primary_user or _show_submitter or item.status_timestamp %}
                     <div class="dash-status__details">
                         <button type="button"
@@ -171,8 +208,10 @@
                 <span class="dash-due__value">{{ item.date_info|format_date_localized('medium') }}</span>
                 {{ assignment_due_dates_info(item.item_object) }}
             </span>
-            {% if is_overdue %}
-                {{ status_label(_('Overdue'), 'danger') }}
+            {% if show_deadline_countdown and item.status in ['pending', 'in_progress'] %}
+                <span class="dash-unsubmitted">{{ _('Not submitted yet') }}</span>
+            {% elif show_deadline_countdown and item.status == 'requires_revision' %}
+                <span class="dash-unsubmitted">{{ _('Requires revision') }}</span>
             {% endif %}
         {% elif item.type != 'assigned' and item.period %}
             <span class="dash-due">{{ item.period }}</span>
@@ -180,7 +219,14 @@
     </td>
     <td class="dash-assignment-row__completion" data-label="{{ _('Completion')|forceescape }}">
         <div class="dash-progress">
-            <span class="dash-progress__value dash-progress__value--{{ cr_tone }}">{{ "{:.0f}%".format(cr) }} <span class="dash-progress__complete-label">{{ _('complete') }}</span></span>
+            <div class="dash-progress__head">
+                <span class="dash-progress__value dash-progress__value--{{ cr_tone }}">{{ "{:.0f}%".format(cr) }} <span class="dash-progress__complete-label">{{ _('complete') }}</span></span>
+                {% if show_project_schedule %}
+                <div class="project-cycle-nav relative" data-project-cycle-nav>
+                    {% include "core/dashboard/_project_cycle_nav_inline.html" %}
+                </div>
+                {% endif %}
+            </div>
             <span class="dash-progress__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ cr_width|round(0)|int }}" aria-label="{{ _('Completion')|forceescape }}">
                 <span class="dash-progress__fill dash-progress__fill--{{ cr_tone }}" style="width: {{ cr_width }}%;"></span>
             </span>
@@ -201,19 +247,12 @@
                         or is_delegation_user
                     )
                 ) %}
-                {% set _show_view = current_user_has_role('assignment_editor_submitter') and aes.is_round_closed_for_entity() %}
-                {% set _show_enter = (not _show_view) and (
+                {% set _can_open = can_open_assignment(aes) %}
+                {% set _show_view = _can_open and current_user_has_role('assignment_editor_submitter') and aes.is_round_closed_for_entity() %}
+                {% set _show_enter = _can_open and (not _show_view) and (
                     (current_user_has_role('assignment_editor_submitter') and aes_can_enter)
                     or (current_user_has_role('system_manager') or is_admin_user)
                 ) %}
-                {% set _cycle_split = (
-                    dashboard_project_cycle|default(false)
-                    and project_cycle_nav_cycles is defined
-                    and (project_cycle_nav_cycles|length) > 1
-                ) %}
-                {% if _cycle_split %}
-                <div class="project-cycle-nav project-cycle-split relative" data-project-cycle-nav>
-                {% endif %}
                 {% if _show_view %}
                 <a href="{{ url_for('assignments.view_assignment', aes_id=aes.id) }}" class="btn btn-secondary btn-sm">
                     <i class="fas fa-eye mr-1 -ml-0.5"></i>
@@ -227,12 +266,6 @@
                     </svg>
                     {{ _('Enter Data') }}
                 </a>
-                {% endif %}
-                {% if _cycle_split %}
-                    {% with project_cycle_toggle_variant=('secondary' if _show_view or not _show_enter else 'primary'), project_cycle_toggle_standalone=(not _show_view and not _show_enter) %}
-                        {% include "core/dashboard/_project_cycle_nav_inline.html" %}
-                    {% endwith %}
-                </div>
                 {% endif %}
             {% endif %}
             </div>

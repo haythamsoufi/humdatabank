@@ -446,8 +446,11 @@ html[dir="rtl"] .dashboard-assignment-contributors .contributor-avatar + .contri
     }
 }
 .project-cycle-nav-menu {
-    inset-inline-start: 0;
-    inset-inline-end: auto;
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+}
+
+.project-cycle-nav-menu__list {
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
 }
@@ -464,17 +467,17 @@ html[dir="rtl"] .dashboard-assignment-contributors .contributor-avatar + .contri
     border-start-end-radius: 999px !important;
     border-end-end-radius: 999px !important;
 }
-.project-cycle-nav-menu::-webkit-scrollbar {
+.project-cycle-nav-menu__list::-webkit-scrollbar {
     width: 6px;
 }
-.project-cycle-nav-menu::-webkit-scrollbar-track {
+.project-cycle-nav-menu__list::-webkit-scrollbar-track {
     background: transparent;
     margin: 6px 0;
 }
-.project-cycle-nav-menu::-webkit-scrollbar-thumb {
+.project-cycle-nav-menu__list::-webkit-scrollbar-thumb {
     background-color: #cbd5e1;
     border-radius: 9999px;
 }
-.project-cycle-nav-menu::-webkit-scrollbar-thumb:hover {
+.project-cycle-nav-menu__list::-webkit-scrollbar-thumb:hover {
     background-color: #94a3b8;
 }

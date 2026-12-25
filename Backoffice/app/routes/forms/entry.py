@@ -168,7 +168,22 @@ def handle_assignment_form(aes_id):
             f"Access denied for user {current_user.email} to AssignmentEntityStatus {aes_id} "
             f"(Entity: {entity_type} {entity_id} - {entity_name}) - user does not have entity access."
         )
-        flash(_("You are not authorized to access this assignment for %(entity)s.", entity=entity_name), "warning")
+        from app.services.projects.service import assignment_is_upcoming_cycle
+
+        if assignment_is_upcoming_cycle(assignment_entity_status):
+            opens = getattr(assignment, "period_start", None)
+            if opens:
+                flash(
+                    _(
+                        "This reporting cycle is upcoming. Data entry opens on %(date)s.",
+                        date=opens.isoformat() if hasattr(opens, "isoformat") else "",
+                    ),
+                    "warning",
+                )
+            else:
+                flash(_("This reporting cycle is upcoming. Data entry is disabled until it opens."), "warning")
+        else:
+            flash(_("You are not authorized to access this assignment for %(entity)s.", entity=entity_name), "warning")
         return redirect(url_for("main.dashboard"))
 
     can_edit = AuthorizationService.can_edit_assignment(assignment_entity_status, current_user)

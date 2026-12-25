@@ -406,6 +406,16 @@ msgstr "%(n)s report(s) differ from these settings. Save to update them."
 msgid "%(name)s Plugin"
 msgstr "%(name)s Plugin"
 
+#: app/templates/core/dashboard/_assignment_card_body.html:118
+#, python-format
+msgid "%(num)d day"
+msgstr "%(num)d day"
+
+#: app/templates/core/dashboard/_assignment_card_body.html:118
+#, python-format
+msgid "%(num)d days"
+msgstr "%(num)d days"
+
 #: app/templates/components/_sidebar_nav_categories.html:94
 #, python-format
 msgid "%(num)d pending access request"
@@ -12698,6 +12708,10 @@ msgstr "Due Date:"
 #: plugins/ifrc/templates/decisions/_i18n.html:90
 msgid "Due date"
 msgstr "Due date"
+
+#: app/templates/core/dashboard/_assignment_card_body.html:116
+msgid "Due today"
+msgstr "Due today"
 
 #: app/routes/admin/assignment_management.py:1755
 msgid ""
@@ -25785,6 +25799,10 @@ msgstr "Notification type registry"
 msgid "Notification types"
 msgstr "Notification types"
 
+#: app/templates/core/dashboard/_assignment_card_body.html:200
+msgid "Not submitted yet"
+msgstr "Not submitted yet"
+
 #: app/services/documentation/service.py:321
 #: app/templates/admin/analytics/audit_trail.html:494
 #: app/templates/admin/communication/center.html:529
@@ -27611,6 +27629,10 @@ msgstr "Past 2 rounds"
 #: app/templates/core/dashboard/_assignments_tab.html:86
 msgid "Past assignments"
 msgstr "Past assignments"
+
+#: app/templates/core/dashboard/_assignment_card_body.html:119
+msgid "Past the deadline"
+msgstr "Past the deadline"
 
 #: app/templates/admin/assignments/_assignment_status_overview.html:93
 msgid "Past due, not yet submitted"
@@ -32825,6 +32847,13 @@ msgstr "Schools"
 #: plugins/ifrc/templates/decisions/_i18n.html:29
 msgid "Scope"
 msgstr "Scope"
+
+#: app/templates/core/dashboard/_project_cycle_nav_inline.html:16
+#: app/templates/core/dashboard/_project_cycle_nav_inline.html:17
+#: app/templates/core/dashboard/_project_cycle_nav_inline.html:19
+#: app/templates/core/dashboard/_project_cycle_nav_inline.html:28
+msgid "Schedule"
+msgstr "Schedule"
 
 #: app/services/ai/planning/payload_inference.py:832
 #: app/templates/admin/ai/review_detail.html:115
@@ -40820,6 +40849,10 @@ msgstr "Unspecified"
 #: app/templates/core/_js_i18n_strings.html:761
 msgid "Untitled activation"
 msgstr "Untitled activation"
+
+#: app/templates/core/dashboard/_assignment_card_body.html:119
+msgid "Until the deadline"
+msgstr "Until the deadline"
 
 #: app/templates/admin/analytics/security_events.html:88
 msgid "Unusual Access"

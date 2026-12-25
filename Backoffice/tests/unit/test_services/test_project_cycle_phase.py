@@ -72,3 +72,15 @@ def test_started_work_on_a_future_cycle_keeps_its_workflow_status():
 def test_campaign_assignment_is_not_an_upcoming_cycle():
     aes = _cycle(dt.date(2099, 4, 1), dt.date(2099, 4, 30), project_cycle=False)
     assert assignment_is_upcoming_cycle(aes) is False
+
+
+def test_round_is_upcoming_only_before_its_window_starts():
+    started = _cycle(dt.date(2000, 1, 1), dt.date(2099, 1, 1))
+    future = _cycle(dt.date(2099, 4, 1), dt.date(2099, 4, 30))
+
+    assert cycle_phase(dt.date(2026, 12, 21), dt.date(2027, 3, 20), dt.date(2026, 12, 24)) == "active"
+    assert cycle_phase(dt.date(2027, 6, 21), dt.date(2027, 9, 16), dt.date(2026, 12, 24)) == "upcoming"
+    assert assignment_is_upcoming_cycle(started) is False
+    assert assignment_display_status(started) == "pending"
+    assert assignment_is_upcoming_cycle(future) is True
+    assert assignment_display_status(future) == "upcoming"

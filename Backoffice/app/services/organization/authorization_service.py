@@ -1001,6 +1001,11 @@ class AuthorizationService:
         if not user or not user.is_authenticated:
             return False
 
+        # Upcoming project cycles stay closed until the reporting window opens.
+        # System managers and assignment editors can still prepare the form.
+        if AuthorizationService._upcoming_cycle_is_closed_to_user(assignment_entity_status, user):
+            return False
+
         # System managers have access to all assignments
         if AuthorizationService.is_system_manager(user):
             return True
@@ -1051,6 +1056,23 @@ class AuthorizationService:
             assignment_entity_status.entity_type,
             assignment_entity_status.entity_id,
         )
+
+    @staticmethod
+    def can_prepare_upcoming_cycle(user) -> bool:
+        """Whether the user may open a project cycle before its window starts."""
+        if not user or not user.is_authenticated:
+            return False
+        if AuthorizationService.is_system_manager(user):
+            return True
+        return AuthorizationService.has_rbac_permission(user, "admin.assignments.edit")
+
+    @staticmethod
+    def _upcoming_cycle_is_closed_to_user(assignment_entity_status, user) -> bool:
+        from app.services.projects.service import assignment_is_upcoming_cycle
+
+        if not assignment_is_upcoming_cycle(assignment_entity_status):
+            return False
+        return not AuthorizationService.can_prepare_upcoming_cycle(user)
 
     @staticmethod
     def can_manage_closed_assignment(user) -> bool:

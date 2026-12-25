@@ -202,6 +202,65 @@ class TestDashboardSingleEntity:
     def _make_country(self, db_session):
         return create_test_country(db_session, name="TestLand")
 
+    def test_pending_assignment_card_shows_deadline_countdown(self, logged_in_client, db_session, app, admin_user):
+        country = self._make_country(db_session)
+        _grant_entity_permission(db_session, admin_user, "country", country.id)
+        aes = create_test_assignment_entity_status(
+            db_session,
+            country=country,
+            status="pending",
+            period_name="Countdown Period",
+            commit=False,
+        )
+        aes.due_date = datetime(2027, 1, 8)
+        db_session.commit()
+
+        with patch("app.routes.main.dashboard.get_enabled_entity_groups", return_value=["countries"]), \
+             patch("app.routes.main.dashboard.get_allowed_entity_type_codes", return_value=["country"]), \
+             patch("app.routes.main.dashboard.CountryAccessRequest.query") as mock_req_query, \
+             patch("app.routes.main.dashboard.get_country_recent_activities", return_value=[]), \
+             patch("app.routes.main.dashboard.is_data_quality_dashboard_enabled", return_value=False):
+            mock_req_query.filter_by.return_value.options.return_value.order_by.return_value.all.return_value = []
+            resp = logged_in_client.get("/")
+
+        html = _html(resp)
+        assert resp.status_code == 200
+        assert "Countdown Period" in html
+        assert "dash-assignment-row--deadline" in html
+        assert "dash-countdown" in html
+        assert "Until the deadline" in html
+        assert "Not submitted yet" in html
+        countdown_html = html.split("dash-countdown", 1)[1]
+        assert countdown_html.find("dash-countdown__due-value") < countdown_html.find("dash-countdown__due-label")
+
+    def test_approved_assignment_card_keeps_user_details(self, logged_in_client, db_session, app, admin_user):
+        country = self._make_country(db_session)
+        _grant_entity_permission(db_session, admin_user, "country", country.id)
+        aes = create_test_assignment_entity_status(
+            db_session,
+            country=country,
+            status="approved",
+            period_name="Approved Period",
+            commit=False,
+        )
+        aes.due_date = datetime(2026, 9, 30)
+        aes.approved_by_user_id = admin_user.id
+        db_session.commit()
+
+        with patch("app.routes.main.dashboard.get_enabled_entity_groups", return_value=["countries"]), \
+             patch("app.routes.main.dashboard.get_allowed_entity_type_codes", return_value=["country"]), \
+             patch("app.routes.main.dashboard.CountryAccessRequest.query") as mock_req_query, \
+             patch("app.routes.main.dashboard.get_country_recent_activities", return_value=[]), \
+             patch("app.routes.main.dashboard.is_data_quality_dashboard_enabled", return_value=False):
+            mock_req_query.filter_by.return_value.options.return_value.order_by.return_value.all.return_value = []
+            resp = logged_in_client.get("/")
+
+        html = _html(resp)
+        assert resp.status_code == 200
+        assert "Approved Period" in html
+        assert "dash-countdown" not in html
+        assert "Until the deadline" not in html
+
     def test_dashboard_renders_with_one_country(self, logged_in_client, db_session, app, admin_user):
         country = self._make_country(db_session)
         _grant_entity_permission(db_session, admin_user, "country", country.id)

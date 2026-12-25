@@ -205,7 +205,7 @@ function layoutDashboardCardActions(container) {
             const primaryWidth = primary ? primary.getBoundingClientRect().width : 0;
             const gap = primaryWidth ? 8 : 0;
             const available = Math.max(0, container.clientWidth - primaryWidth - gap);
-            return inline.scrollWidth > available - reserved;
+            return inline.scrollWidth > available - reserved + 1;
         };
 
         while (needsOverflow() && inline.lastElementChild) {
@@ -1874,7 +1874,7 @@ document.addEventListener('DOMContentLoaded', function() {
             menu.classList.toggle('hidden', !willOpen);
             toggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
             if (willOpen) {
-                const current = menu.querySelector('.project-cycle-nav-item.bg-blue-50\\/60');
+                const current = menu.querySelector('.project-cycle-nav-item.is-current');
                 if (current) current.scrollIntoView({ block: 'nearest' });
             }
             return;

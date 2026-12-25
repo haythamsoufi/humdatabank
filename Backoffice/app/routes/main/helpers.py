@@ -1864,6 +1864,15 @@ def assignment_display_status(assignment_entity_status):
 
 
 @bp.app_template_global()
+def can_open_assignment(assignment_entity_status):
+    """Jinja helper: whether the current user may open this assignment."""
+    from flask_login import current_user
+    from app.services.organization.authorization_service import AuthorizationService
+
+    return AuthorizationService.can_access_assignment(assignment_entity_status, current_user)
+
+
+@bp.app_template_global()
 def get_localized_national_society_name(country):
     """Jinja helper to get localized National Society name in templates."""
     try:

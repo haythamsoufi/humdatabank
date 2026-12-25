@@ -324,24 +324,6 @@ main.admin-scroll-main:has(.fb-toolbar-header.is-collapsed) .entry-form-root[dat
     }
 }
 
-@media (prefers-color-scheme: dark) {
-    .fb-toolbar-header.page-header {
-        --page-header-surface: #111827;
-        --page-header-border: #374151;
-        --page-header-text: #f3f4f6;
-        --page-header-muted: #9ca3af;
-        --page-header-action: #e5e7eb;
-        --page-header-action-hover: #1f2937;
-        --page-header-version-bg: #1f2937;
-    }
-
-    .fb-toolbar-header.page-header.is-collapsed {
-        box-shadow:
-            0 1px 2px rgb(0 0 0 / 45%),
-            0 10px 24px -8px rgb(0 0 0 / 55%);
-    }
-}
-
 .fb-toolbar-header .page-header__content {
     padding: 16px 20px;
 }

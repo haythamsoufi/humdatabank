@@ -45,6 +45,61 @@ class TestClosedAssignmentAuthorization:
         aes.reopened_after_close = reopened_after_close
         return aes
 
+    def test_focal_point_cannot_open_upcoming_project_cycle(self, app):
+        from datetime import date
+        from unittest.mock import MagicMock, patch
+        from app.services.organization.authorization_service import AuthorizationService
+
+        user = MagicMock()
+        user.is_authenticated = True
+        form = MagicMock()
+        form.is_project_cycle = True
+        form.period_start = date(2099, 4, 1)
+        form.period_end = date(2099, 4, 30)
+        aes = MagicMock()
+        aes.assigned_form = form
+        aes.status = "pending"
+        aes.entity_type = "project"
+        aes.entity_id = 1
+        aes.assigned_form_id = 1
+
+        with app.app_context():
+            with patch.object(AuthorizationService, "is_system_manager", return_value=False), \
+                 patch.object(AuthorizationService, "has_rbac_permission", return_value=False):
+                assert AuthorizationService.can_access_assignment(aes, user) is False
+
+    def test_assignment_editor_can_open_upcoming_project_cycle(self, app):
+        from datetime import date
+        from unittest.mock import MagicMock, patch
+        from app.services.organization.authorization_service import AuthorizationService
+
+        user = MagicMock()
+        user.is_authenticated = True
+        form = MagicMock()
+        form.is_project_cycle = True
+        form.period_start = date(2099, 4, 1)
+        form.period_end = date(2099, 4, 30)
+        form.template_id = 3
+        aes = MagicMock()
+        aes.assigned_form = form
+        aes.status = "pending"
+        aes.entity_type = "project"
+        aes.entity_id = 1
+        aes.assigned_form_id = 1
+
+        with app.app_context():
+            with patch.object(AuthorizationService, "is_system_manager", return_value=False), \
+                 patch.object(
+                     AuthorizationService,
+                     "has_rbac_permission",
+                     side_effect=lambda _u, code, **kw: code in {"admin.assignments.edit", "admin.assignments.view"},
+                 ), \
+                 patch(
+                     "app.services.assignments.access_service.user_can_access_assigned_form",
+                     return_value=True,
+                 ):
+                assert AuthorizationService.can_access_assignment(aes, user) is True
+
     def test_focal_point_cannot_edit_upcoming_project_cycle(self, app):
         from datetime import date
         from unittest.mock import MagicMock, patch

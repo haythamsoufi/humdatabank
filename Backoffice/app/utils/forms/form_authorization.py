@@ -173,12 +173,16 @@ def check_assignment_access(f):
             from app.services.organization.authorization_service import AuthorizationService
             if not AuthorizationService.can_access_assignment(aes, current_user):
                 from app.services.organization.entity_service import EntityService
+                from app.services.projects.service import assignment_is_upcoming_cycle
                 entity_name = EntityService.get_entity_display_name(aes.entity_type, aes.entity_id)
                 current_app.logger.warning(
                     f"Access denied for user {current_user.email} to AssignmentEntityStatus {aes_id} "
                     f"(Entity: {aes.entity_type} {aes.entity_id} - {entity_name}) - entity not assigned to user."
                 )
-                flash(f"You are not authorized to access this assignment for {entity_name}.", "warning")
+                if assignment_is_upcoming_cycle(aes):
+                    flash("This reporting cycle is upcoming. Data entry is disabled until it opens.", "warning")
+                else:
+                    flash(f"You are not authorized to access this assignment for {entity_name}.", "warning")
                 return redirect(url_for("main.dashboard"))
 
             return f(aes_id, *args, **kwargs)
@@ -212,12 +216,16 @@ def check_assignment_edit_access(f):
             from app.services.organization.authorization_service import AuthorizationService
             if not AuthorizationService.can_access_assignment(aes, current_user):
                 from app.services.organization.entity_service import EntityService
+                from app.services.projects.service import assignment_is_upcoming_cycle
                 entity_name = EntityService.get_entity_display_name(aes.entity_type, aes.entity_id)
                 current_app.logger.warning(
                     f"Access denied for user {current_user.email} to AssignmentEntityStatus {aes_id} "
                     f"(Entity: {aes.entity_type} {aes.entity_id} - {entity_name}) - entity not assigned to user."
                 )
-                flash(f"You are not authorized to access this assignment for {entity_name}.", "warning")
+                if assignment_is_upcoming_cycle(aes):
+                    flash("This reporting cycle is upcoming. Data entry is disabled until it opens.", "warning")
+                else:
+                    flash(f"You are not authorized to access this assignment for {entity_name}.", "warning")
                 return redirect(url_for("main.dashboard"))
 
             # Check edit permissions

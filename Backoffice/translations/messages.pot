@@ -388,6 +388,16 @@ msgstr ""
 msgid "%(name)s Plugin"
 msgstr ""
 
+#: app/templates/core/dashboard/_assignment_card_body.html:118
+#, python-format
+msgid "%(num)d day"
+msgstr ""
+
+#: app/templates/core/dashboard/_assignment_card_body.html:118
+#, python-format
+msgid "%(num)d days"
+msgstr ""
+
 #: app/templates/components/_sidebar_nav_categories.html:94
 #, python-format
 msgid "%(num)d pending access request"
@@ -12132,6 +12142,10 @@ msgstr ""
 #: app/templates/core/dashboard/_assignments_tab.html:219
 #: plugins/ifrc/templates/decisions/_i18n.html:90
 msgid "Due date"
+msgstr ""
+
+#: app/templates/core/dashboard/_assignment_card_body.html:116
+msgid "Due today"
 msgstr ""
 
 #: app/routes/admin/assignment_management.py:1755
@@ -24653,6 +24667,10 @@ msgstr ""
 msgid "Notification types"
 msgstr ""
 
+#: app/templates/core/dashboard/_assignment_card_body.html:200
+msgid "Not submitted yet"
+msgstr ""
+
 #: app/services/documentation/service.py:321
 #: app/templates/admin/analytics/audit_trail.html:494
 #: app/templates/admin/communication/center.html:529
@@ -26357,6 +26375,10 @@ msgstr ""
 
 #: app/templates/core/dashboard/_assignments_tab.html:86
 msgid "Past assignments"
+msgstr ""
+
+#: app/templates/core/dashboard/_assignment_card_body.html:119
+msgid "Past the deadline"
 msgstr ""
 
 #: app/templates/admin/assignments/_assignment_status_overview.html:93
@@ -31345,6 +31367,13 @@ msgstr ""
 #: app/templates/admin/rbac/grants.html:51
 #: plugins/ifrc/templates/decisions/_i18n.html:29
 msgid "Scope"
+msgstr ""
+
+#: app/templates/core/dashboard/_project_cycle_nav_inline.html:16
+#: app/templates/core/dashboard/_project_cycle_nav_inline.html:17
+#: app/templates/core/dashboard/_project_cycle_nav_inline.html:19
+#: app/templates/core/dashboard/_project_cycle_nav_inline.html:28
+msgid "Schedule"
 msgstr ""
 
 #: app/services/ai/planning/payload_inference.py:832
@@ -38852,6 +38881,10 @@ msgstr ""
 
 #: app/templates/core/_js_i18n_strings.html:761
 msgid "Untitled activation"
+msgstr ""
+
+#: app/templates/core/dashboard/_assignment_card_body.html:119
+msgid "Until the deadline"
 msgstr ""
 
 #: app/templates/admin/analytics/security_events.html:88

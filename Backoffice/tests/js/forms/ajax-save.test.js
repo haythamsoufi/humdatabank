@@ -274,6 +274,55 @@ describe('ajax-save', () => {
     expect(textarea.value).toBe(originalText);
   });
 
+  it('restores a long textarea after WAF wrap and chunking, including after save', async () => {
+    // Assignment Comments can exceed the 350-byte chunk threshold once
+    // base64-wrapped. Chunk restore snapshots that wrapped value, so it must
+    // run before the free-text restore or the visible field stays `b64:`.
+    const originalText = 'The five categories do not allow to show the entire PNS staff presence. '.repeat(8);
+    const parsed = new DOMParser().parseFromString(
+      `<form id="focalDataEntryForm" action="/forms/entry/1">
+        <input name="csrf_token" value="tok">
+        <div class="form-item-block" data-item-type="question" data-question-type="textarea">
+          <textarea name="field_value[1489]"></textarea>
+        </div>
+        <button type="submit" name="action" value="save"><span>Save</span></button>
+      </form>`,
+      'text/html'
+    );
+    document.body.replaceChildren(parsed.getElementById('focalDataEntryForm'));
+    const textarea = document.querySelector('textarea[name="field_value[1489]"]');
+    textarea.value = originalText;
+    window.showFlashMessage = vi.fn();
+    window.t = (k) => k;
+
+    let releaseFetch;
+    const fetchStarted = new Promise((resolve) => {
+      fetch.mockImplementation(() => {
+        resolve();
+        return new Promise((resolveFetch) => {
+          releaseFetch = resolveFetch;
+        });
+      });
+    });
+
+    const mod = await loadAjaxSave();
+    mod.initAjaxSave();
+    const savePromise = mod.saveFormBeforeSubmit({ toast: false, buttonState: false });
+
+    await fetchStarted;
+
+    expect(textarea.value).toBe(originalText);
+    expect(document.querySelectorAll('input[name="field_value[1489]__c1"]')).toHaveLength(0);
+
+    const posted = fetch.mock.calls[0][1].body;
+    expect(String(posted.get('field_value[1489]')).startsWith('b64:')).toBe(true);
+    expect(posted.get('field_value[1489]__c1')).toBeTruthy();
+
+    releaseFetch(mockFetchResponse({ ok: true, status: 200 }));
+    await savePromise;
+    expect(textarea.value).toBe(originalText);
+  });
+
   it('shows friendly error when ok response body is HTML not JSON', async () => {
     fetch.mockResolvedValue(mockFetchResponse({
       ok: true,

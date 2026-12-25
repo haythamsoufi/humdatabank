@@ -227,11 +227,16 @@ export function installNativeSubmitTextEncoder() {
         if (event.defaultPrevented) return;
         const restore = encodeFreeTextQuestionFields(target);
         // Validation (or another listener) may preventDefault after we run.
-        // Restore on the next tick so the user never sees base64 in the inputs.
+        // Restore after the next tick so the user never sees base64 in the inputs.
+        // Nested timeout: matrix-field-chunking.js restores on the first timeout
+        // and would otherwise write the wrapped `b64:` snapshot back over this
+        // restore when a long answer was split across `__cN` fields.
         setTimeout(() => {
-            try {
-                if (event.defaultPrevented) restore();
-            } catch (_) { /* no-op */ }
+            setTimeout(() => {
+                try {
+                    if (event.defaultPrevented) restore();
+                } catch (_) { /* no-op */ }
+            }, 0);
         }, 0);
     });
 }

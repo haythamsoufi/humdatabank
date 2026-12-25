@@ -238,7 +238,36 @@ describe('question-text-waf-encode', () => {
     expect(textarea.value.startsWith('b64:')).toBe(true);
 
     await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(textarea.value).toBe(originalValue);
+  });
+
+  it('restores a long textarea after wrap, chunking, and a cancelled submit', async () => {
+    const { installNativeSubmitMatrixChunker } = await import(
+      '../../../app/static/js/forms/modules/matrix-field-chunking.js'
+    );
+    const originalValue = 'The five categories do not allow to show the entire PNS staff presence. '.repeat(8);
+    const form = buildForm(`
+      <div class="form-item-block" data-item-type="question" data-question-type="textarea">
+        <textarea name="field_value[1489]"></textarea>
+      </div>
+    `);
+    const textarea = form.querySelector('textarea[name="field_value[1489]"]');
+    textarea.value = originalValue;
+
+    installNativeSubmitTextEncoder();
+    installNativeSubmitMatrixChunker();
+    document.addEventListener('submit', (event) => {
+      event.preventDefault();
+    }, { once: true });
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(textarea.value.startsWith('b64:')).toBe(true);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(textarea.value).toBe(originalValue);
+    expect(form.querySelectorAll('input[name="field_value[1489]__c1"]')).toHaveLength(0);
   });
 
   it('wraps emergency metadata JSON and emergency select values', () => {

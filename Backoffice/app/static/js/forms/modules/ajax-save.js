@@ -240,13 +240,17 @@ async function saveFormOnce(options = {}) {
         // live controls back *before* we await fetch — otherwise the browser
         // paints `b64:…` (or a truncated first chunk) into visible textareas
         // for the whole round-trip. finally{} is only a safety net.
-        if (restoreFreeTextFields) {
-            restoreFreeTextFields();
-            restoreFreeTextFields = null;
-        }
+        //
+        // Restore chunking *before* free-text: chunkLargeMatrixFields snapshots
+        // the already-wrapped `b64:` value, so restoring it last would put
+        // base64 back into the visible textarea after the text restore.
         if (restoreChunkedMatrixFields) {
             restoreChunkedMatrixFields();
             restoreChunkedMatrixFields = null;
+        }
+        if (restoreFreeTextFields) {
+            restoreFreeTextFields();
+            restoreFreeTextFields = null;
         }
 
         pruneEmptyWafRiskFields(formData);
@@ -432,8 +436,9 @@ async function saveFormOnce(options = {}) {
 
         // Safety net: restore if FormData construction threw before the
         // early restore above (normal path already cleared these to null).
-        if (restoreFreeTextFields) restoreFreeTextFields();
+        // Chunk restore first — see the comment on the early restore above.
         if (restoreChunkedMatrixFields) restoreChunkedMatrixFields();
+        if (restoreFreeTextFields) restoreFreeTextFields();
 
         isSaving = false;
         if (buttonStateEnabled) updateSaveButtonState(false);

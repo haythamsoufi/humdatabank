@@ -28,6 +28,7 @@ const ROW_GO_UNMATCHED_PREFIX = 'row_go_unmatched|';
 const MANUAL_ROW_STRIPE = '#d97706';
 const OWN_ROW_STRIPE = '#0369a1';
 const HOST_ROW_STRIPE = '#059669';
+const UNSAVED_ROW_STRIPE = '#ca8a04';
 
 export const matrixDynamicRowsMixin = {
 
@@ -909,6 +910,7 @@ async restoreDynamicRows(fieldId) {
 
     const matrix = this.matrices.get(fieldId);
     if (!matrix || !matrix.data) {
+        if (matrix) matrix.savedRowIds = new Set();
         this.batchOperationsInProgress.delete(fieldId);
         return;
     }
@@ -933,6 +935,10 @@ async restoreDynamicRows(fieldId) {
 
     // Drop static row entries — Jinja already rendered them
     staticRowIds.forEach(id => rowInfoMap.delete(id));
+
+    // Snapshot the rows that were actually saved. Auto-load later adds host
+    // countries that appeared after that save; those rows are marked unsaved.
+    matrix.savedRowIds = new Set([...rowInfoMap.keys()].map((id) => String(id)));
 
     debugLog('matrix-handler', `Found ${rowInfoMap.size} dynamic rows to restore:`, Array.from(rowInfoMap.keys()));
 
@@ -1387,6 +1393,7 @@ applyLegendRowFilter(fieldId) {
         host: 'matrix-host-row-header',
         own: 'matrix-own-row-header',
         manual: 'matrix-manual-row-header',
+        unsaved: 'matrix-unsaved-row-header',
     }[key] || '';
 
     matrix.container.querySelectorAll('tr.matrix-data-row').forEach(row => {
@@ -1425,10 +1432,12 @@ updateLegendVisibility(fieldId) {
     const highlightedRows = matrix.container.querySelectorAll('tr.matrix-data-row td.matrix-manual-row-header');
     const ownRows = matrix.container.querySelectorAll('tr.matrix-data-row td.matrix-own-row-header');
     const hostRows = matrix.container.querySelectorAll('tr.matrix-data-row td.matrix-host-row-header');
+    const unsavedRows = matrix.container.querySelectorAll('tr.matrix-data-row td.matrix-unsaved-row-header');
     const duplicateRows = matrix.container.querySelectorAll('tr.matrix-data-row td.matrix-duplicate-row-header');
     const hasHighlightedRows = highlightedRows.length > 0;
     const hasOwnRows = ownRows.length > 0;
     const hasHostRows = hostRows.length > 0;
+    const hasUnsavedRows = unsavedRows.length > 0;
     const hasDuplicateRows = duplicateRows.length > 0;
     const hasPrefilledCells = this._matrixHasPrefilledCellHighlights(matrix.container);
     const prefilledLegendEnabled = matrix.container.getAttribute('data-highlight-prefilled-cells') === 'true';
@@ -1436,9 +1445,10 @@ updateLegendVisibility(fieldId) {
     const shouldShowManualLegend = highlightManualRows && !legendHide && hasHighlightedRows;
     const shouldShowHostLegend = !legendHide && hasHostRows;
     const shouldShowOwnLegend = !legendHide && hasOwnRows;
+    const shouldShowUnsavedLegend = !legendHide && hasUnsavedRows;
     const shouldShowDuplicateLegend = highlightManualRows && !legendHide && hasDuplicateRows;
     const shouldShowPrefilledLegend = prefilledLegendEnabled && hasPrefilledCells;
-    const shouldShowLegend = shouldShowManualLegend || shouldShowHostLegend || shouldShowOwnLegend || shouldShowDuplicateLegend || shouldShowPrefilledLegend;
+    const shouldShowLegend = shouldShowManualLegend || shouldShowHostLegend || shouldShowOwnLegend || shouldShowUnsavedLegend || shouldShowDuplicateLegend || shouldShowPrefilledLegend;
 
     // Small square with the same stripe the row header uses.
     const stripeSwatch = (color, label) => {
@@ -1525,6 +1535,17 @@ updateLegendVisibility(fieldId) {
         );
     }
 
+    if (shouldShowUnsavedLegend) {
+        this._appendLegendFilter(
+            legendItemsContainer,
+            matrix.container,
+            'unsaved',
+            stripeSwatch(UNSAVED_ROW_STRIPE, 'Yellow highlight for rows that are not saved yet'),
+            _t('Not saved yet'),
+            _t('Listed after the last save. Review it and save the form to include it.'),
+        );
+    }
+
     if (shouldShowDuplicateLegend) {
         const legendItem = document.createElement('div');
         legendItem.className = 'flex items-center space-x-2';
@@ -1587,6 +1608,7 @@ updateLegendVisibility(fieldId) {
         hasHighlightedRows,
         hasHostRows,
         hasOwnRows,
+        hasUnsavedRows,
         hasDuplicateRows,
         hasPrefilledCells,
     });

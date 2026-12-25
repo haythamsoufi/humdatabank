@@ -560,6 +560,7 @@
         {% if can_edit %}
         <form method="POST" id="focalDataEntryForm" enctype="multipart/form-data" action="{{ form_action }}"
               {% if form_type == 'assignment' and _draft_restore_assignment_status %}data-assignment-status="{{ _draft_restore_assignment_status }}"{% endif %}
+              data-live-matrix-lookups="{{ 'true' if live_matrix_lookups|default(true) else 'false' }}"
               {% if review_enabled is defined %}data-review-enabled="{{ 'true' if review_enabled else 'false' }}"{% endif %}
               {% if is_delegation_user is defined %}data-is-delegation-user="{{ 'true' if is_delegation_user else 'false' }}"{% endif %}
               {% if enable_page_submission %}data-page-submission="true"{% endif %}
@@ -587,6 +588,7 @@
              hidden
              aria-hidden="true"
              data-can-edit="false"
+             data-live-matrix-lookups="{{ 'true' if live_matrix_lookups|default(true) else 'false' }}"
              {% if template_id is defined %}data-template-id="{{ template_id }}"{% endif %}
              data-assignment-entity-status-id="{{ assignment_entity_status_id }}">
             {% if template_id is defined %}

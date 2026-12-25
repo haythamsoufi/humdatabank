@@ -771,6 +771,72 @@ class TestEntryFormFormsApiEntryBootstrap:
             # _resolve_auto_load_entities_inner (called once here for the one column).
             assert mock_inner.call_count == 1
 
+    def test_approved_assignment_bootstrap_returns_no_auto_load_rows(self, client, db_session, app):
+        """Approved forms keep the saved snapshot and do not list later host rows."""
+        with app.app_context():
+            user = create_test_user(db_session, role="system_manager")
+            _login(client, user.id)
+
+            template, aes = self._make_assignment(db_session)
+            aes.status = "approved"
+            db_session.commit()
+            version_id = template.published_version_id
+
+            from app.models import FormTemplateVersion
+            version = db_session.get(FormTemplateVersion, version_id)
+            version.variables = {
+                'my_var': {
+                    'entity_scope': 'same',
+                    'source_template_id': 999,
+                    'source_assignment_period': '2024',
+                    'source_form_item_id': 111,
+                }
+            }
+            db_session.commit()
+
+            section = FormSection(
+                template_id=template.id,
+                version_id=version_id,
+                name="Matrix Section",
+                order=1,
+            )
+            db_session.add(section)
+            db_session.flush()
+            matrix_item = FormItem(
+                section_id=section.id,
+                version_id=version_id,
+                template_id=template.id,
+                item_type='matrix',
+                label='Auto-load matrix',
+                order=1,
+                config={
+                    'matrix_config': {
+                        'auto_load_entities': True,
+                        'row_mode': 'list_library',
+                        'columns': [
+                            {'name': 'my_col', 'is_variable': True, 'variable': 'my_var', 'type': 'text'},
+                        ],
+                    }
+                },
+            )
+            db_session.add(matrix_item)
+            db_session.commit()
+            matrix_item_id = matrix_item.id
+
+            with patch(
+                "app.routes.api.assignments._resolve_auto_load_entities_inner",
+                return_value={
+                    'entities': [{'entity_id': 42, 'entity_type': 'country'}],
+                    'entity_type': 'country',
+                },
+            ) as mock_inner:
+                resp = client.get(f"/api/forms/assignment/{aes.id}/entry-bootstrap")
+
+            assert resp.status_code == 200
+            data = resp.get_json()
+            assert data["auto_load"][str(matrix_item_id)]["entities"] == []
+            mock_inner.assert_not_called()
+
     def test_reverse_lookup_and_saved_rows_share_one_batch_resolve(self, client, db_session, app):
         """Reverse-lookup ('entities_containing') tick filtering and resolved_variables
         for already-saved matrix rows must be served by exactly ONE

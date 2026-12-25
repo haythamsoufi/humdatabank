@@ -92,6 +92,65 @@ def assignment_is_round_closed_for_entity(assignment_entity_status) -> bool:
         return False
 
 
+# Live host-form lookups belong on assignments that are still being filled.
+# requires_revision is included because the form is open for data entry again.
+_LIVE_MATRIX_LOOKUP_STATUSES = frozenset({
+    "pending",
+    "in_progress",
+    "requires_revision",
+})
+_LOCKED_MATRIX_LOOKUP_STATUSES = frozenset({
+    "sent_for_review",
+    "submitted",
+    "approved",
+    "cancelled",
+})
+
+
+def _assignment_status_text(assignment_entity_status) -> str | None:
+    status = getattr(assignment_entity_status, "status", None)
+    if status is None:
+        return None
+    if hasattr(status, "value"):
+        status = status.value
+    if not isinstance(status, str):
+        return None
+    text = status.strip().lower()
+    return text or None
+
+
+def assignment_allows_live_matrix_lookups(assignment_entity_status) -> bool:
+    """Whether matrix auto-load and saved lookup columns may follow live source forms.
+
+    Pending, in-progress, and requires-revision assignments on an open round still
+    pull current host figures. Submitted, approved, sent-for-review, cancelled,
+    and closed rounds keep the saved snapshot so a later host update cannot appear
+    as if the partner had already reported it.
+
+    Preview and other callers with no assignment keep the live lookup behaviour.
+    Unknown status values also keep lookups, so incomplete test doubles stay valid.
+    """
+    if assignment_entity_status is None:
+        return True
+
+    checker = getattr(assignment_entity_status, "is_round_closed_for_entity", None)
+    if callable(checker):
+        try:
+            if checker() is True:
+                return False
+        except Exception:
+            pass
+
+    status = _assignment_status_text(assignment_entity_status)
+    if status is None:
+        return True
+    if status in _LOCKED_MATRIX_LOOKUP_STATUSES:
+        return False
+    if status in _LIVE_MATRIX_LOOKUP_STATUSES:
+        return True
+    return True
+
+
 def assignment_readonly_notice_reason(
     assignment_entity_status,
     user,

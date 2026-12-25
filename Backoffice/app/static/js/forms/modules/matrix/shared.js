@@ -139,6 +139,31 @@ export function applyMatrixColumnGroupChrome(cell, columns, columnGroups, index)
 
 export const _t = (k) => (typeof window.t === 'function' ? window.t(k) : k);
 
+/**
+ * Live host-form lookups run only while the assignment is still being filled.
+ * Submitted, approved, and other locked forms keep the saved snapshot.
+ */
+export function __assignmentAllowsLiveMatrixLookups(container) {
+    if (container) {
+        const attr = container.getAttribute('data-live-matrix-lookups');
+        if (attr === 'true') return true;
+        if (attr === 'false') return false;
+    }
+    const form = document.getElementById('focalDataEntryForm');
+    if (form) {
+        const attr = form.getAttribute('data-live-matrix-lookups');
+        if (attr === 'true') return true;
+        if (attr === 'false') return false;
+    }
+    const jsContext = document.getElementById('entry-form-js-context');
+    if (jsContext) {
+        const attr = jsContext.getAttribute('data-live-matrix-lookups');
+        if (attr === 'true') return true;
+        if (attr === 'false') return false;
+    }
+    return true;
+}
+
 /** Whether matrix cell values may be edited (mirrors server can_edit / entry form POST availability). */
 export function __canEditMatrixContainer(container) {
     if (container) {

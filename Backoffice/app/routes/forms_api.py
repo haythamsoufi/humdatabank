@@ -1567,7 +1567,14 @@ def api_assignment_entry_bootstrap(aes_id):
         pending_tick_filters = []  # [(form_item_id_str, candidates), ...]
         row_entity_ids = set()
 
+        from app.utils.forms.form_authorization import assignment_allows_live_matrix_lookups
+        live_lookups = assignment_allows_live_matrix_lookups(aes)
+
         for item in auto_load_matrices:
+            if not live_lookups:
+                # Keep the saved snapshot: do not list host rows that appeared later.
+                auto_load[str(item.id)] = {'entities': [], 'entity_type': None}
+                continue
             try:
                 candidates = _entry_bootstrap_matrix_candidates(
                     aes, item, variable_configs, assignment_level_resolved

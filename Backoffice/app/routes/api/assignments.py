@@ -313,6 +313,14 @@ def get_matrix_auto_load_entities():
         if not AuthorizationService.can_access_assignment(assignment_entity_status, current_user):
             return api_error('Access denied', 403)
 
+        from app.utils.forms.form_authorization import assignment_allows_live_matrix_lookups
+        if not assignment_allows_live_matrix_lookups(assignment_entity_status):
+            return json_response({
+                'entities': [],
+                'entity_type': None,
+                'reason': 'assignment_locked',
+            })
+
         # Find the source assignment
         source_assigned_form = AssignmentService.get_assigned_forms_by_template(source_template_id).filter_by(
             period_name=source_assignment_period
@@ -844,6 +852,14 @@ def get_matrix_auto_load_entities_batch():
                 return api_error('Assignment entity status not found', 404)
             if not AuthorizationService.can_access_assignment(assignment_entity_status, current_user):
                 return api_error('Access denied', 403)
+            from app.utils.forms.form_authorization import assignment_allows_live_matrix_lookups
+            if not assignment_allows_live_matrix_lookups(assignment_entity_status):
+                locked = {
+                    'entities': [],
+                    'entity_type': None,
+                    'reason': 'assignment_locked',
+                }
+                return json_response({'results': [locked for _ in requests_list]})
             resolved_entity_id = assignment_entity_status.entity_id
             resolved_entity_type = assignment_entity_status.entity_type
         elif preview_entity_id and preview_entity_type:

@@ -1597,6 +1597,17 @@ a.repeat-entry-nav-link.completion-gap-section {
 .matrix-container table td[role="rowheader"].matrix-host-row-header {
     box-shadow: inset 3px 0 0 #059669; /* Green */
 }
+.matrix-container table tr.matrix-unsaved-row > td,
+.matrix-container table tr.matrix-unsaved-row > td.matrix-group-colored:not(.bg-red-50):not(.matrix-cell-header-gated) {
+    background-color: #fef9c3 !important; /* Yellow-100 */
+}
+.matrix-container table tr.matrix-unsaved-row > td :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, .matrix-calculated-value) {
+    background-color: transparent;
+}
+.matrix-container table td[role="rowheader"].matrix-unsaved-row-header {
+    background-color: #fde68a !important; /* Amber-200 */
+    box-shadow: inset 3px 0 0 #ca8a04; /* Yellow-600 */
+}
 .matrix-container table td[role="rowheader"].matrix-duplicate-row-header {
     background-color: #ffcccc !important; /* Light red */
 }

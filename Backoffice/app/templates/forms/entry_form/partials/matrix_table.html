@@ -187,6 +187,7 @@
 <div class="matrix-container disaggregation-inputs{% if matrix_is_imputed %} bg-blue-50 border border-blue-300 rounded-md p-2{% endif %}"
      data-field-id="{{ field.id }}"
      data-can-edit="{{ 'true' if _matrix_can_edit else 'false' }}"
+     data-live-matrix-lookups="{{ 'true' if live_matrix_lookups|default(true) else 'false' }}"
      data-matrix-config='{{ matrix_config_client | tojson }}'
      {% if matrix_highlight_prefilled_cells %}data-highlight-prefilled-cells="true"{% endif %}
      {% if matrix_is_carry_forward or matrix_has_carry_forward_ref %}data-carry-forward="true"{% endif %}

@@ -112,6 +112,9 @@ const stripedRowIds = () => [...document.querySelectorAll('td.matrix-own-row-hea
 const hostRowIds = () => [...document.querySelectorAll('td.matrix-host-row-header')]
   .map((td) => td.closest('tr').dataset.rowId);
 
+const unsavedRowIds = () => [...document.querySelectorAll('tr.matrix-unsaved-row')]
+  .map((tr) => tr.dataset.rowId);
+
 describe('matrix rows from another form filled by the same entity', () => {
   beforeEach(() => {
     window.templateVariables = {
@@ -189,6 +192,18 @@ describe('matrix rows from another form filled by the same entity', () => {
     expect(stripedRowIds()).toEqual([]);
   });
 
+  it('does not auto-load host rows when the assignment is locked', async () => {
+    const calls = installFetch();
+    const handler = await buildHandler();
+    handler.matrices.get(FIELD_ID).container.setAttribute('data-live-matrix-lookups', 'false');
+
+    await handler.autoLoadEntities(FIELD_ID);
+
+    expect(addedRowIds(handler)).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(handler.resolveVariablesForAllRows).toHaveBeenCalledWith(FIELD_ID);
+  });
+
   it('uses the entry-bootstrap rows without requesting own rows again', async () => {
     const calls = installFetch();
     window.__entryBootstrap = {
@@ -207,6 +222,33 @@ describe('matrix rows from another form filled by the same entity', () => {
     expect(calls.some((c) => c.url === OWN_ROWS_URL)).toBe(false);
     expect(addedRowIds(handler)).toEqual(['1', '2']);
     expect(stripedRowIds()).toEqual(['2']);
+    expect(hostRowIds()).toEqual(['1']);
+  });
+
+  it('marks auto-loaded rows that were not in the last save as unsaved', async () => {
+    installFetch();
+    const handler = await buildHandler();
+    handler.matrices.get(FIELD_ID).savedRowIds = new Set(['1']);
+
+    await handler.autoLoadEntities(FIELD_ID);
+
+    expect(addedRowIds(handler)).toEqual(['1', '2']);
+    expect(unsavedRowIds()).toEqual(['2']);
+    expect(hostRowIds()).toEqual(['1']);
+    expect(stripedRowIds()).toEqual([]);
+    expect(document.querySelector('tr[data-row-id="2"] td[role="rowheader"]').classList.contains('matrix-unsaved-row-header')).toBe(true);
+    expect(document.querySelector('tr[data-row-id="2"] .matrix-unsaved-row-badge')).toBeNull();
+    expect(document.querySelector('tr[data-row-id="1"]').getAttribute('data-row-unsaved')).toBe('false');
+  });
+
+  it('does not mark auto-loaded rows unsaved when the form has no saved rows yet', async () => {
+    installFetch();
+    const handler = await buildHandler();
+    handler.matrices.get(FIELD_ID).savedRowIds = new Set();
+
+    await handler.autoLoadEntities(FIELD_ID);
+
+    expect(unsavedRowIds()).toEqual([]);
     expect(hostRowIds()).toEqual(['1']);
   });
 });
@@ -312,6 +354,41 @@ describe('manually added row stripe', () => {
     expect(items).not.toBeNull();
     expect(legend.querySelector('div[aria-label="Green stripe for rows reported by a host country"]').style.boxShadow)
       .toContain('inset');
+  });
+
+  it('adds a legend entry for auto-loaded rows that are not saved yet', async () => {
+    const { matrixDynamicRowsMixin } = await import(
+      '../../../app/static/js/forms/modules/matrix/dynamic-rows.js'
+    );
+    document.body.innerHTML = `
+      <div class="matrix-container"><table><tbody>
+        <tr class="matrix-data-row matrix-unsaved-row" data-row-id="35" data-row-origin="unsaved">
+          <td role="rowheader" class="matrix-unsaved-row-header"></td>
+        </tr>
+        <tr class="matrix-data-row" data-row-id="1" data-row-origin="host">
+          <td role="rowheader" class="matrix-host-row-header"></td>
+        </tr>
+      </tbody></table></div>
+    `;
+    const container = document.querySelector('.matrix-container');
+    const handler = Object.assign({}, matrixDynamicRowsMixin, {
+      matrices: new Map([[FIELD_ID, { container, config: { auto_load_entities: true } }]]),
+      _matrixHasPrefilledCellHighlights: () => false,
+      getCurrentLanguage: () => 'en',
+    });
+
+    handler.updateLegendVisibility(FIELD_ID);
+
+    const legend = container.querySelector('.matrix-legend');
+    expect(legend.style.display).toBe('block');
+    expect(legend.textContent).toContain('Not saved yet');
+    expect(legend.textContent).toContain('Listed after the last save');
+    expect(legend.querySelector('div[aria-label="Yellow highlight for rows that are not saved yet"]').style.boxShadow)
+      .toContain('inset');
+
+    container.querySelector('[data-legend-filter="unsaved"]').click();
+    expect(container.querySelector('tr[data-row-id="35"]').classList.contains('matrix-row-filtered-out')).toBe(false);
+    expect(container.querySelector('tr[data-row-id="1"]').classList.contains('matrix-row-filtered-out')).toBe(true);
   });
 
   it('shows only the rows for the legend that was clicked', async () => {

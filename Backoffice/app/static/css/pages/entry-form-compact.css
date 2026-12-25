@@ -288,10 +288,17 @@ body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-pinn
     font-weight: 600;
 }
 
-body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container table td[role="rowheader"]:not(.matrix-duplicate-row-header):not(.matrix-go-unmatched-row-header) {
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container table td[role="rowheader"]:not(.matrix-duplicate-row-header):not(.matrix-go-unmatched-row-header):not(.matrix-unsaved-row-header) {
     background: #f8f9fa !important;
     color: var(--ef-text) !important;
     font-weight: 550;
+}
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container table td[role="rowheader"].matrix-unsaved-row-header {
+    background: #fde68a !important;
+    color: var(--ef-text) !important;
+}
+body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container table tr.matrix-unsaved-row > td:not([role="rowheader"]) {
+    background: #fef9c3 !important;
 }
 
 body:not(.public-form-themed) .entry-form-root[data-ui-style="new"] .matrix-container td.bg-gray-100:not(.matrix-group-colored):not(.bg-yellow-50):not(.bg-red-50),

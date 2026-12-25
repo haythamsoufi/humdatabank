@@ -538,6 +538,33 @@ class TestAssignmentPdfHelpers:
 
         assert merged['101_Funding Requirement']['modified'] == 200
 
+    def test_merge_matrix_variable_values_keeps_empty_saved_cells_when_locked(self):
+        from app.routes.forms.export import _merge_matrix_variable_values
+
+        field = {
+            'id': 1303,
+            'matrix_columns': [
+                {
+                    'name': 'SP3_2027',
+                    'is_variable': True,
+                    'variable': 'fr_sp3',
+                    'variable_readonly': False,
+                    'variable_save_value': True,
+                },
+            ],
+            'matrix_rows': ['35'],
+        }
+        matrix_data = {}
+        aes = MagicMock()
+        aes.status = 'approved'
+        aes.is_round_closed_for_entity = MagicMock(return_value=False)
+
+        with patch('app.services.forms.variable_resolution_service.VariableResolutionService') as mock_vrs:
+            mock_vrs.resolve_variables_batch.return_value = {35: {'fr_sp3': 31062}}
+            merged = _merge_matrix_variable_values(field, matrix_data, MagicMock(), aes)
+
+        assert '35_SP3_2027' not in merged
+
     def test_merge_matrix_variable_values_ignores_saved_value_when_readonly(self):
         from app.routes.forms.export import _merge_matrix_variable_values
 

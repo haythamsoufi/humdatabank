@@ -83,6 +83,25 @@ describe('variable cell auto-fill', () => {
     expect(row.querySelector('td').style.backgroundColor).toBe('');
   });
 
+  it('does not fill an empty saved cell from the lookup when the assignment is locked', () => {
+    const { input, row } = buildMatrix(matrixHandler);
+    document.querySelector('.matrix-container').setAttribute('data-live-matrix-lookups', 'false');
+    apply(input, row, 31062);
+
+    expect(input.value).toBe('');
+    expect(matrixHandler.matrices.get(FIELD_ID).data).not.toHaveProperty(CELL_KEY);
+  });
+
+  it('keeps a saved cell when the assignment is locked and the lookup changed', () => {
+    const { input, row } = buildMatrix(matrixHandler, { data: { [CELL_KEY]: '100' }, restored: true });
+    document.querySelector('.matrix-container').setAttribute('data-live-matrix-lookups', 'false');
+    apply(input, row, 31062);
+
+    expect(input.value).toBe('100');
+    expect(matrixHandler.matrices.get(FIELD_ID).data[CELL_KEY]).toBe('100');
+    expect(input.classList.contains('variable-modified')).toBe(false);
+  });
+
   it('follows a changed lookup instead of flagging an unsaved cell as modified', () => {
     const { input, row } = buildMatrix(matrixHandler);
     apply(input, row, 100);

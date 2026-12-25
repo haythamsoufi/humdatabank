@@ -2,6 +2,7 @@
 import { debugLog, debugError, debugWarn } from '../debug.js';
 import { __configFlag } from './formatting.js';
 import { mhFetch, mhFetchJson, mhResponseAsResult, isGatewayClassFailure, gatewayFailureMessage } from './api.js';
+import { __assignmentAllowsLiveMatrixLookups } from './shared.js';
 
 export const matrixAutoLoadMixin = {
 
@@ -57,20 +58,39 @@ _applyOwnRowStripes(fieldId, ownOnlyIds) {
     const spec = matrix.config && matrix.config.include_own_matrix_rows;
     const markHost = !!(spec && spec.enabled === true);
     matrix.container.querySelectorAll('tr.matrix-data-row').forEach(row => {
-        const isOwn = ownOnlyIds.has(row.getAttribute('data-row-id'));
-        const isHost = markHost && !isOwn && row.getAttribute('data-is-auto-loaded') === 'true';
-        if (isOwn) row.setAttribute('data-row-origin', 'own');
+        const rowId = row.getAttribute('data-row-id');
+        const isUnsaved = this._matrixRowIsUnsavedAutoLoad(matrix, row);
+        const isOwn = !isUnsaved && ownOnlyIds.has(rowId);
+        const isHost = !isUnsaved && markHost && !isOwn && row.getAttribute('data-is-auto-loaded') === 'true';
+        if (isUnsaved) row.setAttribute('data-row-origin', 'unsaved');
+        else if (isOwn) row.setAttribute('data-row-origin', 'own');
         else if (isHost) row.setAttribute('data-row-origin', 'host');
         else row.removeAttribute('data-row-origin');
+        row.classList.toggle('matrix-unsaved-row', isUnsaved);
+        row.setAttribute('data-row-unsaved', isUnsaved ? 'true' : 'false');
         const headerCell = row.querySelector('td[role="rowheader"]');
         if (headerCell) {
             headerCell.classList.toggle('matrix-own-row-header', isOwn);
             headerCell.classList.toggle('matrix-host-row-header', isHost);
+            headerCell.classList.toggle('matrix-unsaved-row-header', isUnsaved);
         }
     });
     if (typeof this.updateLegendVisibility === 'function') {
         this.updateLegendVisibility(fieldId);
     }
+},
+
+/**
+ * Auto-loaded rows that were not in the last saved snapshot. A form with no
+ * saved rows yet has nothing to contrast against, so those stay unmarked.
+ */
+_matrixRowIsUnsavedAutoLoad(matrix, row) {
+    if (!matrix || !row) return false;
+    const saved = matrix.savedRowIds;
+    if (!(saved instanceof Set) || saved.size === 0) return false;
+    if (row.getAttribute('data-is-auto-loaded') !== 'true') return false;
+    const rowId = row.getAttribute('data-row-id');
+    return !!rowId && !saved.has(String(rowId));
 },
 
 
@@ -105,6 +125,17 @@ async _autoLoadEntitiesImpl(fieldId) {
     if (!matrix || !matrix.config) {
         this.batchOperationsInProgress.delete(fieldId);
         debugWarn('matrix-handler', `Cannot auto-load entities: matrix ${fieldId} not found`);
+        return;
+    }
+
+    // Declared before the early returns so the finally block can stripe restored rows.
+    let ownOnlyIds = new Set();
+
+    // Locked assignments keep the rows that were saved. Do not add host countries
+    // that appeared on a later Unified Country Plan.
+    if (!__assignmentAllowsLiveMatrixLookups(matrix.container)) {
+        debugLog('matrix-handler', `[AUTO-LOAD] Skipped live auto-load for locked assignment on matrix ${fieldId}`);
+        await this.resolveVariablesForAllRows(fieldId);
         return;
     }
 
@@ -249,7 +280,7 @@ async _autoLoadEntitiesImpl(fieldId) {
     // nothing" and re-fetched via the legacy per-endpoint APIs below.
     let usedBootstrap = false;
     // Row ids listed only because of include_own_matrix_rows (not also by the lookup).
-    let ownOnlyIds = new Set();
+    ownOnlyIds = new Set();
 
     // Prefer entry-bootstrap auto_load (one round-trip with completion-rate) when available.
     try {

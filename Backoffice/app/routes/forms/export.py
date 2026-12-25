@@ -976,6 +976,9 @@ def _merge_matrix_variable_values(field_dict, matrix_data, template_version, ass
     if not _matrix_has_variable_columns(columns) or not template_version:
         return matrix_data
 
+    from app.utils.forms.form_authorization import assignment_allows_live_matrix_lookups
+    live_lookups = assignment_allows_live_matrix_lookups(assignment_entity_status)
+
     row_ids = _matrix_row_entity_ids(field_dict)
     if not row_ids:
         return matrix_data
@@ -1012,6 +1015,9 @@ def _merge_matrix_variable_values(field_dict, matrix_data, template_version, ass
             cell_key = f"{row_key}_{col_name}"
             persists = _variable_column_persists_value(col)
             existing = enriched.get(cell_key)
+            if persists and not live_lookups:
+                # Locked assignments export the saved snapshot only.
+                continue
             if persists and existing is not None and existing != '':
                 if isinstance(existing, dict):
                     if existing.get('modified') not in (None, ''):

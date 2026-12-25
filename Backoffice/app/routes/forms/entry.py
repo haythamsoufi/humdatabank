@@ -187,6 +187,8 @@ def handle_assignment_form(aes_id):
         return redirect(url_for("main.dashboard"))
 
     can_edit = AuthorizationService.can_edit_assignment(assignment_entity_status, current_user)
+    from app.utils.forms.form_authorization import assignment_allows_live_matrix_lookups
+    live_matrix_lookups = assignment_allows_live_matrix_lookups(assignment_entity_status)
     from app.services.assignments.workflow_service import is_delegation_user, review_enabled
 
     review_enabled_flag = review_enabled(assignment_entity_status)
@@ -1377,6 +1379,7 @@ def handle_assignment_form(aes_id):
         entity_repo_document_ids=entity_repo_document_ids,
         documents_library_url=documents_library_url_for_current_user(),
         can_edit=can_edit,
+        live_matrix_lookups=live_matrix_lookups,
         review_enabled=review_enabled_flag,
         is_delegation_user=is_delegation_user_flag,
         can_send_for_review=can_send_for_review_flag,
@@ -1876,6 +1879,7 @@ def _preview_template_impl(template_id):
                          slugify_age_group=slugify_age_group,
                          config=Config,
                          can_edit=True,
+                         live_matrix_lookups=True,
                          # Explicit False: overrides the globally-injected `can_return_for_revision`
                          # RBAC helper (app/routes/main/__init__.py), which is a callable and would
                          # otherwise be truthy here, wrongly rendering the standalone "return for

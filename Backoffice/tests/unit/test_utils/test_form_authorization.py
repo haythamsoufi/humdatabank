@@ -15,6 +15,7 @@ from app.utils.forms.form_authorization import (
     check_assignment_edit_access,
     check_document_access,
     assignment_is_round_closed_for_entity,
+    assignment_allows_live_matrix_lookups,
     assignment_readonly_notice_reason,
     READONLY_NOTICE_PUBLIC,
     READONLY_NOTICE_SENT_FOR_REVIEW,
@@ -126,6 +127,32 @@ def _readonly_user(*, authenticated=True):
     user = MagicMock()
     user.is_authenticated = authenticated
     return user
+
+
+@pytest.mark.unit
+class TestAssignmentAllowsLiveMatrixLookups:
+    def test_none_assignment_keeps_lookups(self):
+        assert assignment_allows_live_matrix_lookups(None) is True
+
+    @pytest.mark.parametrize("status", ["pending", "in_progress", "requires_revision"])
+    def test_open_data_entry_statuses_allow_lookups(self, status):
+        aes = MagicMock()
+        aes.status = status
+        aes.is_round_closed_for_entity = MagicMock(return_value=False)
+        assert assignment_allows_live_matrix_lookups(aes) is True
+
+    @pytest.mark.parametrize("status", ["submitted", "approved", "sent_for_review", "cancelled"])
+    def test_locked_statuses_keep_saved_snapshot(self, status):
+        aes = MagicMock()
+        aes.status = status
+        aes.is_round_closed_for_entity = MagicMock(return_value=False)
+        assert assignment_allows_live_matrix_lookups(aes) is False
+
+    def test_closed_round_blocks_lookups_even_when_pending(self):
+        aes = MagicMock()
+        aes.status = "pending"
+        aes.is_round_closed_for_entity = MagicMock(return_value=True)
+        assert assignment_allows_live_matrix_lookups(aes) is False
 
 
 @pytest.mark.unit

@@ -216,6 +216,25 @@ class TestMatrixAutoLoadEntities:
             )
         assert resp.status_code == 403
 
+    @pytest.mark.parametrize("status", ["submitted", "approved", "sent_for_review", "cancelled"])
+    def test_locked_assignment_returns_no_auto_load_rows(self, logged_in_client, db_session, status):
+        mock_aes = MagicMock()
+        mock_aes.status = status
+        mock_aes.is_round_closed_for_entity = MagicMock(return_value=False)
+        with patch("app.services.AssignmentService.get_assignment_entity_status_by_id", return_value=mock_aes), \
+             patch("app.services.organization.authorization_service.AuthorizationService.can_access_assignment", return_value=True), \
+             patch("app.services.AssignmentService.get_assigned_forms_by_template") as mock_forms:
+            resp = logged_in_client.post(
+                _api("/matrix/auto-load-entities"),
+                json=self._VALID_PAYLOAD,
+                content_type="application/json",
+            )
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data["entities"] == []
+        assert data["reason"] == "assignment_locked"
+        mock_forms.assert_not_called()
+
     def test_no_source_assignment_returns_empty_with_reason(self, logged_in_client, db_session):
         """When no matching source assignment is found, return empty entities with reason."""
         mock_aes = MagicMock()

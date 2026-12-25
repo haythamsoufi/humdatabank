@@ -1,7 +1,7 @@
 /** Matrix fetch/API calls. */
 
 import { debugLog, debugError, debugWarn } from '../debug.js';
-import { _t, optionEmergencyCode } from './shared.js';
+import { _t, optionEmergencyCode, __assignmentAllowsLiveMatrixLookups } from './shared.js';
 import {
     __deserializeMatrixData,
     __formatLookupValueForInput,
@@ -715,6 +715,12 @@ _applyResolvedVariablesToRow(fieldId, rowEntityId, rowElement, variableInputs, r
                 __setMatrixNumericCellDisplay(input, lookupValue);
             }
             this.updateVariableModificationIndicator(input, '', '', labels);
+            return;
+        }
+
+        // Locked assignments keep the saved snapshot. An empty persisted cell
+        // must not pick up a host figure that arrived after submit/approve.
+        if (!__assignmentAllowsLiveMatrixLookups(matrix.container)) {
             return;
         }
 

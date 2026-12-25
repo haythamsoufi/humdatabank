@@ -227,7 +227,7 @@ Run after every deployment to staging and production:
 Every deploy points the app at `ifrcimage.azurecr.io/databank_backend:<git-sha>`, and every `<git-sha>` image stays in ACR. To roll back:
 
 1. Find the previous good commit SHA: the **Record the currently deployed image** step in the previous deploy's job summary shows it (`DOCKER|ifrcimage.azurecr.io/databank_backend:<sha>`), or `git log` / the Actions run history.
-2. Repoint the container at that image. From Actions, run **Deploy to Webapp** with `rollback_to_sha` set to the previous 40-character commit SHA. From Azure CLI:
+2. Repoint the container at that image (the Actions form does not offer this; restoring a `rollback_to_sha` input is a TODO in `.github/workflows/SETUP.md`):
 
 ```bash
 az webapp config container set \

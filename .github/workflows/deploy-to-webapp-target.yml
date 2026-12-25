@@ -9,12 +9,13 @@
 #           `:<sha>` tag, uploads static assets, restarts.
 #   smoke   Polls /health/ready until the app reports the new GIT_SHA (OPS-8).
 #
-# rollback_to_sha is on the Deploy to Webapp form. enable_ssh_server and
-# skip_ci_check stay on this workflow_call only. Callers that omit them get the
-# defaults: build and deploy this commit. sshd is in every image.
+# rollback_to_sha, enable_ssh_server, and skip_ci_check stay on this workflow_call so the
+# behaviour can be switched back on, but deploy-to-webapp.yml does not expose them (TODO,
+# see that file and .github/workflows/SETUP.md "Hidden deploy inputs"). Callers that omit
+# them get the defaults: build and deploy this commit. sshd is in every image.
 # enable_ssh_server is ignored. The CI gate is
 # recorded and does not block (pending; see SETUP.md).
-# Image rollback: Backoffice/docs/runbooks/deployment/azure-app-service.md §7.
+# Image rollback today: Backoffice/docs/runbooks/deployment/azure-app-service.md §7.
 #
 # Azure auth: service-principal secret (AZURE_CREDENTIALS) by default; set the repository/environment
 # variable AZURE_USE_OIDC=true plus AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID for

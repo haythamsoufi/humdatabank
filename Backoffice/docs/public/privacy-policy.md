@@ -70,7 +70,7 @@ If you build or publish a ChatGPT plugin, MCP client, or other integration:
 
 For questions about this policy or the public API:
 
-- Use your National Society or IFRC Databank administrator contact channel
+- Email: [fdrs@ifrc.org](mailto:fdrs@ifrc.org)
 - Portal: [https://databank.ifrc.org](https://databank.ifrc.org)
 - Support: [https://databank.ifrc.org/support](https://databank.ifrc.org/support)
 - Terms: [https://databank.ifrc.org/terms](https://databank.ifrc.org/terms)

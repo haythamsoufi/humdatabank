@@ -15,8 +15,8 @@ It does **not** cover logged-in Backoffice workflows, private submissions, or th
 
 ## How to get help
 
+- Email: [fdrs@ifrc.org](mailto:fdrs@ifrc.org)
 - National Society users: contact your Databank administrator or focal-point support channel
-- Public API or plugin questions: use the same National Society or IFRC Databank administrator channel
 - Portal: [https://databank.ifrc.org](https://databank.ifrc.org)
 
 ## Related pages

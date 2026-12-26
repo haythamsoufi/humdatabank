@@ -2,6 +2,10 @@
 
 Copy these into the plugin listing. Limits below are the public-submission caps.
 
+## Developer
+
+The listing publisher is the verified individual account name: `haytham soufi`.
+
 ## Display name (max 30 characters)
 
 **IFRC Network Databank**

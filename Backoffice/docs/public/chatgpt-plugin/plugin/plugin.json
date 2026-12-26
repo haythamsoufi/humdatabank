@@ -23,8 +23,8 @@
         "displayName": "IFRC Network Databank",
         "shortDescription": "FDRS and UPR public data",
         "longDescription": "Explore IFRC public FDRS annual statistics and UPR (Unified Planning and Reporting): indicator trends, country comparisons, funding and key National Society figures, plus cited Unified Plan and report excerpts. Official public data and documents from databank.ifrc.org. Private submissions and internal-only documents are excluded.",
-        "developerName": "IFRC",
-        "category": "Productivity",
+        "developerName": "haytham soufi",
+        "category": "Data & Analytics",
         "capabilities": [
           "Read public FDRS statistics",
           "Read public UPR indicators",

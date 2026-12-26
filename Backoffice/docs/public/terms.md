@@ -44,6 +44,6 @@ How public integrations handle information is described in the [privacy policy](
 
 For questions about these terms or the public API:
 
-- Use your National Society or IFRC Databank administrator contact channel
+- Email: [fdrs@ifrc.org](mailto:fdrs@ifrc.org)
 - Portal: [https://databank.ifrc.org](https://databank.ifrc.org)
 - Support: [https://databank.ifrc.org/support](https://databank.ifrc.org/support)

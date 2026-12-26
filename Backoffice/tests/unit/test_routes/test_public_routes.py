@@ -70,6 +70,7 @@ class TestPrivacyPolicy:
         assert b"databank.ifrc.org/mcp" in resp.data or b"/mcp" in resp.data
         assert b"/api/v1" in resp.data
         assert b"ChatGPT plugin" in resp.data or b"plugin" in resp.data.lower()
+        assert b"fdrs@ifrc.org" in resp.data
 
 
 class TestPublicPluginPages:
@@ -77,6 +78,7 @@ class TestPublicPluginPages:
         resp = client.get("/terms")
         assert resp.status_code == 200
         assert b"Terms of use" in resp.data or b"terms" in resp.data.lower()
+        assert b"fdrs@ifrc.org" in resp.data
 
     def test_terms_alias_returns_200(self, client):
         resp = client.get("/terms-of-use")
@@ -86,6 +88,8 @@ class TestPublicPluginPages:
         resp = client.get("/support")
         assert resp.status_code == 200
         assert b"Support" in resp.data or b"support" in resp.data.lower()
+        assert b"fdrs@ifrc.org" in resp.data
+        assert b"mailto:fdrs@ifrc.org" in resp.data
 
     def test_openai_challenge_404_when_unset(self, client):
         resp = client.get("/.well-known/openai-apps-challenge")

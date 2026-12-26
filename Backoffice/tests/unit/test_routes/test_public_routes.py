@@ -98,6 +98,21 @@ class TestPublicPluginPages:
         assert resp.data == b"plugin-domain-token"
         assert "text/plain" in (resp.headers.get("Content-Type") or "")
 
+    def test_review_demo_video_returns_mp4_without_login(self, app, client, tmp_path):
+        video = tmp_path / "review-demo.mp4"
+        video.write_bytes(b"fake-mp4-bytes")
+        app.config["CHATGPT_PLUGIN_REVIEW_DEMO_PATH"] = str(video)
+        resp = client.get("/chatgpt-plugin/review-demo.mp4")
+        assert resp.status_code == 200
+        assert resp.mimetype == "video/mp4"
+        assert resp.data == b"fake-mp4-bytes"
+        assert resp.headers.get("Accept-Ranges") == "bytes"
+
+    def test_review_demo_video_404_when_missing(self, app, client, tmp_path):
+        app.config["CHATGPT_PLUGIN_REVIEW_DEMO_PATH"] = str(tmp_path / "missing.mp4")
+        resp = client.get("/chatgpt-plugin/review-demo.mp4")
+        assert resp.status_code == 404
+
 
 # =====================================================================
 # health_check

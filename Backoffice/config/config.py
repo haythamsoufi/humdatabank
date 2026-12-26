@@ -899,7 +899,7 @@ class Config:
     # Defaults are intentionally restrictive; expand via env if needed.
     IFRC_DOCUMENT_ALLOWED_HOSTS = [
         h.strip().lower()
-        for h in (os.environ.get("IFRC_DOCUMENT_ALLOWED_HOSTS") or "api.ifrc.org,go.ifrc.org,go-api.ifrc.org,ifrc.org,prddsgolocstor01.blob.core.windows.net").split(",")
+        for h in (os.environ.get("IFRC_DOCUMENT_ALLOWED_HOSTS") or "api.ifrc.org,go.ifrc.org,go-api.ifrc.org,ifrc.org,prddsgolocstor01.blob.core.windows.net,prddsgofilestorage.blob.core.windows.net").split(",")
         if h.strip()
     ]
 
@@ -1530,6 +1530,9 @@ class Config:
     # Plain-text token for ChatGPT plugin domain verification at /.well-known/openai-apps-challenge.
     # Empty in local/dev so the route stays 404 until a token is configured.
     OPENAI_APPS_CHALLENGE = (os.environ.get('OPENAI_APPS_CHALLENGE') or '').strip()
+    # Optional override for the ChatGPT plugin review walkthrough MP4. Empty uses
+    # instance/chatgpt-plugin/review-demo.mp4, which is gitignored.
+    CHATGPT_PLUGIN_REVIEW_DEMO_PATH = (os.environ.get('CHATGPT_PLUGIN_REVIEW_DEMO_PATH') or '').strip()
 
     # Notification TTL configuration (days to keep notifications before expiration)
     # Default is 90 days if not specified for a notification type

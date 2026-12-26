@@ -97,7 +97,8 @@
           ]
         },
         "commerce": false,
-        "commerce_description": "This plugin does not sell products or process payments."
+        "commerce_description": "This plugin does not sell products or process payments.",
+        "demo_recording_url": "https://databank.ifrc.org/chatgpt-plugin/review-demo.mp4"
       },
       "publication": {
         "release_notes": "Initial ChatGPT plugin. Skills carry the Databank workflows. The public MCP server at https://databank.ifrc.org/mcp provides the data and document tools."

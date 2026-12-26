@@ -5,7 +5,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import urlparse
 
-from flask import Blueprint, render_template, redirect, url_for, request, flash, current_app, abort, jsonify, make_response
+from flask import Blueprint, render_template, redirect, url_for, request, flash, current_app, abort, jsonify, make_response, send_file
 from werkzeug.exceptions import HTTPException
 from app.models import db, Resource, SubmittedDocument
 from app.services.documents import public_access
@@ -391,6 +391,33 @@ def openai_apps_challenge():
         abort(404)
     response = make_response(token)
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
+    return response
+
+
+def _chatgpt_review_demo_video_path() -> Path:
+    """Return the gitignored review-demo MP4 path."""
+    configured = (current_app.config.get("CHATGPT_PLUGIN_REVIEW_DEMO_PATH") or "").strip()
+    if configured:
+        return Path(configured)
+    return Path(current_app.instance_path) / "chatgpt-plugin" / "review-demo.mp4"
+
+
+@bp.route("/chatgpt-plugin/review-demo.mp4", methods=["GET", "HEAD"])
+def chatgpt_plugin_review_demo():
+    """Serve the ChatGPT plugin review walkthrough without login."""
+    video_path = _chatgpt_review_demo_video_path()
+    if not video_path.is_file():
+        abort(404)
+    response = send_file(
+        video_path,
+        mimetype="video/mp4",
+        as_attachment=False,
+        download_name="ifrc-network-databank-review-demo.mp4",
+        conditional=True,
+        max_age=3600,
+    )
+    response.headers["Accept-Ranges"] = "bytes"
+    response.headers["Cache-Control"] = "public, max-age=3600"
     return response
 
 

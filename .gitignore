@@ -87,6 +87,8 @@ test_results.xml
 # Backoffice runtime cache/state (generated at runtime)
 Backoffice/instance/
 Backoffice/test_results.log
+# ChatGPT plugin review walkthrough is hosted from a local file, not git
+Backoffice/docs/public/chatgpt-plugin/*.mp4
 
 # Compiled translation catalogs (generated from .po files)
 *.mo

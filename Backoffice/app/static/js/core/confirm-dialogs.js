@@ -215,7 +215,7 @@ function _showConfirmationWithButtons(message, onConfirm, onCancel, confirmText,
     const { contentDiv, closeModal } = createModalShell(title, {
         iconType,
         maxWidth: 'md',
-        // Stack above high-z app modals (e.g. AI Upload/Import modal at 11000; IFRC dropdown at 11050).
+        // Stack above high-z app modals (e.g. AI Upload/Import modal at 11000; IFRC dropdown at 11100; column visibility at 11201).
         zIndex: 12000,
         onCancel: () => {
             closeModal();

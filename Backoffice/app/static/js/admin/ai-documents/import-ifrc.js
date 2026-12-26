@@ -17,6 +17,7 @@ import {
     startIfrcImportJobPolling,
     syncUploadImportModalFooter,
 } from './shared.js';
+import { importStatusColumnDef } from './import-status.js';
 
 let ifrcDocumentsGridHelper = null;
 let ifrcDocumentsGridApi = null;
@@ -345,6 +346,7 @@ function columnDefs() {
             },
             cellStyle: wrappedCell,
         },
+        importStatusColumnDef(),
         {
             field: 'type',
             headerName: cfg.t.type_a1fa2777,
@@ -462,7 +464,7 @@ function ensureIfrcDocumentsGrid(rowData) {
                         mode: 'multiRow',
                         enableClickSelection: true,
                         selectAll: 'filtered',
-                        isRowSelectable: function (node) { return !!(node && node.data && !node.data.already_imported); },
+                        isRowSelectable: function (node) { return !!(node && node.data && node.data.url && !node.data.already_imported); },
                     },
                     onSelectionChanged: syncIfrcSelectionFromGrid,
                     paginationPageSize: 25,

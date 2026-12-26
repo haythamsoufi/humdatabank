@@ -272,7 +272,7 @@
 </div>
 
 <!-- Upload/Import Modal -->
-{# z_index above .ag-column-visibility-* (100–10001); modal_shell defaults to 50 and inline style beats #uploadImportModal in CSS #}
+{# Modal sits above page chrome. Column visibility overlay is 11200/11201 so it can open from grids inside this modal. #}
 {% call modal_shell('uploadImportModal', _('Upload/Import Documents'), max_width='max-w-4xl', close_id='closeUploadModalBtn', content_class='flex flex-col flex-1 min-h-0 overflow-hidden', z_index=11000) %}
                 <div class="py-4 border-b border-gray-200 flex items-center justify-between flex-shrink-0 gap-4 min-w-0">
                     {% call scroll_tab_bar(inner_id='knowledge-import-tabs', border_bottom=False, wrapper_class='min-w-0 flex-1', aria_label=_('Import source')) %}
@@ -495,7 +495,7 @@
                                         <th class="px-3 py-2"><span class="sr-only">{{ _('Select') }}</span></th>
                                         <th class="px-3 py-2">{{ _('Title') }}</th>
                                         <th class="px-3 py-2">{{ _('Owner') }}</th>
-                                        <th class="px-3 py-2">{{ _('Status') }}</th>
+                                        <th class="px-3 py-2">{{ _('Import status') }}</th>
                                         <th class="px-3 py-2 text-right">{{ _('Actions') }}</th>
                                     </tr>
                                 </thead>
@@ -766,6 +766,10 @@ window.aiDocumentsConfig.t = {
   import_is_in_progress_are_you_sure_you_w_bf66d0d2: {{ _('Import is in progress. Are you sure you want to leave?')|tojson }},
   importing_documents_8a49fe5a: {{ _('Importing documents')|tojson }},
   importing_fa072aec: {{ _('Importing...')|tojson }},
+  import_status: {{ _('Import status')|tojson }},
+  already_imported: {{ _('Already imported')|tojson }},
+  not_imported: {{ _('Not imported')|tojson }},
+  not_available: {{ _('Not available')|tojson }},
   language_4994a8ff: {{ _('Language')|tojson }},
   mark_as_same_publication_c4e8a1b2: {{ _('Mark as same publication')|tojson }},
   mark_same_publication_confirm_d7f2c9e1: {{ _('Mark these documents as the same publication in different languages?')|tojson }},

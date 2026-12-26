@@ -543,7 +543,7 @@
     height: 1.25rem;
 }
 
-/* Upload modal z-index: set via modal_shell(..., z_index=11000) in documents.html — inline z-index beats this file; must exceed .ag-column-visibility-panel (10001). */
+/* Upload modal z-index: set via modal_shell(..., z_index=11000) in knowledge_base.html. Column visibility overlay is 11200/11201 so grids inside this modal can open it. */
 
 .ai-typing-indicator {
     display: inline-flex;

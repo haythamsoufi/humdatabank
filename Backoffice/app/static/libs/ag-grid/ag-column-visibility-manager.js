@@ -1148,7 +1148,7 @@
         // Create backdrop
         const backdrop = document.createElement('div');
         backdrop.className = 'ag-column-visibility-backdrop';
-        backdrop.style.cssText = 'position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; background: rgba(0, 0, 0, 0.3) !important; z-index: 10000 !important; display: none !important;';
+        backdrop.style.cssText = 'position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; background: rgba(0, 0, 0, 0.3) !important; z-index: 11200 !important; display: none !important;';
         backdrop.addEventListener('click', this.hidePanel.bind(this));
         this.backdrop = backdrop;
         document.body.appendChild(backdrop);
@@ -1157,7 +1157,7 @@
         const chrome = columnPanelChrome();
         const panel = document.createElement('div');
         panel.className = 'ag-column-visibility-panel';
-        panel.style.cssText = 'position: fixed !important; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) !important; width: 400px !important; max-width: 90vw !important; max-height: 80vh !important; background: #fff !important; border: 1px solid ' + chrome.border + ' !important; border-radius: ' + chrome.radius + ' !important; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3) !important; z-index: 10001 !important; display: none !important; flex-direction: column !important; overflow: hidden !important;';
+        panel.style.cssText = 'position: fixed !important; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) !important; width: 400px !important; max-width: 90vw !important; max-height: 80vh !important; background: #fff !important; border: 1px solid ' + chrome.border + ' !important; border-radius: ' + chrome.radius + ' !important; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3) !important; z-index: 11201 !important; display: none !important; flex-direction: column !important; overflow: hidden !important;';
 
         const header = document.createElement('div');
         header.className = 'ag-column-visibility-panel-header';

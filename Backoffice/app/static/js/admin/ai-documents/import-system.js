@@ -17,6 +17,7 @@ import {
     startSystemImportJobPolling,
     syncUploadImportModalFooter,
 } from './shared.js';
+import { importStatusColumnDef } from './import-status.js';
 
 let importDocumentsGridHelper = null;
 let importDocumentsGridApi = null;
@@ -127,6 +128,7 @@ function columnDefs() {
             },
             cellStyle: wrappedCell,
         },
+        importStatusColumnDef(),
         textColumn('country_name', cfg.t.entity_2a6f8c3e, 160, { filter: 'customSetFilter', maxWidth: 240 }),
         textColumn('assignment_name', cfg.t.assignment_8b3f1a2c, 200, { maxWidth: 320 }),
         textColumn('template_name', cfg.t.template_1d7b5e8c, 180, { filter: 'customSetFilter', maxWidth: 280 }),
@@ -220,25 +222,6 @@ function columnDefs() {
                 return '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800" title="' +
                     escapeAttr(cfg.t.file_url_unavailable_hint_1d6e8a3f || '') + '"><i class="fas fa-link-slash mr-1"></i>' +
                     escapeHtml(importGridSourceUrlStatusLabel(data)) + '</span>';
-            },
-        },
-        {
-            field: 'ai_processed',
-            headerName: cfg.t.ai_import_eca697b5,
-            width: 200,
-            minWidth: 160,
-            maxWidth: 260,
-            filter: 'customSetFilter',
-            sortable: true,
-            filterValueGetter: function (params) {
-                return params.data && params.data.ai_processed ? cfg.t.processed_e6f641ae : cfg.t.not_processed_0fe381df;
-            },
-            cellRenderer: function (params) {
-                const processed = !!(params.data && params.data.ai_processed);
-                const label = escapeHtml(processed ? cfg.t.processed_e6f641ae : cfg.t.not_processed_0fe381df);
-                const cls = processed ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700';
-                const icon = processed ? 'fa-check-circle' : 'fa-clock';
-                return '<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ' + cls + '"><i class="fas ' + icon + ' mr-1"></i>' + label + '</span>';
             },
         },
     ];

@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Humanitarian Databank 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 02:02+0100\n"
+"POT-Creation-Date: 2026-12-26 03:38+0100\n"
 "PO-Revision-Date: 2024-01-01 12:00+0000\n"
 "Last-Translator: \n"
 "Language-Team: en <LL@li.org>\n"
@@ -3500,6 +3500,10 @@ msgstr "Already assigned"
 msgid "Already have an account?"
 msgstr "Already have an account?"
 
+#: app/templates/admin/ai/knowledge_base.html:770
+msgid "Already imported"
+msgstr "Already imported"
+
 #: app/templates/admin/user_management/user_form.html:1624
 msgid ""
 "Also erase personal data (IP addresses, user agents, name and email) from "
@@ -4695,7 +4699,7 @@ msgstr ""
 msgid "Assigned entities"
 msgstr "Assigned entities"
 
-#: app/templates/admin/ai/knowledge_base.html:867
+#: app/templates/admin/ai/knowledge_base.html:871
 #: app/templates/admin/assignments/public_submissions.html:229
 #: app/templates/admin/communication/center.html:739
 #: app/templates/admin/communication/center.html:800
@@ -4964,7 +4968,7 @@ msgstr "Assignment status for this country not found."
 msgid "Assignment status workflow"
 msgstr "Assignment status workflow"
 
-#: app/templates/admin/ai/knowledge_base.html:871
+#: app/templates/admin/ai/knowledge_base.html:875
 msgid "Assignment submission"
 msgstr "Assignment submission"
 
@@ -8876,7 +8880,7 @@ msgstr "Could not load configuration. Please try again."
 msgid "Could not load data. Refresh the page and try again."
 msgstr "Could not load data. Refresh the page and try again."
 
-#: app/templates/admin/ai/knowledge_base.html:795
+#: app/templates/admin/ai/knowledge_base.html:799
 msgid "Could not load documents."
 msgstr "Could not load documents."
 
@@ -9004,7 +9008,7 @@ msgstr "Could not map this suggestion to an editable field automatically."
 msgid "Could not mark as new field."
 msgstr "Could not mark as new field."
 
-#: app/templates/admin/ai/knowledge_base.html:772
+#: app/templates/admin/ai/knowledge_base.html:776
 msgid "Could not mark documents as the same publication"
 msgstr "Could not mark documents as the same publication"
 
@@ -10541,7 +10545,7 @@ msgstr "Dataset"
 msgid "Dataset ready"
 msgstr "Dataset ready"
 
-#: app/templates/admin/ai/knowledge_base.html:886
+#: app/templates/admin/ai/knowledge_base.html:890
 #: app/templates/admin/indicator_bank/change_history.html:182
 #: app/templates/admin/indicator_bank/view_indicator_bank.html:254
 #: app/templates/components/ag_grid_i18n_js.html:44
@@ -12134,7 +12138,7 @@ msgstr "Document Selected"
 msgid "Document Status"
 msgstr "Document Status"
 
-#: app/templates/admin/ai/knowledge_base.html:868
+#: app/templates/admin/ai/knowledge_base.html:872
 #: app/templates/admin/api_management.html:1253
 #: app/templates/admin/documents/documents.html:263
 #: app/templates/documents/_document_modal.html:85
@@ -12190,7 +12194,7 @@ msgstr "Document deleted"
 msgid "Document deleted successfully."
 msgstr "Document deleted successfully."
 
-#: app/templates/admin/ai/knowledge_base.html:873
+#: app/templates/admin/ai/knowledge_base.html:877
 msgid "Document library"
 msgstr "Document library"
 
@@ -14097,7 +14101,7 @@ msgstr ""
 msgid "Entities that could not be notified"
 msgstr "Entities that could not be notified"
 
-#: app/templates/admin/ai/knowledge_base.html:869
+#: app/templates/admin/ai/knowledge_base.html:873
 #: app/templates/admin/analytics/audit_trail.html:568
 #: app/templates/admin/communication/center.html:1597
 #: app/templates/admin/documents/documents.html:251
@@ -14707,7 +14711,7 @@ msgstr ""
 msgid "Every scheduled report by where it stands today."
 msgstr "Every scheduled report by where it stands today."
 
-#: app/templates/admin/ai/knowledge_base.html:779
+#: app/templates/admin/ai/knowledge_base.html:783
 msgid ""
 "Every selected file has the same detected language. Reprocess metadata first"
 " if these are different language versions."
@@ -18944,6 +18948,11 @@ msgstr "Import progress"
 msgid "Import source"
 msgstr "Import source"
 
+#: app/templates/admin/ai/knowledge_base.html:498
+#: app/templates/admin/ai/knowledge_base.html:769
+msgid "Import status"
+msgstr "Import status"
+
 #: app/templates/admin/dashboard.html:306
 msgid "Import submission data from a KoBo Toolbox data export"
 msgstr "Import submission data from a KoBo Toolbox data export"
@@ -20388,7 +20397,7 @@ msgstr ""
 "current lookup."
 
 #: app/templates/admin/ai/knowledge_base.html:628
-#: app/templates/admin/ai/knowledge_base.html:769
+#: app/templates/admin/ai/knowledge_base.html:773
 #: app/templates/admin/analytics/_user_detail_partial.html:132
 #: app/templates/admin/communication/registry.html:124
 #: app/templates/admin/documents/documents.html:284
@@ -22166,7 +22175,7 @@ msgid "Mark as read"
 msgstr "Mark as read"
 
 #: app/templates/admin/ai/knowledge_base.html:582
-#: app/templates/admin/ai/knowledge_base.html:770
+#: app/templates/admin/ai/knowledge_base.html:774
 msgid "Mark as same publication"
 msgstr "Mark as same publication"
 
@@ -22189,7 +22198,7 @@ msgstr ""
 "deferred language pairs for terminology mining. Sentence-level translation "
 "memory stays off."
 
-#: app/templates/admin/ai/knowledge_base.html:771
+#: app/templates/admin/ai/knowledge_base.html:775
 msgid "Mark these documents as the same publication in different languages?"
 msgstr "Mark these documents as the same publication in different languages?"
 
@@ -22567,11 +22576,11 @@ msgstr "Messages"
 msgid "Meta"
 msgstr "Meta"
 
-#: app/templates/admin/ai/knowledge_base.html:780
+#: app/templates/admin/ai/knowledge_base.html:784
 msgid "Metadata reprocess cancelled"
 msgstr "Metadata reprocess cancelled"
 
-#: app/templates/admin/ai/knowledge_base.html:781
+#: app/templates/admin/ai/knowledge_base.html:785
 msgid "Metadata reprocess complete"
 msgstr "Metadata reprocess complete"
 
@@ -22664,7 +22673,7 @@ msgid "Min minutes (session length or active time)"
 msgstr "Min minutes (session length or active time)"
 
 #: app/templates/admin/ai/knowledge_base.html:578
-#: app/templates/admin/ai/knowledge_base.html:773
+#: app/templates/admin/ai/knowledge_base.html:777
 msgid "Mine terminology"
 msgstr "Mine terminology"
 
@@ -22689,7 +22698,7 @@ msgstr "Minimum"
 msgid "Minimum mobile app version"
 msgstr "Minimum mobile app version"
 
-#: app/templates/admin/ai/knowledge_base.html:774
+#: app/templates/admin/ai/knowledge_base.html:778
 msgid "Mining terminology"
 msgstr "Mining terminology"
 
@@ -22956,7 +22965,7 @@ msgstr "My Work"
 msgid "My projects"
 msgstr "My projects"
 
-#: app/templates/admin/ai/knowledge_base.html:782
+#: app/templates/admin/ai/knowledge_base.html:786
 #: app/templates/admin/assignments/public_submissions.html:148
 #: app/templates/admin/assignments/public_submissions.html:149
 #: app/templates/admin/assignments/public_submissions.html:150
@@ -23652,7 +23661,7 @@ msgstr "New subcategory"
 msgid "Newest first"
 msgstr "Newest first"
 
-#: app/templates/admin/ai/knowledge_base.html:797
+#: app/templates/admin/ai/knowledge_base.html:801
 #: app/templates/admin/analytics/login_logs.html:98
 #: app/templates/admin/analytics/sessions.html:119
 #: app/templates/admin/analytics/sessions.html:179
@@ -24123,7 +24132,7 @@ msgstr "No configuration options available for this plugin."
 msgid "No conversations match your search."
 msgstr "No conversations match your search."
 
-#: app/templates/admin/ai/knowledge_base.html:783
+#: app/templates/admin/ai/knowledge_base.html:787
 msgid "No countries"
 msgstr "No countries"
 
@@ -24327,7 +24336,7 @@ msgstr ""
 msgid "No document saved yet."
 msgstr "No document saved yet."
 
-#: app/templates/admin/ai/knowledge_base.html:794
+#: app/templates/admin/ai/knowledge_base.html:798
 msgid "No documents"
 msgstr "No documents"
 
@@ -25065,7 +25074,7 @@ msgstr "No settings were changed."
 msgid "No sex or age disaggregation found for the current parameters."
 msgstr "No sex or age disaggregation found for the current parameters."
 
-#: app/templates/admin/ai/knowledge_base.html:784
+#: app/templates/admin/ai/knowledge_base.html:788
 msgid "No sources found."
 msgstr "No sources found."
 
@@ -25233,7 +25242,7 @@ msgstr "No translations were updated"
 msgid "No types found. Run database migrations, then refresh."
 msgstr "No types found. Run database migrations, then refresh."
 
-#: app/templates/admin/ai/knowledge_base.html:785
+#: app/templates/admin/ai/knowledge_base.html:789
 msgid "No types loaded"
 msgstr "No types loaded"
 
@@ -25366,7 +25375,7 @@ msgstr "Non-activation and the activation figures must add up to the overall."
 msgid "Non-activation related activities"
 msgstr "Non-activation related activities"
 
-#: app/templates/admin/ai/knowledge_base.html:787
+#: app/templates/admin/ai/knowledge_base.html:791
 #: app/templates/admin/analytics/audit_trail.html:436
 #: app/templates/admin/indicator_bank/indicator_bank.html:2372
 #: app/templates/admin/validation_dashboard.html:426
@@ -25406,7 +25415,7 @@ msgstr "Not Applicable"
 msgid "Not Found"
 msgstr "Not Found"
 
-#: app/templates/admin/ai/knowledge_base.html:788
+#: app/templates/admin/ai/knowledge_base.html:792
 msgid "Not Processed"
 msgstr "Not Processed"
 
@@ -25464,6 +25473,10 @@ msgstr ""
 #: app/templates/admin/validation_dashboard.html:473
 msgid "Not assigned"
 msgstr "Not assigned"
+
+#: app/templates/admin/ai/knowledge_base.html:772
+msgid "Not available"
+msgstr "Not available"
 
 #: plugins/fdrs/templates/ecr/tab_panel.html:239
 msgid "Not calculated yet."
@@ -25534,6 +25547,7 @@ msgstr "Not generated"
 msgid "Not importable"
 msgstr "Not importable"
 
+#: app/templates/admin/ai/knowledge_base.html:771
 #: plugins/upr/templates/admin/_upr_excel_import_script.html:700
 #: plugins/upr/templates/admin/_upr_guidance_script.html:16
 msgid "Not imported"
@@ -25572,7 +25586,7 @@ msgstr "Not on track"
 msgid "Not provided"
 msgstr "Not provided"
 
-#: app/templates/admin/ai/knowledge_base.html:789
+#: app/templates/admin/ai/knowledge_base.html:793
 msgid "Not public"
 msgstr "Not public"
 
@@ -26442,7 +26456,7 @@ msgstr "Open assistant"
 msgid "Open data guidance"
 msgstr "Open data guidance"
 
-#: app/templates/admin/ai/knowledge_base.html:790
+#: app/templates/admin/ai/knowledge_base.html:794
 msgid "Open document"
 msgstr "Open document"
 
@@ -26906,7 +26920,7 @@ msgid "Orphaned"
 msgstr "Orphaned"
 
 #: app/services/documentation/service.py:411
-#: app/templates/admin/ai/knowledge_base.html:791
+#: app/templates/admin/ai/knowledge_base.html:795
 #: app/templates/admin/analytics/audit_trail.html:493
 #: app/templates/admin/data_exploration/explore_data.html:1601
 #: app/templates/admin/embed_content/manage_embed_content.html:152
@@ -27296,7 +27310,7 @@ msgstr "Package"
 #: app/routes/forms/validation_summary.py:994
 #: app/routes/forms/validation_summary.py:2016
 #: app/services/documentation/pdf_service.py:121
-#: app/templates/admin/ai/knowledge_base.html:793
+#: app/templates/admin/ai/knowledge_base.html:797
 #: app/templates/admin/api_management.html:1169
 #: app/templates/admin/api_management.html:1187
 #: app/templates/admin/api_management.html:1206
@@ -27432,7 +27446,7 @@ msgstr "Page views, saves, uploads & more"
 msgid "Page {n} of {total}"
 msgstr "Page {n} of {total}"
 
-#: app/templates/admin/ai/knowledge_base.html:792
+#: app/templates/admin/ai/knowledge_base.html:796
 #: app/templates/admin/analytics/login_logs.html:138
 #: app/templates/admin/analytics/sessions.html:177
 #, python-brace-format
@@ -27763,7 +27777,7 @@ msgstr "Peak hour (last 7 days)"
 #: app/services/communication/insights_service.py:103
 #: app/templates/admin/ai/knowledge_base.html:91
 #: app/templates/admin/ai/knowledge_base.html:604
-#: app/templates/admin/ai/knowledge_base.html:798
+#: app/templates/admin/ai/knowledge_base.html:802
 #: app/templates/admin/ai/review_queue.html:29
 #: app/templates/admin/assignments/public_submissions.html:53
 #: app/templates/admin/assignments/public_submissions.html:104
@@ -27971,7 +27985,7 @@ msgstr "Percentage value (0–100)."
 
 #: app/services/ai/planning/payload_inference.py:181
 #: app/services/ai/runtime/step_ux.py:230
-#: app/templates/admin/ai/knowledge_base.html:870
+#: app/templates/admin/ai/knowledge_base.html:874
 #: app/templates/admin/analytics/audit_trail.html:311
 #: app/templates/admin/assignments/_project_reports.html:51
 #: app/templates/admin/assignments/assignments.html:87
@@ -28139,7 +28153,7 @@ msgstr ""
 "Placeholders (e.g. %%(name)s, %%(count)s, %%s, %%d) are protected and cannot"
 " be removed or changed."
 
-#: app/templates/admin/ai/knowledge_base.html:799
+#: app/templates/admin/ai/knowledge_base.html:803
 #: plugins/ifrc/templates/decisions/_i18n.html:30
 msgid "Plan"
 msgstr "Plan"
@@ -28359,7 +28373,7 @@ msgstr "Please enter a name."
 msgid "Please enter a primary name to translate from."
 msgstr "Please enter a primary name to translate from."
 
-#: app/templates/admin/ai/knowledge_base.html:800
+#: app/templates/admin/ai/knowledge_base.html:804
 msgid "Please enter a query."
 msgstr "Please enter a query."
 
@@ -28431,7 +28445,7 @@ msgstr "Please select a Year/Period for the document."
 msgid "Please select a date."
 msgstr "Please select a date."
 
-#: app/templates/admin/ai/knowledge_base.html:802
+#: app/templates/admin/ai/knowledge_base.html:806
 msgid "Please select a file"
 msgstr "Please select a file"
 
@@ -28495,7 +28509,7 @@ msgstr "Please select an Excel file to import."
 msgid "Please select at least one country."
 msgstr "Please select at least one country."
 
-#: app/templates/admin/ai/knowledge_base.html:803
+#: app/templates/admin/ai/knowledge_base.html:807
 msgid "Please select at least one document"
 msgstr "Please select at least one document"
 
@@ -28689,7 +28703,7 @@ msgstr "Plugins will appear here once they are installed"
 msgid "Points:"
 msgstr "Points:"
 
-#: app/templates/admin/ai/knowledge_base.html:804
+#: app/templates/admin/ai/knowledge_base.html:808
 msgid "Policy"
 msgstr "Policy"
 
@@ -28871,7 +28885,7 @@ msgid "Preparing request..."
 msgstr "Preparing request..."
 
 #: app/templates/admin/ai/knowledge_base.html:57
-#: app/templates/admin/ai/knowledge_base.html:805
+#: app/templates/admin/ai/knowledge_base.html:809
 msgid "Preparing..."
 msgstr "Preparing..."
 
@@ -29021,7 +29035,7 @@ msgstr "Preview:"
 msgid "Preview: %(name)s"
 msgstr "Preview: %(name)s"
 
-#: app/templates/admin/ai/knowledge_base.html:796
+#: app/templates/admin/ai/knowledge_base.html:800
 #: app/templates/admin/analytics/login_logs.html:94
 #: app/templates/admin/analytics/sessions.html:115
 #: app/templates/admin/analytics/sessions.html:178
@@ -29176,20 +29190,20 @@ msgstr ""
 "that slice only, or All years for a full catalog pass. Results are stored in"
 " blob storage so they survive deploys and page reloads."
 
-#: app/templates/admin/ai/knowledge_base.html:806
+#: app/templates/admin/ai/knowledge_base.html:810
 msgid "Process"
 msgstr "Process"
 
-#: app/templates/admin/ai/knowledge_base.html:808
+#: app/templates/admin/ai/knowledge_base.html:812
 msgid "Process Documents?"
 msgstr "Process Documents?"
 
 #: app/templates/admin/ai/knowledge_base.html:514
-#: app/templates/admin/ai/knowledge_base.html:809
+#: app/templates/admin/ai/knowledge_base.html:813
 msgid "Process Selected"
 msgstr "Process Selected"
 
-#: app/templates/admin/ai/knowledge_base.html:807
+#: app/templates/admin/ai/knowledge_base.html:811
 #, python-brace-format
 msgid ""
 "Process {count} document(s) with AI? This will extract text, create chunks, "
@@ -29198,7 +29212,7 @@ msgstr ""
 "Process {count} document(s) with AI? This will extract text, create chunks, "
 "and generate embeddings."
 
-#: app/templates/admin/ai/knowledge_base.html:810
+#: app/templates/admin/ai/knowledge_base.html:814
 msgid "Processed"
 msgstr "Processed"
 
@@ -29211,32 +29225,32 @@ msgid "Processed by"
 msgstr "Processed by"
 
 #: app/templates/admin/ai/knowledge_base.html:605
-#: app/templates/admin/ai/knowledge_base.html:812
+#: app/templates/admin/ai/knowledge_base.html:816
 msgid "Processing"
 msgstr "Processing"
 
-#: app/templates/admin/ai/knowledge_base.html:813
+#: app/templates/admin/ai/knowledge_base.html:817
 msgid "Processing complete"
 msgstr "Processing complete"
 
-#: app/templates/admin/ai/knowledge_base.html:814
+#: app/templates/admin/ai/knowledge_base.html:818
 msgid "Processing documents"
 msgstr "Processing documents"
 
-#: app/templates/admin/ai/knowledge_base.html:815
+#: app/templates/admin/ai/knowledge_base.html:819
 msgid "Processing failed"
 msgstr "Processing failed"
 
-#: app/templates/admin/ai/knowledge_base.html:816
+#: app/templates/admin/ai/knowledge_base.html:820
 msgid "Processing finished"
 msgstr "Processing finished"
 
-#: app/templates/admin/ai/knowledge_base.html:817
+#: app/templates/admin/ai/knowledge_base.html:821
 msgid "Processing upload"
 msgstr "Processing upload"
 
 #: app/templates/admin/ai/knowledge_base.html:56
-#: app/templates/admin/ai/knowledge_base.html:811
+#: app/templates/admin/ai/knowledge_base.html:815
 msgid "Processing..."
 msgstr "Processing..."
 
@@ -29499,7 +29513,7 @@ msgid "Provisional threshold, not approved policy"
 msgstr "Provisional threshold, not approved policy"
 
 #: app/templates/admin/ai/knowledge_base.html:329
-#: app/templates/admin/ai/knowledge_base.html:818
+#: app/templates/admin/ai/knowledge_base.html:822
 #: app/templates/admin/api_management.html:1895
 #: app/templates/components/ag_grid_i18n_js.html:39
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:434
@@ -29582,7 +29596,7 @@ msgstr "Public only"
 msgid "Public reporting"
 msgstr "Public reporting"
 
-#: app/templates/admin/ai/knowledge_base.html:872
+#: app/templates/admin/ai/knowledge_base.html:876
 msgid "Public submission"
 msgstr "Public submission"
 
@@ -29719,7 +29733,7 @@ msgstr "Putting the summary together…"
 msgid "Putting together your answer…"
 msgstr "Putting together your answer…"
 
-#: app/templates/admin/ai/knowledge_base.html:819
+#: app/templates/admin/ai/knowledge_base.html:823
 #: app/templates/admin/translations/manage_translations.html:160
 #: app/templates/admin/translations/quality_dashboard.html:23
 msgid "Quality"
@@ -29926,11 +29940,11 @@ msgstr "Re-run all"
 msgid "Re-run country detection (no re-chunk)"
 msgstr "Re-run country detection (no re-chunk)"
 
-#: app/templates/admin/ai/knowledge_base.html:820
+#: app/templates/admin/ai/knowledge_base.html:824
 msgid "Re-run country detection for selected documents?"
 msgstr "Re-run country detection for selected documents?"
 
-#: app/templates/admin/ai/knowledge_base.html:821
+#: app/templates/admin/ai/knowledge_base.html:825
 msgid ""
 "Re-run metadata enrichment (date, language, category, quality, source org) "
 "for selected documents?"
@@ -30076,7 +30090,7 @@ msgstr "Reading a decision workspace"
 msgid "Reading change history for %(indicator)s…"
 msgstr "Reading change history for %(indicator)s…"
 
-#: app/templates/admin/ai/knowledge_base.html:775
+#: app/templates/admin/ai/knowledge_base.html:779
 msgid "Reading chunks and comparing languages..."
 msgstr "Reading chunks and comparing languages..."
 
@@ -30329,16 +30343,16 @@ msgstr "Red"
 msgid "Red highlight color for duplicates"
 msgstr "Red highlight color for duplicates"
 
-#: app/templates/admin/ai/knowledge_base.html:823
+#: app/templates/admin/ai/knowledge_base.html:827
 msgid "Redetect Country"
 msgstr "Redetect Country"
 
 #: app/templates/admin/ai/knowledge_base.html:570
-#: app/templates/admin/ai/knowledge_base.html:822
+#: app/templates/admin/ai/knowledge_base.html:826
 msgid "Redetect country"
 msgstr "Redetect country"
 
-#: app/templates/admin/ai/knowledge_base.html:824
+#: app/templates/admin/ai/knowledge_base.html:828
 msgid "Redetecting..."
 msgstr "Redetecting..."
 
@@ -30420,7 +30434,7 @@ msgstr "Refresh page"
 msgid "Refresh preview"
 msgstr "Refresh preview"
 
-#: app/templates/admin/ai/knowledge_base.html:825
+#: app/templates/admin/ai/knowledge_base.html:829
 msgid "Refreshing document list..."
 msgstr "Refreshing document list..."
 
@@ -30474,7 +30488,7 @@ msgstr "Region review due %(date)s."
 msgid "Region: {region}"
 msgstr "Region: {region}"
 
-#: app/templates/admin/ai/knowledge_base.html:826
+#: app/templates/admin/ai/knowledge_base.html:830
 msgid "Regional"
 msgstr "Regional"
 
@@ -31047,7 +31061,7 @@ msgid "Replace thumbnail"
 msgstr "Replace thumbnail"
 
 #: app/routes/admin/project_assignments.py:999
-#: app/templates/admin/ai/knowledge_base.html:827
+#: app/templates/admin/ai/knowledge_base.html:831
 #: app/templates/admin/assignments/_project_reports.html:49
 #: app/templates/admin/projects/_monitoring_panel.html:229
 #: app/templates/admin/projects/detail.html:355
@@ -31325,52 +31339,52 @@ msgid "Reports use the template chosen when each report is added."
 msgstr "Reports use the template chosen when each report is added."
 
 #: app/templates/admin/ai/knowledge_base.html:566
-#: app/templates/admin/ai/knowledge_base.html:828
+#: app/templates/admin/ai/knowledge_base.html:832
 msgid "Reprocess"
 msgstr "Reprocess"
 
-#: app/templates/admin/ai/knowledge_base.html:831
+#: app/templates/admin/ai/knowledge_base.html:835
 msgid "Reprocess Document?"
 msgstr "Reprocess Document?"
 
-#: app/templates/admin/ai/knowledge_base.html:832
+#: app/templates/admin/ai/knowledge_base.html:836
 msgid "Reprocess Documents?"
 msgstr "Reprocess Documents?"
 
-#: app/templates/admin/ai/knowledge_base.html:834
+#: app/templates/admin/ai/knowledge_base.html:838
 msgid "Reprocess Metadata?"
 msgstr "Reprocess Metadata?"
 
-#: app/templates/admin/ai/knowledge_base.html:829
+#: app/templates/admin/ai/knowledge_base.html:833
 msgid "Reprocess cancelled"
 msgstr "Reprocess cancelled"
 
-#: app/templates/admin/ai/knowledge_base.html:830
+#: app/templates/admin/ai/knowledge_base.html:834
 msgid "Reprocess complete"
 msgstr "Reprocess complete"
 
 #: app/templates/admin/ai/knowledge_base.html:574
-#: app/templates/admin/ai/knowledge_base.html:833
+#: app/templates/admin/ai/knowledge_base.html:837
 msgid "Reprocess metadata"
 msgstr "Reprocess metadata"
 
-#: app/templates/admin/ai/knowledge_base.html:835
+#: app/templates/admin/ai/knowledge_base.html:839
 msgid "Reprocess selected documents?"
 msgstr "Reprocess selected documents?"
 
-#: app/templates/admin/ai/knowledge_base.html:836
+#: app/templates/admin/ai/knowledge_base.html:840
 msgid "Reprocess this document?"
 msgstr "Reprocess this document?"
 
-#: app/templates/admin/ai/knowledge_base.html:837
+#: app/templates/admin/ai/knowledge_base.html:841
 msgid "Reprocessing documents"
 msgstr "Reprocessing documents"
 
-#: app/templates/admin/ai/knowledge_base.html:838
+#: app/templates/admin/ai/knowledge_base.html:842
 msgid "Reprocessing metadata"
 msgstr "Reprocessing metadata"
 
-#: app/templates/admin/ai/knowledge_base.html:839
+#: app/templates/admin/ai/knowledge_base.html:843
 msgid "Reprocessing started"
 msgstr "Reprocessing started"
 
@@ -31659,7 +31673,7 @@ msgstr "Resilience"
 msgid "Resize navigation panel"
 msgstr "Resize navigation panel"
 
-#: app/templates/admin/ai/knowledge_base.html:840
+#: app/templates/admin/ai/knowledge_base.html:844
 #: app/templates/admin/security/event_detail.html:55
 #: app/templates/admin/user_management/access_requests.html:455
 msgid "Resolution"
@@ -31807,7 +31821,7 @@ msgstr "Resuming sync..."
 msgid "Resuming verification..."
 msgstr "Resuming verification..."
 
-#: app/templates/admin/ai/knowledge_base.html:841
+#: app/templates/admin/ai/knowledge_base.html:845
 msgid "Resuming..."
 msgstr "Resuming..."
 
@@ -34012,7 +34026,7 @@ msgstr "Select at least one row and a bulk action."
 msgid "Select at least one year."
 msgstr "Select at least one year."
 
-#: app/templates/admin/ai/knowledge_base.html:778
+#: app/templates/admin/ai/knowledge_base.html:782
 msgid "Select at least two documents"
 msgstr "Select at least two documents"
 
@@ -34053,7 +34067,7 @@ msgstr "Select countries you will manage data for"
 msgid "Select countries..."
 msgstr "Select countries..."
 
-#: app/templates/admin/ai/knowledge_base.html:845
+#: app/templates/admin/ai/knowledge_base.html:849
 #: app/templates/admin/validation_rules.html:114
 msgid "Select country"
 msgstr "Select country"
@@ -34071,7 +34085,7 @@ msgstr "Select document type"
 msgid "Select document type..."
 msgstr "Select document type..."
 
-#: app/templates/admin/ai/knowledge_base.html:842
+#: app/templates/admin/ai/knowledge_base.html:846
 msgid "Select documents in the grid"
 msgstr "Select documents in the grid"
 
@@ -34330,7 +34344,7 @@ msgstr "Select:"
 msgid "Selectable header (dropdown)"
 msgstr "Selectable header (dropdown)"
 
-#: app/templates/admin/ai/knowledge_base.html:844
+#: app/templates/admin/ai/knowledge_base.html:848
 msgid "Selected"
 msgstr "Selected"
 
@@ -35137,7 +35151,7 @@ msgstr "Show data labels on chart"
 msgid "Show departments"
 msgstr "Show departments"
 
-#: app/templates/admin/ai/knowledge_base.html:846
+#: app/templates/admin/ai/knowledge_base.html:850
 #: app/templates/admin/validation_dashboard.html:419
 msgid "Show details"
 msgstr "Show details"
@@ -35420,7 +35434,7 @@ msgstr ""
 " The log does not keep the rest, so “…” means that side was cut off, not "
 "that the cell was removed."
 
-#: app/templates/admin/ai/knowledge_base.html:847
+#: app/templates/admin/ai/knowledge_base.html:851
 #, python-brace-format
 msgid ""
 "Showing {returned} of {total} matching documents. Refine search to see more."
@@ -35554,7 +35568,7 @@ msgstr "Single appeals"
 msgid "Single section"
 msgstr "Single section"
 
-#: app/templates/admin/ai/knowledge_base.html:848
+#: app/templates/admin/ai/knowledge_base.html:852
 msgid "Situation Report"
 msgstr "Situation Report"
 
@@ -35637,11 +35651,11 @@ msgstr ""
 msgid "Some countries could not be processed. Please try again."
 msgstr "Some countries could not be processed. Please try again."
 
-#: app/templates/admin/ai/knowledge_base.html:849
+#: app/templates/admin/ai/knowledge_base.html:853
 msgid "Some documents failed"
 msgstr "Some documents failed"
 
-#: app/templates/admin/ai/knowledge_base.html:850
+#: app/templates/admin/ai/knowledge_base.html:854
 msgid "Some documents failed."
 msgstr "Some documents failed."
 
@@ -35718,7 +35732,7 @@ msgstr "Sort order: desc (default) or asc"
 msgid "Sort results by any field:"
 msgstr "Sort results by any field:"
 
-#: app/templates/admin/ai/knowledge_base.html:874
+#: app/templates/admin/ai/knowledge_base.html:878
 #: app/templates/admin/analytics/import_change_log.html:56
 #: app/templates/admin/data_exploration/explore_data.html:1137
 #: app/templates/admin/templates/data_sync_imputation.html:1287
@@ -35734,7 +35748,7 @@ msgstr "Source"
 msgid "Source (30 days)"
 msgstr "Source (30 days)"
 
-#: app/templates/admin/ai/knowledge_base.html:851
+#: app/templates/admin/ai/knowledge_base.html:855
 msgid "Source Org"
 msgstr "Source Org"
 
@@ -35906,7 +35920,7 @@ msgstr "Staff"
 msgid "Staff and local units in Nigeria"
 msgstr "Staff and local units in Nigeria"
 
-#: app/templates/admin/ai/knowledge_base.html:853
+#: app/templates/admin/ai/knowledge_base.html:857
 msgid "Stage:"
 msgstr "Stage:"
 
@@ -36067,7 +36081,7 @@ msgstr ""
 msgid "Starting"
 msgstr "Starting"
 
-#: app/templates/admin/ai/knowledge_base.html:855
+#: app/templates/admin/ai/knowledge_base.html:859
 msgid "Starting import"
 msgstr "Starting import"
 
@@ -36079,7 +36093,7 @@ msgstr "Starting import..."
 msgid "Starting translation for"
 msgstr "Starting translation for"
 
-#: app/templates/admin/ai/knowledge_base.html:854
+#: app/templates/admin/ai/knowledge_base.html:858
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:687
 #: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1094
 #: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1645
@@ -36105,9 +36119,8 @@ msgstr "Static value"
 #: app/templates/admin/ai/_trace_card.html:426
 #: app/templates/admin/ai/conversation_traces.html:107
 #: app/templates/admin/ai/conversation_traces.html:222
-#: app/templates/admin/ai/knowledge_base.html:498
 #: app/templates/admin/ai/knowledge_base.html:600
-#: app/templates/admin/ai/knowledge_base.html:856
+#: app/templates/admin/ai/knowledge_base.html:860
 #: app/templates/admin/ai/reasoning_traces.html:145
 #: app/templates/admin/ai/reasoning_traces.html:192
 #: app/templates/admin/ai/reasoning_traces.html:392
@@ -36362,7 +36375,7 @@ msgstr "Stored preferences"
 msgid "Stored sources only. Income sources are not imputed."
 msgstr "Stored sources only. Income sources are not imputed."
 
-#: app/templates/admin/ai/knowledge_base.html:857
+#: app/templates/admin/ai/knowledge_base.html:861
 msgid "Strategic Plan"
 msgstr "Strategic Plan"
 
@@ -36743,7 +36756,7 @@ msgstr ""
 "Successful logins will include device type when it can be detected from the "
 "browser or client."
 
-#: app/templates/admin/ai/knowledge_base.html:858
+#: app/templates/admin/ai/knowledge_base.html:862
 #, python-brace-format
 msgid "Successfully processed: {count}"
 msgstr "Successfully processed: {count}"
@@ -37293,7 +37306,7 @@ msgstr "Tell us what was wrong or what to change"
 
 #: app/routes/admin/assignment_management.py:372
 #: app/services/ai/runtime/step_ux.py:229
-#: app/templates/admin/ai/knowledge_base.html:875
+#: app/templates/admin/ai/knowledge_base.html:879
 #: app/templates/admin/assignments/_project_reports.html:25
 #: app/templates/admin/assignments/_project_reports.html:50
 #: app/templates/admin/assignments/assignments.html:86
@@ -37587,11 +37600,11 @@ msgstr "Term *"
 msgid "Term:"
 msgstr "Term:"
 
-#: app/templates/admin/ai/knowledge_base.html:776
+#: app/templates/admin/ai/knowledge_base.html:780
 msgid "Terminology mining complete"
 msgstr "Terminology mining complete"
 
-#: app/templates/admin/ai/knowledge_base.html:777
+#: app/templates/admin/ai/knowledge_base.html:781
 msgid "Terminology mining failed"
 msgstr "Terminology mining failed"
 
@@ -39325,7 +39338,7 @@ msgstr "Title (optional)"
 msgid "Title and Embed URL are required."
 msgstr "Title and Embed URL are required."
 
-#: app/templates/admin/ai/knowledge_base.html:879
+#: app/templates/admin/ai/knowledge_base.html:883
 msgid "Title applies to a single file only"
 msgstr "Title applies to a single file only"
 
@@ -39766,7 +39779,7 @@ msgstr ""
 msgid "Tracker"
 msgstr "Tracker"
 
-#: app/templates/admin/ai/knowledge_base.html:860
+#: app/templates/admin/ai/knowledge_base.html:864
 msgid "Training"
 msgstr "Training"
 
@@ -40264,7 +40277,7 @@ msgstr "Two-letter locale code for localization"
 #: app/routes/admin/project_assignments.py:999
 #: app/templates/admin/ai/knowledge_base.html:385
 #: app/templates/admin/ai/knowledge_base.html:610
-#: app/templates/admin/ai/knowledge_base.html:861
+#: app/templates/admin/ai/knowledge_base.html:865
 #: app/templates/admin/assignments/assignments.html:203
 #: app/templates/admin/communication/_insights.html:129
 #: app/templates/admin/communication/center.html:1436
@@ -40378,7 +40391,7 @@ msgstr "Types & Units"
 msgid "Types & units"
 msgstr "Types & units"
 
-#: app/templates/admin/ai/knowledge_base.html:862
+#: app/templates/admin/ai/knowledge_base.html:866
 msgid "Typing"
 msgstr "Typing"
 
@@ -41065,7 +41078,7 @@ msgstr "Upload"
 msgid "Upload & import"
 msgstr "Upload & import"
 
-#: app/templates/admin/ai/knowledge_base.html:876
+#: app/templates/admin/ai/knowledge_base.html:880
 #: app/templates/admin/documents/documents.html:334
 msgid "Upload Date"
 msgstr "Upload Date"
@@ -41145,11 +41158,11 @@ msgstr "Upload an image to serve as the thumbnail (optional)."
 msgid "Upload below"
 msgstr "Upload below"
 
-#: app/templates/admin/ai/knowledge_base.html:864
+#: app/templates/admin/ai/knowledge_base.html:868
 msgid "Upload complete"
 msgstr "Upload complete"
 
-#: app/templates/admin/ai/knowledge_base.html:863
+#: app/templates/admin/ai/knowledge_base.html:867
 msgid "Upload complete!"
 msgstr "Upload complete!"
 
@@ -41160,7 +41173,7 @@ msgstr "Upload complete!"
 msgid "Upload failed"
 msgstr "Upload failed"
 
-#: app/templates/admin/ai/knowledge_base.html:865
+#: app/templates/admin/ai/knowledge_base.html:869
 msgid "Upload failed:"
 msgstr "Upload failed:"
 
@@ -41227,13 +41240,13 @@ msgid "Upload/Import Documents"
 msgstr "Upload/Import Documents"
 
 #: app/services/notification/preview.py:25
-#: app/templates/admin/ai/knowledge_base.html:878
+#: app/templates/admin/ai/knowledge_base.html:882
 #: app/templates/admin/validation_dashboard.html:455
 #: plugins/upr/templates/admin/_upr_guidance_panel.html:55
 msgid "Uploaded"
 msgstr "Uploaded"
 
-#: app/templates/admin/ai/knowledge_base.html:877
+#: app/templates/admin/ai/knowledge_base.html:881
 #: app/templates/admin/documents/documents.html:313
 msgid "Uploaded By"
 msgstr "Uploaded By"
@@ -41251,19 +41264,19 @@ msgstr "Uploaded guidance"
 msgid "Uploaded {count} guidance documents"
 msgstr "Uploaded {count} guidance documents"
 
-#: app/templates/admin/ai/knowledge_base.html:866
+#: app/templates/admin/ai/knowledge_base.html:870
 #: plugins/upr/templates/admin/_upr_guidance_script.html:9
 #, python-brace-format
 msgid "Uploaded {ok} of {total} files. Failed: {failed}"
 msgstr "Uploaded {ok} of {total} files. Failed: {failed}"
 
-#: app/templates/admin/ai/knowledge_base.html:880
+#: app/templates/admin/ai/knowledge_base.html:884
 #, python-brace-format
 msgid "Uploading {current} of {total}"
 msgstr "Uploading {current} of {total}"
 
 #: app/templates/admin/ai/knowledge_base.html:340
-#: app/templates/admin/ai/knowledge_base.html:881
+#: app/templates/admin/ai/knowledge_base.html:885
 #: plugins/ifrc/templates/pb_progress/manage.html:233
 msgid "Uploading..."
 msgstr "Uploading..."
@@ -42489,7 +42502,7 @@ msgstr "View indicator suggestions"
 msgid "View methodology"
 msgstr "View methodology"
 
-#: app/templates/admin/ai/knowledge_base.html:882
+#: app/templates/admin/ai/knowledge_base.html:886
 msgid "View or download"
 msgstr "View or download"
 
@@ -43163,7 +43176,7 @@ msgstr "Women in Staff"
 msgid "Women in Volunteering"
 msgstr "Women in Volunteering"
 
-#: app/templates/admin/ai/knowledge_base.html:883
+#: app/templates/admin/ai/knowledge_base.html:887
 msgid "Work Plan"
 msgstr "Work Plan"
 
@@ -43219,7 +43232,7 @@ msgstr "Working Offline"
 msgid "Working on your form…"
 msgstr "Working on your form…"
 
-#: app/templates/admin/ai/knowledge_base.html:884
+#: app/templates/admin/ai/knowledge_base.html:888
 msgid "Working..."
 msgstr "Working..."
 
@@ -43298,7 +43311,7 @@ msgid "YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS"
 msgstr "YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS"
 
 #: app/templates/admin/ai/knowledge_base.html:406
-#: app/templates/admin/ai/knowledge_base.html:885
+#: app/templates/admin/ai/knowledge_base.html:889
 #: app/templates/admin/assignments/manage_assignment.html:289
 #: app/templates/admin/resources/manage_resources.html:176
 #: app/templates/admin/settings/manage_settings.html:1082
@@ -45277,7 +45290,7 @@ msgstr "settings"
 msgid "skipped"
 msgstr "skipped"
 
-#: app/templates/admin/ai/knowledge_base.html:852
+#: app/templates/admin/ai/knowledge_base.html:856
 msgid "source(s)"
 msgstr "source(s)"
 
@@ -45416,7 +45429,7 @@ msgstr "to zoom in/out"
 msgid "today"
 msgstr "today"
 
-#: app/templates/admin/ai/knowledge_base.html:859
+#: app/templates/admin/ai/knowledge_base.html:863
 #: app/templates/admin/analytics/activity_endpoint_catalog.html:48
 #: app/templates/admin/analytics/page_path_analytics.html:75
 #: app/templates/admin/communication/registry.html:47
@@ -45621,7 +45634,7 @@ msgid "{count} countries split cross-cutting figures by activation ({names})."
 msgstr ""
 "{count} countries split cross-cutting figures by activation ({names})."
 
-#: app/templates/admin/ai/knowledge_base.html:801
+#: app/templates/admin/ai/knowledge_base.html:805
 #, python-brace-format
 msgid "{count} files selected"
 msgstr "{count} files selected"
@@ -45636,7 +45649,7 @@ msgstr "{count} indicators"
 msgid "{count} logframe lines are below half of their target."
 msgstr "{count} logframe lines are below half of their target."
 
-#: app/templates/admin/ai/knowledge_base.html:843
+#: app/templates/admin/ai/knowledge_base.html:847
 #: app/templates/admin/templates/new_template.html:1209
 #: app/templates/admin/templates/new_template.html:1221
 #: app/templates/admin/translations/quality_dashboard.html:371
@@ -45782,7 +45795,7 @@ msgstr "— No auto-generated PDF —"
 
 #: app/forms/form_builder/template_forms.py:42
 #: app/forms/form_builder/template_forms.py:62
-#: app/templates/admin/ai/knowledge_base.html:786
+#: app/templates/admin/ai/knowledge_base.html:790
 msgid "— None —"
 msgstr "— None —"
 

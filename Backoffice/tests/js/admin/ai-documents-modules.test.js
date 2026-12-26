@@ -1,4 +1,5 @@
 import { annotateDuplicateRows, summarizeDuplicateRows } from '../../../app/static/js/admin/ai-documents/duplicates.js';
+import { resolveImportStatus } from '../../../app/static/js/admin/ai-documents/import-status.js';
 import { renderMarkdown, sanitizeHtml } from '../../../app/static/js/admin/ai-documents/markdown.js';
 
 describe('ai document duplicate grouping', () => {
@@ -13,6 +14,32 @@ describe('ai document duplicate grouping', () => {
         expect(byId[1].duplicate_keeper_id).toBe(2);
         expect(byId[3].is_duplicate).toBe(false);
         expect(summarizeDuplicateRows(rows)).toMatchObject({ groups: 1, extras: 1 });
+    });
+});
+
+describe('import table status', () => {
+    beforeEach(() => {
+        window.aiDocumentsConfig = {
+            t: {
+                already_imported: 'Already imported',
+                not_imported: 'Not imported',
+                not_available: 'Not available',
+                failed_d7c8c85b: 'Failed',
+                pending_2d13df6f: 'Pending',
+                processing_643562a9: 'Processing',
+            },
+            urls: {},
+        };
+    });
+
+    test('marks imported, unavailable, and ready rows', () => {
+        expect(resolveImportStatus({ ai_processed: true, ai_status: 'completed' }).key).toBe('imported');
+        expect(resolveImportStatus({ already_imported: true }).label).toBe('Already imported');
+        expect(resolveImportStatus({ ai_processed: true, ai_status: 'failed' }).key).toBe('failed');
+        expect(resolveImportStatus({ source_url_unreachable: true }).key).toBe('unavailable');
+        expect(resolveImportStatus({ url: '' }).key).toBe('unavailable');
+        expect(resolveImportStatus({ filename: 'plan.pdf' }).key).toBe('not_imported');
+        expect(resolveImportStatus({ url: 'https://example.org/a.pdf' }).label).toBe('Not imported');
     });
 });
 

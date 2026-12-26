@@ -12,6 +12,7 @@ import {
     startSystemImportJobPolling,
     syncUploadImportModalFooter,
 } from './shared.js';
+import { resolveImportStatus } from './import-status.js';
 
 function guidanceDeleteUrl(docId) {
     const tpl = (cfg.urls || {}).deleteGuidanceDocument || '/admin/ai/knowledge-base/guidance-documents/0/delete';
@@ -57,9 +58,15 @@ export function renderGuidanceRows(documents) {
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.className = 'rounded border-gray-300 text-blue-600';
-        cb.checked = page.selectedGuidanceIds.has(doc.id);
+        const alreadyImported = !!doc.ai_processed;
+        cb.disabled = alreadyImported;
+        cb.checked = !alreadyImported && page.selectedGuidanceIds.has(doc.id);
+        if (alreadyImported) page.selectedGuidanceIds.delete(doc.id);
         cb.addEventListener('change', function () {
-            if (cb.checked) page.selectedGuidanceIds.add(doc.id);
+            if (alreadyImported) {
+                cb.checked = false;
+                page.selectedGuidanceIds.delete(doc.id);
+            } else if (cb.checked) page.selectedGuidanceIds.add(doc.id);
             else page.selectedGuidanceIds.delete(doc.id);
             syncGuidanceFooter();
         });
@@ -74,10 +81,13 @@ export function renderGuidanceRows(documents) {
         badge.textContent = String(doc.owner_key || 'system').toUpperCase();
         ownerTd.appendChild(badge);
         const statusTd = document.createElement('td');
-        statusTd.className = 'px-3 py-2 text-gray-600';
-        statusTd.textContent = doc.ai_processed
-            ? (doc.ai_status || cfg.t.imported_fe8d588f || 'Imported')
-            : (cfg.t.not_processed_0fe381df || 'Not Processed');
+        statusTd.className = 'px-3 py-2';
+        const importStatus = resolveImportStatus(doc);
+        const statusBadge = document.createElement('span');
+        statusBadge.className = 'status-label status-label--' + importStatus.variant;
+        statusBadge.textContent = importStatus.label;
+        if (importStatus.title) statusBadge.title = importStatus.title;
+        statusTd.appendChild(statusBadge);
         const actionsTd = document.createElement('td');
         actionsTd.className = 'px-3 py-2 text-right';
         const del = document.createElement('button');

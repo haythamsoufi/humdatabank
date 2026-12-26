@@ -5,8 +5,8 @@
    Colors/z-index are Tailwind utilities written literally in this file (the scanner reads templates, so
    no safelist is needed). Only `width` (a macro parameter) stays inline.
 
-   z-index must exceed AG Grid column-visibility UI (.ag-column-visibility-button-container z-index 100;
-   panel/backdrop up to 10001) and sit above normal page chrome: z-[11050].
+   z-index sits above normal page chrome and the Knowledge Base Upload/Import modal (11000): z-[11050].
+   Column visibility overlay (11200/11201) stacks above this banner while that panel is open.
 #}
 
 {% macro floating_progress_banner(

@@ -279,7 +279,10 @@ button.ag-clear-filters-button i {
     color: #dc2626 !important;
 }
 
-/* Panel Backdrop */
+/* Panel Backdrop
+   Must sit above high-z app modals that host grids (e.g. Knowledge Base
+   Upload/Import at 11000, IFRC type dropdown at 11100) and below confirm
+   dialogs (12000). */
 .ag-column-visibility-backdrop {
     position: fixed;
     top: 0;
@@ -287,7 +290,7 @@ button.ag-clear-filters-button i {
     right: 0;
     bottom: 0;
     background: rgba(0, 0, 0, 0.3);
-    z-index: 10000;
+    z-index: 11200;
     display: none;
 }
 
@@ -308,7 +311,7 @@ button.ag-clear-filters-button i {
     border: 1px solid var(--ag-border-color, #d3d3d3) !important;
     border-radius: var(--ag-border-radius, 8px);
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3) !important;
-    z-index: 10001 !important;
+    z-index: 11201 !important;
     display: flex !important;
     flex-direction: column;
     overflow: hidden;

@@ -264,6 +264,8 @@ FALSE_POSITIVE_PATTERNS = [
     r'notificationsGridApi',
     r'campaignsGridApi',
     r'_formatDlpFindings',  # DLP label map (UI strings, not credentials)
+    r'gen_urlsafe ',  # Deploy script generates secrets at runtime; the assignment is not a stored credential
+    r'MAINTENANCE_BYPASS_SECRET_KEY\s*=\s*"maintenance_bypass_secret"',  # Settings key name, not a secret value
 ]
 
 

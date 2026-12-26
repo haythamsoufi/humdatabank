@@ -674,7 +674,7 @@ def export_translations():
                 if not entry.msgid:
                     continue
                 if entry.occurrences:
-                    src_path, _ = entry.occurrences[0]
+                    src_path, _occurrence_line = entry.occurrences[0]
                     msgid_sources[entry.msgid] = _extract_page_name(src_path)
 
     wrap = Alignment(vertical="top", wrap_text=True)
@@ -686,7 +686,7 @@ def export_translations():
                 entry = po_maps.get(lang, {}).get(msgid)
                 if entry is not None and getattr(entry, "occurrences", None):
                     with suppress(Exception):
-                        src_path, _ = entry.occurrences[0]
+                        src_path, _occurrence_line = entry.occurrences[0]
                         src = _extract_page_name(src_path)
                         break
 

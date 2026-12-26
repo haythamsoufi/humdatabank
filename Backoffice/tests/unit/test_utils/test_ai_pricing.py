@@ -49,10 +49,14 @@ class TestAIPricing:
         per_token = get_embedding_pricing("unknown-model")
         assert per_token >= 0
 
-    def test_chat_pricing_override_from_config(self, app):
+    def test_chat_pricing_override_from_config(self):
         """AI_MODEL_PRICING config override is used when in app context."""
+        from flask import Flask
+
         from app.utils.ai.ai_pricing import get_chat_pricing, _get_config_overrides
 
+        # A local app keeps this test runnable in the DB-free guard suite (--noconftest).
+        app = Flask(__name__)
         previous = app.config.get("AI_MODEL_PRICING")
         with app.app_context():
             app.config["AI_MODEL_PRICING"] = {

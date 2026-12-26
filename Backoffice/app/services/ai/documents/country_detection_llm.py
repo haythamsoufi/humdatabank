@@ -149,8 +149,7 @@ def classify_geography_with_llm(
     """Call a cheap LLM classifier. Returns None if unavailable or invalid."""
     try:
         from flask import current_app
-        from openai import OpenAI
-
+        from app.services.ai.providers.openai_client import get_openai_client
         from app.utils.ai.ai_utils import openai_model_supports_sampling_params
 
         api_key = current_app.config.get("OPENAI_API_KEY")
@@ -161,7 +160,7 @@ def classify_geography_with_llm(
             or current_app.config.get("AI_QUERY_REWRITE_MODEL")
             or "gpt-4o-mini"
         )
-        client = OpenAI(api_key=api_key, timeout=20, max_retries=0)
+        client = get_openai_client(api_key=api_key, timeout=20, max_retries=0, cache=False)
         prompt = _build_prompt(
             filename=filename, title=title, text=text, hint=keyword_result
         )

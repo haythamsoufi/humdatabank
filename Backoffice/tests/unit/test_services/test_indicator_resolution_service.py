@@ -248,7 +248,7 @@ class TestResolveWithLlm:
             fake_resp.choices[0].message.content = json.dumps({"indicator_id": 10})
 
             # OpenAI is lazily imported inside resolve_with_llm: patch at openai module
-            with patch("openai.OpenAI") as MockOAI:
+            with patch("app.services.ai.providers.openai_client.get_openai_client") as MockOAI:
                 mock_client = MagicMock()
                 MockOAI.return_value = mock_client
                 mock_client.chat.completions.create.return_value = fake_resp
@@ -267,7 +267,7 @@ class TestResolveWithLlm:
             fake_resp = MagicMock()
             fake_resp.choices[0].message.content = json.dumps({"indicator_id": None})
 
-            with patch("openai.OpenAI") as MockOAI:
+            with patch("app.services.ai.providers.openai_client.get_openai_client") as MockOAI:
                 mock_client = MagicMock()
                 MockOAI.return_value = mock_client
                 mock_client.chat.completions.create.return_value = fake_resp
@@ -286,7 +286,7 @@ class TestResolveWithLlm:
             fake_resp = MagicMock()
             fake_resp.choices[0].message.content = json.dumps({"indicator_id": 999})
 
-            with patch("openai.OpenAI") as MockOAI:
+            with patch("app.services.ai.providers.openai_client.get_openai_client") as MockOAI:
                 mock_client = MagicMock()
                 MockOAI.return_value = mock_client
                 mock_client.chat.completions.create.return_value = fake_resp
@@ -306,7 +306,7 @@ class TestResolveWithLlm:
             fake_resp = MagicMock()
             fake_resp.choices[0].message.content = markdown_content
 
-            with patch("openai.OpenAI") as MockOAI:
+            with patch("app.services.ai.providers.openai_client.get_openai_client") as MockOAI:
                 mock_client = MagicMock()
                 MockOAI.return_value = mock_client
                 mock_client.chat.completions.create.return_value = fake_resp
@@ -322,7 +322,7 @@ class TestResolveWithLlm:
             ind.name = "X"
             ind.definition = None
 
-            with patch("openai.OpenAI", side_effect=Exception("openai error")):
+            with patch("app.services.ai.providers.openai_client.get_openai_client", side_effect=Exception("openai error")):
                 result = svc.resolve_with_llm("query", [(ind, 0.9)])
                 assert result is ind
 
@@ -340,7 +340,7 @@ class TestResolveWithLlm:
             fake_resp = MagicMock()
             fake_resp.choices[0].message.content = json.dumps({"indicator_id": 0})
 
-            with patch("openai.OpenAI") as MockOAI:
+            with patch("app.services.ai.providers.openai_client.get_openai_client") as MockOAI:
                 mock_client = MagicMock()
                 MockOAI.return_value = mock_client
                 mock_client.chat.completions.create.return_value = fake_resp

@@ -179,7 +179,18 @@ def test_saving_a_cycle_stores_the_report_and_submit_moves_its_status(seeded, ap
     period = DrefPeriod.query.filter_by(operation_id=operation.id).order_by(DrefPeriod.sequence).first()
     group = groups_for(latest_plan(operation.id).id)[0]
     activity = activities_for(group.id)[0]
-    indicator = indicators_for_activity(activity.id)[0]
+    from plugins.emergency_operations_monitoring.models import DrefIndicator
+    from plugins.emergency_operations_monitoring.services.plans import indicators_for_group
+
+    indicators = indicators_for_group(group.id)
+    if not indicators:
+        indicator = DrefIndicator(group_id=group.id, title="People reached", kind="outcome")
+        db.session.add(indicator)
+        db.session.flush()
+        activity.indicator_id = indicator.id
+        db.session.flush()
+    else:
+        indicator = indicators[0]
     payload = {
         "narrative": "Kits moved",
         "activities": {

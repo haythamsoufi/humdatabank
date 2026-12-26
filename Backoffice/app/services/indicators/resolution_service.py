@@ -128,14 +128,20 @@ class IndicatorResolutionService:
         user_msg = f"User question: {user_query}\n\nIndicators:\n{list_text}"
 
         try:
-            from openai import OpenAI
-            client = OpenAI(api_key=current_app.config.get("OPENAI_API_KEY"), timeout=int(current_app.config.get("AI_HTTP_TIMEOUT_SECONDS", 60)))
-            model = current_app.config.get("OPENAI_MODEL", "gpt-4o-mini") or "gpt-4o-mini"
-            resp = client.chat.completions.create(
-                model=model,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
-                temperature=0,
+            from app.services.ai import ai_settings
+            from app.services.ai.providers.openai_client import get_openai_client
+
+            client = get_openai_client(
+                role="chat",
+                timeout=int(current_app.config.get("AI_HTTP_TIMEOUT_SECONDS", 60)),
             )
+            model = ai_settings.get_model("chat")
+            create_kwargs = {
+                "model": model,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
+            }
+            create_kwargs.update(ai_settings.sampling_kwargs(model, temperature=0))
+            resp = client.chat.completions.create(**create_kwargs)
             content = (resp.choices[0].message.content or "").strip()
             # Parse JSON (allow markdown code block)
             if "```" in content:

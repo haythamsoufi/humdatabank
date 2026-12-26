@@ -1077,8 +1077,8 @@ class Config:
     # OpenAI Configuration (for embeddings and agent)
     OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
     # Default LLM model (OPENAI_MODEL). Supported models depend on your OpenAI account.
-    # Some models (e.g. GPT-5 family) reject sampling params; see app.utils.ai.ai_utils.openai_model_supports_sampling_params.
-    OPENAI_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-5-mini')
+    # Some models (e.g. GPT-5 / GPT-6 families) reject sampling params; see app.utils.ai.ai_utils.openai_model_supports_sampling_params.
+    OPENAI_MODEL = os.environ.get('OPENAI_MODEL', 'gpt-6.1-terra')
     # Authenticated IFRC GO write API. Draft 0 posts here after National Society validation.
     GO_API_TOKEN = os.environ.get('GO_API_TOKEN')
     GO_API_BASE = os.environ.get('GO_API_BASE', 'https://goadmin.ifrc.org/api/v2/')

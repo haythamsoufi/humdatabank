@@ -2,7 +2,7 @@
 Single source of truth for AI model selection, HTTP timeouts, retries and
 sampling-parameter support (AI-15).
 
-Call sites must NOT hard-code ``"gpt-5-mini"`` / ``"gpt-4o-mini"`` fallbacks or
+Call sites must NOT hard-code ``"gpt-6.1-terra"`` / ``"gpt-4o-mini"`` fallbacks or
 re-implement ``model.startswith("gpt-5")`` checks; use the helpers here instead.
 
 All helpers accept an optional ``config`` mapping (defaults to ``flask.current_app.config``
@@ -20,9 +20,24 @@ from app.utils.ai.ai_utils import openai_model_supports_sampling_params
 logger = logging.getLogger(__name__)
 
 # Fallbacks only used when config carries no value (config.py normally defines OPENAI_MODEL).
-DEFAULT_CHAT_MODEL = "gpt-5-mini"
+# gpt-5-mini shut down on 2026-12-11; OpenAI's replacement is gpt-6.1-terra.
+DEFAULT_CHAT_MODEL = "gpt-6.1-terra"
 DEFAULT_AUX_MODEL = "gpt-4o-mini"
 DEFAULT_TIMEOUT_SECONDS = 60
+
+# Models that no longer accept requests. Keys are lower-case ids, including dated snapshots.
+SHUTDOWN_CHAT_MODEL_REPLACEMENTS = {
+    "gpt-5-mini": "gpt-6.1-terra",
+    "gpt-5-mini-2025-08-07": "gpt-6.1-terra",
+    "gpt-5": "gpt-6.2-sol",
+    "gpt-5-2025-08-07": "gpt-6.2-sol",
+    "gpt-5-nano": "gpt-6-luna",
+    "gpt-5-nano-2025-08-07": "gpt-6-luna",
+    "gpt-5-pro": "gpt-6.2-sol",
+    "gpt-5-pro-2025-10-06": "gpt-6.2-sol",
+}
+
+_REMAP_WARNED: set = set()
 
 # role -> config keys checked in order for the model name.
 _ROLE_MODEL_KEYS: Dict[str, tuple] = {
@@ -87,6 +102,29 @@ def _clean_str(value: Any) -> str:
     return str(value).strip() if value is not None else ""
 
 
+def resolve_chat_model(model: Any) -> str:
+    """Return ``model``, or the current replacement when that id has shut down.
+
+    Deployments and saved admin settings can still name ``gpt-5-mini`` after the
+    2026-12-11 shutdown. Remap those ids so chat keeps working without a manual
+    settings edit.
+    """
+    name = _clean_str(model)
+    if not name:
+        return DEFAULT_CHAT_MODEL
+    replacement = SHUTDOWN_CHAT_MODEL_REPLACEMENTS.get(name.lower())
+    if not replacement:
+        return name
+    if name.lower() not in _REMAP_WARNED:
+        _REMAP_WARNED.add(name.lower())
+        logger.warning(
+            "OpenAI model %s has shut down; using replacement %s",
+            name,
+            replacement,
+        )
+    return replacement
+
+
 def get_model(role: str = "chat", config: Optional[Mapping[str, Any]] = None) -> str:
     """Model name for ``role`` (config overrides, else role default)."""
     cfg = _cfg(config)
@@ -94,11 +132,11 @@ def get_model(role: str = "chat", config: Optional[Mapping[str, Any]] = None) ->
     for key in _ROLE_MODEL_KEYS.get(role_key, ("OPENAI_MODEL",)):
         val = _clean_str(cfg.get(key))
         if val:
-            return val
+            return resolve_chat_model(val)
     if role_key in _AUX_MODEL_ROLES:
         return DEFAULT_AUX_MODEL
     chat_model = _clean_str(cfg.get("OPENAI_MODEL"))
-    return chat_model or DEFAULT_CHAT_MODEL
+    return resolve_chat_model(chat_model or DEFAULT_CHAT_MODEL)
 
 
 def get_timeout_seconds(role: str = "chat", config: Optional[Mapping[str, Any]] = None) -> int:
@@ -150,7 +188,7 @@ def is_reasoning_model(model: str) -> bool:
     """True for reasoning-family models (gpt-5.x, o-series) whose hidden reasoning eats the
     completion budget - tiny side tasks should prefer a small non-reasoning model."""
     m = (model or "").strip().lower()
-    return m.startswith("gpt-5") or bool(re.match(r"^o\d", m))
+    return m.startswith("gpt-5") or m.startswith("gpt-6") or bool(re.match(r"^o\d", m))
 
 
 def supports_sampling_params(model: str) -> bool:

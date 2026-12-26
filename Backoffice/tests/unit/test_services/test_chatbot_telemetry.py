@@ -133,7 +133,7 @@ class TestEstimateCost:
             with patch("app.utils.ai.ai_pricing.estimate_chat_cost", return_value=0.01) as mock_cost:
                 svc.estimate_cost("openai", 10, 5, model=None)
                 call_args = mock_cost.call_args[0]
-                assert "gpt-5-mini" in call_args
+                assert "gpt-6.1-terra" in call_args
 
 
 # ---------------------------------------------------------------------------

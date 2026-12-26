@@ -34,7 +34,7 @@ def test_model_by_role_uses_config_then_defaults():
 
 @pytest.mark.parametrize(
     "model,reasoning",
-    [("gpt-5-mini", True), ("gpt-5.2", True), ("gpt-5.1-codex", True), ("o3-mini", True), ("gpt-4o-mini", False), ("gpt-4.1", False)],
+    [("gpt-5-mini", True), ("gpt-6.1-terra", True), ("gpt-5.2", True), ("gpt-5.1-codex", True), ("o3-mini", True), ("gpt-4o-mini", False), ("gpt-4.1", False)],
 )
 def test_is_reasoning_model(model, reasoning):
     assert ai_settings.is_reasoning_model(model) is reasoning
@@ -50,7 +50,16 @@ def test_completion_token_kwargs_never_uses_max_tokens_and_adds_headroom_for_rea
 
 def test_sampling_kwargs_only_for_models_that_accept_them():
     assert ai_settings.sampling_kwargs("gpt-5-mini", temperature=0.2) == {}
+    assert ai_settings.sampling_kwargs("gpt-6.1-terra", temperature=0.2) == {}
     assert ai_settings.sampling_kwargs("gpt-4o-mini", temperature=0.2, top_p=None) == {"temperature": 0.2}
+
+
+def test_shutdown_chat_models_are_remapped():
+    assert ai_settings.resolve_chat_model("gpt-5-mini") == "gpt-6.1-terra"
+    assert ai_settings.resolve_chat_model("gpt-5-mini-2025-08-07") == "gpt-6.1-terra"
+    assert ai_settings.get_model("chat", {"OPENAI_MODEL": "gpt-5-mini"}) == "gpt-6.1-terra"
+    assert ai_settings.get_model("chat", {}) == "gpt-6.1-terra"
+    assert ai_settings.resolve_chat_model("gpt-4o-mini") == "gpt-4o-mini"
 
 
 def test_timeouts_and_retries_by_role_with_overrides():

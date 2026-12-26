@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 
 # Chat: USD per 1M input tokens, USD per 1M output tokens (divide by 1_000_000 for per-token)
 DEFAULT_CHAT_PRICING: Dict[str, Dict[str, float]] = {
+    "gpt-6.1-terra": {"input": 1.00, "output": 5.00},
+    "gpt-6.2-sol": {"input": 2.00, "output": 10.00},
+    "gpt-6-luna": {"input": 0.10, "output": 0.50},
     "gpt-5-mini": {"input": 0.25, "output": 2.00},
     "gpt-5-nano": {"input": 0.05, "output": 0.40},
     "gpt-5": {"input": 1.25, "output": 10.00},

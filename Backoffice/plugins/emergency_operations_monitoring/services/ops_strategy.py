@@ -462,13 +462,13 @@ def default_complete(messages: list[dict]) -> str:
         model = configured_model()
         provider = OpenAIChatCompletionProvider(api_key=api_key, default_model=model, timeout_sec=120)
         options: dict = {"response_format": {"type": "json_object"}}
-        if model.lower().startswith("gpt-5") and "chat" not in model.lower():
+        from app.services.ai.ai_settings import is_reasoning_model
+
+        if is_reasoning_model(model):
             options["max_completion_tokens"] = 12000
             options["reasoning_effort"] = "low"
-        elif model.lower().startswith("gpt-5"):
-            options["max_completion_tokens"] = 6000
         else:
-            options["max_tokens"] = 6000
+            options["max_completion_tokens"] = 6000
         response = provider.create(messages, model=model, **options)
         return (response.choices[0].message.content or "").strip()
     except Exception:

@@ -137,9 +137,9 @@ def ground_pairs(
 
 
 def _openai_json(messages: List[Dict[str, str]], *, max_tokens: int = 2400) -> Dict[str, Any]:
-    from openai import OpenAI
-
+    from app.services.ai import ai_settings
     from app.services.ai.documents.pipeline_helpers import _coerce_json_object, _openai_chat_completions_create
+    from app.services.ai.providers.openai_client import get_openai_client
 
     key = current_app.config.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
     if not key:
@@ -150,7 +150,8 @@ def _openai_json(messages: List[Dict[str, str]], *, max_tokens: int = 2400) -> D
         or current_app.config.get("OPENAI_QUERY_PLANNER_MODEL")
         or "gpt-4o-mini"
     )
-    client = OpenAI(api_key=key, timeout=120)
+    model = ai_settings.resolve_chat_model(model)
+    client = get_openai_client(api_key=key, timeout=120, max_retries=0, cache=False)
     kwargs: Dict[str, Any] = {
         "messages": messages,
         "response_format": {"type": "json_object"},

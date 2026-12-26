@@ -303,10 +303,10 @@ def _make_client():
     if not api_key:
         raise SummaryUnavailable("AI is not configured on this server.")
     try:
-        from openai import OpenAI
+        from app.services.ai.providers.openai_client import get_openai_client
     except ImportError as error:  # pragma: no cover - dependency is part of the image
         raise SummaryUnavailable("AI is not available on this server.") from error
-    return OpenAI(api_key=api_key, timeout=REQUEST_TIMEOUT_SEC, max_retries=0)
+    return get_openai_client(api_key=api_key, timeout=REQUEST_TIMEOUT_SEC, max_retries=0, cache=False)
 
 
 def generate_summaries(

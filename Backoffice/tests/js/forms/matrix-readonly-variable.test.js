@@ -95,7 +95,12 @@ describe('read-only variable columns', () => {
     it('drops the read-only column from the payload on save', () => {
       matrixHandler.collectMatrixData();
       const hidden = document.querySelector('input[type="hidden"]');
-      const payload = JSON.parse(atob(hidden.value.slice(4)));
+      // Hidden matrix fields stay raw JSON. Save/Submit adds the b64: wrapper
+      // only on the outbound FormData copy.
+      const raw = hidden.value.startsWith('b64:')
+        ? decodeURIComponent(escape(atob(hidden.value.slice(4))))
+        : hidden.value;
+      const payload = JSON.parse(raw);
       expect(payload).not.toHaveProperty('10_SP1 Planned');
       expect(payload['10_SP1 Supported']).toBe(1);
     });

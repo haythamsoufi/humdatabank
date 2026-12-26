@@ -75,11 +75,15 @@ def get_openai_client(
     eff_timeout = float(timeout) if timeout is not None else float(ai_settings.get_timeout_seconds(role, config))
     eff_retries = int(max_retries) if max_retries is not None else ai_settings.get_max_retries(role, config)
 
+    from app.services.ai.providers.openai_responses_compat import wrap_openai_client
+
     if http_client is not None:
         # Caller-owned httpx client (e.g. closable for cancellation): never cached.
-        return OpenAI(api_key=key, timeout=eff_timeout, max_retries=eff_retries, http_client=http_client)
+        return wrap_openai_client(
+            OpenAI(api_key=key, timeout=eff_timeout, max_retries=eff_retries, http_client=http_client)
+        )
     if not cache:
-        return OpenAI(api_key=key, timeout=eff_timeout, max_retries=eff_retries)
+        return wrap_openai_client(OpenAI(api_key=key, timeout=eff_timeout, max_retries=eff_retries))
 
     key_fp = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
     cache_key = (key_fp, eff_timeout, eff_retries, id(OpenAI))
@@ -88,7 +92,7 @@ def get_openai_client(
         if client is None:
             if len(_CLIENT_CACHE) >= _CACHE_MAX:
                 _CLIENT_CACHE.clear()
-            client = OpenAI(api_key=key, timeout=eff_timeout, max_retries=eff_retries)
+            client = wrap_openai_client(OpenAI(api_key=key, timeout=eff_timeout, max_retries=eff_retries))
             _CLIENT_CACHE[cache_key] = client
     return client
 

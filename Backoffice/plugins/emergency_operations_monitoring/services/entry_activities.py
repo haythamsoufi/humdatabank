@@ -492,8 +492,8 @@ def limit_entry_fields(aes) -> None:
         section.fields_ordered = [
             field
             for field in fields
-            if getattr(field, "item_type", None) != "indicator"
-            or (getattr(field, "indicator_bank_id", None) and int(field.indicator_bank_id) in allowed_banks)
+            if not getattr(field, "indicator_bank_id", None)
+            or int(field.indicator_bank_id) in allowed_banks
         ]
 
 

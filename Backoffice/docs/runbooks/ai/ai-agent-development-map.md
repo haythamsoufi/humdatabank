@@ -2,7 +2,7 @@
 
 Where agent behavior lives besides the orchestrator so new work lands in the right module and **`app/services/ai/agent/executor.py`** stays focused on the tool loop.
 
-All paths below are relative to `Backoffice/` and are verified by `tests/unit/test_services/test_ai_dev_map_paths.py` (every backticked `app/...` path must exist, and every function listed in the module table must be defined in its file). Update this file in the same PR that moves or renames a module.
+All paths below are relative to `Backoffice/` and are verified by `tests/unit/test_services/test_ai_dev_map_paths.py` (every backticked application path must exist, and every function listed in the module table must be defined in its file). Update this file in the same PR that moves or renames a module.
 
 ## Package layout (`app/services/ai/`)
 

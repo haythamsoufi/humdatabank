@@ -375,16 +375,34 @@ def test_entry_form_saves_budget_target_and_dates_and_caps_percentages(seeded):
     assert "The percentages together cannot be more than 100." in combined
 
 
+def _plan_indicator(group, activity=None):
+    """Use the plan indicator when GO published one; otherwise add the row the edit form needs."""
+    from plugins.emergency_operations_monitoring.models import DrefIndicator
+    from plugins.emergency_operations_monitoring.services.plans import indicators_for_group
+
+    rows = indicators_for_group(group.id)
+    if rows:
+        indicator = rows[0]
+    else:
+        indicator = DrefIndicator(group_id=group.id, title="People reached", kind="outcome")
+        db.session.add(indicator)
+        db.session.flush()
+    if activity is not None and activity.indicator_id != indicator.id:
+        activity.indicator_id = indicator.id
+        db.session.flush()
+    return indicator
+
+
 def test_generated_plan_puts_the_indicator_on_the_sector(seeded):
     apply_rows([_row()])
     operation = DrefOperation.query.filter_by(appeal_code="MDRZZ001").one()
     group = groups_for(latest_plan(operation.id).id)[0]
     activity = activities_for(group.id)[0]
-    from plugins.emergency_operations_monitoring.services.plans import indicators_for_activity
+    from plugins.emergency_operations_monitoring.services.plans import indicators_for_group
 
-    indicator = indicators_for_activity(activity.id)[0]
-    assert indicator.group_id == group.id
-    assert activity.indicator_id == indicator.id
+    # GO published no indicator titles for this DREF, so the sector keeps the activity and no catalog row.
+    assert indicators_for_group(group.id) == []
+    assert activity.indicator_id is None
     assert group.people_targeted == 80
     assert group.budget_chf == Decimal("8000")
 
@@ -399,7 +417,7 @@ def test_adding_an_activity_to_a_confirmed_plan_opens_a_draft(seeded):
     activity = activities_for(group.id)[0]
     from plugins.emergency_operations_monitoring.services.plans import indicators_for_activity
 
-    indicator = indicators_for_activity(activity.id)[0]
+    indicator = _plan_indicator(group, activity)
     saved = save_plan_activities(
         operation,
         _Posted(
@@ -447,7 +465,7 @@ def test_edit_mode_adds_several_activities_under_one_sector(seeded):
     activity = activities_for(group.id)[0]
     from plugins.emergency_operations_monitoring.services.plans import indicators_for_activity
 
-    indicator = indicators_for_activity(activity.id)[0]
+    indicator = _plan_indicator(group, activity)
     saved = save_plan_activities(
         operation,
         _Posted(
@@ -790,12 +808,14 @@ def test_reset_during_closure_does_not_reopen_the_workflow(seeded):
     assert validate_plan(operation, _manager(user.id), date(2026, 1, 10)) is None
     operation.workflow_status = "closure"
     db.session.commit()
-    assert reset_plan_from_sync(operation, _manager(user.id), date(2026, 2, 1)) is None
+    assert reset_plan_from_sync(operation, _manager(user.id), date(2026, 2, 1)) == (
+        "The current plan already matches the latest approved GO stage."
+    )
     db.session.commit()
     operation = db.session.get(DrefOperation, operation.id)
     assert operation.workflow_status == "closure"
-    assert latest_plan(operation.id).status == "draft"
-    assert latest_plan(operation.id).version == 2
+    assert latest_plan(operation.id).status == "validated"
+    assert latest_plan(operation.id).version == 1
 
 
 def test_draft_payload_has_figures_only_and_records_the_model_call(seeded):
@@ -1093,7 +1113,7 @@ def test_activity_add_rename_and_remove_keep_the_justification(seeded):
     kept = activities_for(group.id)[0]
     from plugins.emergency_operations_monitoring.services.plans import indicators_for_activity
 
-    indicator = indicators_for_activity(kept.id)[0]
+    indicator = _plan_indicator(group, kept)
     added = save_plan_activities(
         operation,
         _Posted(

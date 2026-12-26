@@ -22,12 +22,12 @@ class OpenAIChatCompletionProvider(ChatCompletionProvider):
     ):
         if not api_key:
             raise ValueError("OPENAI_API_KEY required for OpenAI chat provider")
-        from app.services.ai.ai_settings import DEFAULT_CHAT_MODEL
+        from app.services.ai.ai_settings import DEFAULT_CHAT_MODEL, resolve_chat_model
         from app.services.ai.providers.openai_client import get_openai_client
 
         # Agent stack disables SDK retries; long multi-step flows handle fallbacks themselves.
         self._client = get_openai_client(api_key=api_key, timeout=timeout_sec, max_retries=0, cache=False)
-        self._default_model = default_model or DEFAULT_CHAT_MODEL
+        self._default_model = resolve_chat_model(default_model or DEFAULT_CHAT_MODEL)
 
     @property
     def sdk_client(self):

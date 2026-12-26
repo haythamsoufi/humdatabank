@@ -15,10 +15,12 @@ def openai_model_supports_sampling_params(model_name: str) -> bool:
     """
     Whether the given OpenAI model accepts sampling parameters.
 
-    Some reasoning-focused models (e.g., GPT-5 family) may reject
+    Some reasoning-focused models (e.g., GPT-5 and GPT-6 families) may reject
     temperature, presence_penalty, frequency_penalty.
     """
     m = (model_name or "").strip().lower()
+    if m.startswith("gpt-6"):
+        return False
     if m.startswith("gpt-5") and not m.startswith("gpt-5.2"):
         return False
     return True

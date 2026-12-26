@@ -25,7 +25,11 @@
     },
     "dompurify": "^3.4.17",
     "postcss": "^8.5.32",
-    "tmp": "^0.2.6"
+    "tmp": "^0.2.6",
+    "vite": "^8.3.7",
+    "parse5": "^8.1.1",
+    "semver": "^7.8.6",
+    "postcss-selector-parser": "^7.2.1"
   },
   "devDependencies": {
     "@tailwindcss/forms": "^0.5.10",

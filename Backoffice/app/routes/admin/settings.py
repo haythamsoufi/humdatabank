@@ -143,7 +143,7 @@ def _build_ai_groups():
         'openai': [
             {'type': 'heading', 'label': 'OpenAI', 'key': '_h_openai'},
             pwd('OPENAI_API_KEY', 'API Key', 'Required. Used for chat, embeddings, and agent.'),
-            txt('OPENAI_MODEL', 'Model', 'LLM model for chat and agent reasoning.', 'gpt-5-mini'),
+            txt('OPENAI_MODEL', 'Model', 'LLM model for chat and agent reasoning.', 'gpt-6.1-terra'),
         ],
         'azure': [
             {'type': 'heading', 'label': 'Azure OpenAI', 'key': '_h_azure'},

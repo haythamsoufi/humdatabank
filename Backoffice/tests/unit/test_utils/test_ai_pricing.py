@@ -49,21 +49,32 @@ class TestAIPricing:
         per_token = get_embedding_pricing("unknown-model")
         assert per_token >= 0
 
-    def test_chat_pricing_override_from_config(self, app):
+    def test_chat_pricing_override_from_config(self):
         """AI_MODEL_PRICING config override is used when in app context."""
+        from flask import Flask
+
         from app.utils.ai.ai_pricing import get_chat_pricing, _get_config_overrides
 
+        # A local app keeps this test runnable in the DB-free guard suite (--noconftest).
+        app = Flask(__name__)
+        previous = app.config.get("AI_MODEL_PRICING")
         with app.app_context():
             app.config["AI_MODEL_PRICING"] = {
                 "chat": {
                     "gpt-5-mini": {"input": 1.0, "output": 2.0},
                 },
             }
-            # Force re-read (module caches _ENABLED, not overrides)
-            p = get_chat_pricing("gpt-5-mini")
-            # Override is per 1M tokens, we return per-token
-            assert p["input"] == 1.0 / 1_000_000
-            assert p["output"] == 2.0 / 1_000_000
+            try:
+                # Force re-read (module caches _ENABLED, not overrides)
+                p = get_chat_pricing("gpt-5-mini")
+                # Override is per 1M tokens, we return per-token
+                assert p["input"] == 1.0 / 1_000_000
+                assert p["output"] == 2.0 / 1_000_000
+            finally:
+                if previous is None:
+                    app.config.pop("AI_MODEL_PRICING", None)
+                else:
+                    app.config["AI_MODEL_PRICING"] = previous
 
 
 class TestAIPricingFailClosed:
@@ -108,6 +119,7 @@ class TestAIPricingFailClosed:
         [
             ("gpt-5-mini", 0.25),
             ("GPT-5-Mini", 0.25),
+            ("gpt-6.1-terra", 1.00),
             ("gpt-5.2", 1.75),
             ("gpt-4o-2024-08-06", 2.50),
             ("gpt-4o-mini-2024-07-18", 0.15),

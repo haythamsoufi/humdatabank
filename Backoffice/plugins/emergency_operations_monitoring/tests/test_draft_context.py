@@ -559,11 +559,11 @@ def test_a_model_can_be_chosen_on_the_settings_page(app):
         current_app.config["OPENAI_MODEL"] = "gpt-base"
         save_posted_settings({"ai_model": "", "ai_final_report_model": ""})
         assert configured_model("final_report") == "gpt-base"
-        save_posted_settings({"ai_model": "gpt-5", "ai_final_report_model": "gpt-5 <script>"})
-        assert configured_model("operational_update") == "gpt-5"
-        assert configured_model("final_report") == "gpt-5script"
+        save_posted_settings({"ai_model": "gpt-5.4", "ai_final_report_model": "gpt-5.4 <script>"})
+        assert configured_model("operational_update") == "gpt-5.4"
+        assert configured_model("final_report") == "gpt-5.4script"
         save_posted_settings({"ai_final_report_model": ""}, partial=True)
-        assert configured_model("final_report") == "gpt-5"
+        assert configured_model("final_report") == "gpt-5.4"
         save_posted_settings({"ai_model": ""})
         current_app.config["OPENAI_MODEL"] = ""
         assert configured_model() == DEFAULT_MODEL

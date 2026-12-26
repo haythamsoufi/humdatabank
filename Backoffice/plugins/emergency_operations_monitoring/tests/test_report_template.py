@@ -177,12 +177,13 @@ def test_selected_sectors_use_emergency_indicators_and_scripted_questions(seeded
     from plugins.emergency_operations_monitoring.plugin import EmergencyOperationsMonitoringPlugin
 
     assets = EmergencyOperationsMonitoringPlugin().get_entry_form_assets(cycle.template_id)
-    assert [asset["kind"] for asset in assets] == ["stylesheet", "script", "script"]
+    assert [asset["kind"] for asset in assets] == ["stylesheet", "stylesheet", "script", "script"]
     import re
 
     assert re.search(r"css/sector_section\.css\?v=\d+$", assets[0]["url"])
-    assert re.search(r"js/sector_section\.js\?v=\d+$", assets[1]["url"])
-    assert re.search(r"js/report_actions\.js\?v=\d+$", assets[2]["url"])
+    assert re.search(r"css/ai_writing\.css\?v=\d+$", assets[1]["url"])
+    assert re.search(r"js/sector_section\.js\?v=\d+$", assets[2]["url"])
+    assert re.search(r"js/report_actions\.js\?v=\d+$", assets[3]["url"])
 
     before = FormItem.query.filter_by(version_id=version.id).count()
     ensure_operation_template(operation)

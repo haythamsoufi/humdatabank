@@ -502,7 +502,6 @@ class AuthorizationService:
             # In development/staging this is usually a typo or a missing seed.
             # Log once per request per permission code to avoid log spam.
             try:
-                from flask import current_app
                 debug = bool(getattr(current_app, "debug", False)) or bool(current_app.config.get("DEBUG", False))
             except Exception as e:
                 current_app.logger.debug("DEBUG config check failed: %s", e)
@@ -515,7 +514,6 @@ class AuthorizationService:
                         if permission_code not in g._rbac_unknown_permissions:
                             g._rbac_unknown_permissions.add(permission_code)
                             try:
-                                from flask import current_app
                                 current_app.logger.warning(
                                     f"RBAC: unknown permission code '{permission_code}' (seed missing or typo)."
                                 )

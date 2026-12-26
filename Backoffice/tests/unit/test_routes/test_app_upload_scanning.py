@@ -44,6 +44,10 @@ ALLOWED_WITHOUT_DIRECT_SCAN = {
         "stored by FormDataService -> services/forms/processors/document.py, which scans "
         "(test_delegates_scan)."
     ),
+    "app/routes/admin/chatgpt_plugin_review.py": (
+        "The review walkthrough upload is handed to save_review_demo_upload(), which calls "
+        "check_upload_safe() before the file is stored (test_delegates_scan)."
+    ),
 }
 
 # Flask-WTF FileField forms never mention ``request.files``; their consumers must go through
@@ -126,6 +130,9 @@ def test_delegates_scan():
 
     assert "check_upload_safe(" in _read("app/services/forms/processors/document.py")
     assert "process_form_submission(" in _read("app/routes/forms/submission.py")
+
+    assert "check_upload_safe(file_storage" in _read("app/services/public/chatgpt_plugin_review.py")
+    assert "save_review_demo_upload(" in _read("app/routes/admin/chatgpt_plugin_review.py")
 
 
 # (file, handler anchor, scan marker, first read/parse/store marker)

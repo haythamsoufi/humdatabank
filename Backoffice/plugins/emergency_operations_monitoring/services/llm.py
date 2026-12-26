@@ -14,8 +14,8 @@ from plugins.emergency_operations_monitoring.services.drafts import llm_messages
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "gpt-5-mini"
-# Thirteen chapters of 60 to 350 words, plus the reasoning tokens a gpt-5 model spends first.
+DEFAULT_MODEL = "gpt-6.1-terra"
+# Thirteen chapters of 60 to 350 words, plus the reasoning tokens a GPT-5/GPT-6 model spends first.
 _REASONING_OUTPUT_TOKENS = 16000
 _PLAIN_OUTPUT_TOKENS = 6000
 _SECTION_REASONING_TOKENS = 6000
@@ -30,12 +30,15 @@ def configured_model(kind: str | None = None) -> str:
     A final report can use its own model, because it is the longest and most read.
     """
     chosen = ai_model(kind) or str(current_app.config.get("OPENAI_MODEL") or "").strip()
-    return chosen or DEFAULT_MODEL
+    from app.services.ai.ai_settings import resolve_chat_model
+
+    return resolve_chat_model(chosen or DEFAULT_MODEL)
 
 
 def _reasons(model: str) -> bool:
-    name = model.lower()
-    return name.startswith("gpt-5") and "chat" not in name
+    from app.services.ai.ai_settings import is_reasoning_model
+
+    return is_reasoning_model(model)
 
 
 _STRING_START = re.compile(r'"\s*:\s*"')
@@ -190,10 +193,8 @@ def _complete(payload: dict, kind: str, progress=None, only: str | None = None) 
     if _reasons(model):
         options["max_completion_tokens"] = reasoning_tokens
         options["reasoning_effort"] = "medium"
-    elif model.lower().startswith("gpt-5"):
-        options["max_completion_tokens"] = plain_tokens
     else:
-        options["max_tokens"] = plain_tokens
+        options["max_completion_tokens"] = plain_tokens
     messages = llm_messages(payload, kind, language, only=only)
     text = ""
     for attempt in range(1, _ATTEMPTS + 1):

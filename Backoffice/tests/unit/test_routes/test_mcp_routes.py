@@ -104,6 +104,30 @@ class TestMcpProxyPublicMode:
         assert "api_key" not in sent["url"]
         assert sent["url"].endswith("/mcp?keep=1")
 
+    def test_mcp_2026_routing_headers_are_forwarded(self, mcp_config, client):
+        with patch("app.routes.mcp._send_upstream", return_value=_upstream_response()) as mock_request:
+            client.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/call"},
+                headers={
+                    "Mcp-Method": "tools/call",
+                    "Mcp-Name": "databank_resolve_indicator",
+                    "Mcp-Param-Country": "KEN",
+                    "Mcp-Param-Period": "2025",
+                    "Mcp-Parameter": "not-a-routing-header",
+                    "X-Mcp-Method": "tools/list",
+                    "Authorization": "Bearer user-secret",
+                },
+            )
+        lowered = {k.lower(): v for k, v in mock_request.call_args.kwargs["headers"].items()}
+        assert lowered["mcp-method"] == "tools/call"
+        assert lowered["mcp-name"] == "databank_resolve_indicator"
+        assert lowered["mcp-param-country"] == "KEN"
+        assert lowered["mcp-param-period"] == "2025"
+        assert "mcp-parameter" not in lowered
+        assert "x-mcp-method" not in lowered
+        assert "authorization" not in lowered
+
     def test_upstream_set_cookie_is_dropped(self, mcp_config, client):
         upstream = _upstream_response(headers={"Content-Type": "application/json", "Set-Cookie": "a=b"})
         with patch("app.routes.mcp._send_upstream", return_value=upstream):

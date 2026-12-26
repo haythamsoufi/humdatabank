@@ -23,8 +23,9 @@ Access control — intentionally public. Do not default this back to a key.
   ``MCP_PROXY_AUTH_MODE=required`` — API key with ``mcp:use``, or a browser
   session with ``admin.mcp.use``. Any other value fails closed to this mode.
 
-Only an allow-list of MCP protocol headers is forwarded upstream; inbound cookies, Authorization
-and API-key material never leave this process. The upstream host is validated with
+Only an allow-list of MCP protocol headers is forwarded upstream, including ``Mcp-Method``,
+``Mcp-Name``, and ``Mcp-Param-*``. Inbound cookies, Authorization and API-key material never
+leave this process. The upstream host is validated with
 ``app.utils.http.outbound_url`` (https, no private / link-local / metadata addresses unless listed in
 ``MCP_UPSTREAM_ALLOWED_NETWORKS``) and redirects are never followed. The connection is pinned to the
 validated DNS answer (``build_pinned_session``), so the host cannot be re-resolved to an internal address
@@ -70,11 +71,14 @@ _FORWARDED_REQUEST_HEADERS = frozenset(
         "accept-language",
         "content-type",
         "last-event-id",
+        "mcp-method",
+        "mcp-name",
         "mcp-protocol-version",
         "mcp-session-id",
         "user-agent",
     }
 )
+_FORWARDED_REQUEST_HEADER_PREFIXES = ("mcp-param-",)
 
 _HOP_BY_HOP_RESPONSE = frozenset(
     {
@@ -162,11 +166,16 @@ def _send_upstream(*, pinned_ip: Optional[str] = None, **kwargs) -> requests.Res
     return resp
 
 
+def _header_is_forwarded(name: str) -> bool:
+    lowered = name.lower()
+    return lowered in _FORWARDED_REQUEST_HEADERS or lowered.startswith(_FORWARDED_REQUEST_HEADER_PREFIXES)
+
+
 def _forward_headers(incoming, upstream_host: str) -> dict[str, str]:
     headers = {
         key: value
         for key, value in incoming.items()
-        if key.lower() in _FORWARDED_REQUEST_HEADERS
+        if _header_is_forwarded(key)
     }
     headers["Host"] = upstream_host
     token = (current_app.config.get("MCP_UPSTREAM_AUTH_TOKEN") or "").strip()

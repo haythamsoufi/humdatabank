@@ -646,6 +646,7 @@ class TestExternalUrlValidation:
         "https://sub.ifrc.org/a/b.pdf?x=1",
         "https://go.ifrc.org:443/doc.pdf",
         "https://prddsgolocstor01.blob.core.windows.net/c/x.pdf",
+        "https://prddsgofilestorage.blob.core.windows.net/api/planning.pdf",
     ]
     BAD = [
         "",

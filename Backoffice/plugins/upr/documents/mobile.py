@@ -182,6 +182,11 @@ def unified_planning_thumbnail():
                 return mobile_bad_request("PDF too large for thumbnail")
             chunks.append(chunk)
         pdf_bytes = b"".join(chunks)
+    except ValueError as e:
+        # Redirect hops are re-checked against the IFRC host allowlist. A blocked
+        # Location, missing Location header, or redirect loop must not become a 500.
+        current_app.logger.warning("unified_planning_thumbnail fetch blocked: %s", e)
+        return mobile_bad_request("Could not fetch PDF thumbnail")
     except requests.RequestException as e:
         current_app.logger.warning("unified_planning_thumbnail fetch: %s", e)
         return mobile_server_error()

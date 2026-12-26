@@ -157,6 +157,7 @@ _DEFAULT_CHAT_DOCUMENT_HOSTS = (
     "go-api.ifrc.org",
     "ifrc.org",
     "prddsgolocstor01.blob.core.windows.net",
+    "prddsgofilestorage.blob.core.windows.net",
 )
 
 

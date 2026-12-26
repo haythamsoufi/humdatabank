@@ -16,7 +16,7 @@ from app.plugins.base import (
 )
 from plugins.metadata import FirstPartyPluginMetadata
 
-VERSION = "2.0.5"  # keep equal to plugin.json
+VERSION = "2.0.6"  # keep equal to plugin.json
 
 _UPR_PDF_VIEWER_CSP = (
     "default-src 'self'; "

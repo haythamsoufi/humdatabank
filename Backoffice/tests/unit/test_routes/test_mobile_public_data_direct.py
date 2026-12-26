@@ -1216,3 +1216,38 @@ class TestUnifiedPlanningThumbnail:
         finally:
             with _UNIFIED_PLANNING_THUMB_LOCK:
                 _UNIFIED_PLANNING_THUMB_JPEG.pop(cache_key, None)
+
+    def test_blocked_redirect_returns_400_not_500(self, app, db_session):
+        """A redirect hop rejected by the IFRC allowlist must not become an unhandled 500."""
+        from app.routes.api.mobile.public_data import unified_planning_thumbnail
+        import base64
+
+        valid_url = 'https://go-api.ifrc.org/api/DownloadFile/1/plan.pdf'
+        url_b64 = base64.urlsafe_b64encode(valid_url.encode()).decode()
+
+        with app.test_request_context(
+            '/api/mobile/v1/data/unified-planning-thumbnail',
+            method='POST',
+            data=json.dumps({'url_b64': url_b64}),
+            content_type='application/json',
+        ):
+            with patch('app.utils.mobile.mobile_auth.enforce_api_or_csrf_protection'), \
+                 patch(
+                     'app.routes.ai_documents.helpers._validate_ifrc_fetch_url',
+                     return_value=(True, ''),
+                 ), \
+                 patch(
+                     'app.routes.ai_documents.helpers._get_ifrc_basic_auth',
+                     return_value=('user', 'pass'),
+                 ), \
+                 patch(
+                     'app.routes.ai_documents.helpers._ifrc_get_with_validated_redirects',
+                     side_effect=ValueError('Blocked URL: URL host is not allowed'),
+                 ):
+                resp = unified_planning_thumbnail()
+
+        body, status = _parse(resp)
+        assert status == 400
+        payload = body.get_json()
+        assert payload['success'] is False
+        assert payload['error_code'] == 'BAD_REQUEST'

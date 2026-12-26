@@ -396,6 +396,38 @@ def test_thumbnail_get_uses_url_b64_and_serves_cached_jpeg():
             _UNIFIED_PLANNING_THUMB_JPEG.pop(cache_key, None)
 
 
+def test_thumbnail_blocked_redirect_returns_400():
+    import base64
+    from unittest.mock import patch
+
+    from plugins.upr.documents.mobile import unified_planning_thumbnail
+
+    pdf_url = "https://go-api.ifrc.org/api/DownloadFile/10/kenya.pdf"
+    token = base64.urlsafe_b64encode(pdf_url.encode("utf-8")).decode("ascii")
+    app = Flask(__name__)
+    app.config["IFRC_DOCUMENT_ALLOWED_HOSTS"] = ["go-api.ifrc.org"]
+    app.config["DEBUG"] = True
+    app.config["RATE_LIMIT_SKIP_DEBUG"] = True
+
+    with app.test_request_context(
+        "/api/mobile/v1/data/unified-planning-thumbnail",
+        method="POST",
+        json={"url_b64": token},
+    ):
+        with patch(
+            "app.routes.ai_documents.helpers._get_ifrc_basic_auth",
+            return_value=("user", "pass"),
+        ), patch(
+            "app.routes.ai_documents.helpers._ifrc_get_with_validated_redirects",
+            side_effect=ValueError("Blocked URL: URL host is not allowed"),
+        ):
+            response = unified_planning_thumbnail()
+
+    body, status = response if isinstance(response, tuple) else (response, response.status_code)
+    assert status == 400
+    assert body.get_json()["error_code"] == "BAD_REQUEST"
+
+
 def test_api_docs_list_the_public_gallery():
     from plugins.upr.extracts.upr_data_routes import upr_api_documentation
 

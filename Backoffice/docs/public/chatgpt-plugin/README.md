@@ -23,7 +23,7 @@ The plugin uses a skill for workflows and the public MCP server for Databank too
 **Privacy:** `https://databank.ifrc.org/privacy`  
 **Terms:** `https://databank.ifrc.org/terms`  
 **Support:** `https://databank.ifrc.org/support`  
-**Review demo:** `https://databank.ifrc.org/chatgpt-plugin/review-demo.mp4` (served from a gitignored local MP4, not from git)
+**Review demo:** `https://databank.ifrc.org/chatgpt-plugin/review-demo.mp4` (upload at `/admin/chatgpt-plugin/review-demo`; stored with other uploads, not in git)
 
 The listing above is the current ChatGPT plugin draft. It is skills-only and does not yet include the MCP server. Upload a new ZIP of [`plugin/`](plugin/) so the plugin gets `mcp.json` in the first package. OpenAI currently does not allow adding an MCP server to an existing skills-only plugin.
 
@@ -38,7 +38,7 @@ The listing above is the current ChatGPT plugin draft. It is skills-only and doe
 | MCP tool annotations (`readOnlyHint`, `destructiveHint`, `openWorldHint`) | Added in `humanitarian-databank-mcp/server.py`; production `/mcp` still needs that deploy |
 | Privacy, terms, support pages | Ready in repo; production needs a Backoffice deploy |
 | Domain verification `/.well-known/openai-apps-challenge` | Production and staging default to the portal token; **Deploy to Webapp** also writes `OPENAI_APPS_CHALLENGE` on the App Service |
-| Demo recording URL (`review.demo_recording_url`) | `https://databank.ifrc.org/chatgpt-plugin/review-demo.mp4` after the MP4 is placed at `instance/chatgpt-plugin/review-demo.mp4` or `CHATGPT_PLUGIN_REVIEW_DEMO_PATH` on the App Service |
+| Demo recording URL (`review.demo_recording_url`) | `https://databank.ifrc.org/chatgpt-plugin/review-demo.mp4` after a System Manager uploads the MP4 at `/admin/chatgpt-plugin/review-demo`. The file is stored with other uploads so it survives a redeploy. Local fallback: `instance/chatgpt-plugin/review-demo.mp4` or `CHATGPT_PLUGIN_REVIEW_DEMO_PATH`. |
 
 ## When to update
 

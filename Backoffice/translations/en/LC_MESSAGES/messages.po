@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Humanitarian Databank 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 05:07+0100\n"
+"POT-Creation-Date: 2026-12-26 02:02+0100\n"
 "PO-Revision-Date: 2024-01-01 12:00+0000\n"
 "Last-Translator: \n"
 "Language-Team: en <LL@li.org>\n"
@@ -61,11 +61,6 @@ msgstr ""
 #, python-format
 msgid "%(assignment_title)s"
 msgstr "%(assignment_title)s"
-
-#: app/templates/admin/analytics/_preference_analytics.html:83
-#, python-format
-msgid "%(cards)s kept cards and %(list)s switched to list."
-msgstr "%(cards)s kept cards and %(list)s switched to list."
 
 #: app/routes/admin/governance_dashboard.py:117
 #, python-format
@@ -204,11 +199,6 @@ msgstr "%(count)s suggested field(s) may need confirmation before deploy."
 msgid "%(count)s total"
 msgstr "%(count)s total"
 
-#: app/templates/admin/analytics/_preference_analytics.html:88
-#, python-format
-msgid "%(count)s users have not chosen yet and still see cards."
-msgstr "%(count)s users have not chosen yet and still see cards."
-
 #: app/templates/forms/form_builder/partials/_versions_modal.html:125
 #, python-format
 msgid "%(count)s value(s) carried forward"
@@ -304,7 +294,7 @@ msgstr ""
 msgid "%(label)s: validation failed."
 msgstr "%(label)s: validation failed."
 
-#: app/templates/admin/analytics/_preference_analytics.html:117
+#: app/templates/admin/analytics/_preference_analytics.html:57
 #, python-format
 msgid ""
 "%(language)s is the most common saved language (%(pct)s%% of active users)."
@@ -415,7 +405,7 @@ msgstr "%(name)s Plugin"
 msgid "%(num)d day"
 msgstr "%(num)d day"
 
-#: app/templates/components/_sidebar_nav_categories.html:94
+#: app/templates/components/_sidebar_nav_categories.html:100
 #, python-format
 msgid "%(num)d pending access request"
 msgstr "%(num)d pending access request"
@@ -902,6 +892,14 @@ msgstr ""
 msgid "A local draft is available for this form. Restore it?"
 msgstr "A local draft is available for this form. Restore it?"
 
+#: app/templates/admin/chatgpt_plugin_review_demo.html:25
+msgid ""
+"A local file is available on this server only. Upload it here so production "
+"keeps it after a redeploy."
+msgstr ""
+"A local file is available on this server only. Upload it here so production "
+"keeps it after a redeploy."
+
 #: app/templates/admin/assignments/manage_assignment.html:1579
 #, python-brace-format
 msgid "A new note is saved against the current status: {status}."
@@ -1117,8 +1115,8 @@ msgstr "AI Beta Access"
 #: app/templates/admin/ai/dashboard.html:5
 #: app/templates/admin/ai/dashboard.html:9
 #: app/templates/admin/ai/dashboard.html:13
-#: app/templates/components/_sidebar_nav_categories.html:272
-#: app/templates/components/_sidebar_nav_categories.html:274
+#: app/templates/components/_sidebar_nav_categories.html:278
+#: app/templates/components/_sidebar_nav_categories.html:280
 msgid "AI Dashboard"
 msgstr "AI Dashboard"
 
@@ -1146,7 +1144,7 @@ msgstr "AI Session — resolve_ai_identity()"
 #: app/templates/admin/ai/review_queue.html:14
 #: app/templates/admin/ai/trace_compare.html:13
 #: app/templates/admin/ai/trace_detail.html:19
-#: app/templates/components/_sidebar_nav_categories.html:268
+#: app/templates/components/_sidebar_nav_categories.html:274
 msgid "AI System"
 msgstr "AI System"
 
@@ -1256,8 +1254,8 @@ msgstr "AND"
 #: app/templates/admin/api_management.html:196
 #: app/templates/admin/api_management.html:200
 #: app/templates/admin/communication/center.html:551
-#: app/templates/components/_sidebar_nav_categories.html:241
-#: app/templates/components/_sidebar_nav_categories.html:243
+#: app/templates/components/_sidebar_nav_categories.html:247
+#: app/templates/components/_sidebar_nav_categories.html:249
 msgid "API"
 msgstr "API"
 
@@ -1716,7 +1714,7 @@ msgid "Action recorded successfully"
 msgstr "Action recorded successfully"
 
 #: app/templates/admin/ai/knowledge_base.html:499
-#: app/templates/admin/analytics/_user_detail_partial.html:192
+#: app/templates/admin/analytics/_user_detail_partial.html:173
 #: app/templates/admin/analytics/dashboard.html:375
 #: app/templates/admin/analytics/security_events.html:188
 #: app/templates/admin/analytics/sessions.html:162
@@ -1769,7 +1767,7 @@ msgstr "Action recorded successfully"
 #: app/templates/admin/view_indicator_suggestion.html:243
 #: app/templates/auth/account_settings.html:356
 #: app/templates/components/_builder_items.html:124
-#: app/templates/components/_page_header.html:253
+#: app/templates/components/_page_header.html:254
 #: app/templates/components/ag_grid_i18n_js.html:25
 #: app/templates/core/dashboard/_assignment_card_body.html:238
 #: app/templates/core/dashboard/_assignments_tab.html:55
@@ -1784,7 +1782,7 @@ msgstr "Action recorded successfully"
 msgid "Actions"
 msgstr "Actions"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:191
+#: app/templates/admin/analytics/_user_detail_partial.html:172
 msgid ""
 "Actions performed during this session (form saves/submits, data edits, file "
 "uploads, etc.) — excludes page views."
@@ -1932,7 +1930,7 @@ msgstr "Active must and preferred terms"
 msgid "Active sessions only"
 msgstr "Active sessions only"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:187
+#: app/templates/admin/analytics/_user_detail_partial.html:168
 #: app/templates/admin/analytics/sessions.html:149
 msgid "Active time"
 msgstr "Active time"
@@ -1994,7 +1992,7 @@ msgid "Activities' implementation according to the plan"
 msgstr "Activities' implementation according to the plan"
 
 #: app/routes/main/helpers.py:2005
-#: app/templates/admin/analytics/_user_detail_partial.html:268
+#: app/templates/admin/analytics/_user_detail_partial.html:249
 #: app/templates/admin/analytics/activity_logs.html:92
 #: app/templates/admin/analytics/audit_trail.html:575
 msgid "Activity"
@@ -2018,10 +2016,6 @@ msgstr "Activity Type"
 #: app/templates/admin/analytics/audit_trail.html:332
 msgid "Activity by hour of day (last 7 days)"
 msgstr "Activity by hour of day (last 7 days)"
-
-#: app/templates/admin/analytics/_preference_analytics.html:160
-msgid "Activity by saved layout"
-msgstr "Activity by saved layout"
 
 #: app/templates/admin/analytics/audit_trail.html:204
 msgid "Activity catalog"
@@ -2484,7 +2478,7 @@ msgstr "Add to this page"
 #: app/templates/forms/form_builder/partials/_item_modal_document_fields.html:7
 #: app/templates/forms/form_builder/partials/_item_modal_document_fields.html:34
 #: app/templates/forms/form_builder/partials/_item_modal_entry_form_hint_panel.html:23
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:78
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:83
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:7
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:23
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:156
@@ -2605,7 +2599,7 @@ msgstr ""
 "Adds an \"Other (please specify)\" entry to the list. Users can type a "
 "custom value that is stored as their answer."
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:39
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:44
 msgid ""
 "Adds list rows that this same country or National Society already saved on "
 "another matrix, including rows the column lookups do not return. Cell values"
@@ -2658,6 +2652,7 @@ msgstr "Add…"
 #: app/templates/admin/assignments/manage_assignment.html:73
 #: app/templates/admin/assignments/project_portfolio.html:25
 #: app/templates/admin/assignments/public_submissions.html:30
+#: app/templates/admin/chatgpt_plugin_review_demo.html:12
 #: app/templates/admin/common_words/manage_common_words.html:139
 #: app/templates/admin/communication/center.html:20
 #: app/templates/admin/communication/registry.html:15
@@ -2799,7 +2794,7 @@ msgstr "Admin Roles"
 msgid "Admin Screens"
 msgstr "Admin Screens"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:298
+#: app/templates/admin/analytics/_user_detail_partial.html:279
 msgid "Admin action"
 msgstr "Admin action"
 
@@ -3513,7 +3508,7 @@ msgstr ""
 "Also erase personal data (IP addresses, user agents, name and email) from "
 "logs and audit entries"
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:38
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:43
 msgid "Also list rows from another form filled by the same entity"
 msgstr "Also list rows from another form filled by the same entity"
 
@@ -3548,14 +3543,6 @@ msgstr ""
 #: app/templates/admin/analytics/dashboard.html:205
 msgid "Among MAU: IFRC (Secretariat) vs National Society"
 msgstr "Among MAU: IFRC (Secretariat) vs National Society"
-
-#: app/templates/admin/analytics/_preference_analytics.html:77
-msgid "Among users who chose a layout, cards is the more common saved view."
-msgstr "Among users who chose a layout, cards is the more common saved view."
-
-#: app/templates/admin/analytics/_preference_analytics.html:79
-msgid "Among users who chose a layout, list is the more common saved view."
-msgstr "Among users who chose a layout, list is the more common saved view."
 
 #: app/templates/admin/projects/_monitoring_panel.html:266
 msgid "Amount"
@@ -3786,7 +3773,7 @@ msgstr "Analysis overview"
 msgid "Analytics"
 msgstr "Analytics"
 
-#: app/templates/components/_sidebar_nav_categories.html:212
+#: app/templates/components/_sidebar_nav_categories.html:218
 msgid "Analytics & Monitoring"
 msgstr "Analytics & Monitoring"
 
@@ -4891,11 +4878,6 @@ msgstr "Assignment entity status ID not found"
 msgid "Assignment is closed"
 msgstr "Assignment is closed"
 
-#: app/templates/admin/analytics/_preference_analytics.html:50
-#: app/templates/admin/analytics/_user_detail_partial.html:143
-msgid "Assignment layout"
-msgstr "Assignment layout"
-
 #: app/templates/core/_js_i18n_strings.html:79
 msgid "Assignment not found"
 msgstr "Assignment not found"
@@ -5024,8 +5006,8 @@ msgstr "Assignment:"
 #: app/templates/admin/rbac/groups.html:58
 #: app/templates/admin/templates/templates.html:317
 #: app/templates/admin/user_management/users.html:273
-#: app/templates/components/_sidebar_nav_categories.html:122
-#: app/templates/components/_sidebar_nav_categories.html:124
+#: app/templates/components/_sidebar_nav_categories.html:128
+#: app/templates/components/_sidebar_nav_categories.html:130
 #: app/utils/audit/audit_trail_labels.py:24
 msgid "Assignments"
 msgstr "Assignments"
@@ -5143,8 +5125,8 @@ msgstr "Audit"
 #: app/templates/admin/analytics/dashboard.html:448
 #: app/templates/admin/analytics/import_change_log.html:12
 #: app/templates/admin/communication/center.html:550
-#: app/templates/components/_sidebar_nav_categories.html:223
-#: app/templates/components/_sidebar_nav_categories.html:225
+#: app/templates/components/_sidebar_nav_categories.html:229
+#: app/templates/components/_sidebar_nav_categories.html:231
 #: app/templates/forms/form_builder/form_builder.html:40
 #: app/templates/forms/form_builder/form_builder.html:518
 msgid "Audit Trail"
@@ -5228,7 +5210,7 @@ msgstr "Author:"
 msgid "Auto"
 msgstr "Auto"
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:33
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:38
 msgid "Auto Load Entities"
 msgstr "Auto Load Entities"
 
@@ -5479,14 +5461,6 @@ msgstr "Average cost per item: {cost} USD"
 msgid "Average service income"
 msgstr "Average service income"
 
-#: app/templates/admin/analytics/_preference_analytics.html:161
-msgid ""
-"Average sessions and activities in this window. This compares groups; it "
-"does not prove the layout caused the difference."
-msgstr ""
-"Average sessions and activities in this window. This compares groups; it "
-"does not prove the layout caused the difference."
-
 #: app/templates/admin/projects/_monitoring_panel.html:220
 msgid "Average spending"
 msgstr "Average spending"
@@ -5503,17 +5477,9 @@ msgstr "Avg Cost"
 msgid "Avg Response"
 msgstr "Avg Response"
 
-#: app/templates/admin/analytics/_preference_analytics.html:168
-msgid "Avg activities"
-msgstr "Avg activities"
-
 #: app/templates/admin/api_keys/details.html:143
 msgid "Avg ms"
 msgstr "Avg ms"
-
-#: app/templates/admin/analytics/_preference_analytics.html:167
-msgid "Avg sessions"
-msgstr "Avg sessions"
 
 #: app/templates/admin/api_management.html:249
 msgid "Avg. Response Time"
@@ -6538,28 +6504,11 @@ msgstr "Caption shown below the image"
 msgid "Captions"
 msgstr "Captions"
 
-#: app/templates/admin/analytics/_preference_analytics.html:57
-#: app/templates/admin/analytics/_preference_analytics.html:134
-#: app/templates/admin/analytics/_preference_analytics.html:175
-#: app/templates/admin/analytics/_preference_analytics.html:198
-#: app/templates/admin/analytics/_user_detail_partial.html:146
 #: app/templates/admin/indicator_bank/_panel_sectors_body.html:78
 #: app/templates/core/dashboard/_assignments_tab.html:22
 #: app/templates/core/dashboard/_assignments_tab.html:23
 msgid "Cards"
 msgstr "Cards"
-
-#: app/templates/admin/analytics/_preference_analytics.html:37
-msgid "Cards among choosers"
-msgstr "Cards among choosers"
-
-#: app/templates/admin/analytics/_preference_analytics.html:51
-msgid ""
-"Cards is the default until a user chooses. Unchosen accounts still see "
-"cards."
-msgstr ""
-"Cards is the default until a user chooses. Unchosen accounts still see "
-"cards."
 
 #: app/templates/forms/entry_form/export_pdf.html:436
 #: app/templates/forms/entry_form/partials/matrix_table.html:145
@@ -7961,8 +7910,8 @@ msgstr "Communication"
 #: app/templates/admin/communication/center.html:17
 #: app/templates/admin/communication/center.html:21
 #: app/templates/admin/communication/registry.html:16
-#: app/templates/components/_sidebar_nav_categories.html:63
-#: app/templates/components/_sidebar_nav_categories.html:65
+#: app/templates/components/_sidebar_nav_categories.html:69
+#: app/templates/components/_sidebar_nav_categories.html:71
 msgid "Communication Center"
 msgstr "Communication Center"
 
@@ -8110,7 +8059,7 @@ msgstr "Complete — click ▲ to restore"
 #: app/templates/admin/ai/knowledge_base.html:697
 #: app/templates/admin/ai/reasoning_traces.html:286
 #: app/templates/admin/ai/review_queue.html:29
-#: app/templates/admin/analytics/_user_detail_partial.html:411
+#: app/templates/admin/analytics/_user_detail_partial.html:392
 #: app/templates/admin/analytics/login_logs.html:133
 #: app/templates/admin/communication/center.html:1579
 msgid "Completed"
@@ -10042,6 +9991,10 @@ msgstr "Current assignments"
 msgid "Current evidence summary"
 msgstr "Current evidence summary"
 
+#: app/templates/admin/chatgpt_plugin_review_demo.html:19
+msgid "Current file"
+msgstr "Current file"
+
 #: app/templates/admin/assignments/manage_assignment.html:257
 msgid "Current name:"
 msgstr "Current name:"
@@ -10399,7 +10352,7 @@ msgstr "Data availability options"
 msgid "Data collection launch"
 msgstr "Data collection launch"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:296
+#: app/templates/admin/analytics/_user_detail_partial.html:277
 #: app/utils/audit/audit_trail_labels.py:51
 #: app/utils/audit/audit_trail_labels.py:53
 msgid "Data deleted"
@@ -10417,7 +10370,7 @@ msgstr ""
 "Data entry is underway. You can save drafts and continue completing the "
 "form."
 
-#: app/templates/admin/analytics/_user_detail_partial.html:292
+#: app/templates/admin/analytics/_user_detail_partial.html:273
 msgid "Data export"
 msgstr "Data export"
 
@@ -10437,7 +10390,7 @@ msgstr "Data governance sections"
 msgid "Data matrix for"
 msgstr "Data matrix for"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:294
+#: app/templates/admin/analytics/_user_detail_partial.html:275
 #: app/utils/audit/audit_trail_labels.py:50
 #: app/utils/audit/audit_trail_labels.py:52
 msgid "Data modified"
@@ -11472,7 +11425,7 @@ msgstr ""
 
 #: app/forms/form_builder/template_forms.py:21
 #: app/routes/admin/analytics.py:1344 app/routes/admin/communication.py:305
-#: app/templates/admin/analytics/_user_detail_partial.html:269
+#: app/templates/admin/analytics/_user_detail_partial.html:250
 #: app/templates/admin/analytics/activity_endpoint_catalog.html:61
 #: app/templates/admin/analytics/activity_logs.html:93
 #: app/templates/admin/analytics/admin_actions.html:102
@@ -11616,7 +11569,7 @@ msgstr "Dev tools"
 msgid "Development"
 msgstr "Development"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:370
+#: app/templates/admin/analytics/_user_detail_partial.html:351
 #: app/templates/admin/analytics/login_logs.html:126
 #: app/templates/admin/analytics/sessions.html:145
 msgid "Device"
@@ -12300,8 +12253,8 @@ msgstr "Document uploaded: %(document)s"
 #: app/routes/admin/documentation.py:37 app/services/email/service.py:854
 #: app/templates/admin/api_management.html:604
 #: app/templates/admin/docs/documentation.html:3
-#: app/templates/components/_sidebar_nav_categories.html:70
-#: app/templates/components/_sidebar_nav_categories.html:72
+#: app/templates/components/_sidebar_nav_categories.html:76
+#: app/templates/components/_sidebar_nav_categories.html:78
 #: app/templates/core/layout.html:377 app/templates/core/layout.html:379
 #: app/templates/core/layout.html:472 app/templates/core/layout.html:550
 #: app/templates/core/layout.html:552
@@ -13605,8 +13558,8 @@ msgstr "Embed"
 #: app/templates/admin/embed_content/manage_embed_content.html:6
 #: app/templates/admin/embed_content/manage_embed_content.html:14
 #: app/templates/admin/embed_content/manage_embed_content.html:20
-#: app/templates/components/_sidebar_nav_categories.html:170
-#: app/templates/components/_sidebar_nav_categories.html:172
+#: app/templates/components/_sidebar_nav_categories.html:176
+#: app/templates/components/_sidebar_nav_categories.html:178
 #: plugins/fdrs/templates/admin/_fdrs_embeds_panel.html:111
 msgid "Embed Content"
 msgstr "Embed Content"
@@ -13884,7 +13837,7 @@ msgstr "End this device's session (keeps device registered)"
 msgid "End tour"
 msgstr "End tour"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:229
+#: app/templates/admin/analytics/_user_detail_partial.html:210
 #: app/templates/admin/analytics/sessions.html:158
 msgid "Ended"
 msgstr "Ended"
@@ -13898,7 +13851,7 @@ msgid "Ending, final report pending"
 msgstr "Ending, final report pending"
 
 #: app/routes/admin/analytics.py:1343
-#: app/templates/admin/analytics/_user_detail_partial.html:270
+#: app/templates/admin/analytics/_user_detail_partial.html:251
 #: app/templates/admin/analytics/activity_endpoint_catalog.html:60
 #: app/templates/admin/analytics/activity_logs.html:49
 #: app/templates/admin/analytics/activity_logs.html:94
@@ -14577,7 +14530,7 @@ msgstr "Estimated time"
 msgid "Estimation of new Emergency Appeals to be launched in {year}"
 msgstr "Estimation of new Emergency Appeals to be launched in {year}"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:368
+#: app/templates/admin/analytics/_user_detail_partial.html:349
 #: app/templates/admin/analytics/dashboard.html:577
 #: app/templates/admin/analytics/login_logs.html:120
 #: app/templates/admin/security/event_detail.html:16
@@ -15129,8 +15082,8 @@ msgstr "Expiry Date"
 #: app/templates/admin/_validation_admin_shell.html:109
 #: app/templates/admin/data_exploration/explore_data.html:4
 #: app/templates/admin/data_exploration/explore_data.html:19
-#: app/templates/components/_sidebar_nav_categories.html:128
-#: app/templates/components/_sidebar_nav_categories.html:130
+#: app/templates/components/_sidebar_nav_categories.html:134
+#: app/templates/components/_sidebar_nav_categories.html:136
 msgid "Explore Data"
 msgstr "Explore Data"
 
@@ -15538,7 +15491,7 @@ msgstr "Facilities"
 #: app/templates/admin/ai/knowledge_base.html:98
 #: app/templates/admin/ai/knowledge_base.html:606
 #: app/templates/admin/ai/knowledge_base.html:740
-#: app/templates/admin/analytics/_user_detail_partial.html:413
+#: app/templates/admin/analytics/_user_detail_partial.html:394
 #: app/templates/admin/analytics/login_logs.html:134
 #: app/templates/admin/assignments/assignments.html:103
 #: app/templates/admin/communication/center.html:1603
@@ -15559,7 +15512,7 @@ msgstr "Failed Login Attempts"
 msgid "Failed Login Rate"
 msgstr "Failed Login Rate"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:386
+#: app/templates/admin/analytics/_user_detail_partial.html:367
 #: app/templates/admin/analytics/login_logs.html:55
 #: app/templates/admin/analytics/login_logs.html:123
 msgid "Failed login"
@@ -16210,7 +16163,7 @@ msgstr "File size must be less than 10MB."
 msgid "File type: %(t)s"
 msgstr "File type: %(t)s"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:290
+#: app/templates/admin/analytics/_user_detail_partial.html:271
 msgid "File upload"
 msgstr "File upload"
 
@@ -16748,7 +16701,7 @@ msgstr "Forgot password?"
 msgid "Forgot your password?"
 msgstr "Forgot your password?"
 
-#: app/templates/components/_sidebar_nav_categories.html:111
+#: app/templates/components/_sidebar_nav_categories.html:117
 msgid "Form & Data Management"
 msgstr "Form & Data Management"
 
@@ -16848,7 +16801,7 @@ msgstr "Form not found"
 msgid "Form reopened"
 msgstr "Form reopened"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:288
+#: app/templates/admin/analytics/_user_detail_partial.html:269
 msgid "Form save"
 msgstr "Form save"
 
@@ -16869,7 +16822,7 @@ msgstr ""
 msgid "Form submission failed: please review the validation error below."
 msgstr "Form submission failed: please review the validation error below."
 
-#: app/templates/admin/analytics/_user_detail_partial.html:286
+#: app/templates/admin/analytics/_user_detail_partial.html:267
 msgid "Form submit"
 msgstr "Form submit"
 
@@ -17065,7 +17018,7 @@ msgstr "From date"
 msgid "From internal to public"
 msgstr "From internal to public"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:186
+#: app/templates/admin/analytics/_user_detail_partial.html:167
 msgid ""
 "From login to last recorded activity; excludes idle after last activity."
 msgstr ""
@@ -17642,8 +17595,8 @@ msgstr "Got it!"
 #: app/templates/admin/governance/dashboard.html:49
 #: app/templates/admin/governance/dashboard.html:54
 #: app/templates/admin/validation_dashboard.html:448
-#: app/templates/components/_sidebar_nav_categories.html:235
-#: app/templates/components/_sidebar_nav_categories.html:237
+#: app/templates/components/_sidebar_nav_categories.html:241
+#: app/templates/components/_sidebar_nav_categories.html:243
 msgid "Governance"
 msgstr "Governance"
 
@@ -18152,7 +18105,7 @@ msgstr "High-Risk Actions (30d)"
 msgid "Highest priority"
 msgstr "Highest priority"
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:68
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:73
 msgid "Highlight Manually Added Rows"
 msgstr "Highlight Manually Added Rows"
 
@@ -18459,7 +18412,6 @@ msgstr "ICRC Liaison"
 msgid "ID"
 msgstr "ID"
 
-#: app/templates/admin/analytics/_preference_analytics.html:144
 #: plugins/upr/analysis/analysis_labels.py:95
 msgid "IFRC"
 msgstr "IFRC"
@@ -18509,11 +18461,6 @@ msgstr "IFRC Secretariat funding: NSIF vs other"
 #: app/templates/admin/indicator_bank/measurement_lookup_spef_form_partial.html:126
 msgid "IFRC Strategy 2030 area code (e.g. EF2, SP3)."
 msgstr "IFRC Strategy 2030 area code (e.g. EF2, SP3)."
-
-#: app/templates/admin/analytics/_preference_analytics.html:129
-msgid "IFRC and National Society users may keep different assignment layouts."
-msgstr ""
-"IFRC and National Society users may keep different assignment layouts."
 
 #: plugins/upr/analysis/analysis_labels.py:108
 #: plugins/upr/analysis/analysis_labels.py:118
@@ -18579,8 +18526,8 @@ msgstr "INFORM high"
 msgid "IP Address"
 msgstr "IP Address"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:271
-#: app/templates/admin/analytics/_user_detail_partial.html:369
+#: app/templates/admin/analytics/_user_detail_partial.html:252
+#: app/templates/admin/analytics/_user_detail_partial.html:350
 #: app/templates/admin/analytics/login_logs.html:59
 #: app/templates/admin/analytics/login_logs.html:61
 #: app/templates/admin/analytics/login_logs.html:124
@@ -19429,8 +19376,8 @@ msgstr "Indicator"
 #: app/templates/admin/indicator_bank/sectors_subsectors.html:116
 #: app/templates/admin/indicator_suggestions.html:15
 #: app/templates/admin/user_management/users.html:275
-#: app/templates/components/_sidebar_nav_categories.html:194
-#: app/templates/components/_sidebar_nav_categories.html:196
+#: app/templates/components/_sidebar_nav_categories.html:200
+#: app/templates/components/_sidebar_nav_categories.html:202
 #: app/templates/core/_js_i18n_strings.html:355
 msgid "Indicator Bank"
 msgstr "Indicator Bank"
@@ -20348,8 +20295,8 @@ msgstr "Kick Out"
 #: app/templates/admin/ai/knowledge_base.html:12
 #: app/templates/admin/ai/knowledge_base.html:25
 #: app/templates/admin/ai/knowledge_base.html:30
-#: app/templates/components/_sidebar_nav_categories.html:276
-#: app/templates/components/_sidebar_nav_categories.html:278
+#: app/templates/components/_sidebar_nav_categories.html:282
+#: app/templates/components/_sidebar_nav_categories.html:284
 #: plugins/upr/templates/admin/_upr_guidance_panel.html:56
 msgid "Knowledge Base"
 msgstr "Knowledge Base"
@@ -20442,7 +20389,6 @@ msgstr ""
 
 #: app/templates/admin/ai/knowledge_base.html:628
 #: app/templates/admin/ai/knowledge_base.html:769
-#: app/templates/admin/analytics/_preference_analytics.html:197
 #: app/templates/admin/analytics/_user_detail_partial.html:132
 #: app/templates/admin/communication/registry.html:124
 #: app/templates/admin/documents/documents.html:284
@@ -20474,7 +20420,7 @@ msgstr "Language Columns:"
 msgid "Language columns"
 msgstr "Language columns"
 
-#: app/templates/admin/analytics/_preference_analytics.html:94
+#: app/templates/admin/analytics/_preference_analytics.html:34
 msgid "Language preference"
 msgstr "Language preference"
 
@@ -20702,7 +20648,7 @@ msgstr "Latest cycle"
 msgid "Latest overall assessment per open project."
 msgstr "Latest overall assessment per open project."
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:57
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:62
 msgid "Latest period on the source template"
 msgstr "Latest period on the source template"
 
@@ -20714,25 +20660,12 @@ msgstr "Latitude"
 msgid "Launching soon — please check back shortly"
 msgstr "Launching soon — please check back shortly"
 
-#: app/templates/admin/analytics/_preference_analytics.html:165
 #: app/templates/components/_builder_items.html:200
 #: app/templates/components/_builder_items.html:202
 #: app/templates/forms/form_builder/partials/_sections_container.html:584
 #: app/templates/forms/form_builder/partials/_sections_container.html:586
 msgid "Layout"
 msgstr "Layout"
-
-#: app/templates/admin/analytics/_preference_analytics.html:192
-msgid "Layout by language"
-msgstr "Layout by language"
-
-#: app/templates/admin/analytics/_preference_analytics.html:128
-msgid "Layout by user type"
-msgstr "Layout by user type"
-
-#: app/templates/admin/analytics/_preference_analytics.html:32
-msgid "Layout chosen"
-msgstr "Layout chosen"
 
 #: app/templates/core/_js_i18n_strings.html:389
 msgid "Leadership Roles"
@@ -20870,7 +20803,7 @@ msgstr "Legacy: full access"
 
 #: app/templates/admin/indicator_bank/neural_map.html:236
 #: app/templates/admin/validation_dashboard.html:150
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:73
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:78
 msgid "Legend"
 msgstr "Legend"
 
@@ -21020,11 +20953,6 @@ msgstr "Linked"
 msgid "Linked entity type"
 msgstr "Linked entity type"
 
-#: app/templates/admin/analytics/_preference_analytics.html:58
-#: app/templates/admin/analytics/_preference_analytics.html:135
-#: app/templates/admin/analytics/_preference_analytics.html:176
-#: app/templates/admin/analytics/_preference_analytics.html:199
-#: app/templates/admin/analytics/_user_detail_partial.html:148
 #: app/templates/admin/indicator_bank/_panel_sectors_body.html:83
 #: app/templates/core/dashboard/_assignments_tab.html:30
 #: app/templates/core/dashboard/_assignments_tab.html:31
@@ -21045,10 +20973,6 @@ msgstr "List Library"
 #: app/templates/admin/lists/manage_lists.html:236
 msgid "List Name"
 msgstr "List Name"
-
-#: app/templates/admin/analytics/_preference_analytics.html:42
-msgid "List among choosers"
-msgstr "List among choosers"
 
 #: app/templates/core/_js_i18n_strings.html:399
 msgid "List columns not available"
@@ -21700,7 +21624,7 @@ msgstr "Logged out"
 msgid "Logic"
 msgstr "Logic"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:382
+#: app/templates/admin/analytics/_user_detail_partial.html:363
 #: app/templates/admin/analytics/login_logs.html:53
 #: app/templates/admin/analytics/login_logs.html:121
 #: app/templates/auth/login.html:3
@@ -21749,7 +21673,7 @@ msgstr "Logo File"
 msgid "Logo Path"
 msgstr "Logo Path"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:384
+#: app/templates/admin/analytics/_user_detail_partial.html:365
 #: app/templates/admin/analytics/login_logs.html:54
 #: app/templates/admin/analytics/login_logs.html:122
 #: app/templates/core/layout.html:478
@@ -21853,6 +21777,10 @@ msgstr "MOBILE_JWT_SECRET is too short"
 #: app/templates/admin/settings/manage_settings.html:75
 msgid "MOBILE_JWT_SECRET matches SECRET_KEY"
 msgstr "MOBILE_JWT_SECRET matches SECRET_KEY"
+
+#: app/templates/admin/chatgpt_plugin_review_demo.html:43
+msgid "MP4 file"
+msgstr "MP4 file"
 
 #: app/templates/admin/translations/quality_dashboard.html:148
 #: app/templates/admin/translations/quality_dashboard.html:261
@@ -22133,7 +22061,7 @@ msgstr ""
 "library during data entry."
 
 #: app/templates/core/_js_i18n_strings.html:415
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:76
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:81
 msgid "Manually added row"
 msgstr "Manually added row"
 
@@ -22453,6 +22381,10 @@ msgid ""
 msgstr ""
 "Maximum of %(max)s document(s) allowed for this field. You have already "
 "reached the limit."
+
+#: app/templates/admin/chatgpt_plugin_review_demo.html:46
+msgid "Maximum size 50 MB. A new upload replaces the stored file."
+msgstr "Maximum size 50 MB. A new upload replaces the stored file."
 
 #: app/templates/admin/assignments/gantt_chart.html:136
 #: app/templates/admin/assignments/gantt_chart.html:159
@@ -23317,7 +23249,6 @@ msgid "National Societies – Excel"
 msgstr "National Societies – Excel"
 
 #: app/routes/admin/project_assignments.py:77
-#: app/templates/admin/analytics/_preference_analytics.html:145
 #: app/templates/admin/assignments/_project_registry_fields.html:47
 #: app/templates/admin/projects/detail.html:196
 #: app/templates/components/entity_dropdown.html:32
@@ -24654,7 +24585,7 @@ msgstr "No key activities yet"
 msgid "No language columns found in Excel header."
 msgstr "No language columns found in Excel header."
 
-#: app/templates/admin/analytics/_preference_analytics.html:121
+#: app/templates/admin/analytics/_preference_analytics.html:61
 msgid "No language preferences recorded."
 msgstr "No language preferences recorded."
 
@@ -24759,10 +24690,6 @@ msgstr "No notifications in this period."
 #: app/templates/core/_js_i18n_strings.html:467
 msgid "No notifications match"
 msgstr "No notifications match"
-
-#: app/templates/admin/analytics/_preference_analytics.html:85
-msgid "No one in this window has saved a layout choice yet."
-msgstr "No one in this window has saved a layout choice yet."
 
 #: app/templates/admin/assignments/manage_assignment.html:1545
 msgid "No one will be notified"
@@ -24897,11 +24824,11 @@ msgstr "No reasoning steps recorded."
 msgid "No recent activities"
 msgstr "No recent activities"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:350
+#: app/templates/admin/analytics/_user_detail_partial.html:331
 msgid "No recent activities found."
 msgstr "No recent activities found."
 
-#: app/templates/admin/analytics/_user_detail_partial.html:422
+#: app/templates/admin/analytics/_user_detail_partial.html:403
 msgid "No recent login attempts found."
 msgstr "No recent login attempts found."
 
@@ -24909,7 +24836,7 @@ msgstr "No recent login attempts found."
 msgid "No recent security events."
 msgstr "No recent security events."
 
-#: app/templates/admin/analytics/_user_detail_partial.html:238
+#: app/templates/admin/analytics/_user_detail_partial.html:219
 msgid "No recent sessions found."
 msgstr "No recent sessions found."
 
@@ -25395,6 +25322,10 @@ msgstr ""
 "No volunteers, staff, branches, or local units have been reported on "
 "planning or country reporting."
 
+#: app/templates/admin/chatgpt_plugin_review_demo.html:27
+msgid "No walkthrough is stored yet."
+msgstr "No walkthrough is stored yet."
+
 #: plugins/ifrc/templates/pb_progress/manage.html:104
 msgid "No workbook uploaded."
 msgstr "No workbook uploaded."
@@ -25537,14 +25468,6 @@ msgstr "Not assigned"
 #: plugins/fdrs/templates/ecr/tab_panel.html:239
 msgid "Not calculated yet."
 msgstr "Not calculated yet."
-
-#: app/templates/admin/analytics/_preference_analytics.html:59
-#: app/templates/admin/analytics/_preference_analytics.html:136
-#: app/templates/admin/analytics/_preference_analytics.html:177
-#: app/templates/admin/analytics/_preference_analytics.html:200
-#: app/templates/admin/analytics/_user_detail_partial.html:150
-msgid "Not chosen yet"
-msgstr "Not chosen yet"
 
 #: app/templates/admin/settings/manage_settings.html:1364
 msgid "Not configured"
@@ -25700,8 +25623,7 @@ msgstr "Not sent"
 msgid "Not sent (cancelled)"
 msgstr "Not sent (cancelled)"
 
-#: app/templates/admin/analytics/_preference_analytics.html:102
-#: app/templates/admin/analytics/_preference_analytics.html:207
+#: app/templates/admin/analytics/_preference_analytics.html:42
 #: app/templates/admin/analytics/_user_detail_partial.html:135
 #: app/templates/admin/assignments/assignments.html:220
 msgid "Not set"
@@ -26937,8 +26859,8 @@ msgstr "Organization sections"
 #: app/templates/admin/organization/index.html:10
 #: app/templates/admin/organization/index.html:23
 #: app/templates/admin/organization/index.html:27
-#: app/templates/components/_sidebar_nav_categories.html:188
-#: app/templates/components/_sidebar_nav_categories.html:190
+#: app/templates/components/_sidebar_nav_categories.html:194
+#: app/templates/components/_sidebar_nav_categories.html:196
 #: app/templates/core/_js_i18n_strings.html:508
 msgid "Organizational Structure"
 msgstr "Organizational Structure"
@@ -27487,12 +27409,12 @@ msgstr "Page submitted successfully."
 msgid "Page validated. Other pages stay as they are."
 msgstr "Page validated. Other pages stay as they are."
 
-#: app/templates/admin/analytics/_user_detail_partial.html:284
+#: app/templates/admin/analytics/_user_detail_partial.html:265
 #: app/utils/audit/audit_trail_labels.py:18
 msgid "Page view"
 msgstr "Page view"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:189
+#: app/templates/admin/analytics/_user_detail_partial.html:170
 #: app/templates/admin/analytics/sessions.html:153
 msgid "Page views"
 msgstr "Page views"
@@ -29134,7 +29056,7 @@ msgid ""
 msgstr ""
 "Previous page statuses were kept in case you turn per-page mode back on."
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:58
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:63
 msgid "Previous period (ended before this assignment starts)"
 msgstr "Previous period (ended before this assignment starts)"
 
@@ -29625,6 +29547,7 @@ msgstr "Public Submissions"
 #: app/templates/admin/assignments/_assignment_status_overview.html:101
 #: app/templates/admin/assignments/manage_assignment.html:678
 #: app/templates/admin/assignments/public_submissions.html:66
+#: app/templates/admin/chatgpt_plugin_review_demo.html:30
 msgid "Public URL"
 msgstr "Public URL"
 
@@ -30268,8 +30191,8 @@ msgstr "Reasoning Trace"
 #: app/templates/admin/ai/reasoning_traces.html:13
 #: app/templates/admin/ai/reasoning_traces.html:18
 #: app/templates/admin/ai/trace_compare.html:14
-#: app/templates/components/_sidebar_nav_categories.html:280
-#: app/templates/components/_sidebar_nav_categories.html:282
+#: app/templates/components/_sidebar_nav_categories.html:286
+#: app/templates/components/_sidebar_nav_categories.html:288
 msgid "Reasoning Traces"
 msgstr "Reasoning Traces"
 
@@ -30319,7 +30242,7 @@ msgstr "Recent Requests"
 msgid "Recent Security Events"
 msgstr "Recent Security Events"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:248
+#: app/templates/admin/analytics/_user_detail_partial.html:229
 msgid "Recent activities"
 msgstr "Recent activities"
 
@@ -30327,11 +30250,11 @@ msgstr "Recent activities"
 msgid "Recent approvals name the approver"
 msgstr "Recent approvals name the approver"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:358
+#: app/templates/admin/analytics/_user_detail_partial.html:339
 msgid "Recent login attempts"
 msgstr "Recent login attempts"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:168
+#: app/templates/admin/analytics/_user_detail_partial.html:149
 msgid "Recent sessions"
 msgstr "Recent sessions"
 
@@ -30439,7 +30362,7 @@ msgstr "Redo"
 msgid "Reference"
 msgstr "Reference"
 
-#: app/templates/components/_sidebar_nav_categories.html:183
+#: app/templates/components/_sidebar_nav_categories.html:189
 msgid "Reference Data"
 msgstr "Reference Data"
 
@@ -31799,8 +31722,8 @@ msgstr "Resource subcategories"
 #: app/templates/admin/resources/manage_resources.html:13
 #: app/templates/admin/resources/manage_resources.html:17
 #: app/templates/admin/resources/manage_resources.html:37
-#: app/templates/components/_sidebar_nav_categories.html:166
-#: app/templates/components/_sidebar_nav_categories.html:168
+#: app/templates/components/_sidebar_nav_categories.html:172
+#: app/templates/components/_sidebar_nav_categories.html:174
 msgid "Resources"
 msgstr "Resources"
 
@@ -31808,7 +31731,7 @@ msgstr "Resources"
 msgid "Respect"
 msgstr "Respect"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:272
+#: app/templates/admin/analytics/_user_detail_partial.html:253
 #: app/templates/admin/analytics/activity_logs.html:96
 #: plugins/upr/analysis/analysis_labels.py:100
 msgid "Response"
@@ -32103,6 +32026,14 @@ msgstr ""
 "counts and paths come from session data (use Page views in the grid); the "
 "audit trail focuses on actions and hides page views by default. Filters and "
 "column visibility apply to the grid below."
+
+#: app/templates/admin/chatgpt_plugin_review_demo.html:4
+#: app/templates/admin/chatgpt_plugin_review_demo.html:8
+#: app/templates/admin/chatgpt_plugin_review_demo.html:13
+#: app/templates/components/_sidebar_nav_categories.html:62
+#: app/templates/components/_sidebar_nav_categories.html:64
+msgid "Review walkthrough"
+msgstr "Review walkthrough"
 
 #: app/services/email/service.py:849
 msgid "Review your assignments and reporting tasks"
@@ -32540,7 +32471,7 @@ msgstr "SUM(income, grant) - expenditure"
 msgid "Same as assignment period"
 msgstr "Same as assignment period"
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:59
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:64
 msgid "Same calendar year"
 msgstr "Same calendar year"
 
@@ -32581,7 +32512,7 @@ msgstr ""
 "Secretariat actuals."
 
 #: app/templates/core/_js_i18n_strings.html:610
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:60
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:65
 msgid "Same period name"
 msgstr "Same period name"
 
@@ -32798,7 +32729,7 @@ msgstr "Saved"
 msgid "Saved UI language for this account"
 msgstr "Saved UI language for this account"
 
-#: app/templates/admin/analytics/_preference_analytics.html:95
+#: app/templates/admin/analytics/_preference_analytics.html:35
 msgid ""
 "Saved UI language for users active in this window. Use this to prioritise "
 "translation work."
@@ -32809,10 +32740,6 @@ msgstr ""
 #: app/services/imports/excel_service.py:409
 msgid "Saved answer"
 msgstr "Saved answer"
-
-#: app/templates/admin/analytics/_user_detail_partial.html:155
-msgid "Saved dashboard layout for current assignments"
-msgstr "Saved dashboard layout for current assignments"
 
 #: plugins/upr/templates/upr/tab_panel.html:513
 msgid "Saved files are in the table."
@@ -33620,8 +33547,8 @@ msgstr "Security Alerts"
 
 #: app/templates/admin/security/dashboard.html:6
 #: app/templates/admin/security/dashboard.html:23
-#: app/templates/components/_sidebar_nav_categories.html:229
-#: app/templates/components/_sidebar_nav_categories.html:231
+#: app/templates/components/_sidebar_nav_categories.html:235
+#: app/templates/components/_sidebar_nav_categories.html:237
 msgid "Security Dashboard"
 msgstr "Security Dashboard"
 
@@ -33683,10 +33610,6 @@ msgstr "Security token not found. Please refresh the page and try again."
 #: app/templates/forms/entry_form/export_pdf.html:862
 msgid "See documents in the web interface"
 msgstr "See documents in the web interface"
-
-#: app/templates/admin/analytics/_preference_analytics.html:193
-msgid "See whether list or cards is more common in each saved language."
-msgstr "See whether list or cards is more common in each saved language."
 
 #: app/templates/tours/tours.html:64
 msgid ""
@@ -33884,7 +33807,7 @@ msgstr ""
 msgid "Select a list to see the countries."
 msgstr "Select a list to see the countries."
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:51
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:56
 msgid "Select a matrix"
 msgstr "Select a matrix"
 
@@ -33909,7 +33832,7 @@ msgstr "Select a section..."
 msgid "Select a sector..."
 msgstr "Select a sector..."
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:45
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:50
 msgid "Select a template"
 msgstr "Select a template"
 
@@ -34758,7 +34681,7 @@ msgstr "Session ended"
 msgid "Session expired (401)"
 msgstr "Session expired (401)"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:183
+#: app/templates/admin/analytics/_user_detail_partial.html:164
 #: app/templates/admin/analytics/sessions.html:148
 msgid "Session length"
 msgstr "Session length"
@@ -34771,7 +34694,7 @@ msgstr "Session logs"
 msgid "Session not found. Audit is not scoped to a session."
 msgstr "Session not found. Audit is not scoped to a session."
 
-#: app/templates/admin/analytics/_user_detail_partial.html:180
+#: app/templates/admin/analytics/_user_detail_partial.html:161
 #: app/templates/admin/analytics/sessions.html:147
 msgid "Session start"
 msgstr "Session start"
@@ -35436,8 +35359,8 @@ msgstr "Show/hide"
 msgid "Showing"
 msgstr "Showing"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:171
-#: app/templates/admin/analytics/_user_detail_partial.html:252
+#: app/templates/admin/analytics/_user_detail_partial.html:152
+#: app/templates/admin/analytics/_user_detail_partial.html:233
 #, python-format
 msgid "Showing %(shown)s of %(total)s"
 msgstr "Showing %(shown)s of %(total)s"
@@ -35832,11 +35755,11 @@ msgstr "Source catalog check failed"
 msgid "Source for %(page)s"
 msgstr "Source for %(page)s"
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:49
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:54
 msgid "Source matrix"
 msgstr "Source matrix"
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:55
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:60
 msgid "Source period"
 msgstr "Source period"
 
@@ -35848,7 +35771,7 @@ msgstr "Source still needed"
 msgid "Source system"
 msgstr "Source system"
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:43
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:48
 msgid "Source template"
 msgstr "Source template"
 
@@ -36189,8 +36112,8 @@ msgstr "Static value"
 #: app/templates/admin/ai/reasoning_traces.html:192
 #: app/templates/admin/ai/reasoning_traces.html:392
 #: app/templates/admin/ai/review_queue.html:58
-#: app/templates/admin/analytics/_user_detail_partial.html:194
-#: app/templates/admin/analytics/_user_detail_partial.html:371
+#: app/templates/admin/analytics/_user_detail_partial.html:175
+#: app/templates/admin/analytics/_user_detail_partial.html:352
 #: app/templates/admin/analytics/admin_actions.html:105
 #: app/templates/admin/analytics/audit_trail.html:581
 #: app/templates/admin/analytics/dashboard.html:580
@@ -36773,7 +36696,7 @@ msgstr "Subtract"
 
 #: app/templates/admin/ai/_trace_card.html:437
 #: app/templates/admin/ai/conversation_traces.html:233
-#: app/templates/admin/analytics/_user_detail_partial.html:409
+#: app/templates/admin/analytics/_user_detail_partial.html:390
 #: app/templates/admin/analytics/audit_trail.html:560
 #: app/templates/admin/analytics/login_logs.html:132
 #: app/templates/admin/api_management.html:1925
@@ -36989,7 +36912,7 @@ msgstr "Survivors"
 msgid "Suspended"
 msgstr "Suspended"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:407
+#: app/templates/admin/analytics/_user_detail_partial.html:388
 #: app/templates/admin/analytics/login_logs.html:131
 msgid "Suspicious"
 msgstr "Suspicious"
@@ -37177,8 +37100,8 @@ msgstr ""
 #: app/routes/admin/monitoring.py:84 app/routes/admin/monitoring.py:106
 #: app/templates/admin/monitoring/system_monitoring.html:13
 #: app/templates/admin/monitoring/system_monitoring.html:58
-#: app/templates/components/_sidebar_nav_categories.html:247
-#: app/templates/components/_sidebar_nav_categories.html:249
+#: app/templates/components/_sidebar_nav_categories.html:253
+#: app/templates/components/_sidebar_nav_categories.html:255
 msgid "System Monitoring"
 msgstr "System Monitoring"
 
@@ -37626,8 +37549,8 @@ msgstr "Template variables not available for auto-load after waiting"
 #: app/templates/admin/templates/templates.html:58
 #: app/templates/admin/user_management/users.html:272
 #: app/templates/admin/validation_dashboard.html:29
-#: app/templates/components/_sidebar_nav_categories.html:116
-#: app/templates/components/_sidebar_nav_categories.html:118
+#: app/templates/components/_sidebar_nav_categories.html:122
+#: app/templates/components/_sidebar_nav_categories.html:124
 #: app/templates/forms/form_builder/field_mapping.html:204
 #: app/templates/forms/form_builder/form_builder.html:90
 msgid "Templates"
@@ -37640,6 +37563,14 @@ msgstr "Templates Using This Indicator"
 #: app/templates/admin/templates/new_template.html:261
 msgid "Templates to clone"
 msgstr "Templates to clone"
+
+#: app/templates/admin/chatgpt_plugin_review_demo.html:9
+msgid ""
+"Temporary upload for the ChatGPT plugin review video. The file is stored "
+"with other uploads so it survives a redeploy."
+msgstr ""
+"Temporary upload for the ChatGPT plugin review video. The file is stored "
+"with other uploads so it survives a redeploy."
 
 #: app/templates/admin/common_words/manage_common_words.html:765
 #: app/templates/admin/indicator_bank/_panel_common_words_body.html:63
@@ -37726,7 +37657,7 @@ msgstr "Text is required"
 msgid "Text shown below the heading"
 msgstr "Text shown below the heading"
 
-#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:77
+#: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:82
 msgid "Text to display in the legend when manually added rows are highlighted"
 msgstr ""
 "Text to display in the legend when manually added rows are highlighted"
@@ -38169,6 +38100,10 @@ msgid ""
 msgstr ""
 "The visual editor could not be loaded. Check your network, then refresh the "
 "page."
+
+#: app/templates/admin/chatgpt_plugin_review_demo.html:23
+msgid "The walkthrough is in storage and can be served after a redeploy."
+msgstr "The walkthrough is in storage and can be served after a redeploy."
 
 #: plugins/emergency_operations_monitoring/routes.py:1094
 msgid "The workbook is larger than 5 MB."
@@ -39082,10 +39017,6 @@ msgstr ""
 "This user is limited to assignments of selected templates. Group-restricted "
 "assignments still require membership."
 
-#: app/templates/admin/analytics/_user_detail_partial.html:157
-msgid "This user still sees the cards default until they choose"
-msgstr "This user still sees the cards default until they choose"
-
 #: app/templates/core/_js_i18n_strings.html:744
 msgid "This value does not meet the validation requirements"
 msgstr "This value does not meet the validation requirements"
@@ -39344,8 +39275,8 @@ msgstr "Timeline View"
 msgid "Timeliness"
 msgstr "Timeliness"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:267
-#: app/templates/admin/analytics/_user_detail_partial.html:367
+#: app/templates/admin/analytics/_user_detail_partial.html:248
+#: app/templates/admin/analytics/_user_detail_partial.html:348
 #: app/templates/admin/analytics/activity_logs.html:90
 #: app/templates/admin/analytics/admin_actions.html:99
 #: app/templates/admin/analytics/audit_trail.html:565
@@ -40598,10 +40529,6 @@ msgstr "Unchanged"
 msgid "Unchanged carried forward value"
 msgstr "Unchanged carried forward value"
 
-#: app/templates/admin/analytics/_preference_analytics.html:146
-msgid "Unclassified"
-msgstr "Unclassified"
-
 #: app/templates/public/maintenance.html:786
 msgid "Under"
 msgstr "Under"
@@ -40822,7 +40749,7 @@ msgstr "Units"
 #: app/services/communication/insights_service.py:108
 #: app/services/communication/insights_service.py:113
 #: app/services/communication/insights_service.py:130
-#: app/templates/admin/analytics/_user_detail_partial.html:402
+#: app/templates/admin/analytics/_user_detail_partial.html:383
 #: app/templates/admin/analytics/dashboard.html:32
 #: app/templates/admin/analytics/login_logs.html:135
 #: app/templates/admin/api_management.html:1894
@@ -41113,6 +41040,7 @@ msgstr "Updating insights…"
 
 #: app/templates/admin/ai/knowledge_base.html:332
 #: app/templates/admin/ai/knowledge_base.html:472
+#: app/templates/admin/chatgpt_plugin_review_demo.html:48
 #: app/templates/admin/resources/edit_resource.html:340
 #: app/templates/admin/resources/edit_resource.html:534
 #: app/templates/admin/resources/edit_resource.html:539
@@ -41151,6 +41079,10 @@ msgstr "Upload Date"
 #: app/templates/forms/entry_form/partials/_entry_form_document_field.html:197
 msgid "Upload Document"
 msgstr "Upload Document"
+
+#: app/templates/admin/chatgpt_plugin_review_demo.html:38
+msgid "Upload MP4"
+msgstr "Upload MP4"
 
 #: app/templates/forms/form_builder/partials/_item_modal_document_fields.html:58
 msgid "Upload Modal Fields"
@@ -41632,8 +41564,8 @@ msgstr "User Added to Country"
 #: app/templates/admin/analytics/user_detail.html:5
 #: app/templates/admin/analytics/user_detail.html:12
 #: app/templates/admin/communication/center.html:549
-#: app/templates/components/_sidebar_nav_categories.html:217
-#: app/templates/components/_sidebar_nav_categories.html:219
+#: app/templates/components/_sidebar_nav_categories.html:223
+#: app/templates/components/_sidebar_nav_categories.html:225
 #: app/templates/core/_js_i18n_strings.html:767
 msgid "User Analytics"
 msgstr "User Analytics"
@@ -41680,7 +41612,7 @@ msgid "User JWT — @mobile_auth_required"
 msgstr "User JWT — @mobile_auth_required"
 
 #: app/services/documentation/service.py:405
-#: app/templates/components/_sidebar_nav_categories.html:86
+#: app/templates/components/_sidebar_nav_categories.html:92
 msgid "User Management"
 msgstr "User Management"
 
@@ -41770,10 +41702,6 @@ msgstr "User rating"
 msgid "User segmentation (Access Groups)"
 msgstr "User segmentation (Access Groups)"
 
-#: app/templates/admin/analytics/_preference_analytics.html:133
-msgid "User type"
-msgstr "User type"
-
 #: app/services/platform/user_analytics_service.py:303
 #, python-format
 msgid "User-Agent contains an automation-related keyword: \"%(keyword)s\"."
@@ -41807,9 +41735,6 @@ msgstr ""
 "User-based: Send individual notifications. Entity-based: Send one email per "
 "entity with all contacts in To/CC."
 
-#: app/templates/admin/analytics/_preference_analytics.html:137
-#: app/templates/admin/analytics/_preference_analytics.html:166
-#: app/templates/admin/analytics/_preference_analytics.html:201
 #: app/templates/admin/analytics/audit_trail.html:484
 #: app/templates/admin/communication/center.html:539
 #: app/templates/admin/rbac/grants.html:16
@@ -41826,8 +41751,8 @@ msgstr ""
 #: app/templates/admin/user_management/users.html:91
 #: app/templates/admin/user_management/users.html:168
 #: app/templates/admin/user_management/users.html:271
-#: app/templates/components/_sidebar_nav_categories.html:90
-#: app/templates/components/_sidebar_nav_categories.html:92
+#: app/templates/components/_sidebar_nav_categories.html:96
+#: app/templates/components/_sidebar_nav_categories.html:98
 #: app/utils/audit/audit_trail_labels.py:27
 msgid "Users"
 msgstr "Users"
@@ -41843,10 +41768,6 @@ msgid ""
 msgstr ""
 "Users can add this many additional \"Other\" entries on top of the number of"
 " list options."
-
-#: app/templates/admin/analytics/_preference_analytics.html:81
-msgid "Users who chose a layout are split evenly between cards and list."
-msgstr "Users who chose a layout are split evenly between cards and list."
 
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:107
 msgid "Users will be able to select rows from this list during data entry."
@@ -42015,8 +41936,8 @@ msgstr "Validation"
 #: app/templates/admin/_validation_admin_shell.html:47
 #: app/templates/admin/validation_dashboard.html:6
 #: app/templates/admin/validation_dashboard.html:17
-#: app/templates/components/_sidebar_nav_categories.html:134
-#: app/templates/components/_sidebar_nav_categories.html:136
+#: app/templates/components/_sidebar_nav_categories.html:140
+#: app/templates/components/_sidebar_nav_categories.html:142
 msgid "Validation Dashboard"
 msgstr "Validation Dashboard"
 
@@ -42032,8 +41953,8 @@ msgstr "Validation Message Translations"
 #: app/templates/admin/_validation_admin_shell.html:29
 #: app/templates/admin/validation_questions.html:8
 #: app/templates/admin/validation_questions.html:19
-#: app/templates/components/_sidebar_nav_categories.html:140
-#: app/templates/components/_sidebar_nav_categories.html:142
+#: app/templates/components/_sidebar_nav_categories.html:146
+#: app/templates/components/_sidebar_nav_categories.html:148
 msgid "Validation Questions"
 msgstr "Validation Questions"
 
@@ -42472,7 +42393,7 @@ msgid "View Submissions"
 msgstr "View Submissions"
 
 #: app/templates/admin/ai/dashboard.html:192
-#: app/templates/admin/analytics/_user_detail_partial.html:257
+#: app/templates/admin/analytics/_user_detail_partial.html:238
 msgid "View all"
 msgstr "View all"
 
@@ -42709,7 +42630,7 @@ msgstr "Waive"
 msgid "Waived"
 msgstr "Waived"
 
-#: app/templates/admin/analytics/_user_detail_partial.html:182
+#: app/templates/admin/analytics/_user_detail_partial.html:163
 msgid ""
 "Wall clock from login to session close, including idle after last activity "
 "until timeout or logout."
@@ -42834,7 +42755,7 @@ msgid "Website"
 msgstr "Website"
 
 #: app/templates/admin/embed_content/manage_embed_content.html:19
-#: app/templates/components/_sidebar_nav_categories.html:160
+#: app/templates/components/_sidebar_nav_categories.html:166
 msgid "Website Management"
 msgstr "Website Management"
 
@@ -43063,11 +42984,11 @@ msgstr ""
 
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_display_properties.html:33
 msgid ""
-"When enabled, this matrix keeps its column headers on screen as you "
-"scroll down the table. Leave this off for short matrices."
+"When enabled, this matrix keeps its column headers on screen as you scroll "
+"down the table. Leave this off for short matrices."
 msgstr ""
-"When enabled, this matrix keeps its column headers on screen as you "
-"scroll down the table. Leave this off for short matrices."
+"When enabled, this matrix keeps its column headers on screen as you scroll "
+"down the table. Leave this off for short matrices."
 
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:176
 msgid ""
@@ -44248,7 +44169,7 @@ msgstr "blank"
 msgid "branches"
 msgstr "branches"
 
-#: app/templates/components/_page_header.html:204
+#: app/templates/components/_page_header.html:205
 #: app/templates/macros/breadcrumbs.html:2
 msgid "breadcrumb"
 msgstr "breadcrumb"
@@ -44993,7 +44914,6 @@ msgstr "notification(s)?"
 msgid "notifications"
 msgstr "notifications"
 
-#: app/templates/admin/analytics/_preference_analytics.html:34
 #: app/templates/admin/communication/center.html:1466
 #: app/templates/components/ag_grid_i18n_js.html:74
 #: app/templates/components/pagination.html:59
@@ -45102,7 +45022,7 @@ msgstr "passed"
 msgid "pending"
 msgstr "pending"
 
-#: app/templates/components/_sidebar_nav_categories.html:90
+#: app/templates/components/_sidebar_nav_categories.html:96
 msgid "pending access requests"
 msgstr "pending access requests"
 
@@ -45590,15 +45510,9 @@ msgstr "use filter input above to narrow down"
 msgid "user"
 msgstr "user"
 
-#: app/templates/admin/analytics/_preference_analytics.html:39
-#: app/templates/admin/analytics/_preference_analytics.html:44
 #: app/templates/admin/communication/center.html:222
 msgid "users"
 msgstr "users"
-
-#: app/templates/admin/analytics/_preference_analytics.html:34
-msgid "users decided"
-msgstr "users decided"
 
 #: app/templates/admin/communication/center.html:1179
 msgid "users match filters"
@@ -45949,3 +45863,112 @@ msgstr "✓"
 #: app/templates/auth/account_settings.html:474
 msgid "😭 \"Bye bye... I'll miss you!\" *sad robot noises*"
 msgstr "😭 \"Bye bye... I'll miss you!\" *sad robot noises*"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:83
+#~ msgid "%(cards)s kept cards and %(list)s switched to list."
+#~ msgstr "%(cards)s kept cards and %(list)s switched to list."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:88
+#~ msgid "%(count)s users have not chosen yet and still see cards."
+#~ msgstr "%(count)s users have not chosen yet and still see cards."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:160
+#~ msgid "Activity by saved layout"
+#~ msgstr "Activity by saved layout"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:77
+#~ msgid "Among users who chose a layout, cards is the more common saved view."
+#~ msgstr "Among users who chose a layout, cards is the more common saved view."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:79
+#~ msgid "Among users who chose a layout, list is the more common saved view."
+#~ msgstr "Among users who chose a layout, list is the more common saved view."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:50
+#~ msgid "Assignment layout"
+#~ msgstr "Assignment layout"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:161
+#~ msgid ""
+#~ "Average sessions and activities in this window. This compares groups; it "
+#~ "does not prove the layout caused the difference."
+#~ msgstr ""
+#~ "Average sessions and activities in this window. This compares groups; it "
+#~ "does not prove the layout caused the difference."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:168
+#~ msgid "Avg activities"
+#~ msgstr "Avg activities"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:167
+#~ msgid "Avg sessions"
+#~ msgstr "Avg sessions"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:37
+#~ msgid "Cards among choosers"
+#~ msgstr "Cards among choosers"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:51
+#~ msgid ""
+#~ "Cards is the default until a user chooses. Unchosen accounts still see "
+#~ "cards."
+#~ msgstr ""
+#~ "Cards is the default until a user chooses. Unchosen accounts still see "
+#~ "cards."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:129
+#~ msgid "IFRC and National Society users may keep different assignment layouts."
+#~ msgstr ""
+#~ "IFRC and National Society users may keep different assignment layouts."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:192
+#~ msgid "Layout by language"
+#~ msgstr "Layout by language"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:128
+#~ msgid "Layout by user type"
+#~ msgstr "Layout by user type"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:32
+#~ msgid "Layout chosen"
+#~ msgstr "Layout chosen"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:42
+#~ msgid "List among choosers"
+#~ msgstr "List among choosers"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:85
+#~ msgid "No one in this window has saved a layout choice yet."
+#~ msgstr "No one in this window has saved a layout choice yet."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:59
+#~ msgid "Not chosen yet"
+#~ msgstr "Not chosen yet"
+
+# [Removed] was: app/templates/admin/analytics/_user_detail_partial.html:155
+#~ msgid "Saved dashboard layout for current assignments"
+#~ msgstr "Saved dashboard layout for current assignments"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:193
+#~ msgid "See whether list or cards is more common in each saved language."
+#~ msgstr "See whether list or cards is more common in each saved language."
+
+# [Removed] was: app/templates/admin/analytics/_user_detail_partial.html:157
+#~ msgid "This user still sees the cards default until they choose"
+#~ msgstr "This user still sees the cards default until they choose"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:146
+#~ msgid "Unclassified"
+#~ msgstr "Unclassified"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:133
+#~ msgid "User type"
+#~ msgstr "User type"
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:81
+#~ msgid "Users who chose a layout are split evenly between cards and list."
+#~ msgstr "Users who chose a layout are split evenly between cards and list."
+
+# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:34
+#~ msgid "users decided"
+#~ msgstr "users decided"

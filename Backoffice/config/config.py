@@ -1531,7 +1531,8 @@ class Config:
     # Empty in local/dev so the route stays 404 until a token is configured.
     OPENAI_APPS_CHALLENGE = (os.environ.get('OPENAI_APPS_CHALLENGE') or '').strip()
     # Optional override for the ChatGPT plugin review walkthrough MP4. Empty uses
-    # instance/chatgpt-plugin/review-demo.mp4, which is gitignored.
+    # instance/chatgpt-plugin/review-demo.mp4, which is gitignored. A file uploaded
+    # at /admin/chatgpt-plugin/review-demo is stored with other uploads and wins.
     CHATGPT_PLUGIN_REVIEW_DEMO_PATH = (os.environ.get('CHATGPT_PLUGIN_REVIEW_DEMO_PATH') or '').strip()
 
     # Notification TTL configuration (days to keep notifications before expiration)

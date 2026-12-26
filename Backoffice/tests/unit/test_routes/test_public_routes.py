@@ -102,7 +102,8 @@ class TestPublicPluginPages:
         video = tmp_path / "review-demo.mp4"
         video.write_bytes(b"fake-mp4-bytes")
         app.config["CHATGPT_PLUGIN_REVIEW_DEMO_PATH"] = str(video)
-        resp = client.get("/chatgpt-plugin/review-demo.mp4")
+        with patch("app.routes.public.review_demo_in_storage", return_value=False):
+            resp = client.get("/chatgpt-plugin/review-demo.mp4")
         assert resp.status_code == 200
         assert resp.mimetype == "video/mp4"
         assert resp.data == b"fake-mp4-bytes"
@@ -110,8 +111,20 @@ class TestPublicPluginPages:
 
     def test_review_demo_video_404_when_missing(self, app, client, tmp_path):
         app.config["CHATGPT_PLUGIN_REVIEW_DEMO_PATH"] = str(tmp_path / "missing.mp4")
-        resp = client.get("/chatgpt-plugin/review-demo.mp4")
+        with patch("app.routes.public.review_demo_in_storage", return_value=False):
+            resp = client.get("/chatgpt-plugin/review-demo.mp4")
         assert resp.status_code == 404
+
+    def test_review_demo_video_serves_storage_copy_without_login(self, app, client):
+        stored = make_response(b"stored-mp4-bytes")
+        stored.mimetype = "video/mp4"
+        stored.headers["Accept-Ranges"] = "bytes"
+        with patch("app.routes.public.review_demo_in_storage", return_value=True), \
+             patch("app.routes.public.stream_review_demo_from_storage", return_value=stored):
+            resp = client.get("/chatgpt-plugin/review-demo.mp4")
+        assert resp.status_code == 200
+        assert resp.mimetype == "video/mp4"
+        assert resp.data == b"stored-mp4-bytes"
 
 
 # =====================================================================

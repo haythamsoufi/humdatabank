@@ -58,6 +58,12 @@
             <span class="sidebar-text">{{ _('System Configuration') }}</span>
         </a>
         {% endif %}
+        {% if is_system_manager %}
+        <a href="{{ url_for('chatgpt_plugin_review.review_demo_upload') }}" class="sidebar-item-container block py-2 px-2.5 rounded transition duration-200 hover:bg-gray-700 hover:text-white" title="{{ _('Review walkthrough')|forceescape }}">
+            <i class="fas fa-video sidebar-icon w-6 h-6 mr-3 text-center"></i>
+            <span class="sidebar-text">{{ _('Review walkthrough') }}</span>
+        </a>
+        {% endif %}
         {# Communication Center - requires admin.communication.manage #}
         {% if is_system_manager or has_permission('admin.communication.manage') %}
         <a href="{{ url_for('admin_communication.communication_center') }}" class="sidebar-item-container block py-2 px-2.5 rounded transition duration-200 hover:bg-gray-700 hover:text-white" title="{{ _('Communication Center')|forceescape }}">

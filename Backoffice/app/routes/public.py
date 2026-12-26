@@ -16,6 +16,11 @@ from app.utils.common.datetime_helpers import utcnow
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
 from app.utils.api.api_responses import json_error
 from app.services.platform import storage_service as storage
+from app.services.public.chatgpt_plugin_review import (
+    local_review_demo_path,
+    review_demo_in_storage,
+    stream_review_demo_from_storage,
+)
 
 from app.services.forms.processing_service import slugify_age_group
 
@@ -394,18 +399,13 @@ def openai_apps_challenge():
     return response
 
 
-def _chatgpt_review_demo_video_path() -> Path:
-    """Return the gitignored review-demo MP4 path."""
-    configured = (current_app.config.get("CHATGPT_PLUGIN_REVIEW_DEMO_PATH") or "").strip()
-    if configured:
-        return Path(configured)
-    return Path(current_app.instance_path) / "chatgpt-plugin" / "review-demo.mp4"
-
-
 @bp.route("/chatgpt-plugin/review-demo.mp4", methods=["GET", "HEAD"])
 def chatgpt_plugin_review_demo():
     """Serve the ChatGPT plugin review walkthrough without login."""
-    video_path = _chatgpt_review_demo_video_path()
+    if review_demo_in_storage():
+        return stream_review_demo_from_storage()
+
+    video_path = local_review_demo_path()
     if not video_path.is_file():
         abort(404)
     response = send_file(

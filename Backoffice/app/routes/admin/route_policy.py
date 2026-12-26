@@ -23,6 +23,7 @@ SYSTEM_MANAGER_ONLY_ENDPOINTS = frozenset(
         "plugin_management.install_plugin",
         "plugin_management.uninstall_plugin",
         "monitoring.test_error_notification",
+        "chatgpt_plugin_review.review_demo_upload",
     }
 )
 

@@ -180,7 +180,7 @@ def system_manager_required(f):
             if is_json_request:
                 return json_forbidden('System manager privileges required.')
             flash("Access denied. System manager privileges required.", "warning")
-            return redirect(url_for("admin.admin_dashboard"))
+            return redirect(url_for("main.dashboard"))
 
         return f(*args, **kwargs)
     _apply_rbac_metadata(decorated_function, f, _rbac_system_manager_required=True)

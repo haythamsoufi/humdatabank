@@ -93,6 +93,14 @@ def test_logout_hook_is_loaded_by_layout():
     assert "CLEAR_USER_DATA" in (STATIC / "js" / "core" / "sw-session.js").read_text(encoding="utf-8")
 
 
+def test_ns_structure_nav_respects_enabled_entity_types():
+    layout = (TEMPLATES / "core" / "layout.html").read_text(encoding="utf-8")
+    assert "ns_structure_enabled" in layout
+    assert "{% if is_focal_point and not is_admin_user and ns_structure_enabled %}" in layout
+    assert "{% if ns_structure_enabled %}" in layout
+    assert "url_for('main.manage_ns_hierarchy')" in layout
+
+
 # ---------------------------------------------------------------------------
 # FE-17: nonces on <style>, CSP policy
 # ---------------------------------------------------------------------------

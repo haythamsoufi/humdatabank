@@ -5,7 +5,7 @@ from __future__ import annotations
 from app.plugins.base import BasePlugin, DataExplorerTabConfig, ScheduledJob, SeedPermission, SeedRole
 from plugins.metadata import FirstPartyPluginMetadata
 
-VERSION = "1.1.2"  # keep equal to plugin.json
+VERSION = "1.2.0"  # keep equal to plugin.json
 
 # Tabs that used to share admin.data_explore.analysis. Each one is its own
 # permission and its own "Admin: Data Explorer (...)" role on the user form.
@@ -79,6 +79,7 @@ class FdrsPlugin(FirstPartyPluginMetadata, BasePlugin):
         from app.services.imports.async_import_job_store import (
             FDRS_DATA_SYNC_JOB_TYPE,
             FDRS_DOCUMENT_STATUS_JOB_TYPE,
+            FDRS_RESOURCE_SYNC_JOB_TYPE,
             FDRS_PUBLICATION_JOB_TYPE,
             FDRS_SYNC_VERIFY_JOB_TYPE,
             cleanup_import_job_artifacts,
@@ -87,6 +88,7 @@ class FdrsPlugin(FirstPartyPluginMetadata, BasePlugin):
         from plugins.fdrs.services.fdrs_data_sync_job import _run_fdrs_data_sync_job
         from plugins.fdrs.services.fdrs_document_status_job import _run_fdrs_document_status_job
         from plugins.fdrs.services.fdrs_publication_job import _run_fdrs_publication_job
+        from plugins.fdrs.services.fdrs_resource_sync_job import _run_fdrs_resource_sync_job
         from plugins.fdrs.services.fdrs_sync_verify_job import _run_fdrs_sync_verify_job
 
         shared = dict(
@@ -116,6 +118,12 @@ class FdrsPlugin(FirstPartyPluginMetadata, BasePlugin):
             JobTypeSpec(
                 job_type=FDRS_DOCUMENT_STATUS_JOB_TYPE,
                 runner=_run_fdrs_document_status_job,
+                concurrency_config_keys=("FDRS_DATA_SYNC_CONCURRENCY",),
+                **shared,
+            ),
+            JobTypeSpec(
+                job_type=FDRS_RESOURCE_SYNC_JOB_TYPE,
+                runner=_run_fdrs_resource_sync_job,
                 concurrency_config_keys=("FDRS_DATA_SYNC_CONCURRENCY",),
                 **shared,
             ),

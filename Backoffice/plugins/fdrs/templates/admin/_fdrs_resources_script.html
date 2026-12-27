@@ -1,0 +1,157 @@
+<script nonce="{{ csp_nonce() }}">
+document.addEventListener('DOMContentLoaded', function () {
+    const root = document.getElementById('fdrs-resources-root');
+    if (!root) return;
+
+    const compareBtn = document.getElementById('fdrs-resources-compare');
+    const syncBtn = document.getElementById('fdrs-resources-sync');
+    const stopBtn = document.getElementById('fdrs-resources-stop');
+    const progress = document.getElementById('fdrs-resources-progress');
+    const stage = document.getElementById('fdrs-resources-progress-stage');
+    const bar = document.getElementById('fdrs-resources-progress-bar');
+    const percentText = document.getElementById('fdrs-resources-progress-text');
+    const countText = document.getElementById('fdrs-resources-progress-count');
+    const message = document.getElementById('fdrs-resources-message');
+    const rows = document.getElementById('fdrs-resources-rows');
+    const TYPE_LABELS = {
+        EveryoneCounts: 'Everyone Counts',
+        Analysis: 'Analysis',
+        DocumentGuide: 'Document Guide',
+        FrontendVideo: 'Frontend Video',
+        VideoGuide: 'Video Guide'
+    };
+    let jobId = null;
+    let pollTimer = null;
+
+    function csrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute('content') : '';
+    }
+
+    function setBusy(busy, syncing) {
+        compareBtn.disabled = busy;
+        syncBtn.disabled = busy;
+        stopBtn.classList.toggle('hidden', !syncing);
+    }
+
+    function showMessage(text, isError) {
+        message.textContent = text || '';
+        message.classList.toggle('hidden', !text);
+        message.classList.toggle('text-red-600', !!isError);
+        message.classList.toggle('text-gray-700', !isError);
+    }
+
+    function renderComparison(comparison) {
+        const byType = (comparison && comparison.by_type) || {};
+        const names = Object.keys(TYPE_LABELS);
+        rows.replaceChildren();
+        names.forEach(function (name) {
+            const bucket = byType[name] || { in_databank: 0, missing: 0, total: 0 };
+            const tr = document.createElement('tr');
+            [TYPE_LABELS[name], bucket.in_databank, bucket.missing, bucket.total].forEach(function (value) {
+                const td = document.createElement('td');
+                td.className = 'px-4 py-2 text-gray-800';
+                td.textContent = String(value);
+                tr.appendChild(td);
+            });
+            rows.appendChild(tr);
+        });
+    }
+
+    function showProgress(job) {
+        progress.classList.remove('hidden');
+        const percent = Math.max(0, Math.min(100, Number(job.percent) || 0));
+        stage.textContent = job.message || job.stage || '-';
+        bar.style.width = percent + '%';
+        percentText.textContent = Math.round(percent) + '%';
+        countText.textContent = job.total ? ((job.current || 0) + ' / ' + job.total) : '';
+    }
+
+    async function compare() {
+        setBusy(true, false);
+        showMessage(root.dataset.labelReading, false);
+        try {
+            const response = await fetch(root.dataset.compareUrl, { headers: { 'Accept': 'application/json' } });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || data.message || root.dataset.labelFailed);
+            }
+            renderComparison(data.comparison);
+            showMessage('', false);
+        } catch (err) {
+            showMessage(err.message || root.dataset.labelFailed, true);
+        } finally {
+            if (!jobId) setBusy(false, false);
+        }
+    }
+
+    async function poll() {
+        if (!jobId) return;
+        const url = root.dataset.statusUrl.replace('__JOB_ID__', encodeURIComponent(jobId));
+        const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        const data = await response.json();
+        if (!response.ok || !data.job) {
+            throw new Error(data.error || root.dataset.labelFailed);
+        }
+        const job = data.job;
+        showProgress(job);
+        if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
+            jobId = null;
+            setBusy(false, false);
+            const failed = job.status !== 'completed' || (job.error);
+            const text = job.status === 'completed'
+                ? (job.error ? root.dataset.labelErrors + ' ' + job.error : root.dataset.labelFinished)
+                : (job.error || job.message || job.status);
+            showMessage(text, !!failed && job.status !== 'completed');
+            if (job.status === 'completed') {
+                compare().then(function () {
+                    showMessage(text, !!job.error);
+                });
+            }
+            return;
+        }
+        pollTimer = setTimeout(function () {
+            poll().catch(function (err) {
+                jobId = null;
+                setBusy(false, false);
+                showMessage(err.message || root.dataset.labelFailed, true);
+            });
+        }, 2000);
+    }
+
+    async function startSync() {
+        setBusy(true, true);
+        showMessage('', false);
+        const response = await fetch(root.dataset.runUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+            body: '{}'
+        });
+        const data = await response.json();
+        if (!response.ok || !data.job_id) {
+            setBusy(false, false);
+            throw new Error(data.error || data.message || root.dataset.labelFailed);
+        }
+        jobId = data.job_id;
+        await poll();
+    }
+
+    compareBtn.addEventListener('click', function () { compare(); });
+    syncBtn.addEventListener('click', function () {
+        startSync().catch(function (err) {
+            jobId = null;
+            setBusy(false, false);
+            showMessage(err.message || root.dataset.labelFailed, true);
+        });
+    });
+    stopBtn.addEventListener('click', function () {
+        if (!jobId) return;
+        const url = root.dataset.cancelUrl.replace('__JOB_ID__', encodeURIComponent(jobId));
+        fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+            body: '{}'
+        });
+    });
+});
+</script>

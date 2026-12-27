@@ -69,6 +69,16 @@ def test_sync_verify_routes_are_registered(app):
     )
     assert endpoint == "fdrs.document_status_latest"
 
+    endpoint, values = app.url_map.bind("localhost").match(
+        "/admin/fdrs-tools/resources/compare"
+    )
+    assert endpoint == "fdrs.compare_fdrs_resources"
+
+    endpoint, values = app.url_map.bind("localhost").match(
+        "/admin/fdrs-tools/resources/run", method="POST"
+    )
+    assert endpoint == "fdrs.run_fdrs_resource_sync"
+
 
 class TestParseDocumentScanYear:
     def test_blank_and_all_mean_full_scan(self):
@@ -97,6 +107,54 @@ class TestParseDocumentScanYear:
         assert year is None
         assert err is not None
         assert err.status_code == 400
+
+
+def test_resources_tab_renders_for_system_manager(logged_in_sm_client, db_session, monkeypatch):
+    from app.utils.indicators import data_quality_constants
+    from tests.factories import create_test_template
+
+    template = create_test_template(db_session, name="FDRS resources tab template")
+    monkeypatch.setattr(data_quality_constants, "FDRS_TEMPLATE_ID", template.id)
+    db_session.commit()
+    response = logged_in_sm_client.get("/admin/fdrs-tools")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert 'data-tab="resources"' in body
+    assert 'id="fdrs-resources-root"' in body
+    assert "Sync resources" in body
+
+
+def test_resource_compare_requires_login(client):
+    response = client.get("/admin/fdrs-tools/resources/compare")
+    assert response.status_code in (302, 401, 403)
+
+
+def test_resource_compare_returns_counts_by_type(logged_in_sm_client, monkeypatch):
+    from plugins.fdrs import resource_sync_routes
+
+    monkeypatch.setattr(resource_sync_routes, "build_resource_plan", lambda app: {
+        "fdrs_rows": 3,
+        "deduped": 3,
+        "in_databank": 1,
+        "missing": 2,
+        "create_resources": 2,
+        "attach_to_existing": 0,
+        "files": [
+            {"type": "EveryoneCounts", "status": "in_databank"},
+            {"type": "FrontendVideo", "status": "missing"},
+            {"type": "VideoGuide", "status": "missing"},
+        ],
+    })
+    response = logged_in_sm_client.get("/admin/fdrs-tools/resources/compare")
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["success"] is True
+    by_type = payload["comparison"]["by_type"]
+    assert by_type["EveryoneCounts"]["in_databank"] == 1
+    assert by_type["FrontendVideo"]["missing"] == 1
+    assert by_type["VideoGuide"]["missing"] == 1
+    assert by_type["Analysis"]["total"] == 0
+    assert by_type["DocumentGuide"]["total"] == 0
 
 
 class TestJobLooksActivelyRunning:

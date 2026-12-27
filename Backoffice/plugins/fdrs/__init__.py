@@ -26,6 +26,7 @@ def load_routes() -> None:
     from plugins.fdrs import ecr_routes  # noqa: F401
     from plugins.fdrs import publication_routes  # noqa: F401
     from plugins.fdrs import document_status_routes  # noqa: F401
+    from plugins.fdrs import resource_sync_routes  # noqa: F401
     from plugins.fdrs import public_api_routes  # noqa: F401
     from plugins.fdrs import public_compat_routes  # noqa: F401
     from plugins.fdrs import currency_routes  # noqa: F401

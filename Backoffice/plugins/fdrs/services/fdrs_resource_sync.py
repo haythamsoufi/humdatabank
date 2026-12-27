@@ -539,8 +539,12 @@ def _store_external_url(translation, url: str) -> None:
     )
 
 
-def apply_plan(plan: dict[str, Any]) -> dict[str, Any]:
-    """Write every FDRS resource. Keep a stored file or cover only when its blob exists."""
+def apply_plan(plan: dict[str, Any], progress=None, should_cancel=None) -> dict[str, Any]:
+    """Write every FDRS resource. Keep a stored file or cover only when its blob exists.
+
+    ``progress(current, total, title)`` is called before each publication.
+    ``should_cancel()`` stops before the next publication. Rows already written stay.
+    """
     import uuid
     from io import BytesIO
 
@@ -614,7 +618,14 @@ def apply_plan(plan: dict[str, Any]) -> dict[str, Any]:
     actions = list(plan.get("sync") or [])
     if not actions:
         actions = list(plan.get("create") or []) + list(plan.get("attach") or [])
-    for action in actions:
+    total = len(actions)
+    cancelled = False
+    for index, action in enumerate(actions, start=1):
+        if should_cancel and should_cancel():
+            cancelled = True
+            break
+        if progress:
+            progress(index, total, action.get("title") or "")
         try:
             resource = Resource.query.get(action["resource_id"]) if action.get("resource_id") else None
             existed = resource is not None
@@ -700,7 +711,7 @@ def apply_plan(plan: dict[str, Any]) -> dict[str, Any]:
             db.session.rollback()
             errors.append(f"{action.get('title')}: {exc}")
 
-    removed = _delete_resources(plan.get("retire") or [], storage, errors)
+    removed = [] if cancelled else _delete_resources(plan.get("retire") or [], storage, errors)
     return {
         "created": created,
         "attached": attached,
@@ -709,6 +720,7 @@ def apply_plan(plan: dict[str, Any]) -> dict[str, Any]:
         "thumbnails": thumbnails,
         "removed_duplicates": removed,
         "errors": errors,
+        "cancelled": cancelled,
     }
 
 

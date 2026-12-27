@@ -22,6 +22,18 @@
     display: none;
 }
 
+/* Fills the height the compact header gives up so a short page cannot
+   lose its overflow, clamp scroll to the top, and expand the header again. */
+.page-header-collapse-spacer {
+    height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    pointer-events: none;
+    overflow-anchor: none;
+}
+
 .fb-header-label-short {
     display: inline-block;
 }

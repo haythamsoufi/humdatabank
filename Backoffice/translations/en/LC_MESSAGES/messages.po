@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Humanitarian Databank 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 03:38+0100\n"
+"POT-Creation-Date: 2026-12-27 05:18+0100\n"
 "PO-Revision-Date: 2024-01-01 12:00+0000\n"
 "Last-Translator: \n"
 "Language-Team: en <LL@li.org>\n"
@@ -2835,11 +2835,11 @@ msgstr ""
 msgid "Admins"
 msgstr "Admins"
 
-#: plugins/fdrs/plugin.py:272
+#: plugins/fdrs/plugin.py:280
 msgid "Admission date"
 msgstr "Admission date"
 
-#: plugins/fdrs/plugin.py:284
+#: plugins/fdrs/plugin.py:292
 msgid "Admission date note"
 msgstr "Admission date note"
 
@@ -7977,6 +7977,15 @@ msgstr "Compare"
 msgid "Compare Traces"
 msgstr "Compare Traces"
 
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:7
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:19
+msgid "Compare with FDRS"
+msgstr "Compare with FDRS"
+
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:57
+msgid "Compare with FDRS to see each resource type."
+msgstr "Compare with FDRS to see each resource type."
+
 #: plugins/ifrc/templates/pb_progress/manage.html:124
 msgid "Compare with workbook"
 msgstr "Compare with workbook"
@@ -8530,6 +8539,18 @@ msgstr "Copy"
 #: app/templates/admin/api_keys/create_success.html:58
 msgid "Copy API key"
 msgstr "Copy API key"
+
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:15
+msgid ""
+"Copy Everyone Counts, analysis, document guides, and videos from the FDRS "
+"catalog into Manage Resources on this server. A file or cover already in "
+"storage is kept. A missing file or cover is downloaded, and a missing cover "
+"is generated. Resources that exist only here are left in place."
+msgstr ""
+"Copy Everyone Counts, analysis, document guides, and videos from the FDRS "
+"catalog into Manage Resources on this server. A file or cover already in "
+"storage is kept. A missing file or cover is downloaded, and a missing cover "
+"is generated. Resources that exist only here are left in place."
 
 #: app/templates/admin/ai/_trace_card.html:361
 #: app/templates/admin/ai/trace_detail.html:944
@@ -9938,7 +9959,7 @@ msgid "Cumulative Actual Expenditure (in CHF)"
 msgstr "Cumulative Actual Expenditure (in CHF)"
 
 #: app/templates/admin/templates/data_sync_imputation.html:193
-#: plugins/fdrs/plugin.py:269
+#: plugins/fdrs/plugin.py:277
 msgid "Currency"
 msgstr "Currency"
 
@@ -10139,7 +10160,7 @@ msgstr "DHR"
 msgid "DHR deadline %(date)s."
 msgstr "DHR deadline %(date)s."
 
-#: plugins/fdrs/plugin.py:260
+#: plugins/fdrs/plugin.py:268
 msgid "DON code"
 msgstr "DON code"
 
@@ -15481,7 +15502,7 @@ msgstr "FDS: Federation Wide Data Systems"
 msgid "FPs"
 msgstr "FPs"
 
-#: plugins/fdrs/plugin.py:287
+#: plugins/fdrs/plugin.py:295
 msgid "Facebook"
 msgstr "Facebook"
 
@@ -19107,6 +19128,7 @@ msgid "Imputed value"
 msgstr "Imputed value"
 
 #: plugins/fdrs/templates/admin/_fdrs_embeds_script.html:17
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:50
 msgid "In Databank"
 msgstr "In Databank"
 
@@ -20661,7 +20683,7 @@ msgstr "Latest overall assessment per open project."
 msgid "Latest period on the source template"
 msgstr "Latest period on the source template"
 
-#: plugins/fdrs/plugin.py:278
+#: plugins/fdrs/plugin.py:286
 msgid "Latitude"
 msgstr "Latitude"
 
@@ -21693,7 +21715,7 @@ msgstr "Logout"
 msgid "Long text answer (multiple lines)."
 msgstr "Long text answer (multiple lines)."
 
-#: plugins/fdrs/plugin.py:281
+#: plugins/fdrs/plugin.py:289
 msgid "Longitude"
 msgstr "Longitude"
 
@@ -22714,6 +22736,7 @@ msgstr "Missed by data alone"
 #: app/templates/admin/validation_dashboard.html:456
 #: app/templates/core/dashboard.html:204
 #: app/templates/macros/import_source_files.html:50
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:51
 #: plugins/fdrs/templates/admin/_fdrs_sync_script.html:289
 #: plugins/fdrs/templates/compliance/tab_panel.html:149
 #: plugins/fdrs/templates/compliance/tab_panel.html:235
@@ -26995,7 +27018,7 @@ msgstr "Other programs"
 msgid "Other projects"
 msgstr "Other projects"
 
-#: plugins/fdrs/plugin.py:293
+#: plugins/fdrs/plugin.py:301
 msgid "Other social"
 msgstr "Other social"
 
@@ -30141,6 +30164,10 @@ msgstr "Reading indicator trends…"
 msgid "Reading reported values for this assignment…"
 msgstr "Reading reported values for this assignment…"
 
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:10
+msgid "Reading the FDRS resource catalog"
+msgstr "Reading the FDRS resource catalog"
+
 #: app/routes/forms/validation_summary.py:2202
 #: app/templates/forms/entry_form/entry_form.html:908
 msgid "Reading the assignment…"
@@ -31726,6 +31753,14 @@ msgstr "Resource Usage"
 msgid "Resource subcategories"
 msgstr "Resource subcategories"
 
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:13
+msgid "Resource sync finished with errors."
+msgstr "Resource sync finished with errors."
+
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:12
+msgid "Resource sync finished."
+msgstr "Resource sync finished."
+
 #: app/templates/admin/communication/center.html:533
 #: app/templates/admin/communication/center.html:546
 #: app/templates/admin/dashboard.html:133
@@ -33257,7 +33292,7 @@ msgstr "Search secretariat"
 msgid "Search sectors or sub-sectors..."
 msgstr "Search sectors or sub-sectors..."
 
-#: plugins/fdrs/plugin.py:296
+#: plugins/fdrs/plugin.py:304
 msgid "Search string"
 msgstr "Search string"
 
@@ -36193,6 +36228,7 @@ msgstr "Static value"
 #: app/templates/forms/form_builder/partials/_versions_modal.html:26
 #: app/templates/macros/import_source_files.html:26
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:59
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:31
 #: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:72
 #: plugins/global_award/analysis/data.py:2357
 #: plugins/ifrc/templates/decisions/_i18n.html:50
@@ -36318,6 +36354,8 @@ msgstr "Stop scan"
 msgid "Stop sending"
 msgstr "Stop sending"
 
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:9
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:25
 #: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:89
 #: plugins/fdrs/templates/admin/_fdrs_sync_script.html:829
 msgid "Stop sync"
@@ -37049,6 +37087,11 @@ msgstr "Sync indicators from the external IFRC Indicator Bank"
 #: plugins/ifrc/templates/pb_progress/manage.html:255
 msgid "Sync mapping and generate the system dataset first."
 msgstr "Sync mapping and generate the system dataset first."
+
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:8
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:22
+msgid "Sync resources"
+msgstr "Sync resources"
 
 #: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:119
 msgid "Sync verification"
@@ -38040,6 +38083,10 @@ msgstr "The reporting frequency was saved."
 #: app/templates/admin/data_exploration/explore_data.html:1939
 msgid "The requested resource was not found."
 msgstr "The requested resource was not found."
+
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:11
+msgid "The resource comparison failed."
+msgstr "The resource comparison failed."
 
 #: plugins/fdrs/templates/admin/_fdrs_sync_script.html:411
 msgid "The results table could not start. Reload the page."
@@ -39514,6 +39561,7 @@ msgstr "Top stepper"
 #: app/templates/forms/form_builder/partials/_item_modal_matrix_fields.html:511
 #: app/templates/forms/form_builder/partials/dynamic_section_config.html:125
 #: app/templates/notifications/center.html:61
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:52
 #: plugins/upr/analysis/analysis_labels.py:199
 msgid "Total"
 msgstr "Total"
@@ -40245,7 +40293,7 @@ msgstr ""
 " effective value. Clear a text or number field and save to revert that key "
 "to the code default."
 
-#: plugins/fdrs/plugin.py:290
+#: plugins/fdrs/plugin.py:298
 msgid "Twitter"
 msgstr "Twitter"
 
@@ -40318,6 +40366,7 @@ msgstr "Two-letter locale code for localization"
 #: app/templates/forms/form_builder/partials/_sections_container.html:562
 #: app/templates/forms/form_builder/partials/dynamic_section_config.html:172
 #: app/templates/notifications/center.html:91
+#: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:49
 msgid "Type"
 msgstr "Type"
 
@@ -42763,7 +42812,7 @@ msgstr "We'll be back soon"
 msgid "Webhooks"
 msgstr "Webhooks"
 
-#: plugins/fdrs/plugin.py:275
+#: plugins/fdrs/plugin.py:283
 msgid "Website"
 msgstr "Website"
 
@@ -44010,11 +44059,11 @@ msgstr "Your value:"
 msgid "You’ll get access once your request is approved."
 msgstr "You’ll get access once your request is approved."
 
-#: plugins/fdrs/plugin.py:266
+#: plugins/fdrs/plugin.py:274
 msgid "Zone"
 msgstr "Zone"
 
-#: plugins/fdrs/plugin.py:263
+#: plugins/fdrs/plugin.py:271
 msgid "Zone code"
 msgstr "Zone code"
 

@@ -52,6 +52,7 @@ it('clips only the part of the form above the pinned toolbar boundary as the pag
     vi.stubGlobal('IntersectionObserver', class {
         constructor(callback) { updateIntersection = callback; }
         observe() {}
+        unobserve() {}
         disconnect() {}
     });
 
@@ -117,6 +118,7 @@ it('reverses an entry collapse from the painted header height', async () => {
     vi.stubGlobal('IntersectionObserver', class {
         constructor(callback) { updateIntersection = callback; }
         observe() {}
+        unobserve() {}
         disconnect() {}
     });
     vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, addEventListener() {} }));
@@ -190,6 +192,7 @@ it('keeps the entry toolbar divider hidden until the pin edge clears it', async 
     vi.stubGlobal('IntersectionObserver', class {
         constructor(callback) { updateIntersection = callback; }
         observe() {}
+        unobserve() {}
         disconnect() {}
     });
     vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, addEventListener() {} }));
@@ -209,4 +212,83 @@ it('keeps the entry toolbar divider hidden until the pin edge clears it', async 
     progress = 0.8;
     flushFrames();
     expect(header.classList.contains('is-entry-divider-pending')).toBe(false);
+});
+
+it('keeps a collapse spacer so a short page cannot snap the header open again', async () => {
+    document.body.innerHTML = `
+        <main class="admin-scroll-main" style="overflow-y: auto">
+            <div class="page-header-collapse-sentinel"></div>
+            <header class="fb-toolbar-header"></header>
+        </main>`;
+    const header = document.querySelector('header');
+    let updateIntersection;
+    header.dataset.collapsedHeight = '45';
+    header.getClientRects = () => [{ height: 140 }];
+    header.getBoundingClientRect = () => {
+        const locked = parseFloat(header.style.height) || 0;
+        const height = locked || (header.classList.contains('is-collapsed') ? 45 : 140);
+        return { top: 56, bottom: 56 + height, height, width: 800, left: 0, right: 800 };
+    };
+
+    vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback) { updateIntersection = callback; }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    });
+    vi.stubGlobal('matchMedia', (query) => ({
+        matches: String(query).includes('prefers-reduced-motion'),
+        addListener() {},
+        addEventListener() {},
+    }));
+
+    await import('../../../app/static/js/core/page-header-collapse.js');
+    updateIntersection([{ isIntersecting: false }]);
+
+    const spacer = document.querySelector('.page-header-collapse-spacer');
+    expect(header.classList.contains('is-collapsed')).toBe(true);
+    expect(spacer).toBeTruthy();
+    expect(spacer.style.height).toBe('95px');
+
+    updateIntersection([{ isIntersecting: true }]);
+    expect(header.classList.contains('is-collapsed')).toBe(false);
+    expect(spacer.style.height).toBe('0px');
+});
+
+it('does not drop the live header height lock while measuring a collapse', async () => {
+    document.body.innerHTML = `
+        <main class="admin-scroll-main" style="overflow-y: auto">
+            <div class="page-header-collapse-sentinel"></div>
+            <header class="fb-toolbar-header"></header>
+        </main>`;
+    const header = document.querySelector('header');
+    stubAnimate();
+    let updateIntersection;
+    let sawUnlockedCollapsedMeasure = false;
+    header.dataset.collapsedHeight = '45';
+    header.getClientRects = () => [{ height: 140 }];
+    header.getBoundingClientRect = () => {
+        if (header.classList.contains('is-collapsed') && header.style.height === '') {
+            sawUnlockedCollapsedMeasure = true;
+        }
+        const locked = parseFloat(header.style.height) || 0;
+        const height = locked || (header.classList.contains('is-collapsed') ? 45 : 140);
+        return { top: 56, bottom: 56 + height, height, width: 800, left: 0, right: 800 };
+    };
+
+    vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback) { updateIntersection = callback; }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    });
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, addEventListener() {} }));
+
+    await import('../../../app/static/js/core/page-header-collapse.js');
+    updateIntersection([{ isIntersecting: false }]);
+
+    expect(header.classList.contains('is-collapsed')).toBe(true);
+    expect(header.classList.contains('is-header-pinning')).toBe(true);
+    expect(sawUnlockedCollapsedMeasure).toBe(false);
+    expect(header.style.height).toBe('140px');
 });

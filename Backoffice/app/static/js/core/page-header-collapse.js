@@ -190,6 +190,52 @@
             return header.getBoundingClientRect().top <= mainTop + 1;
         }
 
+        function collapseSpacer() {
+            var next = header.nextElementSibling;
+            if (next && next.classList.contains('page-header-collapse-spacer')) {
+                return next;
+            }
+            var spacer = document.createElement('div');
+            spacer.className = 'page-header-collapse-spacer';
+            spacer.setAttribute('aria-hidden', 'true');
+            if (header.parentNode) {
+                header.parentNode.insertBefore(spacer, header.nextSibling);
+            }
+            return spacer;
+        }
+
+        function rememberExpandedHeight(height) {
+            if (height > 0) {
+                header.dataset.expandedHeight = String(Math.ceil(height));
+            }
+        }
+
+        function syncCollapseSpacer() {
+            var spacer = collapseSpacer();
+            var pinning = header.classList.contains('is-header-pinning');
+            if ((!collapsed && !pinning) || !isToolbarVisible(header)) {
+                if (spacer.style.height !== '0px') {
+                    spacer.style.height = '0px';
+                }
+                if (!pinning) {
+                    delete header.dataset.expandedHeight;
+                }
+                return;
+            }
+            var expanded = parseFloat(header.dataset.expandedHeight || '');
+            if (!(expanded > 0)) {
+                return;
+            }
+            // Use the in-flow box, not the clipped entry-form paint height.
+            // While the entry header keeps its open layout height, the spacer
+            // stays empty and the form shift covers the motion.
+            var occupied = header.getBoundingClientRect().height;
+            var next = Math.max(0, Math.round(expanded - occupied)) + 'px';
+            if (spacer.style.height !== next) {
+                spacer.style.height = next;
+            }
+        }
+
         function updateFormClip() {
             clipFrame = 0;
             if (!formContent) {
@@ -430,9 +476,11 @@
             clearSidebarPinTop();
             syncPinnedMainClass();
             syncPinnedHeaderHeight();
+            syncCollapseSpacer();
             syncSidebarToHeader();
             scheduleFormClip();
             header.dispatchEvent(new CustomEvent('pageHeaderPinFrame', { bubbles: true }));
+            resyncCollapseObserver();
         }
 
         function clearSidebarPinTop() {
@@ -534,6 +582,7 @@
                     scheduleFormClip();
                     syncEntryDivider();
                 }
+                syncCollapseSpacer();
                 header.dispatchEvent(new CustomEvent('pageHeaderPinFrame', { bubbles: true }));
                 pinAnim.chromeFrame = window.requestAnimationFrame(tick);
             }
@@ -579,7 +628,9 @@
             var heldHeight = header.style.height;
             var toHeight = 0;
             var entryMotion = !!(entryForm && formContent);
-            if (entryMotion && collapsed) {
+            if (collapsed) {
+                // Never drop the live height lock to measure. That reflow can
+                // erase a short page's overflow and snap the header open again.
                 toHeight = measureCollapsedHeight();
             } else if (heldHeight && entryForm) {
                 toHeight = measureCollapsedHeight();
@@ -713,6 +764,7 @@
             pinAnim.height.onfinish = finishPinAnimation;
             pinAnim.timer = setTimeout(finishPinAnimation, duration + 40);
             syncPinnedHeaderHeight();
+            syncCollapseSpacer();
             if (entryMotion) {
                 scheduleFormClip();
             }
@@ -752,8 +804,10 @@
                 fromPieces = pinPieces();
                 fromStates = readPieceStates(fromPieces);
             }
-
             stopPinAnimation();
+            if (want) {
+                rememberExpandedHeight(layoutHeight || header.getBoundingClientRect().height);
+            }
             if (canAnimate) {
                 header.classList.add('is-header-pin-measure');
             }
@@ -777,6 +831,7 @@
                 syncPinnedHeaderHeight();
                 window.requestAnimationFrame(syncPinnedHeaderHeight);
             }
+            syncCollapseSpacer();
             scheduleFormClip();
         }
 
@@ -797,6 +852,7 @@
                 header.dataset.collapsedHeight = String(height);
                 writePinnedHeaderHeight(height);
             }
+            syncCollapseSpacer();
         }
 
         function closeMenu(restoreFocus) {
@@ -965,6 +1021,16 @@
             return null;
         }
 
+        function resyncCollapseObserver() {
+            if (!observer || sentinel.hidden) {
+                return;
+            }
+            if (typeof observer.unobserve === 'function') {
+                observer.unobserve(sentinel);
+            }
+            observer.observe(sentinel);
+        }
+
         function connectObserver() {
             if (typeof IntersectionObserver === 'undefined') {
                 return;
@@ -991,6 +1057,7 @@
                 setCollapsed(false);
             }
             syncPinnedHeaderHeight();
+            syncCollapseSpacer();
             syncSidebarToHeader();
             scheduleFormClip();
         }
@@ -1009,6 +1076,7 @@
                 }
                 lastHeaderWidth = width;
                 syncPinnedHeaderHeight();
+                syncCollapseSpacer();
                 syncSidebarToHeader();
                 scheduleFormClip();
             });
@@ -1035,6 +1103,7 @@
             }
             refresh();
             syncPinnedHeaderHeight();
+            syncCollapseSpacer();
             syncSidebarToHeader();
         }, { passive: true });
 

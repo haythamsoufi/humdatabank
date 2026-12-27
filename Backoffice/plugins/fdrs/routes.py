@@ -257,6 +257,11 @@ def fdrs_tools():
                 "icon": "fas fa-file-alt",
             },
             {
+                "id": "resources",
+                "label": "Resources",
+                "icon": "fas fa-book",
+            },
+            {
                 "id": "publication",
                 "label": "Manage Publication",
                 "icon": "fas fa-tower-broadcast",
@@ -282,6 +287,10 @@ def fdrs_tools():
                 "template": "plugins/fdrs/admin/_fdrs_documents_panel.html",
             },
             {
+                "id": "resources",
+                "template": "plugins/fdrs/admin/_fdrs_resources_panel.html",
+            },
+            {
                 "id": "publication",
                 "template": "plugins/fdrs/admin/_fdrs_publication_panel.html",
             },
@@ -297,6 +306,7 @@ def fdrs_tools():
         extra_script_templates=[
             "plugins/fdrs/admin/_fdrs_sync_script.html",
             "plugins/fdrs/admin/_fdrs_documents_script.html",
+            "plugins/fdrs/admin/_fdrs_resources_script.html",
             "plugins/fdrs/admin/_fdrs_publication_script.html",
             "plugins/fdrs/admin/_fdrs_embeds_script.html",
         ],

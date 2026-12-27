@@ -70,6 +70,14 @@ MANUAL_ACTIVITY_OVERRIDES: dict[tuple[str, str], ActivityEndpointSpec] = {
         description="Cancelled FDRS document URL status scan",
         activity_type="admin_system",
     ),
+    ("POST", "fdrs.run_fdrs_resource_sync"): ActivityEndpointSpec(
+        description="Synced FDRS resources into Manage Resources",
+        activity_type="admin_system",
+    ),
+    ("POST", "fdrs.fdrs_resource_sync_cancel"): ActivityEndpointSpec(
+        description="Cancelled FDRS resource sync",
+        activity_type="admin_system",
+    ),
     ("POST", "upr_excel_import.run_import"): ActivityEndpointSpec(
         description="Imported UPR country reporting data",
         activity_type="admin_assignments",

@@ -1,4 +1,4 @@
-from flask import render_template, request, redirect, url_for, flash, session, current_app, send_file, send_from_directory
+from flask import abort, render_template, request, redirect, url_for, flash, session, current_app, send_file, send_from_directory
 from flask_login import login_required, current_user
 from app.models import db, Country, PublicSubmission, SubmittedDocument, FormSection, FormItem
 from app.models.assignments import AssignmentEntityStatus
@@ -8,6 +8,7 @@ from flask_babel import _
 from contextlib import suppress
 from app.extensions import limiter
 from app.services.platform.app_settings_service import user_has_ai_beta_access
+from app.utils.organization.entity_groups import is_entity_group_enabled
 
 from app.routes.main import bp
 
@@ -457,8 +458,10 @@ def service_worker():
 def manage_ns_hierarchy():
     """Manage National Society hierarchy (branches, sub-branches, local units)"""
     from app.models import NSBranch, NSSubBranch, NSLocalUnit
-    from flask import abort
     from app.services.organization.authorization_service import AuthorizationService
+
+    if not is_entity_group_enabled("ns_structure"):
+        abort(404)
 
     is_sys_mgr = AuthorizationService.is_system_manager(current_user)
     is_org_admin = AuthorizationService.has_rbac_permission(current_user, 'admin.organization.manage') or AuthorizationService.has_rbac_permission(current_user, 'admin.countries.view')

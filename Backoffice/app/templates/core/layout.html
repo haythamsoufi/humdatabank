@@ -298,6 +298,8 @@
 {# Top nav active tab for assignment users (dashboard + help docs) #}
 {% set nav_dashboard_active = request.endpoint == 'main.dashboard' %}
 {% set nav_documentation_active = request.endpoint and request.endpoint.startswith('help_docs.') %}
+{% set nav_ns_structure_active = request.endpoint == 'main.manage_ns_hierarchy' %}
+{% set ns_structure_enabled = 'ns_structure' in (ENABLED_ENTITY_TYPES or []) %}
 {# Use centralized is_admin_user helper from AuthorizationService #}
 {% set is_admin_user = is_admin_user() %}
 {% set can_manage_users = is_system_manager or has_permission('admin.users.edit') %}
@@ -371,6 +373,13 @@
                             <a href="{{ url_for('main.documents_submit') }}" class="nav-menu-button group{% if request.endpoint == 'main.documents_submit' %} active{% endif %}" title="{{ _('Documents')|forceescape }}"{% if request.endpoint == 'main.documents_submit' %} aria-current="page"{% endif %}>
                                 {{ svg_icon('document-text', 'w-5 h-5 flex-shrink-0') }}
                                 <span class="nav-menu-button-label font-medium text-sm">{{ _('Documents') }}</span>
+                            </a>
+                            {% endif %}
+
+                            {% if is_focal_point and not is_admin_user and ns_structure_enabled %}
+                            <a href="{{ url_for('main.manage_ns_hierarchy') }}" class="nav-menu-button group{% if nav_ns_structure_active %} active{% endif %}" title="{{ _('NS Structure')|forceescape }}"{% if nav_ns_structure_active %} aria-current="page"{% endif %}>
+                                {{ svg_icon('sitemap', 'w-5 h-5 flex-shrink-0') }}
+                                <span class="nav-menu-button-label font-medium text-sm">{{ _('NS Structure') }}</span>
                             </a>
                             {% endif %}
 
@@ -542,10 +551,12 @@
                              <span class="sidebar-text">{{ _('Documents') }}</span>
                          </a>
                         {% endif %}
-                        <a href="{{ url_for('main.manage_ns_hierarchy') }}" class="sidebar-item-container block py-2 px-2.5 rounded transition duration-200 hover:bg-gray-700 hover:text-white" title="{{ _('NS Structure')|forceescape }}">
+                        {% if ns_structure_enabled %}
+                        <a href="{{ url_for('main.manage_ns_hierarchy') }}" class="sidebar-item-container block py-2 px-2.5 rounded transition duration-200 hover:bg-gray-700 hover:text-white{% if nav_ns_structure_active %} active{% endif %}" title="{{ _('NS Structure')|forceescape }}"{% if nav_ns_structure_active %} aria-current="page"{% endif %}>
                              {{ svg_icon('sitemap', 'sidebar-icon w-6 h-6 mr-3') }}
                              <span class="sidebar-text">{{ _('NS Structure') }}</span>
                          </a>
+                        {% endif %}
 
                         <a href="{{ url_for('help_docs.index') }}" class="sidebar-item-container block py-2 px-2.5 rounded transition duration-200 hover:bg-gray-700 hover:text-white{% if nav_documentation_active %} active{% endif %}" title="{{ _('Documentation')|forceescape }}"{% if nav_documentation_active %} aria-current="page"{% endif %}>
                              {{ svg_icon('book', 'sidebar-icon w-6 h-6 mr-3') }}

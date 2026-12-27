@@ -8,7 +8,7 @@ Covers:
 - chat_immersive: all access gates, new/existing conversation
 - download_submission_pdf: auth, weasyprint availability, PDF generation
 - service_worker: file present/missing, content injection
-- manage_ns_hierarchy: roles/permissions, scope filtering
+- manage_ns_hierarchy: roles/permissions, scope filtering, entity-type setting
 - manifest: icon types
 """
 import os
@@ -487,6 +487,11 @@ class TestManageNsHierarchy:
     def test_unauthenticated_redirects(self, client):
         resp = client.get("/ns_structure")
         assert resp.status_code in (302, 401)
+
+    def test_not_found_when_ns_structure_disabled(self, logged_in_client, app):
+        with patch("app.routes.main.views.is_entity_group_enabled", return_value=False):
+            resp = logged_in_client.get("/ns_structure")
+        assert resp.status_code == 404
 
     def test_forbidden_for_viewer_user(self, logged_in_client, db_session, app, admin_user):
         with patch("app.services.organization.authorization_service.AuthorizationService.is_system_manager", return_value=False), \

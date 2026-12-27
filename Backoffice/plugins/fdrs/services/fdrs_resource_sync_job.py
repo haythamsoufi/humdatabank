@@ -16,6 +16,7 @@ from app.services.imports.async_import_job_store import (
     get_import_job,
     update_import_job,
 )
+from app.utils.common.safe_errors import summarize_exception_for_client
 from app.services.platform.background_jobs.runner import (
     ensure_ai_job_running,
     job_cancel_requested,
@@ -257,16 +258,16 @@ def _process_fdrs_resource_sync_item(app, *, job_id: str, item_id: int) -> None:
             db.session.commit()
         except Exception as exc:
             logger.exception("FDRS resource sync failed: %s", exc)
-            message = str(exc).strip() or type(exc).__name__
+            message = summarize_exception_for_client(exc)
             item.status = "failed"
-            item.error = message[:2000]
+            item.error = message
             update_import_job(
                 job_id,
                 force=True,
                 status="failed",
                 stage="failed",
                 message="Failed",
-                error=message[:2000],
+                error=message,
             )
             db.session.commit()
         finally:

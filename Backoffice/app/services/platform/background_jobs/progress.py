@@ -18,6 +18,12 @@ from app.extensions import db
 from app.models import BackgroundJob, BackgroundJobItem
 from app.services.platform.background_jobs.db import isolated_job_session, status_str
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.common.safe_errors import (
+    looks_like_internal_error,
+    sanitize_client_payload,
+    user_facing_error_text,
+    user_facing_stored_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +43,7 @@ def mark_item(item_id: int, status: str, error: Optional[str]) -> None:
     if item is None:
         return
     item.status = status
-    item.error = error
+    item.error = user_facing_stored_error(error)
     db.session.commit()
 
 
@@ -68,7 +74,10 @@ def write_job_progress(job_id: str, payload: dict[str, Any], *, force: bool = Fa
             for key in _META_KEYS:
                 if key not in payload or payload[key] is None:
                     continue
-                meta[key] = payload[key]
+                value = payload[key]
+                if key == "message" and looks_like_internal_error(value):
+                    value = user_facing_error_text(value)
+                meta[key] = value
             if terminal:
                 meta.pop("live", None)
             meta["updated_ts"] = now
@@ -79,7 +88,7 @@ def write_job_progress(job_id: str, payload: dict[str, Any], *, force: bool = Fa
                 if terminal and job.finished_at is None:
                     job.finished_at = utcnow()
             if payload.get("error"):
-                job.error = str(payload["error"])[:2000]
+                job.error = user_facing_stored_error(payload["error"])
             item = session.query(BackgroundJobItem).filter_by(job_id=str(job_id)).first()
             if item is not None:
                 item.updated_at = utcnow()
@@ -93,7 +102,7 @@ def progress_payload(job: BackgroundJob) -> dict[str, Any]:
     """Stage, message, counts and percent. Callers add their own labels on top."""
     meta = dict(job.meta or {})
     status = status_str(job.status)
-    error = str(job.error or "")
+    error = user_facing_stored_error(job.error) or ""
     summary = meta.get("summary") if isinstance(meta.get("summary"), dict) else None
     total = meta.get("total")
     try:
@@ -108,11 +117,15 @@ def progress_payload(job: BackgroundJob) -> dict[str, Any]:
         "job_id": str(job.id),
         "status": status,
         "stage": str(meta.get("stage") or ""),
-        "message": str(meta.get("message") or ""),
+        "message": (
+            user_facing_error_text(meta.get("message"))
+            if looks_like_internal_error(meta.get("message"))
+            else str(meta.get("message") or "")
+        ),
         "current": current,
         "total": total,
         "percent": max(0.0, min(100.0, percent)),
-        "summary": summary,
+        "summary": sanitize_client_payload(summary),
         "error": error or None,
     }
     if isinstance(meta.get("live"), dict) and status not in _TERMINAL:

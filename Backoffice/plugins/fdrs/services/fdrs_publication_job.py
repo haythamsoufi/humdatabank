@@ -22,6 +22,7 @@ from app.services.imports.async_import_job_store import (
     get_import_job,
     update_import_job,
 )
+from app.utils.common.safe_errors import summarize_exception_for_client
 from app.utils.indicators.data_quality_constants import FDRS_TEMPLATE_ID
 from plugins.fdrs.services.fdrs_publication_service import (
     ALL_DIFF_KINDS,
@@ -34,10 +35,7 @@ logger = logging.getLogger(__name__)
 
 
 def _summarize_error(exc: BaseException) -> str:
-    err_msg = str(exc).strip() or type(exc).__name__
-    if len(err_msg) > 2000:
-        return err_msg[:1997] + "..."
-    return err_msg
+    return summarize_exception_for_client(exc)
 
 
 def _merge_totals(acc: Dict[str, int], part: Dict[str, int]) -> None:

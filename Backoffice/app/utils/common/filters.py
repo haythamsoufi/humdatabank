@@ -134,3 +134,6 @@ def register_filters(app):
     app.jinja_env.filters['nl2br'] = nl2br
     app.jinja_env.filters['rich_text'] = rich_text
     app.jinja_env.filters['profile_initials'] = profile_initials_filter
+    from app.utils.common.safe_errors import user_facing_stored_error
+
+    app.jinja_env.filters['safe_user_error'] = lambda value: user_facing_stored_error(value) or ""

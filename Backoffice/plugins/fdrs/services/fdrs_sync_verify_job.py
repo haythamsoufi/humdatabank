@@ -27,6 +27,7 @@ from app.services.platform.background_jobs.runner import (
     start_ai_job_thread,
 )
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.common.safe_errors import summarize_exception_for_client
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +49,7 @@ def _touch_verify_item_heartbeat(item_id: int) -> None:
 
 
 def _summarize_error(exc: BaseException) -> str:
-    err_msg = str(exc).strip() or type(exc).__name__
-    if len(err_msg) > 2000:
-        return err_msg[:1997] + "..."
-    return err_msg
+    return summarize_exception_for_client(exc)
 
 
 def create_fdrs_sync_verify_job(

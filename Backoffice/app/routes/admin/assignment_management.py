@@ -1327,7 +1327,11 @@ def create_scheduled_assignment_now_route(schedule_id):
         failed = ScheduledAssignmentCreate.query.get(schedule_id)
         if failed:
             failed.status = SCHEDULED_ASSIGNMENT_CREATE_FAILED
-            failed.last_error = str(e)[:600]
+            from app.utils.common.safe_errors import summarize_exception_for_client
+
+            failed.last_error = summarize_exception_for_client(
+                e, _("Error creating the scheduled assignment.")
+            )[:600]
             failed.updated_at = naive_utc(utcnow())
         flash(_("Error creating the scheduled assignment."), "danger")
         current_app.logger.error("Error creating scheduled assignment %s: %s", schedule_id, e, exc_info=True)

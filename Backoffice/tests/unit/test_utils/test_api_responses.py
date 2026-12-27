@@ -44,6 +44,23 @@ class TestJsonError:
             assert data['field'] == 'id'
             assert data['code'] == 'INVALID'
 
+    def test_json_error_hides_sqlalchemy_dump(self, app):
+        leak = (
+            '(psycopg2.errors.DeadlockDetected) deadlock detected '
+            '[SQL: UPDATE form_data SET value=%(value)s] '
+            '(Background on this error at: https://sqlalche.me/e/21/e3q8)'
+        )
+        with app.test_request_context():
+            resp = json_error(leak, status=500)
+            body = resp.get_data(as_text=True)
+            data = resp.get_json()
+        assert data['error'] == (
+            'A temporary database conflict interrupted this operation. Please try again.'
+        )
+        assert 'psycopg2' not in body
+        assert 'UPDATE form_data' not in body
+        assert 'sqlalche.me' not in body
+
 
 @pytest.mark.unit
 class TestJsonStatusVariants:
@@ -105,6 +122,21 @@ class TestJsonOk:
             data = resp.get_json()
             assert data['success'] is True
             assert data['data'] == [1, 2, 3]
+
+    def test_json_ok_hides_nested_sqlalchemy_job_error(self, app):
+        leak = (
+            '(psycopg2.errors.DeadlockDetected) deadlock detected '
+            '[SQL: UPDATE form_data SET value=%(value)s]'
+        )
+        with app.test_request_context():
+            resp = json_ok(success=True, job={'status': 'failed', 'error': leak})
+            body = resp.get_data(as_text=True)
+            data = resp.get_json()
+        assert 'psycopg2' not in body
+        assert 'UPDATE form_data' not in body
+        assert data['job']['error'] == (
+            'A temporary database conflict interrupted this operation. Please try again.'
+        )
 
     def test_json_accepted(self, app):
         with app.test_request_context():

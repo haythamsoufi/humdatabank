@@ -320,7 +320,9 @@ def _friendly_error(error: Optional[str]) -> Optional[str]:
         return None
     if any(error.startswith(prefix) for prefix in _RUNNER_STALE_ERRORS):
         return _INTERRUPTED_MESSAGE
-    return error
+    from app.utils.common.safe_errors import user_facing_stored_error
+
+    return user_facing_stored_error(error)
 
 
 def _item_result(item) -> Dict[str, Any]:

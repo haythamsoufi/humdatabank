@@ -25,6 +25,7 @@ from app.utils.forms.advanced_validation import validate_upload_extension_and_mi
 from app.utils.api.api_helpers import get_json_safe
 from app.utils.common.error_handling import handle_json_view_exception
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE
+from app.utils.common.safe_errors import summarize_exception_for_client
 from app.utils.api.api_responses import json_accepted, json_bad_request, json_ok, json_server_error
 from app.utils.files.file_parsing import EXCEL_EXTENSIONS
 from app.utils.files.file_scanning import check_upload_safe
@@ -384,12 +385,13 @@ def run_import():
                 app.logger.error("UPR async import failed: %s", exc, exc_info=True)
                 from app.extensions import db
                 db.session.rollback()
+                safe_error = summarize_exception_for_client(exc)
                 update_import_job(
                     job_id,
                     force=True,
                     status="failed",
-                    error=str(exc),
-                    message=str(exc),
+                    error=safe_error,
+                    message=safe_error,
                 )
             finally:
                 _DATA_SYNC_CANCEL_EVENTS.pop(job_id, None)

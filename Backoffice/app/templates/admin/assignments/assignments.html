@@ -102,7 +102,7 @@
                             {% if row.status == 'failed' %}
                             <span class="text-red-700 font-medium">{{ _('Failed') }}</span>
                             {% if row.last_error %}
-                            <p class="mt-1 text-xs text-red-600">{{ row.last_error }}</p>
+                            <p class="mt-1 text-xs text-red-600">{{ row.last_error | safe_user_error }}</p>
                             {% endif %}
                             {% elif row.status == 'running' %}
                             <span class="text-blue-700 font-medium">{{ _('Creating') }}</span>

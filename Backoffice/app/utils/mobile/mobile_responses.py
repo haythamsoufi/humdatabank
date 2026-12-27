@@ -33,7 +33,12 @@ from __future__ import annotations
 
 from flask import jsonify
 
-from app.utils.api.api_helpers import set_retry_after, status_error_code
+from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE, set_retry_after, status_error_code
+from app.utils.common.safe_errors import (
+    sanitize_client_payload,
+    summarize_exception_for_client,
+    user_facing_error_text,
+)
 
 MOBILE_DEFAULT_PER_PAGE = 20
 MOBILE_MAX_PER_PAGE = 100
@@ -67,7 +72,7 @@ def mobile_ok(data=None, meta=None, message=None, **extra):
     if message:
         body['message'] = message
     body.update(extra)
-    return jsonify(body), 200
+    return jsonify(sanitize_client_payload(body)), 200
 
 
 def mobile_created(data=None, message=None, **extra):
@@ -78,7 +83,7 @@ def mobile_created(data=None, message=None, **extra):
     if message:
         body['message'] = message
     body.update(extra)
-    return jsonify(body), 201
+    return jsonify(sanitize_client_payload(body)), 201
 
 
 def mobile_page_meta(total, page, per_page):
@@ -119,9 +124,18 @@ def mobile_error(message, status=400, error_code=None, **extra):
     :param error_code: Machine-readable error code (e.g. ``VALIDATION_ERROR``).
     :param extra: Additional keys merged into the body.
     """
-    body: dict = {'success': False, 'error': message, 'message': message}
+    if isinstance(message, BaseException):
+        safe_message = summarize_exception_for_client(message, GENERIC_ERROR_MESSAGE)
+    elif isinstance(message, str) and message:
+        safe_message = user_facing_error_text(message, GENERIC_ERROR_MESSAGE)
+    else:
+        safe_message = GENERIC_ERROR_MESSAGE
+    body: dict = {'success': False, 'error': safe_message, 'message': safe_message}
     body['error_code'] = str(error_code) if error_code else status_error_code(status)
     body.update(extra)
+    body = sanitize_client_payload(body)
+    body['error'] = safe_message
+    body['message'] = safe_message
     response = jsonify(body)
     if status == 429:
         set_retry_after(response, body.get('retry_after'))

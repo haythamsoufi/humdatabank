@@ -27,6 +27,7 @@ from app.services.notification.assignment_notification_jobs import (
     start_assignment_notification_job,
 )
 from app.utils.common.constants import DEFAULT_SCHEDULED_ASSIGNMENT_CREATES_LOCK_ID
+from app.utils.common.safe_errors import user_facing_error_text
 from app.utils.common.datetime_helpers import (
     ensure_utc,
     format_in_org_timezone,
@@ -87,10 +88,9 @@ def org_datetime_local_value(dt: Optional[datetime]) -> str:
 
 
 def _short_error(message: Any) -> str:
-    text = str(message or "").strip() or _("The scheduled assignment could not be created.")
-    if len(text) > _MAX_ERROR_LENGTH:
-        return text[: _MAX_ERROR_LENGTH - 1] + "…"
-    return text
+    fallback = _("The scheduled assignment could not be created.")
+    text = user_facing_error_text(message, fallback, max_len=_MAX_ERROR_LENGTH)
+    return text or fallback
 
 
 def _payload_from_form(form, *, custom_name_translations=None) -> Dict[str, Any]:

@@ -156,7 +156,14 @@ def json_response(data, status_code=200, pretty=None):
 
     # Use standard json.dumps to ensure sort_keys=False and order preservation
     # Flask's JSON provider might not preserve order, so we use standard library
-    json_data = json.dumps(data, ensure_ascii=False, indent=indent, sort_keys=False)
+    from app.utils.common.safe_errors import sanitize_client_payload
+
+    json_data = json.dumps(
+        sanitize_client_payload(data),
+        ensure_ascii=False,
+        indent=indent,
+        sort_keys=False,
+    )
 
     return current_app.response_class(
         json_data,
@@ -182,10 +189,23 @@ def api_error(message, status_code=500, error_id=None, debug_message=None, extra
     if not error_id:
         error_id = str(uuid.uuid4())
 
+    from app.utils.common.safe_errors import (
+        sanitize_client_payload,
+        summarize_exception_for_client,
+        user_facing_error_text,
+    )
+
+    if isinstance(message, BaseException):
+        safe_message = summarize_exception_for_client(message, GENERIC_ERROR_MESSAGE)
+    elif isinstance(message, str) and message:
+        safe_message = user_facing_error_text(message, GENERIC_ERROR_MESSAGE)
+    else:
+        safe_message = GENERIC_ERROR_MESSAGE
+
     # Public ``/api/v1`` envelope: ``error`` + ``error_id`` (existing), plus a stable string
     # ``error_code`` and the correlation ``request_id`` (same value as the X-Request-ID header).
     error_data = {
-        'error': message,
+        'error': safe_message,
         'error_id': error_id,
         'error_code': status_error_code(status_code),
         'request_id': _current_request_id(),
@@ -199,6 +219,9 @@ def api_error(message, status_code=500, error_id=None, debug_message=None, extra
             if k in ("error", "error_id", "request_id"):
                 continue
             error_data[k] = v
+
+    error_data = sanitize_client_payload(error_data)
+    error_data['error'] = safe_message
 
     # SECURITY: Only include debug information in debug mode
     # Sanitize debug_message to prevent information leakage

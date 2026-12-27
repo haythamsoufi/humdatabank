@@ -1588,7 +1588,9 @@ def _process_metadata_reprocess_job_item_sync(app, job_id: str, item_id: int) ->
                 item = AIJobItem.query.get(int(item_id))
                 if item:
                     item.status = "failed"
-                    item.error = str(e)[:500]
+                    from app.utils.common.safe_errors import summarize_exception_for_client
+
+                    item.error = summarize_exception_for_client(e)[:500]
                     db.session.commit()
             except Exception:
                 db.session.rollback()

@@ -60,6 +60,11 @@ from flask import current_app, jsonify
 
 # Re-export for convenience (avoid importing from api_helpers in routes)
 from app.utils.api.api_helpers import GENERIC_ERROR_MESSAGE  # noqa: F401
+from app.utils.common.safe_errors import (
+    sanitize_client_payload,
+    summarize_exception_for_client,
+    user_facing_error_text,
+)
 from app.utils.database.transactions import request_transaction_rollback
 
 
@@ -80,12 +85,12 @@ def json_error(message=GENERIC_ERROR_MESSAGE, status=400, **extra):
     # non-str value) are replaced so stack/exception text cannot reach jsonify.
     if isinstance(message, BaseException):
         current_app.logger.error(
-            "json_error received an exception object; substituting generic message",
+            "json_error received an exception object; substituting a safe message",
             exc_info=message,
         )
-        safe_message = GENERIC_ERROR_MESSAGE
+        safe_message = summarize_exception_for_client(message, GENERIC_ERROR_MESSAGE)
     elif isinstance(message, str) and message:
-        safe_message = message
+        safe_message = user_facing_error_text(message, GENERIC_ERROR_MESSAGE)
     else:
         if message is not None and not isinstance(message, str):
             current_app.logger.error(
@@ -96,8 +101,9 @@ def json_error(message=GENERIC_ERROR_MESSAGE, status=400, **extra):
     # Admin/internal envelope: ``{"success": false, "error": "<text>", ...extra}``. ``success``
     # is always present so clients can branch on one key (callers may still pass
     # ``success=False`` explicitly; it is idempotent).
-    body = {'success': False, 'error': safe_message, **extra}
+    body = sanitize_client_payload({'success': False, 'error': safe_message, **extra})
     body['success'] = False
+    body['error'] = safe_message
     response = jsonify(body)
     response.status_code = status
     if status == 429:
@@ -148,7 +154,7 @@ def json_ok(data=None, **extra):
     body = {'success': True, **(data if isinstance(data, dict) else {}), **extra}
     if data is not None and not isinstance(data, dict):
         body['data'] = data
-    response = jsonify(body)
+    response = jsonify(sanitize_client_payload(body))
     response.status_code = 200
     return response
 
@@ -166,7 +172,8 @@ def json_ok_result(result, **extra):
 
 def json_accepted(**extra):
     """Return 202 Accepted JSON response (e.g. for async job submission)."""
-    body = {'success': True, **extra}
+    body = sanitize_client_payload({'success': True, **extra})
+    body['success'] = True
     response = jsonify(body)
     response.status_code = 202
     return response
@@ -174,7 +181,8 @@ def json_accepted(**extra):
 
 def json_created(**extra):
     """Return 201 Created JSON response (e.g. for resource creation)."""
-    body = {'success': True, **extra}
+    body = sanitize_client_payload({'success': True, **extra})
+    body['success'] = True
     response = jsonify(body)
     response.status_code = 201
     return response

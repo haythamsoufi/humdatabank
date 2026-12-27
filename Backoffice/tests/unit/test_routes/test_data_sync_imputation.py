@@ -1039,6 +1039,41 @@ class TestDataSyncStatus:
         data = resp.get_json()
         assert "job" in data
 
+    def test_failed_job_does_not_expose_sqlalchemy_dump(
+        self, logged_in_client, db_session, app, admin_user
+    ):
+        from app.models import AIJob
+
+        template = create_test_template(db_session, name="FDRS Status Leak Template")
+        job_id = _create_data_sync_test_job(
+            template.id, user_id=admin_user.id, status="failed"
+        )
+        leak = (
+            '(psycopg2.errors.DeadlockDetected) deadlock detected DETAIL: Process 1 '
+            'waits for ShareLock on transaction 2; blocked by process 3. '
+            '[SQL: UPDATE form_data SET value=%(value)s WHERE form_data.id = %(form_data_id)s] '
+            '[parameters: {\'form_data_id\': 295704}] '
+            '(Background on this error at: https://sqlalche.me/e/21/e3q8)'
+        )
+        job = AIJob.query.get(job_id)
+        job.error = leak
+        db_session.commit()
+
+        with _auth():
+            resp = logged_in_client.get(
+                f"/admin/templates/data-sync/{template.id}/data-sync-status/{job_id}"
+            )
+        assert resp.status_code == 200
+        body = resp.get_data(as_text=True)
+        data = resp.get_json()
+        assert "psycopg2" not in body
+        assert "UPDATE form_data" not in body
+        assert "sqlalche.me" not in body
+        assert "parameters" not in body
+        assert data["job"]["error"] == (
+            "A temporary database conflict interrupted this operation. Please try again."
+        )
+
     def test_job_with_download_ready_includes_url(self, logged_in_client, db_session, app, admin_user):
         template = create_test_template(db_session, name="FDRS Status Download Template")
         job_id = _create_data_sync_test_job(

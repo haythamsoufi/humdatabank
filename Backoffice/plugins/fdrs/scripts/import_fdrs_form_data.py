@@ -3139,7 +3139,9 @@ def run_import(
             except Exception as e:
                 stats["documents_ran"] = True
                 stats["documents_errors"] = stats.get("documents_errors", 0) + 1
-                stats["documents_sync_error"] = str(e).strip()[:300] or type(e).__name__
+                from app.utils.common.safe_errors import summarize_exception_for_client
+
+                stats["documents_sync_error"] = summarize_exception_for_client(e, max_len=300)
                 logger.error("FDRS documents sync failed: %s", e, exc_info=True)
         elif fdrs_from_data_api and not sync_documents:
             _progress(
@@ -3245,7 +3247,9 @@ def run_import(
             except FdrsSyncCancelled:
                 raise
             except Exception as e:
-                stats["verification_error"] = str(e)
+                from app.utils.common.safe_errors import summarize_exception_for_client
+
+                stats["verification_error"] = summarize_exception_for_client(e)
                 logger.error("FDRS verification after sync failed: %s", e, exc_info=True)
 
         _progress(stage="complete", message="Sync completed.", current=len(rows), total=len(rows), percent=100.0, extra={"stats": dict(stats)})

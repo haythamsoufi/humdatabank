@@ -129,6 +129,20 @@ class TestRunnerResumesOrphanedSync:
         assert mock_run.call_args.kwargs["resume_orphaned_items"] is True
 
 
+class TestSummarizeErrorHidesInternals:
+    def test_deadlock_dump_is_not_returned(self):
+        from plugins.fdrs.services.fdrs_data_sync_job import _summarize_error
+
+        leak = (
+            "(psycopg2.errors.DeadlockDetected) deadlock detected "
+            "[SQL: UPDATE form_data SET value=%(value)s]"
+        )
+        summary = _summarize_error(RuntimeError(leak))
+        assert "psycopg2" not in summary
+        assert "UPDATE form_data" not in summary
+        assert "temporary database conflict" in summary.lower()
+
+
 class TestImportReusesRunningApp:
     def test_flask_app_for_import_does_not_create_second_app(self, app):
         import os

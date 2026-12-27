@@ -22,6 +22,12 @@ from app.services.platform.background_jobs.db import isolated_job_session as _is
 from app.services.platform.background_jobs.db import status_str as _status_str
 from app.services.platform.background_jobs.registry import IMPORT_JOB_TTL_SECONDS
 from app.utils.common.datetime_helpers import utcnow
+from app.utils.common.safe_errors import (
+    looks_like_internal_error,
+    sanitize_client_payload,
+    user_facing_error_text,
+    user_facing_stored_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +80,16 @@ def job_record_to_dict(job: AIJob) -> Dict[str, Any]:
         "user_id": int(job.user_id) if job.user_id is not None else None,
         "status": _status_str(job.status),
         "stage": meta.get("stage") or "",
-        "message": meta.get("message") or "",
+        "message": (
+            user_facing_error_text(meta.get("message"))
+            if looks_like_internal_error(meta.get("message"))
+            else (meta.get("message") or "")
+        ),
         "current": meta.get("current", 0),
         "total": meta.get("total"),
         "percent": float(meta.get("percent") or 0.0),
-        "stats": meta.get("stats"),
-        "error": job.error or meta.get("error"),
+        "stats": sanitize_client_payload(meta.get("stats")),
+        "error": user_facing_stored_error(job.error or meta.get("error")),
         "preview_path": meta.get("preview_path"),
         "download_ready": bool(meta.get("download_ready")),
         "started_at": meta.get("started_at")
@@ -209,7 +219,9 @@ def update_import_job(
                     job.finished_at = utcnow()
 
             if "error" in fields:
-                job.error = fields["error"]
+                job.error = user_facing_stored_error(fields["error"])
+            if "message" in fields and looks_like_internal_error(fields.get("message")):
+                meta["message"] = user_facing_error_text(fields.get("message"))
 
             job.meta = meta
             flag_modified(job, "meta")

@@ -1,8 +1,8 @@
 """
 FDRS documents API → SubmittedDocument import.
 
-The data sync writes metadata and approval status only. File bytes are downloaded
-by the document URL scan when Sync files is ticked, or on demand for a public page.
+The data sync writes metadata and approval status, and downloads file bytes when
+Download document files is ticked. The Documents Verification scan stays read-only.
 
 Catalog:
 GET https://data-api.ifrc.org/api/DocumentAdmin?apiKey=...
@@ -1345,9 +1345,10 @@ def upsert_fdrs_document_metadata(
     language or part is inserted beside the first. An existing row is moved
     when the plan now stores that file on a different assignment.
 
-    ``download_files`` fetches file bytes. The data sync leaves it off and only
-    writes metadata and status. Unchanged rows are not written, so the linked
-    AI document hook does not run for them.
+    ``download_files`` fetches file bytes. The data sync writes metadata and
+    status, and downloads files only when Download document files is ticked.
+    Unchanged rows are not written, so the linked AI document hook does not run
+    for them.
     """
     from app.extensions import db
     from app.models.assignments import AssignmentEntityStatus

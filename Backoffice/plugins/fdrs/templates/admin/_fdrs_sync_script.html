@@ -104,11 +104,15 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function activateSyncMainTab() {
+        if (typeof window.activateFdrsSyncSubtab === 'function') {
+            window.activateFdrsSyncSubtab('data');
+            return;
+        }
         if (window.AdminUnderlineTabs) {
             window.AdminUnderlineTabs.activateStripTab('#data-sync-tabs', 'sync', { panelSelector: '.data-panel' });
         }
         if ((location.hash || '').replace('#', '') !== 'sync') {
-            history.replaceState(null, '', '#sync');
+            history.replaceState(null, '', '#sync-data');
         }
     }
 
@@ -146,6 +150,7 @@ document.addEventListener('DOMContentLoaded', function () {
     let syncVerifyColumns = [];
     let syncVerifyRows = [];
     let syncVerifyLastPayload = null;
+    let syncVerifySheetCache = {};
 
     function formatFdrsLastRunDate(iso) {
         if (!iso) return '';
@@ -229,7 +234,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const stats = data.stats || {};
         if (data.truncated && filtered > loaded) {
             return {{ _("Showing")|tojson|safe }} + ' ' + formatCount(loaded) + ' / ' + formatCount(filtered) + ' '
-                + {{ _("rows. This table stops at the loaded rows.")|tojson|safe }};
+                + {{ _("rows")|tojson|safe }};
         }
         const problemsOnlyFile = !!(stats.problems_only);
         const problemsBox = document.getElementById('sync-verify-problems-only');
@@ -257,6 +262,7 @@ document.addEventListener('DOMContentLoaded', function () {
         syncVerifyColumns = [];
         syncVerifyRows = [];
         syncVerifyLastPayload = null;
+        syncVerifySheetCache = {};
         const cards = document.getElementById('sync-verify-stats-cards');
         if (cards) cards.replaceChildren();
         const search = document.getElementById('sync-verify-search');
@@ -357,6 +363,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 columnVisibilityOptions: { enableExport: true, enableReset: true },
                 heightOptions: { minHeight: 400, maxHeight: 560, viewportOffset: 180 },
                 options: {
+                    animateRows: false,
+                    defaultColDef: {
+                        wrapText: false,
+                        autoHeight: false
+                    },
                     getRowStyle: function (params) {
                         if (!params.data) return null;
                         const s = String(params.data.status || '').toLowerCase();
@@ -388,9 +399,25 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    function rowsFromVerifyPayload(data) {
+        data = data || {};
+        if (data.compact && Array.isArray(data.row_values)) {
+            const columns = data.columns || [];
+            return data.row_values.map(function (values) {
+                const row = {};
+                for (let i = 0; i < columns.length; i += 1) {
+                    row[columns[i]] = values[i];
+                }
+                return row;
+            });
+        }
+        return data.rows || [];
+    }
+
     function verifyRowsForGrid() {
         const problemsBox = document.getElementById('sync-verify-problems-only');
-        if (!(problemsBox && problemsBox.checked && syncVerifyTableState.sheet === 'data_points')) {
+        const sheet = (syncVerifyLastPayload && syncVerifyLastPayload.sheet) || syncVerifyTableState.sheet;
+        if (!(problemsBox && problemsBox.checked && sheet === 'data_points')) {
             return syncVerifyRows;
         }
         return syncVerifyRows.filter(function (row) {
@@ -438,14 +465,14 @@ document.addEventListener('DOMContentLoaded', function () {
         renderSyncVerifyStats(data.stats);
         setActiveSheetButton(data.sheet || syncVerifyTableState.sheet);
         syncVerifyColumns = data.columns || [];
-        syncVerifyRows = data.rows || [];
+        syncVerifyRows = rowsFromVerifyPayload(data);
         pendingVerifyGrid = {
             columns: syncVerifyColumns,
             rows: verifyRowsForGrid()
         };
         paintVerifyGrid();
         if (syncVerifyGridHelper && typeof syncVerifyGridHelper.setResultCountTotal === 'function') {
-            syncVerifyGridHelper.setResultCountTotal(syncVerifyResultTotal(data));
+            syncVerifyGridHelper.setResultCountTotal(null);
         }
         setVerifyGridLoading(false);
     }
@@ -463,12 +490,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function fetchSyncVerifyResultsPage() {
         if (!syncVerifyResultsUrl) return;
+        const sheet = syncVerifyTableState.sheet || 'data_points';
+        if (syncVerifySheetCache[sheet]) {
+            renderSyncVerifyTable(syncVerifySheetCache[sheet]);
+            return;
+        }
         const seq = ++syncVerifyFetchSeq;
         setVerifyGridLoading(true);
         showVerifyGridError('');
         const params = new URLSearchParams();
-        params.set('sheet', syncVerifyTableState.sheet);
+        params.set('sheet', sheet);
         params.set('all', '1');
+        params.set('compact', '1');
         fetch(syncVerifyResultsUrl + '?' + params.toString(), { headers: { 'Accept': 'application/json' } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
@@ -476,6 +509,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!data || data.success === false) {
                     throw new Error((data && data.error) || {{ _("Failed to load verification table")|tojson|safe }});
                 }
+                syncVerifySheetCache[data.sheet || sheet] = data;
                 renderSyncVerifyTable(data);
             })
             .catch(function (err) {
@@ -489,6 +523,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function loadSyncVerifyResults(resultsUrl) {
         syncVerifyResultsUrl = resultsUrl;
+        syncVerifySheetCache = {};
         fetchSyncVerifyResultsPage();
     }
 
@@ -506,10 +541,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     const verifyProblemsOnly = document.getElementById('sync-verify-problems-only');
     if (verifyProblemsOnly) {
-        verifyProblemsOnly.addEventListener('change', function () {
-            showVerifyGridNote(verifyCoverageNote(syncVerifyLastPayload));
-            refreshVerifyGridRows();
-        });
+        verifyProblemsOnly.addEventListener('change', refreshVerifyGridRows);
     }
     const syncTabBtn = document.querySelector('#data-sync-tabs [data-tab="sync"]');
     if (syncTabBtn) {
@@ -543,6 +575,10 @@ const dataSyncProgressStage = document.getElementById('data-sync-progress-stage'
 const dataSyncProgressBar = document.getElementById('data-sync-progress-bar');
 const dataSyncProgressText = document.getElementById('data-sync-progress-text');
 const dataSyncProgressCount = document.getElementById('data-sync-progress-count');
+const dataSyncYearStatus = document.getElementById('data-sync-year-status');
+const dataSyncYearStatusBody = document.getElementById('data-sync-year-status-body');
+const dataSyncDocuments = document.getElementById('data-sync-documents');
+const dataSyncDocumentFiles = document.getElementById('data-sync-document-files');
 
 const SYNC_STATUS_LABELS = {
     0: {{ _("Not filled")|tojson|safe }},
@@ -658,6 +694,10 @@ if (openSyncConfigBtn) {
         dataSyncConfigModal.openModal();
     });
 }
+if (dataSyncDocuments) {
+    dataSyncDocuments.addEventListener('change', syncDocumentFilesEnabled);
+}
+syncDocumentFilesEnabled();
 
 let dataSyncStatusUrlTemplate = TEMPLATE_API_URLS.dataSyncStatus;
 let dataSyncCancelUrlTemplate = TEMPLATE_API_URLS.dataSyncCancel;
@@ -736,6 +776,8 @@ function collectDataSyncParams() {
     const dryRun = !!(document.getElementById('data-sync-dry-run') && document.getElementById('data-sync-dry-run').checked);
     const test = !!(document.getElementById('data-sync-test') && document.getElementById('data-sync-test').checked);
     const imputedUseCache = !!(document.getElementById('data-sync-imputed-cache') && document.getElementById('data-sync-imputed-cache').checked);
+    const syncDocuments = !!(dataSyncDocuments && dataSyncDocuments.checked);
+    const downloadDocumentFiles = !!(syncDocuments && dataSyncDocumentFiles && dataSyncDocumentFiles.checked);
     const statusBoxes = document.querySelectorAll('input[name="data-sync-status"]:checked');
     const reportedStates = Array.from(statusBoxes).map(function (el) {
         return parseInt(el.value, 10);
@@ -749,6 +791,8 @@ function collectDataSyncParams() {
         dryRun: dryRun,
         test: test,
         imputedUseCache: imputedUseCache,
+        syncDocuments: syncDocuments,
+        downloadDocumentFiles: downloadDocumentFiles,
         reportedStates: reportedStates
     };
 }
@@ -783,7 +827,9 @@ function renderDataSyncConfigSummary(params) {
         { label: {{ _("Data status")|tojson|safe }}, value: statusLabels || '-' },
         { label: {{ _("Dry run")|tojson|safe }}, node: dataSyncBoolIcon(params.dryRun), inline: true },
         { label: {{ _("Test mode")|tojson|safe }}, node: dataSyncBoolIcon(params.test), inline: true },
-        { label: {{ _("Cached imputed values")|tojson|safe }}, node: dataSyncBoolIcon(params.imputedUseCache), inline: true }
+        { label: {{ _("Cached imputed values")|tojson|safe }}, node: dataSyncBoolIcon(params.imputedUseCache), inline: true },
+        { label: {{ _("Sync document records")|tojson|safe }}, node: dataSyncBoolIcon(params.syncDocuments), inline: true },
+        { label: {{ _("Download document files")|tojson|safe }}, node: dataSyncBoolIcon(params.downloadDocumentFiles), inline: true }
     ];
     renderConfigSummaryRows(dataSyncConfigSummaryBody, rows);
 }
@@ -848,6 +894,11 @@ function resetDataSyncUI() {
     if (dataSyncProgressBar) dataSyncProgressBar.style.width = '0%';
     if (dataSyncProgressText) dataSyncProgressText.textContent = '0%';
     if (dataSyncProgressCount) dataSyncProgressCount.textContent = '';
+    if (dataSyncYearStatusBody) dataSyncYearStatusBody.replaceChildren();
+    if (dataSyncYearStatus) {
+        dataSyncYearStatus.classList.add('hidden');
+        dataSyncYearStatus.open = false;
+    }
     if (dataSyncConfigSummaryBody) dataSyncConfigSummaryBody.replaceChildren();
     dataSyncLastPercent = 0;
     stopDataSyncPolling();
@@ -877,6 +928,99 @@ function setDataSyncProgress(percent, stage, message, current, total, opts) {
             dataSyncProgressCount.textContent = '';
         }
     }
+}
+
+function syncDocumentFilesEnabled() {
+    if (!dataSyncDocumentFiles) return;
+    const metadataOn = !!(dataSyncDocuments && dataSyncDocuments.checked);
+    dataSyncDocumentFiles.disabled = !metadataOn;
+    if (!metadataOn) dataSyncDocumentFiles.checked = false;
+}
+
+function yearStageCellText(stage) {
+    if (!stage) return '—';
+    if (stage.error) return String(stage.error);
+    if (stage.current != null && stage.total != null && Number(stage.total) > 0) {
+        return formatCount(stage.current) + ' / ' + formatCount(stage.total);
+    }
+    if (stage.detail) return String(stage.detail);
+    if (stage.rows != null) return formatCount(stage.rows);
+    if (stage.status === 'running') return {{ _("In progress")|tojson|safe }};
+    if (stage.status === 'queued') return {{ _("Waiting")|tojson|safe }};
+    if (stage.status === 'done') return {{ _("Done")|tojson|safe }};
+    if (stage.status === 'failed') return {{ _("Failed")|tojson|safe }};
+    return '—';
+}
+
+function yearStagesFromRow(row) {
+    if (row && row.stages && typeof row.stages === 'object') return row.stages;
+    const status = String((row && row.status) || 'queued');
+    const stages = {};
+    const order = ['fetch', 'build', 'write', 'assignment'];
+    const current = {
+        queued: 'fetch',
+        fetching: 'fetch',
+        fetched: 'fetch',
+        building: 'build',
+        built: 'build',
+        writing: 'write',
+        assignment: 'assignment',
+        done: 'assignment',
+        failed: 'fetch'
+    }[status] || 'fetch';
+    const currentIndex = order.indexOf(current);
+    order.forEach(function (name, index) {
+        if (index < currentIndex || status === 'done') {
+            stages[name] = { status: 'done' };
+        } else if (index === currentIndex) {
+            stages[name] = {
+                status: status === 'failed' ? 'failed' : (status === 'queued' ? 'queued' : (status === 'fetched' || status === 'built' ? 'done' : 'running')),
+                detail: row.detail,
+                rows: row.rows,
+                current: row.current,
+                total: row.total,
+                error: row.error
+            };
+        }
+    });
+    return stages;
+}
+
+function renderDataSyncYearStatus(yearStatus) {
+    if (!dataSyncYearStatus || !dataSyncYearStatusBody) return;
+    dataSyncYearStatusBody.replaceChildren();
+    const rows = Array.isArray(yearStatus) ? yearStatus : [];
+    if (!rows.length) {
+        dataSyncYearStatus.classList.add('hidden');
+        dataSyncYearStatus.open = false;
+        return;
+    }
+    dataSyncYearStatus.classList.remove('hidden');
+    rows.forEach(function (row) {
+        if (!row || row.year == null) return;
+        const status = String(row.status || 'queued');
+        const stages = yearStagesFromRow(row);
+        const tr = document.createElement('tr');
+        tr.className = status === 'failed' ? 'text-red-700'
+            : status === 'done' ? 'text-green-700'
+            : (status === 'writing' || status === 'assignment' || status === 'building' || status === 'fetching')
+                ? 'text-purple-800'
+                : 'text-gray-700';
+        const yearTd = document.createElement('td');
+        yearTd.className = 'py-1 pe-3 font-medium whitespace-nowrap';
+        yearTd.textContent = String(row.year);
+        tr.appendChild(yearTd);
+        ['fetch', 'build', 'write', 'assignment'].forEach(function (name, index) {
+            const td = document.createElement('td');
+            td.className = index === 3 ? 'py-1 whitespace-nowrap' : 'py-1 pe-3 whitespace-nowrap';
+            const stage = stages[name];
+            td.textContent = yearStageCellText(stage);
+            if (stage && stage.detail) td.title = String(stage.detail);
+            if (stage && stage.status === 'running') td.className += ' font-medium';
+            tr.appendChild(td);
+        });
+        dataSyncYearStatusBody.appendChild(tr);
+    });
 }
 
 function readJobPoll(res) {
@@ -942,6 +1086,7 @@ function pollDataSyncStatus() {
             const job = data.job;
 
             setDataSyncProgress(job.percent, job.stage, job.message, job.current, job.total);
+            renderDataSyncYearStatus((job.stats && job.stats.year_status) || job.year_status);
 
             if (job.status === 'completed') {
                 const finishedJobId = dataSyncActiveJobId;
@@ -1100,7 +1245,8 @@ if (dataSyncRunBtn) {
             test: params.test,
             async: true,
             imputed_use_cache: params.imputedUseCache,
-            sync_documents: true,
+            sync_documents: params.syncDocuments,
+            download_document_files: params.downloadDocumentFiles,
             fdrs_reported_import_states: params.reportedStates
         };
         if (params.batchSize !== null) {
@@ -1743,6 +1889,10 @@ resumeSyncVerifyJobIfNeeded();
 if (syncVerifyActiveJobId) {
     setVerifyGridLoading(false);
 }
-restoreLatestVerifyIfNeeded();
+if (dataSyncActiveJobId) {
+    setVerifyGridLoading(false);
+} else {
+    restoreLatestVerifyIfNeeded();
+}
 });
 </script>

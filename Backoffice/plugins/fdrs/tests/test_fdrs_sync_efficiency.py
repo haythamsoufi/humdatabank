@@ -174,7 +174,7 @@ def test_workflow_payload_reuse_follows_minstatus(monkeypatch):
     def _boom(*_args, **_kwargs):
         raise AssertionError("workflow fetch should reuse the supplied payload")
 
-    monkeypatch.setattr("fdrs_assignment_status_sync.urllib.request.urlopen", _boom)
+    monkeypatch.setattr("fdrs_data_fetcher._get", _boom)
     kpi = fdrs_section_workflow_kpi_codes()[0]
     rows = fetch_section_workflow_rows(
         "https://example.test",

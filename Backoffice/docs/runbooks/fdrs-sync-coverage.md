@@ -11,7 +11,7 @@ Track what the FDRS import pipeline (`Backoffice/plugins/fdrs/scripts/import_fdr
 | Indicators (via indicator bank `fdrs_kpi_code`) | 32 | **Synced** |
 | Questions (direct KPI map) | 8 | **Synced** |
 | Income Sources matrix | 1 (943) | **Synced** (matrix `disagg_data`) |
-| Document fields | 4 | **Metadata synced** on data sync; files download from the document URL scan when **Sync files** is ticked |
+| Document fields | 4 | **Metadata synced** on data sync; files download when **Download document files** is ticked |
 | Network Support matrices | 2 (919, 929) | **Synced** (CSV DonCode + amount KPIs → matrix `disagg_data`) |
 | Assignment workflow | per `(country, year)` | **Synced** to `assignment_entity_status` and to `assignment_page_status` for Governance, Finance, and Reach. See [FDRS page-level submission](fdrs-page-submission.md). |
 | Completion rate | per synced assignment | **Recomputed** after form data, documents, and workflow status are written (`fdrs_completion_sync.py`). |
@@ -116,8 +116,8 @@ Per page: validated/published → `approved`, submitted → `submitted`, started
 - Questionnaire slots map FDRS `document_type` → form items 923, 933, 1309, 1310. Each catalog file is its own row.
 - Other National Society types (`Other`, statutes/laws, Picture of the Year, …) import as library `SubmittedDocument` rows on the same assignment (`form_item_id=NULL`), one row per catalog file.
 - Global publication types (`EveryoneCounts`, `Analysis`, videos, guides) are skipped here — resource sync owns those. The document URL scan marks those rows `not_importable` and leaves them out of the not-migrated counts.
-- The data sync creates and updates `SubmittedDocument` metadata and approval status. It does not download files. Private `Public` codes stay non-public. A recorded 403 or 404 is not probed again until the URL changes.
-- File bytes are downloaded from **FDRS Tools → document URL scan** when **Sync files** is ticked. Only URLs that respond 200 or 206 are fetched, in parallel. A scan without the tick stays read-only. The scan refuses to start a file sync while a data sync job is queued or running.
+- The data sync creates and updates `SubmittedDocument` metadata and approval status. Tick **Download document files** on Data and documents to also fetch catalog files. Private `Public` codes stay non-public. A recorded 403 or 404 is not probed again until the URL changes.
+- File bytes download during data sync when **Download document files** is ticked. Only URLs that respond 200 or 206 are fetched. **Documents Verification** stays a read-only URL scan.
 - Uploader: the catalog's `CreatedBY`, `ModifiedBy` and `CreatedAt` are stored as `fdrs_created_by`, `fdrs_modified_by` and `fdrs_created_at`. The entry-form card shows the creator and creation time, with the last editor in a tooltip. Rows with no catalog creator (and user uploads) fall back to `uploaded_by_user_id`, which for imported rows is only the account that ran the sync. Existing rows fill in on the next data sync. A plan with no uploader fields never blanks stored ones.
 - Idempotency: `fdrs_import_key` (unique). The key uses the catalog `Name`, not `Migrationlink`. Unchanged rows are not written.
 
@@ -125,7 +125,7 @@ Migration: `add_fdrs_submitted_document_metadata.py` (`source_url`, `thumbnail_s
 
 ## How to run
 
-Admin UI: **Special template → FDRS Data Sync** (same job as KPI sync; document metadata runs after form_data upsert). File downloads are the **Sync files** tick on the document URL scan. The imputed KPI cache is reused for 24 hours unless the sync panel's cache box is unchecked. A reported `fdrsdata` fetch with min status 100 or lower is reused for section workflow status; a narrower import-state list fetches workflow rows separately.
+Admin UI: **FDRS Tools → Sync → Data and documents** (same job as KPI sync; document metadata runs after form_data upsert unless **Sync document records** is unchecked). Tick **Download document files** to fetch catalog files in the same job. Reported `fdrsdata` is fetched per year with retries. Year writes stay sequential and the progress table shows fetch, build, form-data, and assignment-status detail for each year. The imputed KPI cache is reused for 24 hours unless the sync panel's cache box is unchecked. A reported `fdrsdata` fetch with min status 100 or lower is reused for section workflow status; a narrower import-state list fetches workflow rows separately.
 
 CLI:
 
@@ -151,12 +151,14 @@ Writes `instance/plugin_scratch/fdrs/fdrs_sync_verification.xlsx` (the container
 Optional env:
 
 - `FDRS_DATA_API_KEY` — required for data-api.ifrc.org
+- `FDRS_FDRSDATA_YEAR_WORKERS` — parallel per-year `fdrsdata` requests (default 3, cap 4)
 - `FDRS_SYNC_USER_ID` — user id for imported document rows (defaults to first active user)
 
 Dry-run still counts document rows when `dry_run=true`.
 
 ## Tests
 
+- `Backoffice/plugins/fdrs/tests/test_fdrs_fdrsdata_fetch.py` — per-year fdrsdata fetch, retries, and partial year failure
 - `Backoffice/plugins/fdrs/tests/test_fdrs_sync_helpers.py` — income matrix, network support matrix, assignment status, document plan
 - `Backoffice/plugins/fdrs/tests/test_fdrs_completion_sync.py` — stored completion-rate refresh after sync
 - `Backoffice/tests/unit/test_fdrs_sync_verify.py` — API vs DB verification classification
@@ -165,6 +167,7 @@ Dry-run still counts document rows when `dry_run=true`.
 
 | Date | Change |
 |---|---|
+| 2026-12-27 | Data sync fetches `fdrsdata` per year with retries, writes years sequentially, and keeps document records, completion, and KPI compare as later stages. FDRS Tools Sync now holds Data and documents, Documents Verification, and Resources as sub-tabs. Document file download is a Data and documents option. The Year progress table stays collapsed until opened and shows Fetch, Build, Form data, and Assignment for each year. Assignment status runs for one reporting year at a time, after that year's form data. Completion refresh logs a summary, and the Sync page waits to load the verification table until the data sync finishes. The Data and documents comparison table loads every verification row. |
 | 2026-12-19 | Data sync recomputes stored assignment completion rates after writing form data, documents, and workflow status. |
 | 2026-12-12 | Document sync keeps the catalog uploader (`CreatedBY`, `ModifiedBy`) and creation time. Entry-form cards show them instead of the sync account. Migration `add_submitted_doc_fdrs_uploader`. |
 | 2026-12-11 | Data sync writes document metadata only. File downloads run from the document URL scan when Sync files is ticked. Imputed KPI requests run in parallel and the cache expires after 24 hours. |

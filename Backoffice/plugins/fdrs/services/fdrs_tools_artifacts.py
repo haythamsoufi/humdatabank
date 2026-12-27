@@ -7,6 +7,7 @@ sidecar through ``storage_service`` (filesystem locally, Azure Blob in prod).
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import json
@@ -36,6 +37,10 @@ def verify_xlsx_rel(template_id: int) -> str:
 
 def verify_meta_rel(template_id: int) -> str:
     return f"verify/{int(template_id)}/latest.json"
+
+
+def verify_rows_rel(template_id: int) -> str:
+    return f"verify/{int(template_id)}/latest.rows.json.gz"
 
 
 def documents_xlsx_rel() -> str:
@@ -131,12 +136,21 @@ def persist_verify_latest(
         previous = load_verify_latest_meta(template_id) or {}
         if previous.get("documents"):
             meta["documents"] = previous["documents"]
-    return persist_xlsx_and_meta(
+    stored = persist_xlsx_and_meta(
         xlsx_rel=verify_xlsx_rel(template_id),
         meta_rel=verify_meta_rel(template_id),
         local_xlsx_path=local_xlsx_path,
         meta=meta,
     )
+    try:
+        persist_verify_rows_sidecar(
+            template_id,
+            local_xlsx_path,
+            completed_at=str(stored.get("completed_at") or ""),
+        )
+    except Exception:
+        logger.exception("Failed to persist FDRS verification row sidecar for template %s", template_id)
+    return stored
 
 
 def persist_documents_latest(
@@ -251,6 +265,64 @@ def _open_workbook(source: Source):
     return load_workbook_safe(source, read_only=True, data_only=True)
 
 
+def _sheet_window(source: Source, wanted: str, *, page: int, per_page: int) -> Dict[str, Any]:
+    """Read one unfiltered page without keeping the rest of the sheet in memory."""
+    wb = _open_workbook(source)
+    try:
+        sheet_names = list(wb.sheetnames)
+        resolved = wanted if wanted in wb.sheetnames else (sheet_names[0] if sheet_names else wanted)
+        ws = wb[resolved] if resolved in wb.sheetnames else None
+        if ws is None:
+            return {
+                "sheet": resolved,
+                "sheets": sheet_names,
+                "columns": [],
+                "rows": [],
+                "page": page,
+                "per_page": per_page,
+                "total_rows": 0,
+                "filtered_rows": 0,
+                "truncated": False,
+            }
+        rows_iter = ws.iter_rows(values_only=True)
+        raw_header = next(rows_iter, None) or ()
+        columns = [str(c) if c is not None else "" for c in raw_header]
+        width = len(columns)
+        start = (page - 1) * per_page
+        window: List[Tuple[Any, ...]] = []
+        seen = 0
+        stopped_early = False
+        for raw in rows_iter:
+            if seen >= start and len(window) < per_page:
+                window.append(tuple(_cell_to_json(raw[i] if i < len(raw) else None) for i in range(width)))
+            seen += 1
+            if len(window) >= per_page:
+                stopped_early = True
+                break
+        max_row = getattr(ws, "max_row", None)
+        if isinstance(max_row, int) and max_row > 0:
+            total_rows = max(0, max_row - 1)
+        elif stopped_early:
+            total_rows = start + len(window) + 1
+        else:
+            total_rows = seen
+        if total_rows < start + len(window):
+            total_rows = start + len(window)
+        return {
+            "sheet": resolved,
+            "sheets": sheet_names,
+            "columns": [c for c in columns if c],
+            "rows": [_tuple_to_row(raw, columns) for raw in window],
+            "page": page,
+            "per_page": per_page,
+            "total_rows": total_rows,
+            "filtered_rows": total_rows,
+            "truncated": stopped_early or start + len(window) < total_rows,
+        }
+    finally:
+        wb.close()
+
+
 def _load_sheet_rows(source: Source, wanted: str) -> Dict[str, Any]:
     """Parse one sheet into column-aligned tuples. Empty result when the sheet is missing."""
     wb = _open_workbook(source)
@@ -321,6 +393,198 @@ def _row_matches(
     return False
 
 
+def _visible_columns(columns: Sequence[str]) -> List[str]:
+    return [col for col in columns if col]
+
+
+def _row_values(raw: Tuple[Any, ...], columns: Sequence[str]) -> List[Any]:
+    values: List[Any] = []
+    for i, col in enumerate(columns):
+        if not col:
+            continue
+        values.append(raw[i] if i < len(raw) else None)
+    return values
+
+
+def parse_workbook_tables(source: Source) -> Dict[str, Any]:
+    """Parse every sheet into compact column + row-value tables."""
+    wb = _open_workbook(source)
+    try:
+        sheet_names = list(wb.sheetnames)
+        tables: Dict[str, Any] = {}
+        for name in sheet_names:
+            ws = wb[name]
+            rows_iter = ws.iter_rows(values_only=True)
+            raw_header = next(rows_iter, None) or ()
+            columns = [str(c) if c is not None else "" for c in raw_header]
+            width = len(columns)
+            row_values: List[List[Any]] = []
+            for raw in rows_iter:
+                converted = tuple(_cell_to_json(raw[i] if i < len(raw) else None) for i in range(width))
+                row_values.append(_row_values(converted, columns))
+            tables[name] = {
+                "columns": _visible_columns(columns),
+                "row_values": row_values,
+            }
+        return {"sheet_names": sheet_names, "tables": tables}
+    finally:
+        wb.close()
+
+
+def persist_verify_rows_sidecar(
+    template_id: int,
+    source: Source,
+    *,
+    completed_at: str,
+) -> Dict[str, Any]:
+    payload = parse_workbook_tables(source)
+    payload["completed_at"] = str(completed_at or "")
+    body = gzip.compress(
+        json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":")).encode("utf-8"),
+        compresslevel=6,
+    )
+    upload_bytes(verify_rows_rel(template_id), body)
+    _verify_rows_cache_put(int(template_id), payload)
+    return payload
+
+
+def load_verify_rows_sidecar(template_id: int) -> Optional[Dict[str, Any]]:
+    cached = _verify_rows_cache_get(int(template_id))
+    if cached is not None:
+        return cached
+    rel = verify_rows_rel(template_id)
+    if not exists(rel):
+        return None
+    try:
+        raw = gzip.decompress(download_bytes(rel))
+        payload = json.loads(raw.decode("utf-8"))
+    except Exception:
+        logger.exception("Failed to read FDRS verification row sidecar for template %s", template_id)
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("tables"), dict):
+        return None
+    _verify_rows_cache_put(int(template_id), payload)
+    return payload
+
+
+def ensure_verify_rows_sidecar(
+    template_id: int,
+    source: Source,
+    *,
+    completed_at: str,
+) -> Dict[str, Any]:
+    wanted = str(completed_at or "")
+    cached = load_verify_rows_sidecar(template_id)
+    if cached is not None and str(cached.get("completed_at") or "") == wanted:
+        return cached
+    return persist_verify_rows_sidecar(template_id, source, completed_at=wanted)
+
+
+_VERIFY_ROWS_CACHE_LOCK = threading.Lock()
+_VERIFY_ROWS_CACHE: Dict[int, Dict[str, Any]] = {}
+
+
+def _verify_rows_cache_get(template_id: int) -> Optional[Dict[str, Any]]:
+    with _VERIFY_ROWS_CACHE_LOCK:
+        return _VERIFY_ROWS_CACHE.get(int(template_id))
+
+
+def _verify_rows_cache_put(template_id: int, payload: Dict[str, Any]) -> None:
+    with _VERIFY_ROWS_CACHE_LOCK:
+        _VERIFY_ROWS_CACHE.pop(int(template_id), None)
+        _VERIFY_ROWS_CACHE[int(template_id)] = payload
+        while len(_VERIFY_ROWS_CACHE) > 2:
+            oldest = next(iter(_VERIFY_ROWS_CACHE))
+            _VERIFY_ROWS_CACHE.pop(oldest, None)
+
+
+def table_from_verify_sidecar(
+    payload: Dict[str, Any],
+    *,
+    sheet: str,
+    aliases: Optional[Dict[str, str]] = None,
+    page: int = 1,
+    per_page: int = 0,
+    filters: Optional[Dict[str, str]] = None,
+    column_in: Optional[Dict[str, Sequence[str]]] = None,
+    search: Optional[str] = None,
+    search_columns: Optional[List[str]] = None,
+    compact: bool = False,
+) -> Dict[str, Any]:
+    """Return one sidecar sheet as the same JSON table shape as ``read_xlsx_sheet``."""
+    page = max(1, int(page or 1))
+    try:
+        requested = int(per_page) if per_page is not None else 0
+    except (TypeError, ValueError):
+        requested = 0
+    return_all = requested <= 0
+    per_page = 0 if return_all else min(500, max(1, requested))
+    wanted = (sheet or "").strip()
+    if aliases:
+        wanted = aliases.get(wanted.lower(), wanted)
+    sheet_names = list(payload.get("sheet_names") or [])
+    tables = payload.get("tables") or {}
+    resolved = wanted if wanted in tables else (sheet_names[0] if sheet_names else wanted)
+    table = tables.get(resolved) or {}
+    columns = [str(c) for c in (table.get("columns") or [])]
+    stored = [tuple(row) for row in (table.get("row_values") or [])]
+    col_index = {col.lower(): i for i, col in enumerate(columns) if col}
+    active_filters = {
+        str(key).strip().lower(): str(val).strip().lower()
+        for key, val in (filters or {}).items()
+        if val is not None and str(val).strip() != ""
+    }
+    query = (search or "").strip().lower() or None
+    search_cols = {c.strip().lower() for c in (search_columns or []) if c and c.strip()}
+    any_filters = {
+        str(key).strip().lower(): {str(val).strip().lower() for val in values if str(val).strip()}
+        for key, values in (column_in or {}).items()
+        if values
+    }
+    if active_filters or any_filters or query:
+        matched = [
+            raw
+            for raw in stored
+            if _row_matches(
+                raw,
+                columns=columns,
+                col_index=col_index,
+                active_filters=active_filters,
+                any_filters=any_filters,
+                query=query,
+                search_cols=search_cols,
+            )
+        ]
+    else:
+        matched = stored
+    filtered_rows = len(matched)
+    if return_all:
+        window = matched
+        page = 1
+        reported_per_page = len(window)
+    else:
+        start = (page - 1) * per_page
+        window = matched[start:start + per_page]
+        reported_per_page = per_page
+    result = {
+        "sheet": resolved,
+        "sheets": sheet_names,
+        "columns": columns,
+        "page": page,
+        "per_page": reported_per_page,
+        "total_rows": len(stored),
+        "filtered_rows": filtered_rows,
+        "truncated": False,
+    }
+    if compact:
+        result["rows"] = []
+        result["row_values"] = [list(raw) for raw in window]
+        result["compact"] = True
+    else:
+        result["rows"] = [_tuple_to_row(raw, columns) for raw in window]
+    return result
+
+
 def _tuple_to_row(raw: Tuple[Any, ...], columns: Sequence[str]) -> Dict[str, Any]:
     row: Dict[str, Any] = {}
     for i, col in enumerate(columns):
@@ -381,6 +645,9 @@ def read_xlsx_sheet(
 
     cache_key = _sheet_cache_key(source, wanted, cache_token)
     parsed = _sheet_cache_get(cache_key)
+    needs_scan = bool(active_filters or any_filters or query)
+    if parsed is None and not needs_scan and not return_all:
+        return _sheet_window(source, wanted, page=page, per_page=per_page)
     if parsed is None:
         parsed = _load_sheet_rows(source, wanted)
         _sheet_cache_put(cache_key, parsed)

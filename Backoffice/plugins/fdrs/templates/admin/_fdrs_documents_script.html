@@ -703,10 +703,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
         const csrfToken = document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-        const syncFiles = !!(document.getElementById('fdrs-docs-sync-files') && document.getElementById('fdrs-docs-sync-files').checked);
         const body = retryFailed
-            ? { retry_failed: true, test: test, sync_files: syncFiles }
-            : { test: test, year: year, sync_files: syncFiles };
+            ? { retry_failed: true, test: test, sync_files: false }
+            : { test: test, year: year, sync_files: false };
         fetch(URLS.run, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken || '' },
@@ -766,7 +765,11 @@ document.addEventListener('DOMContentLoaded', function () {
         activeJobId = jobId;
         writeStorage(jobId);
         if (window.AdminUnderlineTabs) {
-            window.AdminUnderlineTabs.activateStripTab('#data-sync-tabs', 'documents', { panelSelector: '.data-panel' });
+            if (typeof window.activateFdrsSyncSubtab === 'function') {
+                window.activateFdrsSyncSubtab('verification');
+            } else {
+                window.AdminUnderlineTabs.activateStripTab('#data-sync-tabs', 'sync', { panelSelector: '.data-panel' });
+            }
         }
         setDocsEmptyVisible(false);
         setUIMode('running');
@@ -796,8 +799,26 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(function () { /* keep page usable */ });
     }
 
-    if (!resumeIfNeeded()) {
+    function verificationPaneVisible() {
+        const pane = document.getElementById('fdrs-sync-sub-verification');
+        return !!(pane && !pane.classList.contains('hidden'));
+    }
+
+    let docsLatestLoaded = false;
+    function restoreLatestOnce() {
+        if (docsLatestLoaded) return;
+        docsLatestLoaded = true;
         restoreLatest();
     }
+
+    const docsHash = (location.hash || '').replace('#', '');
+    if (!resumeIfNeeded() && (verificationPaneVisible() || docsHash === 'documents' || docsHash === 'sync-verification')) {
+        restoreLatestOnce();
+    }
+    document.querySelectorAll('#fdrs-sync-subtabs [data-sync-subtab="verification"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            restoreLatestOnce();
+        });
+    });
 });
 </script>

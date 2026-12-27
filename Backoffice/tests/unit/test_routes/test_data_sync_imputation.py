@@ -187,7 +187,8 @@ class TestFdrsToolsRoute:
         assert kwargs.get("has_data_sync") is True
         tab_ids = [t.get("id") for t in (kwargs.get("extra_tabs") or [])]
         assert tab_ids[0] == "sync"
-        assert "documents" in tab_ids
+        assert "documents" not in tab_ids
+        assert "resources" not in tab_ids
         assert "publication" in tab_ids
         assert "endpoints" in tab_ids
         endpoint_paths = [row["path"] for row in kwargs["fdrs_endpoints"]]
@@ -989,6 +990,20 @@ class TestRunDataSync:
         if resp.status_code == 200:
             mock_run_import.assert_called_once()
             assert mock_run_import.call_args.kwargs.get("sync_documents") is False
+
+    def test_download_document_files_passed_to_run_import(self, logged_in_client, db_session, app):
+        template = create_test_template(db_session, name="FDRS Download Files Template")
+        mock_run_import = MagicMock(return_value={"loaded": 0, "skipped": 0, "inserted": 0, "updated": 0, "errors": 0})
+        with _auth(), \
+             patch.dict("sys.modules", {"import_fdrs_form_data": MagicMock(run_import=mock_run_import)}):
+            resp = self._post_data_sync(
+                logged_in_client, template.id,
+                {"sync_documents": True, "download_document_files": True}
+            )
+        assert resp.status_code in (200, 400, 500)
+        if resp.status_code == 200:
+            mock_run_import.assert_called_once()
+            assert mock_run_import.call_args.kwargs.get("download_document_files") is True
 
 
 # ---------------------------------------------------------------------------

@@ -82,6 +82,7 @@ import logging
 import os
 import re
 import sys
+import threading
 import time
 
 logger = logging.getLogger(__name__)
@@ -2584,6 +2585,130 @@ def _verify_synced_snapshot(
             pass
 
 
+_YEAR_STAGE_FOR_STATUS = {
+    "queued": "fetch",
+    "fetching": "fetch",
+    "fetched": "fetch",
+    "building": "build",
+    "built": "build",
+    "writing": "write",
+    "assignment": "assignment",
+}
+_YEAR_STAGE_RUNNING = {"fetching", "building", "writing", "assignment"}
+_YEAR_STAGE_ORDER = ("fetch", "build", "write", "assignment")
+
+
+def _year_status_payload(year_status: Dict[int, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Stable list of per-year sync states for job progress."""
+    out: List[Dict[str, Any]] = []
+    for year in sorted(year_status):
+        row = dict(year_status[year] or {})
+        row["year"] = int(year)
+        stages = row.get("stages")
+        if isinstance(stages, dict):
+            row["stages"] = {key: dict(value or {}) for key, value in stages.items()}
+        out.append(row)
+    return out
+
+
+def _copy_year_stages(previous: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    stages = previous.get("stages")
+    if not isinstance(stages, dict):
+        return {}
+    return {key: dict(value or {}) for key, value in stages.items()}
+
+
+def _set_year_status(
+    year_status: Dict[int, Dict[str, Any]],
+    year: int,
+    status: str,
+    *,
+    detail: str = "",
+    rows: Optional[int] = None,
+    current: Optional[int] = None,
+    total: Optional[int] = None,
+    error: Optional[str] = None,
+) -> None:
+    """Update one year's progress row, keeping earlier stage columns when the year moves on."""
+    previous = dict(year_status.get(int(year)) or {})
+    stages = _copy_year_stages(previous)
+    row: Dict[str, Any] = {"year": int(year), "status": status, "stages": stages}
+    if detail:
+        row["detail"] = detail
+    elif previous.get("detail"):
+        row["detail"] = previous.get("detail")
+    if rows is not None:
+        row["rows"] = int(rows)
+    elif previous.get("rows") is not None:
+        row["rows"] = previous.get("rows")
+    if current is not None:
+        row["current"] = current
+    elif previous.get("current") is not None and status == previous.get("status"):
+        row["current"] = previous.get("current")
+    if total is not None:
+        row["total"] = total
+    elif previous.get("total") is not None and status == previous.get("status"):
+        row["total"] = previous.get("total")
+    if error:
+        row["error"] = error
+    elif previous.get("error") and status == "failed":
+        row["error"] = previous.get("error")
+
+    stage_name = _YEAR_STAGE_FOR_STATUS.get(status)
+    if status == "failed":
+        stage_name = _YEAR_STAGE_FOR_STATUS.get(str(previous.get("status") or "")) or "fetch"
+    if status == "done":
+        finished = "assignment" if "assignment" in stages else "write"
+        cell = dict(stages.get(finished) or {})
+        cell["status"] = "done"
+        if detail and finished == "write":
+            cell["detail"] = detail
+        if current is not None and finished == "write":
+            cell["current"] = current
+        if total is not None and finished == "write":
+            cell["total"] = total
+        stages[finished] = cell
+        if "write" in stages and finished == "assignment":
+            stages["write"]["status"] = "done"
+    elif stage_name:
+        if stage_name in _YEAR_STAGE_ORDER:
+            for earlier in _YEAR_STAGE_ORDER[: _YEAR_STAGE_ORDER.index(stage_name)]:
+                if earlier in stages and stages[earlier].get("status") != "failed":
+                    stages[earlier]["status"] = "done"
+        cell = dict(stages.get(stage_name) or {})
+        if status == "failed":
+            cell["status"] = "failed"
+        elif status == "queued":
+            cell["status"] = "queued"
+        elif status in _YEAR_STAGE_RUNNING:
+            cell["status"] = "running"
+        else:
+            cell["status"] = "done"
+        if detail:
+            cell["detail"] = detail
+        if rows is not None:
+            cell["rows"] = int(rows)
+        if current is not None:
+            cell["current"] = current
+        if total is not None:
+            cell["total"] = total
+        if error:
+            cell["error"] = error
+        stages[stage_name] = cell
+    year_status[int(year)] = row
+
+
+def _merge_upsert_stats(total: Dict[str, Any], part: Dict[str, Any]) -> None:
+    """Add one upsert batch into running sync stats."""
+    for key in ("loaded", "skipped", "inserted", "updated", "unchanged", "errors"):
+        total[key] = int(total.get(key) or 0) + int((part or {}).get(key) or 0)
+
+
+def _rows_for_year(rows: Sequence[Dict[str, Any]], year: int) -> List[Dict[str, Any]]:
+    year_text = str(int(year))
+    return [row for row in rows if str(row.get("_debug_year") or "").strip() == year_text]
+
+
 def run_import(
     input_path: Optional[str] = None,
     fdrs_api_url: Optional[str] = None,
@@ -2613,6 +2738,7 @@ def run_import(
     cancel_check: Optional[Callable[[], bool]] = None,
     sync_user_id: Optional[int] = None,
     sync_documents: bool = True,
+    download_document_files: bool = False,
     sync_assignment_status: bool = True,
     create_missing_assignments: bool = True,
     change_recorder: Optional[Callable[[Dict[str, Any]], None]] = None,
@@ -2665,8 +2791,17 @@ def run_import(
         _check_cancel()
         if not progress_cb:
             return
+        merged = dict(payload or {})
+        combined = dict(stats)
+        incoming_stats = merged.get("stats")
+        if isinstance(incoming_stats, dict):
+            combined.update(incoming_stats)
+        if year_status:
+            combined["year_status"] = _year_status_payload(year_status)
+            stats["year_status"] = combined["year_status"]
+        merged["stats"] = combined
         try:
-            progress_cb(payload)
+            progress_cb(merged)
         except FdrsSyncCancelled:
             raise
         except Exception as e:
@@ -2693,9 +2828,15 @@ def run_import(
             "current": current,
             "total": total,
             "percent": percent,
+            "stats": dict(stats),
         }
         if extra:
             payload.update(extra)
+            if extra.get("year_status") is not None:
+                stats["year_status"] = extra.get("year_status")
+        if year_status:
+            stats["year_status"] = _year_status_payload(year_status)
+        payload["stats"] = dict(stats)
         try:
             progress_cb(payload)
         except Exception as e:
@@ -2703,9 +2844,28 @@ def run_import(
 
     with app.app_context():
         synced_snapshot_rows: Optional[List[Dict[str, Any]]] = None
+        successful_years: Optional[List[int]] = None
+        year_status: Dict[int, Dict[str, Any]] = {}
+        assignment_status_done_per_year = False
+        rows_by_year: Dict[int, List[Dict[str, Any]]] = {}
         if fdrs_from_data_api:
             from flask import current_app
-            from fdrs_data_fetcher import build_fdrs_table, disability_base_kpis_from_summary
+            from fdrs_data_fetcher import (
+                DEFAULT_FDRS_YEARS_END,
+                DEFAULT_FDRS_YEARS_START,
+                assemble_fdrs_table,
+                country_map_from_entities,
+                disability_base_kpis_from_summary,
+                fetch_codebook,
+                fetch_fdrsdata_by_year,
+                fetch_imputed_rows_for_sync,
+                fetch_ns_entities,
+                get_valid_kpi_codes,
+                imputed_rows_for_year,
+                new_exclusion_summary,
+                resolve_reported_import_states,
+                _concat_fdrsdata_years,
+            )
             from app.utils.common.datetime_helpers import utcnow
 
             base_data = (
@@ -2754,36 +2914,212 @@ def run_import(
 
             fdrs_sync_base_url = base_data
             fdrs_sync_api_key = fdrs_api_key
-            fdrs_sync_years = fdrs_years
-            _progress(stage="fetch_fdrs", message="Fetching FDRS data (codebook, fdrsdata, disagg)...", percent=1.0)
-            logger.info("Fetching FDRS data (codebook, fdrsdata, country map, FDRS Data + disagg)...")
+            if not fdrs_years:
+                fdrs_years = list(range(DEFAULT_FDRS_YEARS_START, DEFAULT_FDRS_YEARS_END + 1))
+            fdrs_sync_years = list(fdrs_years)
+            year_status = {}
+            for year in fdrs_sync_years:
+                _set_year_status(year_status, int(year), "queued", detail="Waiting")
+            year_status_lock = threading.Lock()
+            stats["year_status"] = _year_status_payload(year_status)
+            _progress(
+                stage="fetch_fdrs",
+                message="Fetching FDRS codebook and valid KPIs...",
+                percent=1.0,
+                extra={"year_status": stats["year_status"]},
+            )
+            logger.info("Fetching FDRS data (codebook, imputed, per-year fdrsdata, country map)...")
             from app.services.platform.plugin_storage import plugin_scratch_dir
 
             cache_dir = str(plugin_scratch_dir("fdrs", "imputed_cache"))
-            (
-                fdrs_data,
-                disagg_by_key,
-                exclusion_summary,
-                fdrs_snapshot_rows,
-                disability_by_key,
-                raw_fdrsdata,
-                country_map,
-                ns_entities,
-                fdrs_fetch_min_status,
-            ) = build_fdrs_table(
+            exclusion_summary = new_exclusion_summary()
+            import_allowlist = resolve_reported_import_states(fdrs_reported_import_states)
+            fdrs_fetch_min_status = min(import_allowlist)
+            codebook = fetch_codebook(
+                base_url=base_data, api_key=fdrs_api_key, exclusion_summary=exclusion_summary
+            )
+            valid_kpis = get_valid_kpi_codes(
                 base_url=base_data,
                 api_key=fdrs_api_key,
-                years=fdrs_years,
+                codebook=codebook,
+                exclusion_summary=exclusion_summary,
+            )
+            _progress(stage="fetch_imputed", message="Fetching imputed values...", percent=3.0)
+            imputed_rows = fetch_imputed_rows_for_sync(
+                base_url=base_data,
+                api_key=fdrs_api_key,
+                years=list(fdrs_sync_years),
+                valid_kpis=valid_kpis,
                 imputed_url=fdrs_imputed_url,
                 imputed_api_key=fdrs_api_key,
                 use_imputed_cache=fdrs_imputed_use_cache,
                 cache_dir=cache_dir,
+                include_imputed=True,
                 progress_cb=_emit_progress,
-                reported_import_states=fdrs_reported_import_states,
             )
+            _progress(stage="fetch_fdrs", message="Fetching country map...", percent=6.5)
+            ns_entities = fetch_ns_entities(base_url=base_data, api_key=fdrs_api_key)
+            country_map = country_map_from_entities(ns_entities)
+
+            def _year_fetch_start(year: int) -> None:
+                with year_status_lock:
+                    _set_year_status(
+                        year_status,
+                        int(year),
+                        "fetching",
+                        detail="Fetching reported fdrsdata",
+                    )
+                    stats["year_status"] = _year_status_payload(year_status)
+                    _progress(
+                        stage="fetch_fdrs",
+                        message=f"Fetching reported fdrsdata for {year}...",
+                        percent=6.6,
+                        extra={"year_status": stats["year_status"]},
+                    )
+
+            def _year_fetch_result(
+                year: int,
+                rows: Optional[List[Dict[str, Any]]],
+                error: Optional[str],
+            ) -> None:
+                year = int(year)
+                with year_status_lock:
+                    if error:
+                        _set_year_status(
+                            year_status,
+                            year,
+                            "failed",
+                            detail=str(error),
+                            error=str(error),
+                        )
+                    else:
+                        row_count = len(rows or [])
+                        _set_year_status(
+                            year_status,
+                            year,
+                            "fetched",
+                            detail=f"{row_count:,} reported rows",
+                            rows=row_count,
+                        )
+                    stats["year_status"] = _year_status_payload(year_status)
+
+            def _year_fetch_hook(done: int, total: int, year: int) -> None:
+                pct = 6.6 + (1.2 * (done / max(1, total)))
+                _progress(
+                    stage="fetch_fdrs",
+                    message=f"Fetched reported fdrsdata {done}/{total} ({year})",
+                    percent=pct,
+                    current=done,
+                    total=total,
+                    extra={"year_status": stats["year_status"]},
+                )
+
+            fetch_errors: Dict[int, str] = {}
+            _progress(
+                stage="fetch_fdrs",
+                message=f"Fetching reported fdrsdata ({len(fdrs_sync_years)} year(s))...",
+                percent=6.6,
+                extra={"year_status": stats["year_status"]},
+            )
+            rows_by_year, fetch_errors = fetch_fdrsdata_by_year(
+                base_url=base_data,
+                api_key=fdrs_api_key,
+                years=list(fdrs_sync_years),
+                min_status=fdrs_fetch_min_status,
+                allow_partial=True,
+                progress_hook=_year_fetch_hook,
+                start_hook=_year_fetch_start,
+                result_hook=_year_fetch_result,
+            )
+            for year, err in fetch_errors.items():
+                _set_year_status(
+                    year_status,
+                    int(year),
+                    "failed",
+                    detail=str(err),
+                    error=str(err),
+                )
+            successful_years = [int(year) for year in fdrs_sync_years if int(year) in rows_by_year]
+            stats["year_status"] = _year_status_payload(year_status)
+            stats["failed_years"] = sorted(int(year) for year in fetch_errors)
+            if not successful_years:
+                failed_label = ", ".join(str(year) for year in stats["failed_years"]) or "none"
+                raise RuntimeError(f"FDRS sync failed for years: {failed_label}")
+
+            year_tables: Dict[int, Dict[str, Any]] = {}
+            disability_by_key: Dict[Any, Any] = {}
+            fdrs_data: List[Dict[str, Any]] = []
+            disagg_by_key: Dict[Any, Any] = {}
+            fdrs_snapshot_rows: List[Dict[str, Any]] = []
+            raw_fdrsdata = _concat_fdrsdata_years(rows_by_year, successful_years)
+            for index, year in enumerate(successful_years):
+                _set_year_status(
+                    year_status,
+                    year,
+                    "building",
+                    detail="Building KPI rows from reported and imputed values",
+                )
+                stats["year_status"] = _year_status_payload(year_status)
+                _progress(
+                    stage="build_year",
+                    message=f"Building {year} ({index + 1}/{len(successful_years)})...",
+                    percent=7.8,
+                    current=index + 1,
+                    total=len(successful_years),
+                    extra={"year_status": stats["year_status"]},
+                )
+                (
+                    year_fdrs_data,
+                    year_disagg,
+                    exclusion_summary,
+                    year_snapshot,
+                    year_disability,
+                ) = assemble_fdrs_table(
+                    raw_fdrsdata=rows_by_year.get(year) or [],
+                    imputed=imputed_rows_for_year(imputed_rows, year),
+                    valid_kpis=valid_kpis,
+                    country_map=country_map,
+                    import_allowlist=import_allowlist,
+                    exclusion_summary=exclusion_summary,
+                )
+                year_tables[year] = {
+                    "fdrs_data": year_fdrs_data,
+                    "disagg_by_key": year_disagg,
+                    "snapshot_rows": year_snapshot,
+                    "disability_by_key": year_disability,
+                    "raw_fdrsdata": rows_by_year.get(year) or [],
+                }
+                fdrs_data.extend(year_fdrs_data)
+                disagg_by_key.update(year_disagg)
+                fdrs_snapshot_rows.extend(year_snapshot)
+                disability_by_key.update(year_disability)
+                _set_year_status(
+                    year_status,
+                    year,
+                    "built",
+                    detail=f"{len(year_fdrs_data):,} KPI rows",
+                    rows=len(year_fdrs_data),
+                )
+                stats["year_status"] = _year_status_payload(year_status)
+                _progress(
+                    stage="build_year",
+                    message=f"Built {year}: {len(year_fdrs_data):,} KPI rows",
+                    percent=7.9,
+                    current=index + 1,
+                    total=len(successful_years),
+                    extra={"year_status": stats["year_status"]},
+                )
             synced_snapshot_rows = fdrs_snapshot_rows
-            logger.info("FDRS Data rows: %d, disagg keys: %d, disability keys: %d", len(fdrs_data), len(disagg_by_key), len(disability_by_key))
+            logger.info(
+                "FDRS Data rows: %d, disagg keys: %d, disability keys: %d, years_ok=%s years_failed=%s",
+                len(fdrs_data),
+                len(disagg_by_key),
+                len(disability_by_key),
+                successful_years,
+                stats.get("failed_years"),
+            )
             disability_base_kpis = disability_base_kpis_from_summary(exclusion_summary, disability_by_key)
+            stats["year_status"] = _year_status_payload(year_status)
 
             _progress(stage="fetch_databank", message="Fetching databank lookups (assignments, form items, indicator bank)...", percent=8.0)
             if use_local_databank:
@@ -2950,7 +3286,7 @@ def run_import(
                     assignment_rows=assignment_rows,
                     form_item_rows=form_item_rows,
                     indicator_bank_rows=indicator_bank_rows,
-                    years=fdrs_years,
+                    years=successful_years,
                 )
                 stats["stale_form_data_clears"] = stale_n
                 if stale_n:
@@ -3066,18 +3402,176 @@ def run_import(
 
             valid_form_item_ids = published_form_item_id_set(int(template_id))
 
-        stats = upsert_form_data_rows(
-            rows,
-            dry_run=dry_run,
-            batch_size=batch_size,
-            valid_form_item_ids=valid_form_item_ids,
-            progress_cb=_emit_progress if progress_cb else None,
-            cancel_check=cancel_check,
-            progress_start_pct=_PROGRESS_FORM_UPSERT_START,
-            progress_end_pct=_PROGRESS_FORM_UPSERT_END,
-            stats=stats,
-            change_recorder=change_recorder,
-        )
+        if fdrs_from_data_api and successful_years:
+            upsert_totals = {
+                "loaded": 0,
+                "skipped": 0,
+                "inserted": 0,
+                "updated": 0,
+                "unchanged": 0,
+                "errors": 0,
+            }
+            year_count = max(1, len(successful_years))
+            upsert_span = _PROGRESS_FORM_UPSERT_END - _PROGRESS_FORM_UPSERT_START
+            for index, year in enumerate(successful_years):
+                _check_cancel()
+                year_rows = _rows_for_year(rows, year)
+                start_pct = _PROGRESS_FORM_UPSERT_START + (upsert_span * (index / year_count))
+                end_pct = _PROGRESS_FORM_UPSERT_START + (upsert_span * ((index + 1) / year_count))
+                write_span = max(end_pct - start_pct, 0.0)
+                form_end_pct = start_pct + (write_span * 0.7)
+                _set_year_status(
+                    year_status,
+                    int(year),
+                    "writing",
+                    detail=f"Writing form data ({len(year_rows):,} rows)",
+                    current=0,
+                    total=len(year_rows),
+                )
+                stats["year_status"] = _year_status_payload(year_status)
+                _progress(
+                    stage="upsert",
+                    message=f"{year}: writing form data ({index + 1}/{year_count})",
+                    percent=start_pct,
+                    current=0,
+                    total=len(year_rows),
+                    extra={"year_status": stats["year_status"]},
+                )
+
+                def _year_upsert_progress(payload: Dict[str, Any], *, _year: int = int(year)) -> None:
+                    current = payload.get("current")
+                    total = payload.get("total")
+                    detail = payload.get("message") or "Writing form data"
+                    _set_year_status(
+                        year_status,
+                        _year,
+                        "writing",
+                        detail=str(detail),
+                        current=current,
+                        total=total,
+                    )
+                    stats["year_status"] = _year_status_payload(year_status)
+                    wrapped = dict(payload)
+                    wrapped["message"] = f"{_year}: {detail}"
+                    _emit_progress(wrapped)
+
+                year_stats = upsert_form_data_rows(
+                    year_rows,
+                    dry_run=dry_run,
+                    batch_size=batch_size,
+                    valid_form_item_ids=valid_form_item_ids,
+                    progress_cb=_year_upsert_progress if progress_cb else None,
+                    cancel_check=cancel_check,
+                    progress_start_pct=start_pct,
+                    progress_end_pct=form_end_pct,
+                    stats=None,
+                    change_recorder=change_recorder,
+                )
+                _merge_upsert_stats(upsert_totals, year_stats)
+                if sync_assignment_status and assignment_rows:
+                    try:
+                        from fdrs_assignment_status_sync import (
+                            run_fdrs_assignment_status_sync,
+                            workflow_fetch_reuses_reported_payload,
+                        )
+
+                        reuse_workflow = workflow_fetch_reuses_reported_payload(fdrs_fetch_min_status)
+                        _set_year_status(
+                            year_status,
+                            int(year),
+                            "assignment",
+                            detail="Updating assignment and page status",
+                        )
+                        stats["year_status"] = _year_status_payload(year_status)
+                        _progress(
+                            stage="assignment_status",
+                            message=f"{year}: updating assignment status ({index + 1}/{year_count})",
+                            percent=form_end_pct,
+                            extra={"year_status": stats["year_status"]},
+                        )
+
+                        def _year_assignment_progress(
+                            payload: Dict[str, Any], *, _year: int = int(year)
+                        ) -> None:
+                            current = payload.get("current")
+                            total = payload.get("total")
+                            detail = payload.get("message") or "Updating assignment status"
+                            _set_year_status(
+                                year_status,
+                                _year,
+                                "assignment",
+                                detail=str(detail),
+                                current=current,
+                                total=total,
+                            )
+                            stats["year_status"] = _year_status_payload(year_status)
+                            wrapped = dict(payload)
+                            wrapped["message"] = f"{_year}: {detail}"
+                            _emit_progress(wrapped)
+
+                        aes_result = run_fdrs_assignment_status_sync(
+                            base_url=fdrs_sync_base_url or DEFAULT_FDRS_DATA_API_BASE,
+                            api_key=fdrs_sync_api_key or "",
+                            assignment_rows=assignment_rows,
+                            years=[int(year)],
+                            dry_run=dry_run,
+                            raw_fdrsdata=(rows_by_year.get(int(year)) if reuse_workflow else None),
+                            country_map=country_map,
+                            progress_cb=_year_assignment_progress,
+                            cancel_check=cancel_check,
+                            progress_start_pct=form_end_pct,
+                            progress_end_pct=end_pct,
+                        )
+                        aes_stats = aes_result.get("assignment_status_stats") or {}
+                        stats["assignment_status_updated"] = int(stats.get("assignment_status_updated") or 0) + int(
+                            aes_stats.get("updated") or 0
+                        )
+                        stats["assignment_status_skipped"] = int(stats.get("assignment_status_skipped") or 0) + int(
+                            aes_stats.get("skipped") or 0
+                        )
+                        stats["assignment_status_errors"] = int(stats.get("assignment_status_errors") or 0) + int(
+                            aes_stats.get("errors") or 0
+                        )
+                    except FdrsSyncCancelled:
+                        raise
+                    except Exception as e:
+                        stats["assignment_status_errors"] = stats.get("assignment_status_errors", 0) + 1
+                        logger.error("FDRS assignment status sync failed for %s: %s", year, e, exc_info=True)
+                done_detail = (
+                    f"Form data +{int(year_stats.get('inserted') or 0)} "
+                    f"~{int(year_stats.get('updated') or 0)} "
+                    f"={int(year_stats.get('unchanged') or 0)}"
+                )
+                _set_year_status(
+                    year_status,
+                    int(year),
+                    "done",
+                    detail=done_detail,
+                    current=len(year_rows),
+                    total=len(year_rows),
+                )
+                stats["year_status"] = _year_status_payload(year_status)
+                _progress(
+                    stage="upsert",
+                    message=f"{year}: year write complete ({index + 1}/{year_count})",
+                    percent=end_pct,
+                    extra={"year_status": stats["year_status"]},
+                )
+            stats.update(upsert_totals)
+            assignment_status_done_per_year = True
+        else:
+            stats = upsert_form_data_rows(
+                rows,
+                dry_run=dry_run,
+                batch_size=batch_size,
+                valid_form_item_ids=valid_form_item_ids,
+                progress_cb=_emit_progress if progress_cb else None,
+                cancel_check=cancel_check,
+                progress_start_pct=_PROGRESS_FORM_UPSERT_START,
+                progress_end_pct=_PROGRESS_FORM_UPSERT_END,
+                stats=stats,
+                change_recorder=change_recorder,
+            )
 
         if fdrs_from_data_api and sync_documents:
             _check_cancel()
@@ -3093,7 +3587,7 @@ def run_import(
                     uploaded_by_user_id=doc_user_id,
                     dry_run=dry_run,
                     batch_size=batch_size,
-                    download_files=False,
+                    download_files=bool(download_document_files),
                     progress_cb=_emit_progress,
                     cancel_check=cancel_check,
                     change_recorder=change_recorder,
@@ -3153,7 +3647,12 @@ def run_import(
             )
             logger.info("FDRS documents skipped (sync_documents=False)")
 
-        if fdrs_from_data_api and sync_assignment_status and assignment_rows:
+        if (
+            fdrs_from_data_api
+            and sync_assignment_status
+            and assignment_rows
+            and not assignment_status_done_per_year
+        ):
             _check_cancel()
             try:
                 from fdrs_assignment_status_sync import (
@@ -3204,7 +3703,7 @@ def run_import(
                 completion_ids = assignment_ids_for_completion_refresh(
                     assignment_rows=assignment_rows if fdrs_from_data_api else None,
                     import_rows=rows,
-                    years=fdrs_years if fdrs_from_data_api else None,
+                    years=(successful_years or fdrs_years) if fdrs_from_data_api else None,
                 )
                 completion_stats = refresh_fdrs_completion_rates(
                     completion_ids,
@@ -3229,6 +3728,7 @@ def run_import(
             and not test_limit
             and template_id is not None
             and synced_snapshot_rows is not None
+            and not stats.get("failed_years")
         ):
             _check_cancel()
             try:
@@ -3238,7 +3738,7 @@ def run_import(
                 db.session.expire_all()
                 _verify_synced_snapshot(
                     snapshot_rows=synced_snapshot_rows,
-                    years=list(fdrs_years or []),
+                    years=list(successful_years or fdrs_years or []),
                     template_id=int(template_id),
                     stats=stats,
                     progress_cb=progress_cb,
@@ -3252,7 +3752,20 @@ def run_import(
                 stats["verification_error"] = summarize_exception_for_client(e)
                 logger.error("FDRS verification after sync failed: %s", e, exc_info=True)
 
-        _progress(stage="complete", message="Sync completed.", current=len(rows), total=len(rows), percent=100.0, extra={"stats": dict(stats)})
+        failed_years = list(stats.get("failed_years") or [])
+        if failed_years:
+            stats["year_status"] = _year_status_payload(year_status) if year_status else stats.get("year_status")
+            failed_label = ", ".join(str(year) for year in failed_years)
+            _progress(
+                stage="failed",
+                message=f"Sync finished with failed years: {failed_label}",
+                current=len(rows),
+                total=len(rows),
+                percent=100.0,
+                extra={"stats": dict(stats)},
+            )
+        else:
+            _progress(stage="complete", message="Sync completed.", current=len(rows), total=len(rows), percent=100.0, extra={"stats": dict(stats)})
     return stats
 
 
@@ -3369,6 +3882,11 @@ def main() -> int:
         "--no-sync-documents",
         action="store_true",
         help="Skip syncing FDRS submission documents (data-api mode only; indicator data still imports).",
+    )
+    parser.add_argument(
+        "--download-document-files",
+        action="store_true",
+        help="Download FDRS document files during data sync (requires document metadata sync).",
     )
     parser.add_argument("--batch-size", type=int, default=1000, help="Commit every N rows (default: 1000)")
     parser.add_argument(
@@ -3559,6 +4077,8 @@ def main() -> int:
             template_id=template_id,
             sync_assignment_status=not getattr(args, "no_sync_assignment_status", False),
             sync_documents=not getattr(args, "no_sync_documents", False),
+            download_document_files=bool(getattr(args, "download_document_files", False))
+            and not getattr(args, "no_sync_documents", False),
             create_missing_assignments=not getattr(args, "no_create_assignments", False),
         )
     except (ValueError, RuntimeError) as e:
@@ -3573,6 +4093,8 @@ def main() -> int:
         logger.info("(dry run — no changes written)")
     if getattr(args, "snapshot_excel", None) and args.fdrs_from_data_api:
         logger.info("(FDRS snapshot exported to %s)", args.snapshot_excel)
+    if stats.get("failed_years"):
+        return 1
     return 0 if stats["errors"] == 0 else 1
 
 

@@ -1314,7 +1314,7 @@ class AssignmentCompletionService:
         return updated
 
     @staticmethod
-    def refresh_and_persist(assignment_entity_status_id: int) -> float:
+    def refresh_and_persist(assignment_entity_status_id: int, *, log_refresh: bool = True) -> float:
         """Recompute completion rate and persist on assignment_entity_status."""
         aes = db.session.get(AssignmentEntityStatus, assignment_entity_status_id)
         if not aes:
@@ -1341,15 +1341,16 @@ class AssignmentCompletionService:
         if changed:
             aes.completion_rate = rate
             db.session.flush()
-        AssignmentCompletionService._log_refresh(
-            assignment_entity_status_id,
-            previous=previous,
-            rate=rate,
-            filled_items=filled_items,
-            total_items=total_items,
-            context=context,
-            changed=changed,
-        )
+        if log_refresh:
+            AssignmentCompletionService._log_refresh(
+                assignment_entity_status_id,
+                previous=previous,
+                rate=rate,
+                filled_items=filled_items,
+                total_items=total_items,
+                context=context,
+                changed=changed,
+            )
         return rate
 
     @staticmethod

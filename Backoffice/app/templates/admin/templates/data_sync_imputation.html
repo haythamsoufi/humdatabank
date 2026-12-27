@@ -510,6 +510,13 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!tabs.length || !panels.length || !A) return;
 
         let imputationSub = 'preview';
+        let syncSub = 'data';
+        const syncSubTabs = document.querySelectorAll('#fdrs-sync-subtabs [data-sync-subtab]');
+        const syncHashBySub = {
+            data: 'sync-data',
+            verification: 'sync-verification',
+            resources: 'sync-resources'
+        };
 
         function setImputationSub(subId) {
             imputationSub = subId === 'methods' ? 'methods' : 'preview';
@@ -527,23 +534,55 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
+        function setSyncSub(subId) {
+            syncSub = (subId === 'verification' || subId === 'resources') ? subId : 'data';
+            syncSubTabs.forEach(function (btn) {
+                const active = btn.getAttribute('data-sync-subtab') === syncSub;
+                A.setSubTabButton(btn, active);
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            ['data', 'verification', 'resources'].forEach(function (id) {
+                const pane = document.getElementById('fdrs-sync-sub-' + id);
+                if (pane) pane.classList.toggle('hidden', syncSub !== id);
+            });
+            window.dispatchEvent(new Event('resize'));
+        }
+
+        function resolveSyncHash(hash) {
+            if (hash === 'sync' || hash === 'sync-data') return 'data';
+            if (hash === 'sync-verification' || hash === 'documents') return 'verification';
+            if (hash === 'sync-resources' || hash === 'resources') return 'resources';
+            return null;
+        }
+
         function activate(tabId) {
-            const subId = (tabId === 'preview' || tabId === 'methods') ? tabId : null;
-            const mainId = subId ? 'imputation' : tabId;
+            const imputationSubId = (tabId === 'preview' || tabId === 'methods') ? tabId : null;
+            const syncSubId = resolveSyncHash(tabId);
+            const mainId = imputationSubId ? 'imputation' : (syncSubId ? 'sync' : tabId);
             A.activateStripTab('#data-sync-tabs', mainId, { panelSelector: '.data-panel' });
-            if (subId) {
-                setImputationSub(subId);
+            if (imputationSubId) {
+                setImputationSub(imputationSubId);
             } else if (mainId === 'imputation' && imputationSub === 'preview' && window.previewGridApi) {
                 window.previewGridApi.sizeColumnsToFit();
             }
+            if (syncSubId) {
+                setSyncSub(syncSubId);
+            } else if (mainId === 'sync') {
+                setSyncSub(syncSub);
+            }
         }
+
+        window.activateFdrsSyncSubtab = function (subId) {
+            activate(syncHashBySub[subId] || 'sync-data');
+            history.replaceState(null, '', '#' + (syncHashBySub[subId] || 'sync-data'));
+        };
 
         tabs.forEach(function (btn) {
             if (!btn.hasAttribute('data-tab')) return;
             btn.addEventListener('click', function () {
                 const id = this.getAttribute('data-tab');
                 activate(id);
-                const hash = id === 'imputation' ? imputationSub : id;
+                const hash = id === 'imputation' ? imputationSub : (id === 'sync' ? syncHashBySub[syncSub] : id);
                 history.replaceState(null, '', '#' + hash);
             });
         });
@@ -556,8 +595,18 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         });
 
+        syncSubTabs.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const id = this.getAttribute('data-sync-subtab');
+                activate(syncHashBySub[id] || 'sync-data');
+                history.replaceState(null, '', '#' + (syncHashBySub[id] || 'sync-data'));
+            });
+        });
+
         const hash = (location.hash || '').replace('#', '');
         if (hash === 'preview' || hash === 'methods' || hash === 'imputation') {
+            activate(hash);
+        } else if (resolveSyncHash(hash)) {
             activate(hash);
         } else if (hash && document.getElementById('panel-' + hash)) {
             activate(hash);

@@ -251,6 +251,42 @@ def read_fdrs_sync_verify_workbook(
     )
 
 
+def read_fdrs_sync_verify_sidecar(
+    payload: Dict[str, Any],
+    *,
+    sheet: str = "data_points",
+    status: Optional[str] = None,
+    problems_only: bool = False,
+    page: int = 1,
+    per_page: int = 0,
+    search: Optional[str] = None,
+    compact: bool = False,
+) -> Dict[str, Any]:
+    """Read one verification sheet from the compact row sidecar."""
+    from plugins.fdrs.services.fdrs_tools_artifacts import table_from_verify_sidecar
+
+    filters = {}
+    status_filter = (status or "").strip().lower()
+    if status_filter:
+        filters["status"] = status_filter
+    sheet_key = _VERIFY_SHEET_ALIASES.get((sheet or "").strip().lower(), (sheet or "").strip())
+    column_in = None
+    if problems_only and not status_filter and sheet_key == "data_points":
+        column_in = {"status": ("missing", "mismatch")}
+    return table_from_verify_sidecar(
+        payload,
+        sheet=sheet,
+        aliases=_VERIFY_SHEET_ALIASES,
+        page=page,
+        per_page=per_page,
+        filters=filters or None,
+        column_in=column_in,
+        search=search,
+        search_columns=["year", "ISO3", "country_name", "DonCode", "KPI", "kpi_name", "status", "detail"],
+        compact=compact,
+    )
+
+
 def _process_fdrs_sync_verify_item(app, *, job_id: str, item_id: int) -> None:
     with app.app_context():
         item = AIJobItem.query.get(int(item_id))

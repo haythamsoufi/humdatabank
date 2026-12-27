@@ -82,6 +82,23 @@ def _summarize_error(exc: BaseException) -> str:
     return summarize_exception_for_client(exc)
 
 
+def _merge_progress_stats(existing: Any, incoming: Any) -> Any:
+    """Keep year_status and earlier counters when a stage reports a partial stats dict."""
+    if incoming is None:
+        return existing
+    if not isinstance(incoming, dict):
+        return incoming
+    merged = dict(existing) if isinstance(existing, dict) else {}
+    merged.update(incoming)
+    if (
+        isinstance(existing, dict)
+        and existing.get("year_status") is not None
+        and incoming.get("year_status") is None
+    ):
+        merged["year_status"] = existing.get("year_status")
+    return merged
+
+
 def create_fdrs_data_sync_job(
     *,
     user_id: int,
@@ -92,6 +109,7 @@ def create_fdrs_data_sync_job(
     test_limit: Optional[int],
     imputed_use_cache: bool,
     sync_documents: bool,
+    download_document_files: bool = False,
     fdrs_reported_import_states: Optional[List[int]],
     preview_path: Optional[str],
     sync_user_id: Optional[int],
@@ -123,6 +141,7 @@ def create_fdrs_data_sync_job(
         "test_limit": test_limit,
         "imputed_use_cache": bool(imputed_use_cache),
         "sync_documents": bool(sync_documents),
+        "download_document_files": bool(download_document_files) and bool(sync_documents),
         "create_missing_assignments": bool(create_missing_assignments),
         "fdrs_reported_import_states": fdrs_reported_import_states,
         "preview_path": preview_path,
@@ -302,12 +321,14 @@ def _process_fdrs_data_sync_item_sync(app, *, job_id: str, item_id: int) -> None
         preview_path = payload.get("preview_path")
         sync_user_id = payload.get("sync_user_id")
         last_cancel_db_check = 0.0
+        cached_job: Dict[str, Any] = {}
 
         def _progress_cb(progress_payload: Dict[str, Any]) -> None:
+            nonlocal cached_job
             stage = progress_payload.get("stage") or ""
             pct = progress_payload.get("percent")
             msg = progress_payload.get("message") or ""
-            existing = get_import_job(job_id) or {}
+            existing = cached_job or get_import_job(job_id) or {}
             if stage.startswith(("documents", "assignment_status")):
                 current = progress_payload.get("current")
                 total = progress_payload.get("total")
@@ -322,19 +343,24 @@ def _process_fdrs_data_sync_item_sync(app, *, job_id: str, item_id: int) -> None
                     if progress_payload.get("total") is not None
                     else existing.get("total")
                 )
+            merged_stats = _merge_progress_stats(existing.get("stats"), progress_payload.get("stats"))
+            cached_job = {
+                "stage": progress_payload.get("stage") or existing.get("stage"),
+                "message": progress_payload.get("message") or existing.get("message"),
+                "current": current,
+                "total": total,
+                "percent": float(progress_payload.get("percent") or existing.get("percent") or 0.0),
+                "stats": merged_stats,
+            }
             update_import_job(
                 job_id,
                 status="running",
-                stage=progress_payload.get("stage") or existing.get("stage"),
-                message=progress_payload.get("message") or existing.get("message"),
+                stage=cached_job["stage"],
+                message=cached_job["message"],
                 current=current,
                 total=total,
-                percent=float(progress_payload.get("percent") or existing.get("percent") or 0.0),
-                stats=(
-                    progress_payload.get("stats")
-                    if progress_payload.get("stats") is not None
-                    else existing.get("stats")
-                ),
+                percent=cached_job["percent"],
+                stats=merged_stats,
             )
             _touch_sync_item_heartbeat(item_id)
 
@@ -344,6 +370,7 @@ def _process_fdrs_data_sync_item_sync(app, *, job_id: str, item_id: int) -> None
                 pct_f = None
             log_state = get_import_job_logging_state(job_id)
             last_logged = log_state.get("last_logged_pct")
+            last_stage = log_state.get("last_logged_stage")
             should_log = (
                 stage
                 in (
@@ -355,12 +382,14 @@ def _process_fdrs_data_sync_item_sync(app, *, job_id: str, item_id: int) -> None
                     "failed",
                     "cancelled",
                 )
-                or (stage and stage != "upsert" and not stage.endswith("_upsert"))
+                or (bool(stage) and stage != last_stage)
                 or (
                     pct_f is not None
                     and (last_logged is None or abs(pct_f - float(last_logged)) >= 5.0)
                 )
             )
+            if should_log and stage:
+                log_state["last_logged_stage"] = stage
             if should_log and pct_f is not None:
                 log_state["last_logged_pct"] = pct_f
                 update_import_job(job_id, last_logged_pct=pct_f)
@@ -403,12 +432,13 @@ def _process_fdrs_data_sync_item_sync(app, *, job_id: str, item_id: int) -> None
             )
         _touch_sync_item_heartbeat(item_id, force=True)
         app.logger.info(
-            "Data sync %s: starting (template_id=%s, dry_run=%s, test=%s, sync_documents=%s)",
+            "Data sync %s: starting (template_id=%s, dry_run=%s, test=%s, sync_documents=%s, download_document_files=%s)",
             job_id,
             template_id,
             dry_run,
             payload.get("test_limit") is not None,
             payload.get("sync_documents"),
+            payload.get("download_document_files"),
         )
 
         terminal_item_status = "failed"
@@ -455,6 +485,8 @@ def _process_fdrs_data_sync_item_sync(app, *, job_id: str, item_id: int) -> None
                 cancel_check=_cancel_check,
                 sync_user_id=sync_user_id,
                 sync_documents=bool(payload.get("sync_documents", True)),
+                download_document_files=bool(payload.get("download_document_files", False))
+                and bool(payload.get("sync_documents", True)),
                 create_missing_assignments=bool(
                     payload.get("create_missing_assignments", True)
                 ),
@@ -472,19 +504,39 @@ def _process_fdrs_data_sync_item_sync(app, *, job_id: str, item_id: int) -> None
                     "rows_errors": (stats or {}).get("errors"),
                 },
             )
-            update_import_job(
-                job_id,
-                force=True,
-                status="completed",
-                stage="complete",
-                message="Completed",
-                percent=100.0,
-                stats=dict(stats or {}),
-                download_ready=bool(dry_run and preview_path and os.path.isfile(preview_path)),
-            )
-            item.status = "completed"
-            item.error = None
-            terminal_item_status = "completed"
+            failed_years = list((stats or {}).get("failed_years") or [])
+            if failed_years:
+                failed_label = ", ".join(str(year) for year in failed_years)
+                err_msg = f"Sync finished with failed years: {failed_label}"
+                update_import_job(
+                    job_id,
+                    force=True,
+                    status="failed",
+                    stage="failed",
+                    message=err_msg,
+                    percent=100.0,
+                    stats=dict(stats or {}),
+                    error=err_msg,
+                    download_ready=bool(dry_run and preview_path and os.path.isfile(preview_path)),
+                )
+                item.status = "failed"
+                item.error = err_msg
+                terminal_item_status = "failed"
+                app.logger.error("Data sync %s: %s", job_id, err_msg)
+            else:
+                update_import_job(
+                    job_id,
+                    force=True,
+                    status="completed",
+                    stage="complete",
+                    message="Completed",
+                    percent=100.0,
+                    stats=dict(stats or {}),
+                    download_ready=bool(dry_run and preview_path and os.path.isfile(preview_path)),
+                )
+                item.status = "completed"
+                item.error = None
+                terminal_item_status = "completed"
             app.logger.info(
                 "Data sync %s: completed loaded=%s skipped=%s inserted=%s updated=%s unchanged=%s errors=%s "
                 "documents_inserted=%s documents_updated=%s documents_removed=%s documents_approved=%s documents_pending=%s "

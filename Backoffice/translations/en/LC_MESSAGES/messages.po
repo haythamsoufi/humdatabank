@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Humanitarian Databank 1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 05:18+0100\n"
+"POT-Creation-Date: 2026-12-27 20:29+0100\n"
 "PO-Revision-Date: 2024-01-01 12:00+0000\n"
 "Last-Translator: \n"
 "Language-Team: en <LL@li.org>\n"
@@ -1100,10 +1100,10 @@ msgstr "AI Analysis Details"
 msgid "AI Answer"
 msgstr "AI Answer"
 
-#: app/routes/main/views.py:174 app/templates/admin/ai/_trace_card.html:66
+#: app/routes/main/views.py:175 app/templates/admin/ai/_trace_card.html:66
 #: app/templates/admin/ai/conversation_traces.html:81
 #: app/templates/admin/ai/knowledge_base.html:173
-#: app/templates/core/layout.html:578
+#: app/templates/core/layout.html:589
 #: app/templates/forms/form_builder/form_builder.html:67
 msgid "AI Assistant"
 msgstr "AI Assistant"
@@ -1157,7 +1157,7 @@ msgid "AI admin"
 msgstr "AI admin"
 
 #: app/templates/core/chat_immersive.html:209
-#: app/templates/core/layout.html:628
+#: app/templates/core/layout.html:639
 msgid "AI can make mistakes. Check important information."
 msgstr "AI can make mistakes. Check important information."
 
@@ -1204,12 +1204,12 @@ msgstr ""
 msgid "AI import"
 msgstr "AI import"
 
-#: app/routes/main/views.py:156
+#: app/routes/main/views.py:157
 msgid "AI is currently in beta and available only to selected users."
 msgstr "AI is currently in beta and available only to selected users."
 
 #: app/templates/core/chat_immersive.html:204
-#: app/templates/core/layout.html:622
+#: app/templates/core/layout.html:633
 msgid "AI notice"
 msgstr "AI notice"
 
@@ -1523,8 +1523,8 @@ msgstr "Access approved"
 msgid "Access auto-resolved"
 msgstr "Access auto-resolved"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:927
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1507
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1043
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1625
 msgid "Access denied"
 msgstr "Access denied"
 
@@ -1534,7 +1534,7 @@ msgstr "Access denied"
 msgid "Access denied."
 msgstr "Access denied."
 
-#: app/routes/main/views.py:117
+#: app/routes/main/views.py:118
 msgid "Access denied. Translation management permission required."
 msgstr "Access denied. Translation management permission required."
 
@@ -1632,7 +1632,7 @@ msgstr "Account Status"
 msgid "Account created"
 msgstr "Account created"
 
-#: app/templates/core/layout.html:475
+#: app/templates/core/layout.html:484
 msgid "Account settings"
 msgstr "Account settings"
 
@@ -2782,7 +2782,7 @@ msgstr "Admin Notification (New Suggestion)"
 #: app/templates/admin/analytics/sessions.html:5
 #: app/templates/admin/analytics/user_detail.html:5
 #: app/templates/admin/communication/registry.html:6
-#: app/templates/core/layout.html:313
+#: app/templates/core/layout.html:315
 msgid "Admin Panel"
 msgstr "Admin Panel"
 
@@ -2962,7 +2962,7 @@ msgstr "Alignment"
 #: app/templates/forms/entry_form/entry_form.html:4154
 #: app/templates/forms/form_builder/field_mapping.html:330
 #: app/templates/notifications/center.html:70
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:150
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:183
 #: plugins/ifrc/templates/decisions/_i18n.html:12
 #: plugins/nsd_projects/templates/nsd_deadlines/panel.html:17
 #: plugins/upr/analysis/analysis_labels.py:344
@@ -3019,7 +3019,7 @@ msgstr "All Clear"
 #: app/templates/admin/data_exploration/explore_data.html:1477
 #: app/templates/admin/organization/_manage_ns_hierarchy.html:33
 #: app/templates/admin/templates/data_sync_imputation.html:175
-#: app/templates/admin/templates/data_sync_imputation.html:699
+#: app/templates/admin/templates/data_sync_imputation.html:748
 msgid "All Countries"
 msgstr "All Countries"
 
@@ -3051,7 +3051,7 @@ msgid "All Indicators"
 msgstr "All Indicators"
 
 #: app/templates/admin/templates/data_sync_imputation.html:181
-#: app/templates/admin/templates/data_sync_imputation.html:700
+#: app/templates/admin/templates/data_sync_imputation.html:749
 msgid "All Items"
 msgstr "All Items"
 
@@ -3383,7 +3383,7 @@ msgstr "All users"
 msgid "All years"
 msgstr "All years"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:130
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:163
 msgid "All years in the default range are selected initially."
 msgstr "All years in the default range are selected initially."
 
@@ -3703,7 +3703,7 @@ msgstr "An error occurred."
 #: app/routes/admin/utilities/translations.py:1653
 #: app/routes/admin/utilities/translations.py:1672
 #: app/routes/admin/utilities/translations.py:1748
-#: app/routes/main/dashboard.py:481 app/routes/main/views.py:130
+#: app/routes/main/dashboard.py:481 app/routes/main/views.py:131
 #: app/templates/admin/indicator_bank/_panel_sectors_scripts.html:854
 #: app/templates/admin/indicator_bank/sectors_subsectors.html:1283
 #: app/templates/admin/organization/_countries_component.html:8
@@ -4654,7 +4654,7 @@ msgstr "Ask a question (AI will answer using the knowledge base)..."
 
 #: app/templates/core/_js_i18n_strings.html:75
 #: app/templates/core/chat_immersive.html:237
-#: app/templates/core/layout.html:645
+#: app/templates/core/layout.html:656
 msgid "Ask anything"
 msgstr "Ask anything"
 
@@ -4718,6 +4718,7 @@ msgstr "Assigned entities"
 #: app/templates/forms/entry_form/validation_summary_pdf.html:9
 #: app/templates/forms/entry_form/validation_summary_progress.html:9
 #: app/templates/notifications/center.html:107
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:110
 #: plugins/upr/templates/upr/_manage_tools.html:30
 msgid "Assignment"
 msgstr "Assignment"
@@ -4729,7 +4730,7 @@ msgstr "Assignment"
 msgid "Assignment %(id)s"
 msgstr "Assignment %(id)s"
 
-#: app/routes/admin/assignment_management.py:2509
+#: app/routes/admin/assignment_management.py:2513
 #, python-format
 msgid "Assignment '%(name)s' has been closed."
 msgstr "Assignment '%(name)s' has been closed."
@@ -4886,7 +4887,7 @@ msgstr "Assignment is closed"
 msgid "Assignment not found"
 msgstr "Assignment not found"
 
-#: app/routes/admin/assignment_management.py:1344
+#: app/routes/admin/assignment_management.py:1348
 msgid "Assignment not found."
 msgstr "Assignment not found."
 
@@ -5021,7 +5022,7 @@ msgstr "Assignments"
 msgid "Assignments Timeline"
 msgstr "Assignments Timeline"
 
-#: app/templates/core/layout.html:599
+#: app/templates/core/layout.html:610
 msgid "Assistant"
 msgstr "Assistant"
 
@@ -5062,7 +5063,7 @@ msgstr ""
 "At least one request recorded in the usage log (mostly External /v1 "
 "traffic)."
 
-#: app/templates/core/layout.html:639
+#: app/templates/core/layout.html:650
 msgid "Attach"
 msgstr "Attach"
 
@@ -5687,8 +5688,8 @@ msgstr "Basic Education"
 msgid "Basic Information"
 msgstr "Basic Information"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:170
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:782
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:203
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:798
 #: plugins/upr/templates/admin/_upr_excel_import_panel.html:91
 msgid "Batch size"
 msgstr "Batch size"
@@ -5726,7 +5727,7 @@ msgstr "Best regards,"
 
 #: app/templates/core/chat_immersive.html:180
 #: app/templates/core/chat_immersive.html:198
-#: app/templates/core/layout.html:601
+#: app/templates/core/layout.html:612
 msgid "Beta"
 msgstr "Beta"
 
@@ -5919,6 +5920,7 @@ msgstr ""
 "spending exactly on schedule. Green is on pace, amber is behind or ahead, "
 "red is far behind or overspent. Click a dot to open the project."
 
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:108
 #: plugins/ifrc/templates/pb_progress/manage.html:66
 msgid "Build"
 msgstr "Build"
@@ -6133,8 +6135,8 @@ msgstr "CSV"
 msgid "Cache usage"
 msgstr "Cache usage"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:786
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1341
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:802
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1459
 msgid "Cached imputed values"
 msgstr "Cached imputed values"
 
@@ -6783,15 +6785,15 @@ msgstr "Chart scale"
 msgid "Chat"
 msgstr "Chat"
 
-#: app/routes/main/views.py:153
+#: app/routes/main/views.py:154
 msgid "Chat is disabled for your account."
 msgstr "Chat is disabled for your account."
 
-#: app/routes/main/views.py:150
+#: app/routes/main/views.py:151
 msgid "Chat is not available."
 msgstr "Chat is not available."
 
-#: app/routes/main/views.py:161
+#: app/routes/main/views.py:162
 msgid "Chat is only available to organization users."
 msgstr "Chat is only available to organization users."
 
@@ -7594,11 +7596,11 @@ msgstr "Close"
 msgid "Close Modal?"
 msgstr "Close Modal?"
 
-#: app/templates/core/layout.html:611
+#: app/templates/core/layout.html:622
 msgid "Close chat"
 msgstr "Close chat"
 
-#: app/templates/core/layout.html:516
+#: app/templates/core/layout.html:525
 msgid "Close menu"
 msgstr "Close menu"
 
@@ -8485,8 +8487,8 @@ msgstr "Conversation traces"
 #: app/templates/admin/ai/reasoning_traces.html:179
 #: app/templates/core/chat_immersive.html:39
 #: app/templates/core/chat_immersive.html:148
-#: app/templates/core/layout.html:581 app/templates/core/layout.html:582
-#: app/templates/core/layout.html:593
+#: app/templates/core/layout.html:592 app/templates/core/layout.html:593
+#: app/templates/core/layout.html:604
 msgid "Conversations"
 msgstr "Conversations"
 
@@ -9358,7 +9360,7 @@ msgstr "Countries – Excel"
 #: app/templates/admin/projects/_monitoring_panel.html:41
 #: app/templates/admin/projects/list.html:113
 #: app/templates/admin/templates/data_sync_imputation.html:173
-#: app/templates/admin/templates/data_sync_imputation.html:1229
+#: app/templates/admin/templates/data_sync_imputation.html:1278
 #: app/templates/admin/user_management/access_requests.html:1222
 #: app/templates/admin/user_management/access_requests.html:1272
 #: app/templates/admin/user_management/user_form.html:1018
@@ -9994,7 +9996,7 @@ msgstr "Current Memory Usage"
 msgid "Current System Metrics"
 msgstr "Current System Metrics"
 
-#: app/templates/admin/templates/data_sync_imputation.html:1248
+#: app/templates/admin/templates/data_sync_imputation.html:1297
 msgid "Current Value"
 msgstr "Current Value"
 
@@ -10209,8 +10211,8 @@ msgstr "Dark theme"
 #: app/templates/components/_sidebar_nav_categories.html:21
 #: app/templates/components/_sidebar_nav_categories.html:23
 #: app/templates/core/chat_immersive.html:160
-#: app/templates/core/layout.html:365 app/templates/core/layout.html:367
-#: app/templates/core/layout.html:537 app/templates/core/ns_structure.html:17
+#: app/templates/core/layout.html:367 app/templates/core/layout.html:369
+#: app/templates/core/layout.html:546 app/templates/core/ns_structure.html:17
 #: plugins/ifrc/templates/decisions/catalogue.html:17
 #: plugins/ifrc/templates/decisions/workspace.html:16
 msgid "Dashboard"
@@ -10361,6 +10363,10 @@ msgstr "Data Validation Questions"
 msgid "Data Values"
 msgstr "Data Values"
 
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:11
+msgid "Data and documents"
+msgstr "Data and documents"
+
 #: plugins/upr/analysis/analysis_labels.py:290
 msgid "Data and narrative"
 msgstr "Data and narrative"
@@ -10441,7 +10447,7 @@ msgstr "Data only"
 msgid "Data owner"
 msgstr "Data owner"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:105
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:138
 msgid "Data points"
 msgstr "Data points"
 
@@ -10495,8 +10501,8 @@ msgstr ""
 msgid "Data states"
 msgstr "Data states"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:783
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1338
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:799
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1456
 msgid "Data status"
 msgstr "Data status"
 
@@ -10820,7 +10826,7 @@ msgstr "Deduplication failed"
 msgid "Default"
 msgstr "Default"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:775
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:791
 msgid "Default (1000)"
 msgstr "Default (1000)"
 
@@ -12232,15 +12238,15 @@ msgid "Document scan cancelled."
 msgstr "Document scan cancelled."
 
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:592
-#: plugins/fdrs/templates/admin/_fdrs_documents_script.html:719
+#: plugins/fdrs/templates/admin/_fdrs_documents_script.html:718
 msgid "Document scan failed"
 msgstr "Document scan failed"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:207
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:200
 msgid "Document sheets"
 msgstr "Document sheets"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:205
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:198
 msgid "Document status"
 msgstr "Document status"
 
@@ -12280,9 +12286,9 @@ msgstr "Document uploaded: %(document)s"
 #: app/templates/admin/docs/documentation.html:3
 #: app/templates/components/_sidebar_nav_categories.html:76
 #: app/templates/components/_sidebar_nav_categories.html:78
-#: app/templates/core/layout.html:377 app/templates/core/layout.html:379
-#: app/templates/core/layout.html:472 app/templates/core/layout.html:550
-#: app/templates/core/layout.html:552
+#: app/templates/core/layout.html:386 app/templates/core/layout.html:388
+#: app/templates/core/layout.html:481 app/templates/core/layout.html:561
+#: app/templates/core/layout.html:563
 msgid "Documentation"
 msgstr "Documentation"
 
@@ -12297,15 +12303,19 @@ msgstr "Documentation"
 #: app/templates/admin/validation_dashboard.html:476
 #: app/templates/components/_sidebar_nav_categories.html:35
 #: app/templates/components/_sidebar_nav_categories.html:37
-#: app/templates/core/dashboard.html:167 app/templates/core/layout.html:371
-#: app/templates/core/layout.html:373 app/templates/core/layout.html:540
-#: app/templates/core/layout.html:542
+#: app/templates/core/dashboard.html:167 app/templates/core/layout.html:373
+#: app/templates/core/layout.html:375 app/templates/core/layout.html:549
+#: app/templates/core/layout.html:551
 #: app/templates/public_submission_export_pdf.html:63
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:152
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:208
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:145
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:201
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:334
 msgid "Documents"
 msgstr "Documents"
+
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:15
+msgid "Documents Verification"
+msgstr "Documents Verification"
 
 #: app/templates/admin/ai/knowledge_base.html:351
 msgid ""
@@ -12315,10 +12325,10 @@ msgstr ""
 "Documents with unreachable FDRS file URLs (tagged during FDRS sync) are "
 "excluded from selection until IFRC fixes the URL and you re-run sync."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:41
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:43
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1447
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1449
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:57
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:59
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1565
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1567
 msgid "Documents:"
 msgstr "Documents:"
 
@@ -12338,7 +12348,7 @@ msgstr "Domains"
 msgid "Don't share sensitive information."
 msgstr "Don't share sensitive information."
 
-#: app/templates/core/layout.html:625
+#: app/templates/core/layout.html:636
 msgid ""
 "Don't share sensitive information. We use system traces and telemetry to "
 "improve the assistant."
@@ -12359,6 +12369,7 @@ msgstr ""
 #: app/templates/forms/entry_form/validation_summary_progress.html:143
 #: app/templates/forms/form_builder/partials/_item_modal_indicator_link.html:155
 #: app/templates/tours/tours.html:16
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:922
 msgid "Done"
 msgstr "Done"
 
@@ -12386,7 +12397,7 @@ msgstr "Double-click"
 #: app/templates/admin/ai/knowledge_base.html:562
 #: app/templates/admin/ai/knowledge_base.html:729
 #: app/templates/admin/monitoring/system_monitoring.html:181
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:971
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1088
 #: plugins/upr/templates/admin/_upr_guidance_script.html:17
 #: plugins/upr/templates/macros/unified_country_plan_excel_instructions.html:12
 #: plugins/upr/templates/macros/upr_country_reporting_excel_instructions.html:22
@@ -12398,8 +12409,8 @@ msgid "Download"
 msgstr "Download"
 
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:50
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:57
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1542
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:73
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1660
 #: plugins/fdrs/templates/compliance/tab_panel.html:103
 #: plugins/upr/templates/upr/analysis_panel.html:180
 msgid "Download Excel"
@@ -12448,14 +12459,6 @@ msgstr ""
 msgid "Download as Excel"
 msgstr "Download as Excel"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:124
-msgid ""
-"Download catalog files that respond, and update their status in Backoffice. "
-"Leave unticked to scan only."
-msgstr ""
-"Download catalog files that respond, and update their status in Backoffice. "
-"Leave unticked to scan only."
-
 #: app/templates/admin/analytics/import_change_log.html:37
 msgid "Download changes JSONL"
 msgstr "Download changes JSONL"
@@ -12467,6 +12470,18 @@ msgstr "Download dataset"
 #: app/templates/documents/_document_modal.html:288
 msgid "Download document"
 msgstr "Download document"
+
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:804
+msgid "Download document files"
+msgstr "Download document files"
+
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:260
+msgid ""
+"Download document files after metadata sync. Leave off to write records "
+"only."
+msgstr ""
+"Download document files after metadata sync. Leave off to write records "
+"only."
 
 #: app/templates/admin/projects/_monitoring_panel.html:61
 msgid "Download every report with its due date, state and contacts as CSV"
@@ -12542,7 +12557,7 @@ msgstr "Download workbook"
 msgid "Download {dashboard}"
 msgstr "Download {dashboard}"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:156
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:149
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:336
 msgid "Downloadable"
 msgstr "Downloadable"
@@ -12674,7 +12689,7 @@ msgid "Dropped out"
 msgstr "Dropped out"
 
 #: app/templates/admin/analytics/import_change_log.html:65
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:784
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:800
 msgid "Dry run"
 msgstr "Dry run"
 
@@ -12682,7 +12697,7 @@ msgstr "Dry run"
 msgid "Dry run (preview counts + Excel, no DB write)"
 msgstr "Dry run (preview counts + Excel, no DB write)"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:211
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:244
 msgid "Dry run (preview only, no DB write)"
 msgstr "Dry run (preview only, no DB write)"
 
@@ -12719,7 +12734,7 @@ msgstr "Due Date:"
 msgid "Due date"
 msgstr "Due date"
 
-#: app/routes/admin/assignment_management.py:1755
+#: app/routes/admin/assignment_management.py:1759
 msgid ""
 "Due date was not changed because some entities already have their own due "
 "dates."
@@ -12727,7 +12742,7 @@ msgstr ""
 "Due date was not changed because some entities already have their own due "
 "dates."
 
-#: app/routes/admin/assignment_management.py:1767
+#: app/routes/admin/assignment_management.py:1771
 msgid "Due date was not saved because this assignment has no entities yet."
 msgstr "Due date was not saved because this assignment has no entities yet."
 
@@ -13353,7 +13368,7 @@ msgstr "Eligible indicators: count of indicators included in this analysis."
 #: app/templates/core/dashboard/_admin_panel.html:564
 #: app/templates/core/dashboard/_admin_panel.html:621
 #: app/templates/core/dashboard/_admin_panel.html:674
-#: app/templates/core/layout.html:453
+#: app/templates/core/layout.html:462
 #: app/templates/notifications/_preferences_form.html:88
 #: app/templates/public_submission_export_pdf.html:27
 msgid "Email"
@@ -14340,7 +14355,8 @@ msgstr "Error changing category type"
 msgid "Error compiling translations: %(error)s"
 msgstr "Error compiling translations: %(error)s"
 
-#: app/routes/admin/assignment_management.py:1332
+#: app/routes/admin/assignment_management.py:1333
+#: app/routes/admin/assignment_management.py:1336
 msgid "Error creating the scheduled assignment."
 msgstr "Error creating the scheduled assignment."
 
@@ -15526,6 +15542,7 @@ msgstr "Facilities"
 #: app/templates/forms/entry_form/validation_summary_progress.html:72
 #: app/templates/macros/import_source_files.html:81
 #: app/templates/macros/import_source_files.html:127
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:923
 msgid "Failed"
 msgstr "Failed"
 
@@ -15741,8 +15758,8 @@ msgstr "Failed to load translation services"
 msgid "Failed to load validation questions"
 msgstr "Failed to load validation questions"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:477
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:486
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:481
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:490
 msgid "Failed to load verification table"
 msgstr "Failed to load verification table"
 
@@ -15876,13 +15893,13 @@ msgstr "Failed to start metadata reprocess."
 msgid "Failed to start sync."
 msgstr "Failed to start sync."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1056
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1062
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1173
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1179
 msgid "Failed to stop sync"
 msgstr "Failed to stop sync"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1617
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1623
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1735
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1741
 msgid "Failed to stop verification"
 msgstr "Failed to stop verification"
 
@@ -16023,6 +16040,10 @@ msgstr "Feedback isn't available for this message."
 #: plugins/emergency_operations_monitoring/routes.py:1153
 msgid "Feedback recorded."
 msgstr "Feedback recorded."
+
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:107
+msgid "Fetch"
+msgstr "Fetch"
 
 #: app/services/ai/runtime/step_ux.py:228
 #: app/services/imports/excel_service.py:409
@@ -16783,6 +16804,10 @@ msgstr "Form cleaned up"
 #: app/templates/admin/indicator_bank/indicator_bank.html:262
 msgid "Form created and appended, submitting..."
 msgstr "Form created and appended, submitting..."
+
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:109
+msgid "Form data"
+msgstr "Form data"
 
 #: app/services/notification/core.py:187
 msgid "Form data has been updated."
@@ -17818,11 +17843,11 @@ msgstr "HTML"
 msgid "HTML email with optional template"
 msgstr "HTML email with optional template"
 
-#: app/routes/admin/ai_management.py:2856
+#: app/routes/admin/ai_management.py:2858
 msgid "HTML event handler (onerror=, onload=, …) — common in XSS probes"
 msgstr "HTML event handler (onerror=, onload=, …) — common in XSS probes"
 
-#: app/routes/admin/ai_management.py:2864
+#: app/routes/admin/ai_management.py:2866
 msgid "HTML or script markup appears in encoded form"
 msgstr "HTML or script markup appears in encoded form"
 
@@ -18365,8 +18390,8 @@ msgstr "Human review."
 msgid "Human-approved share"
 msgstr "Human-approved share"
 
-#: app/templates/auth/login.html:685 app/templates/core/layout.html:325
-#: app/templates/core/layout.html:564
+#: app/templates/auth/login.html:685 app/templates/core/layout.html:327
+#: app/templates/core/layout.html:575
 msgid "Humanitarian Databank"
 msgstr "Humanitarian Databank"
 
@@ -18415,7 +18440,7 @@ msgstr ""
 #: app/templates/core/_js_i18n_strings.html:347
 #: app/templates/core/chat_immersive.html:80
 #: app/templates/core/chat_immersive.html:212
-#: app/templates/core/layout.html:631
+#: app/templates/core/layout.html:642
 msgid "I understand"
 msgstr "I understand"
 
@@ -18513,7 +18538,7 @@ msgstr "IFRC network total funding requirement for {year} in CHF"
 msgid "IFRC project manager"
 msgstr "IFRC project manager"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:179
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:212
 msgid ""
 "IFRC row statuses treated as importable reported values when there is no "
 "imputed value."
@@ -18697,7 +18722,7 @@ msgstr "Image preview"
 msgid "Image source by language"
 msgstr "Image source by language"
 
-#: app/routes/admin/ai_management.py:2860
+#: app/routes/admin/ai_management.py:2862
 msgid "Image tag in raw text — sometimes used with onerror/onload probes"
 msgstr "Image tag in raw text — sometimes used with onerror/onload probes"
 
@@ -18705,7 +18730,7 @@ msgstr "Image tag in raw text — sometimes used with onerror/onload probes"
 msgid "Image upload failed"
 msgstr "Image upload failed"
 
-#: app/templates/core/layout.html:608
+#: app/templates/core/layout.html:619
 msgid "Immersive view"
 msgstr "Immersive view"
 
@@ -19114,7 +19139,7 @@ msgstr "Imputed"
 msgid "Imputed NSs"
 msgstr "Imputed NSs"
 
-#: app/templates/admin/templates/data_sync_imputation.html:1263
+#: app/templates/admin/templates/data_sync_imputation.html:1312
 msgid "Imputed Value"
 msgstr "Imputed Value"
 
@@ -19154,6 +19179,7 @@ msgstr "In good shape (%(count)s)"
 #: app/templates/admin/projects/_monitoring_panel.html:251
 #: app/templates/admin/validation_dashboard.html:453
 #: app/templates/admin/validation_dashboard.html:464
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:920
 #: plugins/global_award/analysis/data.py:1862
 #: plugins/global_award/templates/explorer/tab_panel.html:188
 msgid "In progress"
@@ -19757,7 +19783,7 @@ msgstr "Invalid Azure callback."
 msgid "Invalid JSON response"
 msgstr "Invalid JSON response"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1073
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1190
 msgid "Invalid batch size. Please enter a number >= 100 (or leave empty)."
 msgstr "Invalid batch size. Please enter a number >= 100 (or leave empty)."
 
@@ -19990,7 +20016,7 @@ msgstr "Italic"
 #: app/templates/admin/analytics/import_change_log.html:125
 #: app/templates/admin/templates/data_sync_imputation.html:179
 #: app/templates/admin/templates/data_sync_imputation.html:270
-#: app/templates/admin/templates/data_sync_imputation.html:1238
+#: app/templates/admin/templates/data_sync_imputation.html:1287
 #: app/templates/forms/form_builder/partials/_item_modal.html:127
 #: app/templates/forms/form_builder/partials/_question_modal.html:192
 msgid "Item"
@@ -20137,7 +20163,7 @@ msgstr "JSON request required"
 msgid "Jan"
 msgstr "Jan"
 
-#: app/routes/admin/ai_management.py:2865
+#: app/routes/admin/ai_management.py:2867
 msgid "JavaScript sink pattern (e.g. eval() or document.cookie)"
 msgstr "JavaScript sink pattern (e.g. eval() or document.cookie)"
 
@@ -20221,7 +20247,7 @@ msgstr "KPI check types"
 msgid "KPI code"
 msgstr "KPI code"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:107
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:140
 msgid "KPI coverage"
 msgstr "KPI coverage"
 
@@ -20429,7 +20455,7 @@ msgstr ""
 #: app/templates/admin/validation_rules.html:234
 #: app/templates/auth/login.html:695
 #: app/templates/components/_mobile_language_menu.html:18
-#: app/templates/core/layout.html:388
+#: app/templates/core/layout.html:397
 #: app/templates/documents/_document_modal.html:94
 #: app/templates/forms/public/themes/_language_switcher.html:4
 #: plugins/ifrc/templates/pb_progress/tab_panel.html:116
@@ -20629,7 +20655,7 @@ msgstr "Last scan"
 msgid "Last sent"
 msgstr "Last sent"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:21
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:37
 msgid "Last sync check"
 msgstr "Last sync check"
 
@@ -21254,7 +21280,7 @@ msgstr "Loading departments..."
 msgid "Loading divisions..."
 msgstr "Loading divisions..."
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:219
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:212
 msgid "Loading document status…"
 msgstr "Loading document status…"
 
@@ -21485,7 +21511,7 @@ msgstr "Loading users..."
 msgid "Loading validation questions…"
 msgstr "Loading validation questions…"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:120
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:153
 msgid "Loading verification…"
 msgstr "Loading verification…"
 
@@ -21530,8 +21556,8 @@ msgstr "Loading..."
 #: app/templates/admin/projects/_edit_modal.html:6
 #: app/templates/admin/templates/data_sync_imputation.html:161
 #: app/templates/admin/templates/data_sync_imputation.html:168
-#: app/templates/admin/templates/data_sync_imputation.html:702
-#: app/templates/admin/templates/data_sync_imputation.html:704
+#: app/templates/admin/templates/data_sync_imputation.html:751
+#: app/templates/admin/templates/data_sync_imputation.html:753
 #: app/templates/admin/templates/new_template.html:1202
 #: app/templates/core/_js_i18n_strings.html:407
 #: app/templates/core/chat_immersive.html:37
@@ -21707,7 +21733,7 @@ msgstr "Logo Path"
 #: app/templates/admin/analytics/_user_detail_partial.html:365
 #: app/templates/admin/analytics/login_logs.html:54
 #: app/templates/admin/analytics/login_logs.html:122
-#: app/templates/core/layout.html:478
+#: app/templates/core/layout.html:487
 msgid "Logout"
 msgstr "Logout"
 
@@ -22164,7 +22190,7 @@ msgstr "Mark Read"
 msgid "Mark Unread"
 msgstr "Mark Unread"
 
-#: app/templates/core/layout.html:430
+#: app/templates/core/layout.html:439
 msgid "Mark all as read"
 msgstr "Mark all as read"
 
@@ -22236,7 +22262,7 @@ msgstr ""
 msgid "Mark under review"
 msgstr "Mark under review"
 
-#: app/routes/admin/ai_management.py:2863
+#: app/routes/admin/ai_management.py:2865
 msgid "Markup-like angle brackets and tags in the query"
 msgstr "Markup-like angle brackets and tags in the query"
 
@@ -22248,7 +22274,7 @@ msgstr "Mask & send"
 msgid "Match"
 msgstr "Match"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:287
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:291
 msgid "Matched"
 msgstr "Matched"
 
@@ -22540,7 +22566,7 @@ msgstr "Memory statistics not available"
 msgid "Mental Health"
 msgstr "Mental Health"
 
-#: app/templates/core/layout.html:515
+#: app/templates/core/layout.html:524
 msgid "Menu"
 msgstr "Menu"
 
@@ -22594,7 +22620,7 @@ msgstr "Message to show if validation fails"
 msgid "Messages"
 msgstr "Messages"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:210
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:203
 msgid "Meta"
 msgstr "Meta"
 
@@ -22611,7 +22637,7 @@ msgstr "Metadata reprocess complete"
 #: app/templates/admin/analytics/audit_trail.html:582
 #: app/templates/admin/api_keys/details.html:184
 #: app/templates/admin/templates/data_sync_imputation.html:273
-#: app/templates/admin/templates/data_sync_imputation.html:1278
+#: app/templates/admin/templates/data_sync_imputation.html:1327
 #: plugins/fdrs/templates/admin/_fdrs_endpoints_panel.html:98
 msgid "Method"
 msgstr "Method"
@@ -22677,7 +22703,7 @@ msgstr ""
 msgid "Migrate saved data?"
 msgstr "Migrate saved data?"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:169
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:162
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:343
 msgid "Migrated"
 msgstr "Migrated"
@@ -22724,7 +22750,7 @@ msgstr "Minimum mobile app version"
 msgid "Mining terminology"
 msgstr "Mining terminology"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:290
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:294
 msgid "Mismatch"
 msgstr "Mismatch"
 
@@ -22737,13 +22763,13 @@ msgstr "Missed by data alone"
 #: app/templates/core/dashboard.html:204
 #: app/templates/macros/import_source_files.html:50
 #: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:51
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:289
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:293
 #: plugins/fdrs/templates/compliance/tab_panel.html:149
 #: plugins/fdrs/templates/compliance/tab_panel.html:235
 msgid "Missing"
 msgstr "Missing"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:114
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:147
 msgid "Missing and mismatch only"
 msgstr "Missing and mismatch only"
 
@@ -22756,7 +22782,7 @@ msgid "Missing figures"
 msgstr "Missing figures"
 
 #: app/templates/admin/translations/manage_translations.html:756
-#: app/templates/core/layout.html:683
+#: app/templates/core/layout.html:694
 msgid "Missing placeholders"
 msgstr "Missing placeholders"
 
@@ -22976,11 +23002,11 @@ msgid ""
 msgstr ""
 "Must terms are forced in auto-translate. Preferred terms are guidance only."
 
-#: app/templates/core/layout.html:535
+#: app/templates/core/layout.html:544
 msgid "My Dashboard"
 msgstr "My Dashboard"
 
-#: app/templates/core/layout.html:531
+#: app/templates/core/layout.html:540
 msgid "My Work"
 msgstr "My Work"
 
@@ -23049,7 +23075,8 @@ msgstr "NS Names"
 #: app/templates/admin/assignments/manage_assignment.html:162
 #: app/templates/admin/organization/index.html:83
 #: app/templates/admin/user_management/user_form.html:945
-#: app/templates/core/layout.html:545 app/templates/core/layout.html:547
+#: app/templates/core/layout.html:380 app/templates/core/layout.html:382
+#: app/templates/core/layout.html:555 app/templates/core/layout.html:557
 #: app/templates/core/ns_structure.html:4
 #: app/templates/core/ns_structure.html:18
 msgid "NS Structure"
@@ -23176,7 +23203,7 @@ msgstr "NSs supporting bilaterally"
 #: app/templates/admin/resources/edit_resource_subgroup.html:34
 #: app/templates/admin/resources/manage_resource_subgroups.html:44
 #: app/templates/admin/templates/templates.html:146
-#: app/templates/core/layout.html:449
+#: app/templates/core/layout.html:458
 #: app/templates/public_submission_export_pdf.html:23
 #: plugins/upr/templates/admin/_upr_global_plan_panel.html:64
 msgid "Name"
@@ -23617,7 +23644,7 @@ msgstr "New assignments will appear here when available."
 #: app/templates/core/chat_immersive.html:137
 #: app/templates/core/chat_immersive.html:139
 #: app/templates/core/chat_immersive.html:175
-#: app/templates/core/layout.html:585 app/templates/core/layout.html:605
+#: app/templates/core/layout.html:596 app/templates/core/layout.html:616
 msgid "New chat"
 msgstr "New chat"
 
@@ -23749,7 +23776,7 @@ msgstr "Next years"
 #: app/templates/forms/form_builder/partials/_template_details.html:70
 #: app/templates/forms/form_builder/partials/_template_details.html:88
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:415
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:759
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:775
 #: plugins/upr/analysis/analysis_labels.py:213
 msgid "No"
 msgstr "No"
@@ -24134,7 +24161,7 @@ msgstr "No communications found."
 msgid "No communications in this period."
 msgstr "No communications in this period."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1725
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1843
 msgid "No comparison yet. Run sync to fill this table."
 msgstr "No comparison yet. Run sync to fill this table."
 
@@ -24346,7 +24373,7 @@ msgstr "No divisions found matching your search."
 msgid "No divisions found."
 msgstr "No divisions found."
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:145
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:138
 msgid ""
 "No document URL scan yet. Open Scan document URLs above to probe catalog "
 "links."
@@ -24710,7 +24737,7 @@ msgid "No notes yet."
 msgstr "No notes yet."
 
 #: app/templates/core/_js_i18n_strings.html:466
-#: app/templates/core/layout.html:435
+#: app/templates/core/layout.html:444
 msgid "No notifications"
 msgstr "No notifications"
 
@@ -25004,8 +25031,8 @@ msgstr ""
 msgid "No rows added"
 msgstr "No rows added"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:219
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:120
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:212
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:153
 msgid "No rows in this sheet."
 msgstr "No rows in this sheet."
 
@@ -25367,7 +25394,7 @@ msgstr "No workbook uploaded."
 msgid "No years"
 msgstr "No years"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:586
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:594
 msgid "No years selected"
 msgstr "No years selected"
 
@@ -25402,7 +25429,7 @@ msgstr "Non-activation related activities"
 #: app/templates/admin/analytics/audit_trail.html:436
 #: app/templates/admin/indicator_bank/indicator_bank.html:2372
 #: app/templates/admin/validation_dashboard.html:426
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:152
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:185
 #: plugins/ifrc/templates/decisions/_i18n.html:6
 msgid "None"
 msgstr "None"
@@ -25550,8 +25577,8 @@ msgstr "Not equal to"
 msgid "Not evaluated"
 msgstr "Not evaluated"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:183
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:548
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:216
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:556
 msgid "Not filled"
 msgstr "Not filled"
 
@@ -25565,7 +25592,7 @@ msgstr "Not found."
 msgid "Not generated"
 msgstr "Not generated"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:194
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:187
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:352
 msgid "Not importable"
 msgstr "Not importable"
@@ -25594,7 +25621,7 @@ msgstr "Not loaded"
 msgid "Not matched in GO API — imported from Excel"
 msgstr "Not matched in GO API — imported from Excel"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:182
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:175
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:349
 msgid "Not migrated"
 msgstr "Not migrated"
@@ -25605,7 +25632,7 @@ msgid "Not on track"
 msgstr "Not on track"
 
 #: app/templates/admin/analytics/user_detail.html:41
-#: app/templates/core/layout.html:450
+#: app/templates/core/layout.html:459
 msgid "Not provided"
 msgstr "Not provided"
 
@@ -25885,8 +25912,8 @@ msgstr "Notification types"
 #: app/templates/admin/settings/manage_settings.html:123
 #: app/templates/admin/settings/manage_settings.html:1271
 #: app/templates/auth/account_settings.html:44
-#: app/templates/core/layout.html:419 app/templates/core/layout.html:425
-#: app/templates/core/layout.html:428
+#: app/templates/core/layout.html:428 app/templates/core/layout.html:434
+#: app/templates/core/layout.html:437
 #: app/templates/notifications/center.html:7
 #: app/templates/notifications/center.html:41
 #: app/utils/audit/audit_trail_labels.py:34
@@ -25912,7 +25939,7 @@ msgstr ""
 msgid "Notifications will not be sent"
 msgstr "Notifications will not be sent"
 
-#: app/templates/core/layout.html:419
+#: app/templates/core/layout.html:428
 #, python-format
 msgid "Notifications, %(count)s unread"
 msgstr "Notifications, %(count)s unread"
@@ -26236,7 +26263,7 @@ msgstr ""
 "One record for this programme. Country projects are listed here. Saving "
 "settings applies them to every country project and its reports."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:102
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:135
 msgid ""
 "One row per national society, year, and base KPI (2010–2025 is 16 years). "
 "Sex and age breakdowns are merged into that KPI. Network-support partner "
@@ -26407,12 +26434,12 @@ msgstr "Op"
 msgid "Open"
 msgstr "Open"
 
-#: app/templates/core/layout.html:572
+#: app/templates/core/layout.html:583
 #, python-format
 msgid "Open %(assistant)s"
 msgstr "Open %(assistant)s"
 
-#: app/templates/core/layout.html:572
+#: app/templates/core/layout.html:583
 msgid "Open AI Assistant"
 msgstr "Open AI Assistant"
 
@@ -26517,7 +26544,7 @@ msgstr "Open indicator bank to propose new indicators or review existing ones"
 msgid "Open issues"
 msgstr "Open issues"
 
-#: app/templates/core/layout.html:509
+#: app/templates/core/layout.html:518
 msgid "Open menu"
 msgstr "Open menu"
 
@@ -28721,8 +28748,8 @@ msgstr ""
 msgid "Plugins will appear here once they are installed"
 msgstr "Plugins will appear here once they are installed"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:30
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1478
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:46
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1596
 msgid "Points:"
 msgstr "Points:"
 
@@ -28755,7 +28782,7 @@ msgstr "Portfolio value"
 msgid "Post comment"
 msgstr "Post comment"
 
-#: app/routes/admin/ai_management.py:2859
+#: app/routes/admin/ai_management.py:2861
 msgid "Potentially active HTML element (iframe, object, embed, …)"
 msgstr "Potentially active HTML element (iframe, object, embed, …)"
 
@@ -28775,8 +28802,8 @@ msgstr ""
 msgid "Power Query (M)"
 msgstr "Power Query (M)"
 
-#: app/templates/auth/login.html:685 app/templates/core/layout.html:325
-#: app/templates/core/layout.html:564
+#: app/templates/auth/login.html:685 app/templates/core/layout.html:327
+#: app/templates/core/layout.html:575
 msgid "Powered by"
 msgstr "Powered by"
 
@@ -28953,7 +28980,7 @@ msgstr "Presets only tick the boxes for you; you can adjust them afterwards."
 msgid "Preview"
 msgstr "Preview"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:966
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1083
 msgid "Preview Excel ready:"
 msgstr "Preview Excel ready:"
 
@@ -29185,7 +29212,7 @@ msgstr "Privacy"
 msgid "Private"
 msgstr "Private"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:190
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:183
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:351
 msgid "Private 403s"
 msgstr "Private 403s"
@@ -29436,7 +29463,7 @@ msgstr "Projection"
 msgid "Projects"
 msgstr "Projects"
 
-#: app/routes/admin/assignment_management.py:1937
+#: app/routes/admin/assignment_management.py:1941
 msgid ""
 "Projects are no longer added to a campaign. Open the project from the "
 "Assignments list to manage its reports."
@@ -29444,7 +29471,7 @@ msgstr ""
 "Projects are no longer added to a campaign. Open the project from the "
 "Assignments list to manage its reports."
 
-#: app/routes/admin/assignment_management.py:2110
+#: app/routes/admin/assignment_management.py:2114
 msgid ""
 "Projects are reported through their project assignment, not added to a "
 "campaign."
@@ -29548,7 +29575,7 @@ msgstr "Public"
 msgid "Public (external facing)"
 msgstr "Public (external facing)"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:186
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:179
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:350
 msgid "Public 403s"
 msgstr "Public 403s"
@@ -29651,8 +29678,8 @@ msgstr "Public — no auth"
 msgid "Publish this draft and remap submission data"
 msgstr "Publish this draft and remap submission data"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:203
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:553
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:236
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:561
 msgid "Published"
 msgstr "Published"
 
@@ -29946,7 +29973,7 @@ msgid "Rating"
 msgstr "Rating"
 
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:45
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:132
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:125
 msgid ""
 "Re-probe public 403s, 404s, and other URL errors from the last scan. "
 "Expected private 403s are skipped."
@@ -30892,8 +30919,8 @@ msgstr "Remove thumbnail on save"
 #: app/templates/admin/analytics/import_change_log.html:87
 #: app/templates/admin/translations/manage_translations.html:733
 #: app/templates/components/_status_label.html:65
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:45
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1452
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:61
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1570
 msgid "Removed"
 msgstr "Removed"
 
@@ -31000,8 +31027,8 @@ msgid "Reopen this risk"
 msgstr "Reopen this risk"
 
 #: app/templates/forms/entry_form/partials/_status_change_history_events.html:26
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:191
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:550
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:224
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:558
 msgid "Reopened"
 msgstr "Reopened"
 
@@ -31314,7 +31341,7 @@ msgstr ""
 "Reporting unit for project-based assignments. Country cycles use countries "
 "instead of projects."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:129
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:162
 msgid "Reporting years"
 msgstr "Reporting years"
 
@@ -31418,7 +31445,7 @@ msgstr "Reprocessing started"
 #: app/templates/auth/account_settings.html:265
 #: app/templates/core/dashboard/_access_request_modal.html:112
 #: app/templates/core/dashboard/_access_requests.html:291
-#: app/templates/core/layout.html:468
+#: app/templates/core/layout.html:477
 msgid "Request Access"
 msgstr "Request Access"
 
@@ -31480,12 +31507,12 @@ msgid "Request changes?"
 msgstr "Request changes?"
 
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:608
-#: plugins/fdrs/templates/admin/_fdrs_documents_script.html:728
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:902
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1022
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1131
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1588
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1677
+#: plugins/fdrs/templates/admin/_fdrs_documents_script.html:727
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1018
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1139
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1249
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1706
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1795
 msgid "Request failed"
 msgstr "Request failed"
 
@@ -31773,6 +31800,7 @@ msgstr "Resource sync finished."
 #: app/templates/admin/resources/manage_resources.html:37
 #: app/templates/components/_sidebar_nav_categories.html:172
 #: app/templates/components/_sidebar_nav_categories.html:174
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:19
 msgid "Resources"
 msgstr "Resources"
 
@@ -31844,15 +31872,15 @@ msgstr "Result cache rows"
 msgid "Resume"
 msgstr "Resume"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_script.html:774
+#: plugins/fdrs/templates/admin/_fdrs_documents_script.html:777
 msgid "Resuming scan..."
 msgstr "Resuming scan..."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1159
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1277
 msgid "Resuming sync..."
 msgstr "Resuming sync..."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1705
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1823
 msgid "Resuming verification..."
 msgstr "Resuming verification..."
 
@@ -31882,7 +31910,7 @@ msgid "Retry email"
 msgstr "Retry email"
 
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:46
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:134
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:127
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:367
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:368
 msgid "Retry failed URLs"
@@ -32030,7 +32058,7 @@ msgstr "Review key definitions and step-by-step instructions for this form."
 msgid "Review mapping"
 msgstr "Review mapping"
 
-#: app/templates/core/layout.html:667 app/templates/core/layout.html:686
+#: app/templates/core/layout.html:678 app/templates/core/layout.html:697
 msgid "Review mode"
 msgstr "Review mode"
 
@@ -32354,7 +32382,7 @@ msgstr ""
 "Rows are limited to the countries you may see before anything is calculated,"
 " so totals and flags never include other countries."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:171
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:204
 msgid "Rows per database commit. Empty uses 1000."
 msgstr "Rows per database commit. Empty uses 1000."
 
@@ -32408,8 +32436,8 @@ msgstr "Run AI validation"
 msgid "Run Imputation"
 msgstr "Run Imputation"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:227
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:817
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:268
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:835
 msgid "Run Sync"
 msgstr "Run Sync"
 
@@ -32426,11 +32454,11 @@ msgstr "Run import"
 msgid "Run remaining"
 msgstr "Run remaining"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:13
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:29
 msgid "Run sync"
 msgstr "Run sync"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1376
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1494
 msgid "Run verification"
 msgstr "Run verification"
 
@@ -32451,8 +32479,8 @@ msgstr "Running in background…"
 msgid "Running validations…"
 msgstr "Running validations…"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:794
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1349
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:812
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1467
 msgid "Running..."
 msgstr "Running..."
 
@@ -32766,8 +32794,8 @@ msgstr ""
 
 #: app/templates/admin/validation_rules.html:218
 #: app/templates/core/_js_i18n_strings.html:623
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:187
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:549
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:220
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:557
 #: plugins/fdrs/templates/ecr/tab_panel.html:230
 #: plugins/ifrc/templates/decisions/_i18n.html:80
 #: plugins/nsd_projects/templates/nsd_deadlines/panel.html:85
@@ -32845,7 +32873,7 @@ msgstr "Scan again"
 
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:20
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:94
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:138
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:131
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:234
 msgid "Scan document URLs"
 msgstr "Scan document URLs"
@@ -32994,7 +33022,7 @@ msgid "Scores are calculated automatically from submitted data and documents."
 msgstr ""
 "Scores are calculated automatically from submitted data and documents."
 
-#: app/routes/admin/ai_management.py:2858
+#: app/routes/admin/ai_management.py:2860
 msgid "Script tag or closing script tag in the text"
 msgstr "Script tag or closing script tag in the text"
 
@@ -33030,7 +33058,7 @@ msgstr "Search %(label)s..."
 msgid "Search Definition"
 msgstr "Search Definition"
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:213
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:206
 msgid "Search ISO3, name, type…"
 msgstr "Search ISO3, name, type…"
 
@@ -33091,7 +33119,7 @@ msgstr "Search across user names, emails, and titles"
 msgid "Search activity types..."
 msgstr "Search activity types..."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:110
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:143
 msgid "Search all rows…"
 msgstr "Search all rows…"
 
@@ -33214,7 +33242,7 @@ msgstr "Search divisions..."
 msgid "Search documentation..."
 msgstr "Search documentation..."
 
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:212
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:205
 msgid "Search documents"
 msgstr "Search documents"
 
@@ -33323,7 +33351,7 @@ msgstr "Search users..."
 msgid "Search users…"
 msgstr "Search users…"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:109
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:142
 msgid "Search verification rows"
 msgstr "Search verification rows"
 
@@ -34026,8 +34054,8 @@ msgstr "Select at least one cycle."
 msgid "Select at least one dashboard."
 msgstr "Select at least one dashboard."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1084
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1636
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1201
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1754
 msgid "Select at least one data status to include."
 msgstr "Select at least one data status to include."
 
@@ -34047,8 +34075,8 @@ msgstr "Select at least one indicator to continue."
 msgid "Select at least one item"
 msgstr "Select at least one item"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1079
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1632
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1196
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1750
 msgid "Select at least one reporting year."
 msgstr "Select at least one reporting year."
 
@@ -34343,7 +34371,7 @@ msgstr ""
 msgid "Select year"
 msgstr "Select year"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:148
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:181
 msgid "Select years"
 msgstr "Select years"
 
@@ -34437,7 +34465,7 @@ msgstr "Semantic Thresholds"
 #: app/templates/core/_js_i18n_strings.html:670
 #: app/templates/core/chat_immersive.html:52
 #: app/templates/core/chat_immersive.html:271
-#: app/templates/core/layout.html:652
+#: app/templates/core/layout.html:663
 msgid "Send"
 msgstr "Send"
 
@@ -35404,7 +35432,7 @@ msgstr "Show/hide"
 #: app/templates/admin/communication/center.html:1465
 #: app/templates/components/pagination.html:55
 #: app/templates/core/dashboard/_assignments_tab.html:292
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:231
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:235
 msgid "Showing"
 msgstr "Showing"
 
@@ -35620,11 +35648,11 @@ msgstr "Skip"
 msgid "Skip for now"
 msgstr "Skip for now"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1340
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1458
 msgid "Skip imputed"
 msgstr "Skip imputed"
 
-#: app/templates/core/layout.html:307
+#: app/templates/core/layout.html:309
 msgid "Skip to main content"
 msgstr "Skip to main content"
 
@@ -35633,7 +35661,7 @@ msgstr "Skip to main content"
 #: app/templates/admin/analytics/import_change_log.html:49
 #: app/templates/admin/translations/manage_translations.html:747
 #: app/templates/components/auto_translate_modal.html:157
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:288
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:292
 msgid "Skipped"
 msgstr "Skipped"
 
@@ -35770,7 +35798,7 @@ msgstr "Sort results by any field:"
 #: app/templates/admin/ai/knowledge_base.html:878
 #: app/templates/admin/analytics/import_change_log.html:56
 #: app/templates/admin/data_exploration/explore_data.html:1137
-#: app/templates/admin/templates/data_sync_imputation.html:1287
+#: app/templates/admin/templates/data_sync_imputation.html:1336
 #: app/templates/admin/translations/manage_translations.html:729
 #: app/templates/admin/translations/quality_dashboard.html:346
 #: app/templates/admin/validation_questions.html:241
@@ -36130,8 +36158,8 @@ msgstr "Starting translation for"
 
 #: app/templates/admin/ai/knowledge_base.html:858
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:687
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1094
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1645
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1211
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1763
 msgid "Starting..."
 msgstr "Starting..."
 
@@ -36229,7 +36257,7 @@ msgstr "Static value"
 #: app/templates/macros/import_source_files.html:26
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:59
 #: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:31
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:72
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:88
 #: plugins/global_award/analysis/data.py:2357
 #: plugins/ifrc/templates/decisions/_i18n.html:50
 #: plugins/ifrc/templates/pb_progress/manage.html:177
@@ -36264,7 +36292,7 @@ msgstr "Status notes"
 msgid "Status of each country’s latest open cycle."
 msgstr "Status of each country’s latest open cycle."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:178
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:211
 msgid "Status of the data"
 msgstr "Status of the data"
 
@@ -36356,8 +36384,8 @@ msgstr "Stop sending"
 
 #: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:9
 #: plugins/fdrs/templates/admin/_fdrs_resources_panel.html:25
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:89
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:829
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:122
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:847
 msgid "Stop sync"
 msgstr "Stop sync"
 
@@ -36366,7 +36394,7 @@ msgstr "Stop sync"
 msgid "Stop this job? Entities not yet processed will not be notified."
 msgstr "Stop this job? Entities not yet processed will not be notified."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1383
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1501
 msgid "Stop verification"
 msgstr "Stop verification"
 
@@ -36376,8 +36404,8 @@ msgstr "Stopped"
 
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:600
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:655
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:836
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1390
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:854
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1508
 msgid "Stopping..."
 msgstr "Stopping..."
 
@@ -36647,8 +36675,8 @@ msgstr "Submit your request"
 #: app/templates/admin/validation_dashboard.html:461
 #: app/templates/core/_js_i18n_strings.html:711
 #: app/templates/core/dashboard/_assignment_card_body.html:182
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:195
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:551
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:228
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:559
 #: plugins/global_award/analysis/data.py:1863
 #: plugins/global_award/templates/explorer/tab_panel.html:187
 #: plugins/ifrc/templates/decisions/_i18n.html:89
@@ -36873,8 +36901,8 @@ msgstr ""
 #: app/templates/forms/entry_form/entry_form.html:2998
 #: app/templates/forms/entry_form/validation_summary_pdf.html:175
 #: app/templates/macros/import_source_files.html:112
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:209
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:106
+#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:202
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:139
 msgid "Summary"
 msgstr "Summary"
 
@@ -37020,13 +37048,14 @@ msgstr ""
 msgid "Switch to this version"
 msgstr "Switch to this version"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:70
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:123
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:8
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:86
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:156
 #: plugins/ifrc/templates/pb_progress/manage.html:160
 msgid "Sync"
 msgstr "Sync"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1007
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1124
 msgid "Sync cancelled."
 msgstr "Sync cancelled."
 
@@ -37042,26 +37071,30 @@ msgstr "Sync completed"
 msgid "Sync completed."
 msgstr "Sync completed."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:65
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:81
 msgid "Sync configuration"
 msgstr "Sync configuration"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:125
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:158
 msgid ""
-"Sync data from the FDRS API into form data, then compare that same import "
-"with what was stored."
+"Sync data and document records from the FDRS API into form data, then "
+"compare that same import with what was stored."
 msgstr ""
-"Sync data from the FDRS API into form data, then compare that same import "
-"with what was stored."
+"Sync data and document records from the FDRS API into form data, then "
+"compare that same import with what was stored."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:998
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1122
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:803
+msgid "Sync document records"
+msgstr "Sync document records"
+
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:256
+msgid "Sync document records (metadata and approval status)"
+msgstr "Sync document records (metadata and approval status)"
+
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1115
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1240
 msgid "Sync failed"
 msgstr "Sync failed"
-
-#: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:123
-msgid "Sync files"
-msgstr "Sync files"
 
 #: app/templates/admin/indicator_bank/indicator_bank.html:1767
 msgid "Sync finished with error"
@@ -37093,7 +37126,7 @@ msgstr "Sync mapping and generate the system dataset first."
 msgid "Sync resources"
 msgstr "Sync resources"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:119
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:152
 msgid "Sync verification"
 msgstr "Sync verification"
 
@@ -37135,8 +37168,8 @@ msgstr "System List (Read-Only)"
 #: app/templates/admin/analytics/user_detail.html:51
 #: app/templates/admin/dashboard.html:276
 #: app/templates/admin/user_management/users.html:253
-#: app/templates/auth/login.html:758 app/templates/core/layout.html:357
-#: app/templates/core/layout.html:359
+#: app/templates/auth/login.html:758 app/templates/core/layout.html:359
+#: app/templates/core/layout.html:361
 msgid "System Manager"
 msgstr "System Manager"
 
@@ -37269,7 +37302,7 @@ msgstr ""
 msgid "Tags"
 msgstr "Tags"
 
-#: app/templates/core/layout.html:464
+#: app/templates/core/layout.html:473
 msgid "Take a quick tour"
 msgstr "Take a quick tour"
 
@@ -37685,12 +37718,12 @@ msgid "Test email sent to"
 msgstr "Test email sent to"
 
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:116
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:785
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1339
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:801
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1457
 msgid "Test mode"
 msgstr "Test mode"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:215
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:248
 msgid "Test mode (year 2024 only, max 1000 records)"
 msgstr "Test mode (year 2024 only, max 1000 records)"
 
@@ -38088,7 +38121,7 @@ msgstr "The requested resource was not found."
 msgid "The resource comparison failed."
 msgstr "The resource comparison failed."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:411
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:415
 msgid "The results table could not start. Reload the page."
 msgstr "The results table could not start. Reload the page."
 
@@ -38105,7 +38138,7 @@ msgstr ""
 "The saved thumbnail file is missing from storage. Upload a new image, or "
 "generate one if the document file is available."
 
-#: app/services/assignments/scheduled_create.py:90
+#: app/services/assignments/scheduled_create.py:91
 msgid "The scheduled assignment could not be created."
 msgstr "The scheduled assignment could not be created."
 
@@ -38329,7 +38362,7 @@ msgstr "This Week"
 msgid "This action cannot be undone."
 msgstr "This action cannot be undone."
 
-#: app/routes/admin/assignment_management.py:1747
+#: app/routes/admin/assignment_management.py:1751
 msgid ""
 "This active assignment has no data owner. Consider assigning one for "
 "governance accountability."
@@ -38371,7 +38404,7 @@ msgstr "This assignment is closed and no further changes are expected."
 msgid "This assignment is currently inactive."
 msgstr "This assignment is currently inactive."
 
-#: app/routes/admin/assignment_management.py:1790
+#: app/routes/admin/assignment_management.py:1794
 msgid ""
 "This assignment is now restricted to roles you do not hold, so it is hidden "
 "from your lists."
@@ -38415,7 +38448,7 @@ msgstr ""
 "This assignment's data collection round is closed. You can view the form, "
 "but only an administrator can make changes or reopen it for this entity."
 
-#: app/routes/admin/assignment_management.py:1348
+#: app/routes/admin/assignment_management.py:1352
 msgid ""
 "This assignment's template has no published version, so it cannot be copied."
 msgstr ""
@@ -38826,7 +38859,7 @@ msgstr ""
 msgid "This project has no reports yet. Add one on the Reports tab."
 msgstr "This project has no reports yet. Add one on the Reports tab."
 
-#: app/routes/admin/assignment_management.py:2167
+#: app/routes/admin/assignment_management.py:2171
 msgid ""
 "This project is already on the campaign and is kept for its existing data. "
 "New project reporting is set up on the project assignment."
@@ -38897,7 +38930,7 @@ msgstr ""
 msgid "This saved value no longer matches the filters for this column."
 msgstr "This saved value no longer matches the filters for this column."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:238
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:242
 msgid ""
 "This saved workbook only contains missing and mismatch rows. Run sync again "
 "to store the full comparison."
@@ -39366,7 +39399,7 @@ msgstr "Tip"
 #: app/templates/admin/resources/manage_resources.html:145
 #: app/templates/admin/settings/_campaign_email_templates_panel.html:66
 #: app/templates/admin/user_management/users.html:376
-#: app/templates/core/layout.html:458
+#: app/templates/core/layout.html:467
 #: plugins/fdrs/templates/admin/_fdrs_embeds_panel.html:347
 #: plugins/nsd_projects/templates/nsd_explorer/_projects_table.html:7
 #: plugins/nsd_projects/templates/nsd_pm/project_overview.html:39
@@ -39432,7 +39465,7 @@ msgstr "Today"
 msgid "Today's Logins"
 msgstr "Today's Logins"
 
-#: app/templates/core/layout.html:315
+#: app/templates/core/layout.html:317
 msgid "Toggle Sidebar"
 msgstr "Toggle Sidebar"
 
@@ -39847,7 +39880,7 @@ msgstr "Transformed form_data rows"
 msgid "Transforming rows and matching assignments."
 msgstr "Transforming rows and matching assignments."
 
-#: app/templates/core/layout.html:667 app/templates/core/layout.html:685
+#: app/templates/core/layout.html:678 app/templates/core/layout.html:696
 #: app/templates/forms/form_builder/form_builder.html:58
 msgid "Translate"
 msgstr "Translate"
@@ -40076,7 +40109,7 @@ msgstr "Translation paused by user."
 msgid "Translation quality"
 msgstr "Translation quality"
 
-#: app/routes/main/views.py:132
+#: app/routes/main/views.py:133
 msgid "Translation reloading is only available in development mode."
 msgstr "Translation reloading is only available in development mode."
 
@@ -40092,7 +40125,7 @@ msgstr "Translation resumed by user."
 msgid "Translation reverted"
 msgstr "Translation reverted"
 
-#: app/templates/core/layout.html:663
+#: app/templates/core/layout.html:674
 msgid "Translation review"
 msgstr "Translation review"
 
@@ -40209,7 +40242,7 @@ msgid "Translations extracted and updated successfully!"
 msgstr "Translations extracted and updated successfully!"
 
 #: app/routes/admin/utilities/translations.py:1623
-#: app/routes/main/views.py:128
+#: app/routes/main/views.py:129
 msgid "Translations reloaded successfully!"
 msgstr "Translations reloaded successfully!"
 
@@ -40659,7 +40692,7 @@ msgstr ""
 "live routes."
 
 #: app/templates/admin/translations/manage_translations.html:757
-#: app/templates/core/layout.html:684
+#: app/templates/core/layout.html:695
 msgid "Unexpected placeholders"
 msgstr "Unexpected placeholders"
 
@@ -41407,7 +41440,7 @@ msgstr "Use as repeat entry title (dropdown in header)"
 msgid "Use at least 32 characters."
 msgstr "Use at least 32 characters."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:219
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:252
 msgid ""
 "Use cached imputed values (recommended; reused for 24 hours). Uncheck to "
 "fetch fresh from the API."
@@ -41945,8 +41978,8 @@ msgstr ""
 "Validate this page? Other pages stay as they are. The assignment is approved"
 " only when every page is validated."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:199
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:552
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:232
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:560
 #: plugins/ifrc/templates/decisions/_i18n.html:13
 msgid "Validated"
 msgstr "Validated"
@@ -42237,16 +42270,16 @@ msgstr "Verbose"
 msgid "Verdict"
 msgstr "Verdict"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1575
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1693
 msgid "Verification cancelled."
 msgstr "Verification cancelled."
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1566
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1668
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1684
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1786
 msgid "Verification failed"
 msgstr "Verification failed"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:104
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:137
 msgid "Verification sheets"
 msgstr "Verification sheets"
 
@@ -42364,7 +42397,7 @@ msgid "View"
 msgstr "View"
 
 #: app/templates/core/chat_immersive.html:211
-#: app/templates/core/layout.html:630
+#: app/templates/core/layout.html:641
 msgid "View AI policy"
 msgstr "View AI policy"
 
@@ -42382,7 +42415,7 @@ msgstr "View All Communications"
 msgid "View All Events"
 msgstr "View All Events"
 
-#: app/templates/core/layout.html:440
+#: app/templates/core/layout.html:449
 msgid "View All Notifications"
 msgstr "View All Notifications"
 
@@ -42495,7 +42528,7 @@ msgid "View assignments on timeline"
 msgstr "View assignments on timeline"
 
 #: app/templates/macros/import_source_files.html:91
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:982
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1099
 #: plugins/upr/templates/admin/_upr_excel_import_script.html:664
 msgid "View change log"
 msgstr "View change log"
@@ -42624,7 +42657,7 @@ msgstr ""
 "file. Document type is detected when you choose a file — change it if that "
 "is wrong, then click Generate."
 
-#: app/templates/core/layout.html:649
+#: app/templates/core/layout.html:660
 msgid "Voice input"
 msgstr "Voice input"
 
@@ -42673,6 +42706,7 @@ msgid "WARNING: You are making direct changes to a PUBLISHED version"
 msgstr "WARNING: You are making direct changes to a PUBLISHED version"
 
 #: app/templates/admin/communication/center.html:1600
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:921
 msgid "Waiting"
 msgstr "Waiting"
 
@@ -43371,6 +43405,7 @@ msgstr "YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS"
 #: app/templates/macros/year_picker.html:24
 #: plugins/fdrs/templates/admin/_fdrs_documents_panel.html:102
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:151
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:106
 #: plugins/fdrs/templates/disaggregation/tab_panel.html:37
 #: plugins/fdrs/templates/service_income/tab_panel.html:72
 #: plugins/upr/analysis/analysis_labels.py:251
@@ -43390,6 +43425,10 @@ msgstr "Year"
 msgid "Year Range"
 msgstr "Year Range"
 
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:101
+msgid "Year progress"
+msgstr "Year progress"
+
 #: app/templates/admin/resources/edit_resource.html:132
 msgid "Year shown on the public site. Saved as 1 January of that year."
 msgstr "Year shown on the public site. Saved as 1 January of that year."
@@ -43407,8 +43446,8 @@ msgstr "Year-to-year changes"
 msgid "Yearly comparison"
 msgstr "Yearly comparison"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:781
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1337
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:797
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1455
 msgid "Years"
 msgstr "Years"
 
@@ -43462,7 +43501,7 @@ msgstr "Yellow highlight color for prefilled values"
 #: app/templates/forms/form_builder/partials/_template_details.html:68
 #: app/templates/forms/form_builder/partials/_template_details.html:86
 #: plugins/fdrs/templates/admin/_fdrs_documents_script.html:414
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:759
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:775
 #: plugins/upr/analysis/analysis_labels.py:212
 msgid "Yes"
 msgstr "Yes"
@@ -43714,7 +43753,7 @@ msgstr "You do not have permission to return this assignment for revision."
 msgid "You do not have permission to return this page for revision."
 msgstr "You do not have permission to return this page for revision."
 
-#: app/routes/admin/assignment_management.py:1690
+#: app/routes/admin/assignment_management.py:1694
 msgid "You do not have permission to update assignment details."
 msgstr "You do not have permission to update assignment details."
 
@@ -43736,7 +43775,7 @@ msgstr ""
 "shortly."
 
 #: app/templates/core/chat_immersive.html:178
-#: app/templates/core/layout.html:601
+#: app/templates/core/layout.html:612
 msgid "You have early beta access — thank you for helping us build this!"
 msgstr "You have early beta access — thank you for helping us build this!"
 
@@ -44181,8 +44220,8 @@ msgstr "appeals"
 
 #: app/templates/admin/analytics/import_change_log.html:90
 #: app/templates/admin/user_management/access_requests.html:521
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:47
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1455
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:63
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1573
 msgid "approved"
 msgstr "approved"
 
@@ -44318,7 +44357,7 @@ msgstr "countries enabled for public submission"
 msgid "d window"
 msgstr "d window"
 
-#: app/routes/admin/ai_management.py:2862
+#: app/routes/admin/ai_management.py:2864
 msgid "data:text/html URL pattern"
 msgstr "data:text/html URL pattern"
 
@@ -44558,8 +44597,8 @@ msgid "env"
 msgstr "env"
 
 #: app/templates/admin/ai/dashboard.html:104
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:46
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1453
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:62
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1571
 msgid "errors"
 msgstr "errors"
 
@@ -44747,8 +44786,8 @@ msgstr "indicators available"
 msgid "indicators reference this"
 msgstr "indicators reference this"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:43
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1450
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:59
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1568
 msgid "inserted"
 msgstr "inserted"
 
@@ -44783,7 +44822,7 @@ msgstr "items requiring attention"
 msgid "items selected"
 msgstr "items selected"
 
-#: app/routes/admin/ai_management.py:2861
+#: app/routes/admin/ai_management.py:2863
 msgid "javascript: or vbscript: URL pattern"
 msgstr "javascript: or vbscript: URL pattern"
 
@@ -44835,8 +44874,8 @@ msgstr "m avg duration"
 msgid "match"
 msgstr "match"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:31
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1481
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:47
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1599
 msgid "matched"
 msgstr "matched"
 
@@ -44866,8 +44905,8 @@ msgstr "min"
 msgid "minutes"
 msgstr "minutes"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:34
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1487
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:50
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1605
 msgid "mismatch"
 msgstr "mismatch"
 
@@ -44875,8 +44914,8 @@ msgstr "mismatch"
 msgid "mismatches of"
 msgstr "mismatches of"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:33
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1485
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:49
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1603
 msgid "missing"
 msgstr "missing"
 
@@ -45079,8 +45118,8 @@ msgstr "passed"
 
 #: app/templates/admin/analytics/import_change_log.html:91
 #: app/templates/admin/user_management/access_requests.html:523
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:48
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1456
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:64
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1574
 msgid "pending"
 msgstr "pending"
 
@@ -45174,8 +45213,8 @@ msgstr "regional offices"
 
 #: app/templates/admin/analytics/import_change_log.html:92
 #: app/templates/admin/user_management/access_requests.html:522
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:49
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1457
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:65
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1575
 msgid "rejected"
 msgstr "rejected"
 
@@ -45217,8 +45256,8 @@ msgstr "results"
 msgid "retried"
 msgstr "retried"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1023
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1589
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1140
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1707
 msgid "retrying"
 msgstr "retrying"
 
@@ -45240,7 +45279,7 @@ msgstr "row(s) selected"
 msgid "rows"
 msgstr "rows"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:232
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:236
 msgid "rows. This table stops at the loaded rows."
 msgstr "rows. This table stops at the loaded rows."
 
@@ -45334,8 +45373,8 @@ msgstr "sessions in period"
 msgid "settings"
 msgstr "settings"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:32
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1483
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:48
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1601
 msgid "skipped"
 msgstr "skipped"
 
@@ -45348,8 +45387,8 @@ msgid "stale"
 msgstr "stale"
 
 #: app/templates/admin/analytics/import_change_log.html:89
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:50
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1458
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:66
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1576
 msgid "status changes"
 msgstr "status changes"
 
@@ -45403,8 +45442,8 @@ msgid "subsector"
 msgstr "subsector"
 
 #: app/templates/admin/analytics/import_change_log.html:82
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:41
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1447
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:57
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1565
 msgid "sync failed"
 msgstr "sync failed"
 
@@ -45555,8 +45594,8 @@ msgstr "upcoming"
 msgid "update"
 msgstr "update"
 
-#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:44
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1451
+#: plugins/fdrs/templates/admin/_fdrs_sync_panel.html:60
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:1569
 msgid "updated"
 msgstr "updated"
 
@@ -45639,7 +45678,7 @@ msgid "workbook rows"
 msgstr "workbook rows"
 
 #: app/templates/admin/validation_dashboard.html:519
-#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:592
+#: plugins/fdrs/templates/admin/_fdrs_sync_script.html:600
 msgid "years"
 msgstr "years"
 
@@ -45925,112 +45964,3 @@ msgstr "✓"
 #: app/templates/auth/account_settings.html:474
 msgid "😭 \"Bye bye... I'll miss you!\" *sad robot noises*"
 msgstr "😭 \"Bye bye... I'll miss you!\" *sad robot noises*"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:83
-#~ msgid "%(cards)s kept cards and %(list)s switched to list."
-#~ msgstr "%(cards)s kept cards and %(list)s switched to list."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:88
-#~ msgid "%(count)s users have not chosen yet and still see cards."
-#~ msgstr "%(count)s users have not chosen yet and still see cards."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:160
-#~ msgid "Activity by saved layout"
-#~ msgstr "Activity by saved layout"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:77
-#~ msgid "Among users who chose a layout, cards is the more common saved view."
-#~ msgstr "Among users who chose a layout, cards is the more common saved view."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:79
-#~ msgid "Among users who chose a layout, list is the more common saved view."
-#~ msgstr "Among users who chose a layout, list is the more common saved view."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:50
-#~ msgid "Assignment layout"
-#~ msgstr "Assignment layout"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:161
-#~ msgid ""
-#~ "Average sessions and activities in this window. This compares groups; it "
-#~ "does not prove the layout caused the difference."
-#~ msgstr ""
-#~ "Average sessions and activities in this window. This compares groups; it "
-#~ "does not prove the layout caused the difference."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:168
-#~ msgid "Avg activities"
-#~ msgstr "Avg activities"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:167
-#~ msgid "Avg sessions"
-#~ msgstr "Avg sessions"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:37
-#~ msgid "Cards among choosers"
-#~ msgstr "Cards among choosers"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:51
-#~ msgid ""
-#~ "Cards is the default until a user chooses. Unchosen accounts still see "
-#~ "cards."
-#~ msgstr ""
-#~ "Cards is the default until a user chooses. Unchosen accounts still see "
-#~ "cards."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:129
-#~ msgid "IFRC and National Society users may keep different assignment layouts."
-#~ msgstr ""
-#~ "IFRC and National Society users may keep different assignment layouts."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:192
-#~ msgid "Layout by language"
-#~ msgstr "Layout by language"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:128
-#~ msgid "Layout by user type"
-#~ msgstr "Layout by user type"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:32
-#~ msgid "Layout chosen"
-#~ msgstr "Layout chosen"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:42
-#~ msgid "List among choosers"
-#~ msgstr "List among choosers"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:85
-#~ msgid "No one in this window has saved a layout choice yet."
-#~ msgstr "No one in this window has saved a layout choice yet."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:59
-#~ msgid "Not chosen yet"
-#~ msgstr "Not chosen yet"
-
-# [Removed] was: app/templates/admin/analytics/_user_detail_partial.html:155
-#~ msgid "Saved dashboard layout for current assignments"
-#~ msgstr "Saved dashboard layout for current assignments"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:193
-#~ msgid "See whether list or cards is more common in each saved language."
-#~ msgstr "See whether list or cards is more common in each saved language."
-
-# [Removed] was: app/templates/admin/analytics/_user_detail_partial.html:157
-#~ msgid "This user still sees the cards default until they choose"
-#~ msgstr "This user still sees the cards default until they choose"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:146
-#~ msgid "Unclassified"
-#~ msgstr "Unclassified"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:133
-#~ msgid "User type"
-#~ msgstr "User type"
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:81
-#~ msgid "Users who chose a layout are split evenly between cards and list."
-#~ msgstr "Users who chose a layout are split evenly between cards and list."
-
-# [Removed] was: app/templates/admin/analytics/_preference_analytics.html:34
-#~ msgid "users decided"
-#~ msgstr "users decided"

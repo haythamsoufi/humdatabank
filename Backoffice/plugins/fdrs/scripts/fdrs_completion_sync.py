@@ -8,6 +8,7 @@ which those writes previously left unchanged until someone opened the form.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set
 
 logger = logging.getLogger(__name__)
@@ -71,8 +72,12 @@ def refresh_fdrs_completion_rates(
     ensure_fdrs_scripts_in_path()
     from form_row_upsert import ImportRowsCancelled
 
-    refresh = refresh_fn or AssignmentCompletionService.refresh_and_persist
+    refresh = refresh_fn or (
+        lambda aes_id: AssignmentCompletionService.refresh_and_persist(aes_id, log_refresh=False)
+    )
     span = max(0.0, float(progress_end_pct) - float(progress_start_pct))
+    batch_size = 40
+    progress_every = 40
 
     def _progress(current: int) -> None:
         if cancel_check and cancel_check():
@@ -90,33 +95,67 @@ def refresh_fdrs_completion_rates(
             }
         )
 
-    _progress(0)
-    for index, aes_id in enumerate(ids, start=1):
+    def _refresh_one(aes_id: int) -> None:
+        aes = db.session.get(AssignmentEntityStatus, aes_id)
+        previous = None
+        if aes is not None and aes.completion_rate is not None:
+            previous = float(aes.completion_rate)
+        rate = float(refresh(aes_id))
+        stats["completion_refreshed"] += 1
+        if previous is None or round(previous, 1) != round(rate, 1):
+            stats["completion_changed"] += 1
+
+    def _refresh_ids(batch: List[int]) -> None:
+        refreshed_before = stats["completion_refreshed"]
+        changed_before = stats["completion_changed"]
         try:
-            aes = db.session.get(AssignmentEntityStatus, aes_id)
-            previous = None
-            if aes is not None and aes.completion_rate is not None:
-                previous = float(aes.completion_rate)
-            rate = float(refresh(aes_id))
+            for aes_id in batch:
+                if cancel_check and cancel_check():
+                    raise ImportRowsCancelled()
+                _refresh_one(aes_id)
             db.session.commit()
-            stats["completion_refreshed"] += 1
-            if previous is None or round(previous, 1) != round(rate, 1):
-                stats["completion_changed"] += 1
         except ImportRowsCancelled:
+            db.session.rollback()
             raise
-        except Exception as exc:
-            stats["completion_errors"] += 1
-            logger.error(
-                "FDRS completion refresh failed for aes_id=%s: %s",
-                aes_id,
-                exc,
-                exc_info=True,
-            )
-            try:
-                db.session.rollback()
-            except Exception:
-                logger.debug("rollback after completion refresh failure failed", exc_info=True)
-        _progress(index)
+        except Exception:
+            db.session.rollback()
+            stats["completion_refreshed"] = refreshed_before
+            stats["completion_changed"] = changed_before
+            for aes_id in batch:
+                try:
+                    if cancel_check and cancel_check():
+                        raise ImportRowsCancelled()
+                    _refresh_one(aes_id)
+                    db.session.commit()
+                except ImportRowsCancelled:
+                    db.session.rollback()
+                    raise
+                except Exception as exc:
+                    stats["completion_errors"] += 1
+                    logger.error(
+                        "FDRS completion refresh failed for aes_id=%s: %s",
+                        aes_id,
+                        exc,
+                        exc_info=True,
+                    )
+                    try:
+                        db.session.rollback()
+                    except Exception:
+                        logger.debug("rollback after completion refresh failure failed", exc_info=True)
+
+    _progress(0)
+    batch: List[int] = []
+    done = 0
+    for aes_id in ids:
+        batch.append(aes_id)
+        if len(batch) < batch_size and done + len(batch) < total:
+            continue
+        _refresh_ids(batch)
+        done += len(batch)
+        batch = []
+        if done == total or done % progress_every == 0:
+            _progress(done)
+        time.sleep(0)
     logger.info(
         "FDRS completion rates: refreshed=%s changed=%s errors=%s planned=%s",
         stats["completion_refreshed"],

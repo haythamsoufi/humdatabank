@@ -485,29 +485,235 @@ def _extract_fdrs_row_value(row: Dict[str, Any]) -> Any:
     return None
 
 
+_FDRSDATA_RETRY_ATTEMPTS = 3
+_FDRSDATA_RETRY_BACKOFF_SECONDS = (1.0, 2.0, 4.0)
+_FDRSDATA_TIMEOUT_SECONDS = 120
+
+
+def _fdrsdata_year_worker_count(year_count: int) -> int:
+    """Parallel per-year fdrsdata requests. ``FDRS_FDRSDATA_YEAR_WORKERS`` defaults to 3, cap 4."""
+    raw = (os.environ.get("FDRS_FDRSDATA_YEAR_WORKERS") or "3").strip()
+    try:
+        workers = int(raw)
+    except (TypeError, ValueError):
+        workers = 3
+    workers = max(1, min(workers, 4))
+    return max(1, min(workers, max(1, int(year_count or 1))))
+
+
+def _fdrsdata_error_is_retryable(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    if "timed out" in msg or "timeout" in msg:
+        return True
+    if "temporarily unavailable" in msg or "connection reset" in msg or "connection aborted" in msg:
+        return True
+    if "broken pipe" in msg or "remote end closed" in msg:
+        return True
+    for code in ("http 429", "http 502", "http 503", "http 504"):
+        if msg.startswith(code) or f" {code} " in f" {msg} ":
+            return True
+    return False
+
+
+def _normalize_fdrs_years(years: Optional[Sequence[int]]) -> List[int]:
+    if years is None:
+        return list(range(DEFAULT_FDRS_YEARS_START, DEFAULT_FDRS_YEARS_END + 1))
+    out: List[int] = []
+    seen: Set[int] = set()
+    for raw in years:
+        try:
+            year = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if year in seen:
+            continue
+        seen.add(year)
+        out.append(year)
+    return out
+
+
+def _fetch_fdrsdata_one_year(
+    *,
+    base_url: str,
+    api_key: Optional[str],
+    year: int,
+    min_status: int,
+    timeout: int = _FDRSDATA_TIMEOUT_SECONDS,
+) -> List[Dict[str, Any]]:
+    """GET /api/fdrsdata for a single reporting year, with retries on timeout."""
+    params = {
+        "year": str(int(year)),
+        "force": "true",
+        "minstatus": str(min_status),
+        "showunpublished": "true",
+    }
+    if api_key:
+        params["apiKey"] = api_key
+    url = f"{base_url.rstrip('/')}/api/fdrsdata?{urllib.parse.urlencode(params)}"
+    last_exc: Optional[BaseException] = None
+    for attempt in range(1, _FDRSDATA_RETRY_ATTEMPTS + 1):
+        try:
+            data = _get(url, api_key=None, timeout=timeout)
+            return data if isinstance(data, list) else []
+        except Exception as exc:
+            last_exc = exc
+            if attempt >= _FDRSDATA_RETRY_ATTEMPTS or not _fdrsdata_error_is_retryable(exc):
+                raise
+            delay = _FDRSDATA_RETRY_BACKOFF_SECONDS[min(attempt - 1, len(_FDRSDATA_RETRY_BACKOFF_SECONDS) - 1)]
+            logger.warning(
+                "fdrsdata year %s attempt %s/%s failed (%s); retrying in %.1fs",
+                year,
+                attempt,
+                _FDRSDATA_RETRY_ATTEMPTS,
+                exc,
+                delay,
+            )
+            time.sleep(delay)
+    raise RuntimeError(f"fdrsdata year {year} failed: {last_exc}")
+
+
+def fetch_fdrsdata_by_year(
+    base_url: str = DEFAULT_DATA_API_BASE,
+    api_key: Optional[str] = None,
+    years: Optional[List[int]] = None,
+    min_status: Optional[int] = None,
+    *,
+    allow_partial: bool = False,
+    progress_hook: Optional[Callable[[int, int, int], None]] = None,
+    start_hook: Optional[Callable[[int], None]] = None,
+    result_hook: Optional[Callable[[int, Optional[List[Dict[str, Any]]], Optional[str]], None]] = None,
+    timeout: int = _FDRSDATA_TIMEOUT_SECONDS,
+) -> Tuple[Dict[int, List[Dict[str, Any]]], Dict[int, str]]:
+    """Fetch raw fdrsdata one year at a time, with bounded parallel HTTP.
+
+    Returns ``(rows_by_year, errors_by_year)``. When ``allow_partial`` is false,
+    the first year error is raised after the pool finishes.
+    """
+    year_list = _normalize_fdrs_years(years)
+    ms = 100 if min_status is None else int(min_status)
+    ms = max(0, min(ms, 500))
+    rows_by_year: Dict[int, List[Dict[str, Any]]] = {}
+    errors_by_year: Dict[int, str] = {}
+    if not year_list:
+        return rows_by_year, errors_by_year
+
+    workers = _fdrsdata_year_worker_count(len(year_list))
+    total = len(year_list)
+    done = 0
+
+    def _one(year: int) -> Tuple[int, List[Dict[str, Any]]]:
+        if start_hook:
+            try:
+                start_hook(year)
+            except FdrsSyncCancelled:
+                raise
+            except Exception as exc:
+                logger.debug("fdrsdata start_hook failed: %s", exc)
+        return year, _fetch_fdrsdata_one_year(
+            base_url=base_url,
+            api_key=api_key,
+            year=year,
+            min_status=ms,
+            timeout=timeout,
+        )
+
+    def _record_success(year: int, rows: List[Dict[str, Any]]) -> None:
+        nonlocal done
+        rows_by_year[year] = rows
+        done += 1
+        if result_hook:
+            try:
+                result_hook(year, rows, None)
+            except FdrsSyncCancelled:
+                raise
+            except Exception as exc:
+                logger.debug("fdrsdata result_hook failed: %s", exc)
+        if progress_hook:
+            try:
+                progress_hook(done, total, year)
+            except FdrsSyncCancelled:
+                raise
+            except Exception as exc:
+                logger.debug("fdrsdata progress_hook failed: %s", exc)
+
+    def _record_error(year: int, exc: BaseException) -> None:
+        nonlocal done
+        errors_by_year[year] = str(exc)
+        done += 1
+        logger.error("fdrsdata year %s failed: %s", year, exc)
+        if result_hook:
+            try:
+                result_hook(year, None, str(exc))
+            except FdrsSyncCancelled:
+                raise
+            except Exception as hook_exc:
+                logger.debug("fdrsdata result_hook failed: %s", hook_exc)
+        if progress_hook:
+            try:
+                progress_hook(done, total, year)
+            except FdrsSyncCancelled:
+                raise
+            except Exception as hook_exc:
+                logger.debug("fdrsdata progress_hook failed: %s", hook_exc)
+
+    if workers == 1:
+        for year in year_list:
+            try:
+                _year, rows = _one(year)
+                _record_success(year, rows)
+            except FdrsSyncCancelled:
+                raise
+            except Exception as exc:
+                _record_error(year, exc)
+                if not allow_partial:
+                    raise
+    else:
+        pool = ThreadPoolExecutor(max_workers=workers)
+        try:
+            futures = {pool.submit(_one, year): year for year in year_list}
+            for fut in as_completed(futures):
+                year = futures[fut]
+                try:
+                    _year, rows = fut.result()
+                    _record_success(year, rows)
+                except FdrsSyncCancelled:
+                    raise
+                except Exception as exc:
+                    _record_error(year, exc)
+        finally:
+            pool.shutdown(wait=True)
+        if errors_by_year and not allow_partial:
+            first_year = sorted(errors_by_year)[0]
+            raise RuntimeError(errors_by_year[first_year])
+    return rows_by_year, errors_by_year
+
+
+def _concat_fdrsdata_years(
+    rows_by_year: Dict[int, List[Dict[str, Any]]],
+    years: Sequence[int],
+) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for year in years:
+        out.extend(rows_by_year.get(int(year)) or [])
+    return out
+
+
 def _fetch_fdrsdata_raw(
     base_url: str = DEFAULT_DATA_API_BASE,
     api_key: Optional[str] = None,
     years: Optional[List[int]] = None,
     min_status: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
-    """GET /api/fdrsdata and return the raw API list (before valid-KPI filtering)."""
-    if years is None:
-        years = list(range(DEFAULT_FDRS_YEARS_START, DEFAULT_FDRS_YEARS_END + 1))
-    years_str = ",".join(str(y) for y in years)
-    ms = 100 if min_status is None else int(min_status)
-    ms = max(0, min(ms, 500))
-    params = {
-        "year": years_str,
-        "force": "true",
-        "minstatus": str(ms),
-        "showunpublished": "true",
-    }
-    if api_key:
-        params["apiKey"] = api_key
-    url = f"{base_url.rstrip('/')}/api/fdrsdata?{urllib.parse.urlencode(params)}"
-    data = _get(url, api_key=None)
-    return data if isinstance(data, list) else []
+    """GET /api/fdrsdata per year and return the combined raw API list."""
+    year_list = _normalize_fdrs_years(years)
+    rows_by_year, _errors = fetch_fdrsdata_by_year(
+        base_url=base_url,
+        api_key=api_key,
+        years=year_list,
+        min_status=min_status,
+        allow_partial=False,
+    )
+    return _concat_fdrsdata_years(rows_by_year, year_list)
 
 
 def _disability_combined_from_raw(
@@ -1490,6 +1696,154 @@ def build_disagg(
 # ---------- Full pipeline ----------
 
 
+def fetch_imputed_rows_for_sync(
+    *,
+    base_url: str,
+    api_key: Optional[str],
+    years: List[int],
+    valid_kpis: Sequence[str],
+    imputed_url: Optional[str] = None,
+    imputed_api_key: Optional[str] = None,
+    use_imputed_cache: bool = True,
+    cache_dir: Optional[str] = None,
+    include_imputed: bool = True,
+    progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
+) -> List[Dict[str, Any]]:
+    """Load imputed KPI rows for the selected years (cache, bulk URL, or KpiImputedValue)."""
+
+    def _progress(message: str, percent: Optional[float] = None, *, current: Optional[int] = None, total: Optional[int] = None) -> None:
+        if not progress_cb:
+            return
+        payload: Dict[str, Any] = {
+            "stage": "fetch_imputed",
+            "message": message,
+            "percent": percent,
+            "current": current,
+            "total": total,
+        }
+        try:
+            progress_cb(payload)
+        except FdrsSyncCancelled:
+            raise
+        except Exception as e:
+            logger.debug("progress_cb failed: %s", e)
+
+    if not include_imputed:
+        _progress("Skipping imputed values.", percent=5.5)
+        return []
+
+    imputed: List[Dict[str, Any]] = []
+    valid_set = set(valid_kpis or [])
+    if imputed_url:
+        _progress("Fetching imputed values (bulk URL)...", percent=5.5)
+        try:
+            data = _get(imputed_url, api_key=imputed_api_key)
+            raw = data if isinstance(data, list) else (data.get("data") or data.get("rows") or [])
+            for r in raw or []:
+                if not isinstance(r, dict):
+                    continue
+                kpi = (r.get("KPI_code") or r.get("KPICode") or "").strip()
+                if kpi not in valid_set:
+                    continue
+                don = (r.get("DonCode") or r.get("id.1") or r.get("id") or "").strip()
+                yr = r.get("year") or r.get("Year")
+                val = r.get("value")
+                source = _imputed_api_source(r)
+                if source == "R":
+                    continue
+                imputed_row = {
+                    "DonCode": don,
+                    "year": yr,
+                    "KPI_code": kpi,
+                    "value": str(val) if val is not None else None,
+                    "State": None,
+                    "SourceType": "Imputed",
+                }
+                if source:
+                    imputed_row["source"] = source
+                imputed.append(imputed_row)
+        except Exception as e:
+            logger.debug("Imputed row append failed: %s", e)
+        return imputed
+
+    _cache_dir = cache_dir if cache_dir is not None else _default_imputed_cache_dir()
+    _years_list = list(years) if years else []
+    if use_imputed_cache:
+        cached = load_imputed_cache(_cache_dir, base_url, _years_list) or []
+        if cached:
+            _progress("Using cached imputed values.", percent=5.5)
+            return cached
+        _progress("Fetching imputed values (KpiImputedValue)...", percent=4.0)
+    else:
+        _progress("Fetching imputed values (KpiImputedValue, fresh)...", percent=4.0)
+
+    def _imputed_hook(done: int, total: int, kpi: str, yr: int) -> None:
+        pct = 4.0 + (2.5 * (done / max(1, total)))
+        _progress(f"Fetching imputed values {done}/{total} - {kpi} {yr}", percent=pct, current=done, total=total)
+
+    imputed = fetch_imputed_from_kpi_api(
+        base_url=base_url,
+        api_key=api_key,
+        years=years,
+        valid_kpi_codes=list(valid_kpis or []),
+        progress_hook=_imputed_hook if progress_cb else None,
+    )
+    save_imputed_cache(_cache_dir, base_url, _years_list, imputed)
+    return imputed
+
+
+def imputed_rows_for_year(imputed: Sequence[Dict[str, Any]], year: int) -> List[Dict[str, Any]]:
+    """Keep imputed rows whose year matches *year*."""
+    out: List[Dict[str, Any]] = []
+    for row in imputed or []:
+        raw = row.get("year") if isinstance(row, dict) else None
+        yk = _fdrs_reporting_year_key(raw)
+        try:
+            row_year = int(yk if yk is not None else raw)
+        except (TypeError, ValueError):
+            continue
+        if row_year == int(year):
+            out.append(row)
+    return out
+
+
+def assemble_fdrs_table(
+    *,
+    raw_fdrsdata: List[Dict[str, Any]],
+    imputed: List[Dict[str, Any]],
+    valid_kpis: Sequence[str],
+    country_map: Dict[str, str],
+    import_allowlist: FrozenSet[int],
+    exclusion_summary: Optional[Dict[str, Any]] = None,
+) -> Tuple[
+    List[Dict[str, Any]],
+    Dict[Tuple[str, str, str], str],
+    Dict[str, Any],
+    List[Dict[str, Any]],
+    Dict[Tuple[str, str, str], Dict[str, bool]],
+]:
+    """Build FDRS Data, disagg, snapshot, and disability maps from already-fetched rows."""
+    if exclusion_summary is None:
+        exclusion_summary = new_exclusion_summary()
+    reported = _fdrsdata_rows(raw_fdrsdata, valid_kpi_codes=list(valid_kpis or []), source_type="Reported")
+    combined = build_fdrs_combined(
+        reported, imputed, country_map, import_state_allowlist=import_allowlist
+    )
+    fdrs_snapshot_rows = build_fdrs_snapshot_rows(combined)
+    fdrs_data = build_fdrs_data(combined, exclusion_summary=exclusion_summary)
+    disagg_by_key = build_disagg(fdrs_data, exclusion_summary=exclusion_summary)
+    disability_by_key = build_disability_by_key(
+        _disability_combined_from_raw(raw_fdrsdata, country_map, import_allowlist)
+    )
+    return (
+        fdrs_data,
+        disagg_by_key,
+        exclusion_summary,
+        fdrs_snapshot_rows,
+        disability_by_key,
+    )
+
+
 def build_fdrs_table(
     base_url: str = DEFAULT_DATA_API_BASE,
     api_key: Optional[str] = None,
@@ -1554,96 +1908,55 @@ def build_fdrs_table(
     valid_kpis = get_valid_kpi_codes(
         base_url=base_url, api_key=api_key, codebook=codebook, exclusion_summary=exclusion_summary
     )
-    _progress(f"Fetching reported fdrsdata ({len(years)} year(s))...", percent=2.5)
-    raw_fdrsdata = _fetch_fdrsdata_raw(
+    imputed = fetch_imputed_rows_for_sync(
         base_url=base_url,
         api_key=api_key,
-        years=years,
-        min_status=api_min_status,
+        years=list(years),
+        valid_kpis=valid_kpis,
+        imputed_url=imputed_url,
+        imputed_api_key=imputed_api_key,
+        use_imputed_cache=use_imputed_cache,
+        cache_dir=cache_dir,
+        include_imputed=include_imputed,
+        progress_cb=progress_cb,
     )
-    reported = _fdrsdata_rows(raw_fdrsdata, valid_kpi_codes=valid_kpis, source_type="Reported")
-    imputed = []
-    if not include_imputed:
-        _progress("Skipping imputed values.", percent=5.5)
-    elif imputed_url:
-        _progress("Fetching imputed values (bulk URL)...", percent=5.5)
-        try:
-            data = _get(imputed_url, api_key=imputed_api_key)
-            raw = data if isinstance(data, list) else (data.get("data") or data.get("rows") or [])
-            for r in raw or []:
-                if not isinstance(r, dict):
-                    continue
-                kpi = (r.get("KPI_code") or r.get("KPICode") or "").strip()
-                if kpi not in valid_kpis:
-                    continue
-                don = (r.get("DonCode") or r.get("id.1") or r.get("id") or "").strip()
-                yr = r.get("year") or r.get("Year")
-                val = r.get("value")
-                source = _imputed_api_source(r)
-                if source == "R":
-                    continue
-                imputed_row = {
-                    "DonCode": don,
-                    "year": yr,
-                    "KPI_code": kpi,
-                    "value": str(val) if val is not None else None,
-                    "State": None,
-                    "SourceType": "Imputed",
-                }
-                if source:
-                    imputed_row["source"] = source
-                imputed.append(imputed_row)
-        except Exception as e:
-            logger.debug("Imputed row append failed: %s", e)
-    else:
-        _cache_dir = cache_dir if cache_dir is not None else _default_imputed_cache_dir()
-        _years_list = list(years) if years else []
-        if use_imputed_cache:
-            imputed = load_imputed_cache(_cache_dir, base_url, _years_list) or []
-            if imputed:
-                _progress("Using cached imputed values.", percent=5.5)
-            else:
-                _progress("Fetching imputed values (KpiImputedValue)...", percent=4.0)
-
-                def _imputed_hook(done: int, total: int, kpi: str, yr: int) -> None:
-                    pct = 4.0 + (2.5 * (done / max(1, total)))
-                    _progress(f"Fetching imputed values {done}/{total} - {kpi} {yr}", percent=pct, current=done, total=total)
-
-                imputed = fetch_imputed_from_kpi_api(
-                    base_url=base_url,
-                    api_key=api_key,
-                    years=years,
-                    valid_kpi_codes=valid_kpis,
-                    progress_hook=_imputed_hook if progress_cb else None,
-                )
-                save_imputed_cache(_cache_dir, base_url, _years_list, imputed)
-        else:
-            _progress("Fetching imputed values (KpiImputedValue, fresh)...", percent=4.0)
-
-            def _imputed_hook(done: int, total: int, kpi: str, yr: int) -> None:
-                pct = 4.0 + (2.5 * (done / max(1, total)))
-                _progress(f"Fetching imputed values {done}/{total} - {kpi} {yr}", percent=pct, current=done, total=total)
-
-            imputed = fetch_imputed_from_kpi_api(
-                base_url=base_url,
-                api_key=api_key,
-                years=years,
-                valid_kpi_codes=valid_kpis,
-                progress_hook=_imputed_hook if progress_cb else None,
-            )
-            save_imputed_cache(_cache_dir, base_url, _years_list, imputed)
-    _progress("Fetching country map...", percent=7.0)
+    _progress("Fetching country map...", percent=6.5)
     ns_entities = fetch_ns_entities(base_url=base_url, api_key=api_key)
     country_map = country_map_from_entities(ns_entities)
-    _progress("Building combined table + disaggregation...", percent=7.5)
-    combined = build_fdrs_combined(
-        reported, imputed, country_map, import_state_allowlist=import_allowlist
+
+    def _year_hook(done: int, total: int, year: int) -> None:
+        pct = 6.6 + (0.8 * (done / max(1, total)))
+        _progress(
+            f"Fetching reported fdrsdata {done}/{total} ({year})...",
+            percent=pct,
+            current=done,
+            total=total,
+        )
+
+    _progress(f"Fetching reported fdrsdata ({len(years)} year(s))...", percent=6.6)
+    rows_by_year, _errors = fetch_fdrsdata_by_year(
+        base_url=base_url,
+        api_key=api_key,
+        years=list(years),
+        min_status=api_min_status,
+        allow_partial=False,
+        progress_hook=_year_hook if progress_cb else None,
     )
-    fdrs_snapshot_rows = build_fdrs_snapshot_rows(combined)
-    fdrs_data = build_fdrs_data(combined, exclusion_summary=exclusion_summary)
-    disagg_by_key = build_disagg(fdrs_data, exclusion_summary=exclusion_summary)
-    disability_by_key = build_disability_by_key(
-        _disability_combined_from_raw(raw_fdrsdata, country_map, import_allowlist)
+    raw_fdrsdata = _concat_fdrsdata_years(rows_by_year, years)
+    _progress("Building combined table + disaggregation...", percent=7.5)
+    (
+        fdrs_data,
+        disagg_by_key,
+        exclusion_summary,
+        fdrs_snapshot_rows,
+        disability_by_key,
+    ) = assemble_fdrs_table(
+        raw_fdrsdata=raw_fdrsdata,
+        imputed=imputed,
+        valid_kpis=valid_kpis,
+        country_map=country_map,
+        import_allowlist=import_allowlist,
+        exclusion_summary=exclusion_summary,
     )
     _progress("FDRS fetch complete.", percent=8.0)
     return (

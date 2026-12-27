@@ -51,6 +51,22 @@ def test_persist_and_load_verify_latest(app, tmp_path):
         assert table["filtered_rows"] == 1
         assert table["rows"][0]["ISO3"] == "UGA"
 
+        sidecar = artifacts.load_verify_rows_sidecar(999021)
+        assert sidecar is not None
+        assert sidecar["completed_at"] == stored["completed_at"]
+        compact = artifacts.table_from_verify_sidecar(
+            sidecar,
+            sheet="data_points",
+            per_page=0,
+            compact=True,
+        )
+        assert compact["filtered_rows"] == 2
+        assert compact["compact"] is True
+        assert compact["rows"] == []
+        assert len(compact["row_values"]) == 2
+        iso_idx = compact["columns"].index("ISO3")
+        assert {row[iso_idx] for row in compact["row_values"]} == {"KEN", "UGA"}
+
 
 def test_persist_documents_latest_and_search(app, tmp_path):
     import openpyxl

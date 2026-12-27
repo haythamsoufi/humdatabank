@@ -1,10 +1,26 @@
 {# In-page Sync tab — config windows plus progress above the results table. #}
 {% from "components/ag_grid_includes.html" import ag_grid_header_toolbar, ag_grid_body_wrap %}
 {% from "macros/modal_shell.html" import modal_shell %}
-{% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes %}
+{% from "components/_scroll_tab_bar.html" import scroll_tab_bar, admin_underline_tab_btn_classes, admin_underline_subtab_btn_classes %}
 {% set fdrs_years_start = fdrs_years_start | default(0) %}
 {% set fdrs_years_end = fdrs_years_end | default(0) %}
 
+{% call scroll_tab_bar(inner_id='fdrs-sync-subtabs', aria_label=_('Sync'), wrapper_class='mb-6') %}
+  <button type="button" role="tab" data-sync-subtab="data" aria-selected="true" aria-controls="fdrs-sync-sub-data"
+          class="{{ admin_underline_subtab_btn_classes(true) }}">
+    <i class="fas fa-database mr-1.5" aria-hidden="true"></i>{{ _('Data and documents') }}
+  </button>
+  <button type="button" role="tab" data-sync-subtab="verification" aria-selected="false" aria-controls="fdrs-sync-sub-verification"
+          class="{{ admin_underline_subtab_btn_classes(false) }}">
+    <i class="fas fa-file-alt mr-1.5" aria-hidden="true"></i>{{ _('Documents Verification') }}
+  </button>
+  <button type="button" role="tab" data-sync-subtab="resources" aria-selected="false" aria-controls="fdrs-sync-sub-resources"
+          class="{{ admin_underline_subtab_btn_classes(false) }}">
+    <i class="fas fa-book mr-1.5" aria-hidden="true"></i>{{ _('Resources') }}
+  </button>
+{% endcall %}
+
+<div id="fdrs-sync-sub-data">
 <div id="fdrs-sync-root">
   {% set verify_latest = fdrs_verify_latest or None %}
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -81,6 +97,23 @@
             <span id="data-sync-progress-text">0%</span>
             <span id="data-sync-progress-count"></span>
           </div>
+          <details id="data-sync-year-status" class="mt-3 hidden" aria-live="polite">
+            <summary class="cursor-pointer text-sm font-medium text-gray-700">{{ _('Year progress') }}</summary>
+            <div class="mt-2 overflow-x-auto">
+              <table class="min-w-full text-xs text-start">
+                <thead>
+                  <tr class="text-gray-500">
+                    <th class="py-1 pe-3 font-medium">{{ _('Year') }}</th>
+                    <th class="py-1 pe-3 font-medium">{{ _('Fetch') }}</th>
+                    <th class="py-1 pe-3 font-medium">{{ _('Build') }}</th>
+                    <th class="py-1 pe-3 font-medium">{{ _('Form data') }}</th>
+                    <th class="py-1 font-medium">{{ _('Assignment') }}</th>
+                  </tr>
+                </thead>
+                <tbody id="data-sync-year-status-body"></tbody>
+              </table>
+            </div>
+          </details>
         </div>
         <div id="data-sync-footer-running" class="shrink-0 hidden">
           <button type="button" id="data-sync-stop-btn"
@@ -122,7 +155,7 @@
   </div>
 {% call modal_shell('fdrs-sync-config-modal', _('Sync'), max_width='max-w-3xl') %}
     <div id="data-sync-settings" class="space-y-3">
-      <p class="text-sm text-gray-600">{{ _('Sync data from the FDRS API into form data, then compare that same import with what was stored.') }}</p>
+      <p class="text-sm text-gray-600">{{ _('Sync data and document records from the FDRS API into form data, then compare that same import with what was stored.') }}</p>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
       <div>
@@ -218,6 +251,14 @@
         <input type="checkbox" id="data-sync-imputed-cache" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" checked>
         <span>{{ _('Use cached imputed values (recommended; reused for 24 hours). Uncheck to fetch fresh from the API.') }}</span>
       </label>
+      <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer sm:col-span-2">
+        <input type="checkbox" id="data-sync-documents" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" checked>
+        <span>{{ _('Sync document records (metadata and approval status)') }}</span>
+      </label>
+      <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer sm:col-span-2">
+        <input type="checkbox" id="data-sync-document-files" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+        <span>{{ _('Download document files after metadata sync. Leave off to write records only.') }}</span>
+      </label>
       </div>
     </div>
     <p id="data-sync-form-error" class="hidden mt-3 text-sm text-red-700" role="alert"></p>
@@ -228,4 +269,13 @@
       </button>
     </div>
 {% endcall %}
+</div>
+</div>{# /fdrs-sync-sub-data #}
+
+<div id="fdrs-sync-sub-verification" class="hidden">
+  {% include "plugins/fdrs/admin/_fdrs_documents_panel.html" %}
+</div>
+
+<div id="fdrs-sync-sub-resources" class="hidden">
+  {% include "plugins/fdrs/admin/_fdrs_resources_panel.html" %}
 </div>

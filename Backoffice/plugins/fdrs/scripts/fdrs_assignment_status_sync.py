@@ -9,10 +9,7 @@ assignment status stays the rollup of those three sections.
 
 from __future__ import annotations
 
-import json
 import logging
-import urllib.parse
-import urllib.request
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -98,17 +95,14 @@ def fetch_section_workflow_rows(
     else:
         if years is None:
             years = [2024]
-        years_str = ",".join(str(int(y)) for y in years)
-        params = {
-            "year": years_str,
-            "force": "true",
-            "minstatus": str(max(0, min(int(min_status), 500))),
-            "showunpublished": "true",
-            "apiKey": api_key,
-        }
-        url = f"{base_url.rstrip('/')}/api/fdrsdata?{urllib.parse.urlencode(params)}"
-        with urllib.request.urlopen(url, timeout=180) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
+        from fdrs_data_fetcher import _fetch_fdrsdata_raw
+
+        payload = _fetch_fdrsdata_raw(
+            base_url=base_url,
+            api_key=api_key,
+            years=[int(y) for y in years],
+            min_status=max(0, min(int(min_status), 500)),
+        )
     if not isinstance(payload, list):
         logger.warning("Unexpected fdrsdata payload type for workflow KPIs: %s", type(payload))
         return []

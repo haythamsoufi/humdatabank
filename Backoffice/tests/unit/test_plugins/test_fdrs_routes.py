@@ -119,7 +119,20 @@ def test_resources_tab_renders_for_system_manager(logged_in_sm_client, db_sessio
     response = logged_in_sm_client.get("/admin/fdrs-tools")
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    assert 'data-tab="resources"' in body
+    assert 'data-tab="sync"' in body
+    assert 'data-sync-subtab="resources"' in body
+    assert 'data-sync-subtab="verification"' in body
+    assert 'data-sync-subtab="data"' in body
+    assert "Documents Verification" in body
+    assert 'id="data-sync-document-files"' in body
+    assert 'id="data-sync-year-status"' in body
+    assert 'id="sync-verify-pager"' not in body
+    assert "Year progress" in body
+    assert ">Fetch<" in body
+    assert ">Build<" in body
+    assert ">Form data<" in body
+    assert ">Assignment<" in body
+    assert 'id="fdrs-docs-sync-files"' not in body
     assert 'id="fdrs-resources-root"' in body
     assert "Sync resources" in body
 

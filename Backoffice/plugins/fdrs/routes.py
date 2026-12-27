@@ -57,6 +57,7 @@ from plugins.fdrs.services.fdrs_sync_verify_job import (
     build_fdrs_sync_verify_status_payload,
     create_fdrs_sync_verify_job,
     ensure_fdrs_sync_verify_job_running,
+    read_fdrs_sync_verify_sidecar,
     read_fdrs_sync_verify_workbook,
     request_fdrs_sync_verify_cancel,
     start_fdrs_sync_verify_job,
@@ -252,16 +253,6 @@ def fdrs_tools():
                 "icon": "fas fa-sync-alt",
             },
             {
-                "id": "documents",
-                "label": "Documents",
-                "icon": "fas fa-file-alt",
-            },
-            {
-                "id": "resources",
-                "label": "Resources",
-                "icon": "fas fa-book",
-            },
-            {
                 "id": "publication",
                 "label": "Manage Publication",
                 "icon": "fas fa-tower-broadcast",
@@ -281,14 +272,6 @@ def fdrs_tools():
             {
                 "id": "sync",
                 "template": "plugins/fdrs/admin/_fdrs_sync_panel.html",
-            },
-            {
-                "id": "documents",
-                "template": "plugins/fdrs/admin/_fdrs_documents_panel.html",
-            },
-            {
-                "id": "resources",
-                "template": "plugins/fdrs/admin/_fdrs_resources_panel.html",
             },
             {
                 "id": "publication",
@@ -546,6 +529,7 @@ def run_data_sync(template_id: int):
         async_mode = bool(data.get("async", False))
         imputed_use_cache = bool(data.get("imputed_use_cache", True))
         sync_documents = bool(data.get("sync_documents", True))
+        download_document_files = bool(data.get("download_document_files", False)) and sync_documents
         create_missing_assignments = bool(data.get("create_missing_assignments", True))
         try:
             fdrs_reported_import_states = parse_reported_import_states(data)
@@ -597,6 +581,7 @@ def run_data_sync(template_id: int):
                 test_limit=test_limit,
                 imputed_use_cache=imputed_use_cache,
                 sync_documents=sync_documents,
+                download_document_files=download_document_files,
                 create_missing_assignments=create_missing_assignments,
                 fdrs_reported_import_states=fdrs_reported_import_states,
                 preview_path=preview_path,
@@ -659,6 +644,7 @@ def run_data_sync(template_id: int):
                 template_id=template_id,
                 sync_user_id=int(getattr(current_user, "id", 0) or 0) or None,
                 sync_documents=sync_documents,
+                download_document_files=download_document_files,
                 create_missing_assignments=create_missing_assignments,
                 change_recorder=writer.record,
             )
@@ -952,6 +938,19 @@ def _verify_table_args():
     return sheet, status, search, page, per_page, problems_only
 
 
+def _wants_compact_table() -> bool:
+    return (request.args.get("compact") or "").strip().lower() in ("1", "true", "yes")
+
+
+def _compact_table_payload(table: Dict[str, Any]) -> Dict[str, Any]:
+    columns = list(table.get("columns") or [])
+    rows = list(table.get("rows") or [])
+    table["row_values"] = [[row.get(col) for col in columns] for row in rows]
+    table["rows"] = []
+    table["compact"] = True
+    return table
+
+
 def _verify_cache_token(template_id: int, source) -> Optional[str]:
     """Stable cache key for blob bytes. Filesystem paths key themselves by mtime."""
     if isinstance(source, (str, os.PathLike)):
@@ -1008,6 +1007,8 @@ def sync_verify_results(template_id: int, job_id: str):
             search=search,
             cache_token=_verify_cache_token(template_id, source),
         )
+        if _wants_compact_table():
+            table = _compact_table_payload(table)
     except Exception as e:
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
@@ -1048,26 +1049,39 @@ def sync_verify_latest(template_id: int):
 def sync_verify_latest_results(template_id: int):
     if not check_template_access(template_id, current_user.id):
         return json_forbidden("Access denied")
-    source = _verify_workbook_source(template_id)
-    if source is None:
-        return json_not_found("Verification file not available")
+    latest = artifacts.load_verify_latest_meta(template_id) or {}
+    completed_at = str(latest.get("completed_at") or "")
+    sidecar = artifacts.load_verify_rows_sidecar(template_id)
+    if sidecar is None or str(sidecar.get("completed_at") or "") != completed_at:
+        source = _verify_workbook_source(template_id)
+        if source is None:
+            return json_not_found("Verification file not available")
+        sidecar = None
+    else:
+        source = None
 
     sheet, status, search, page, per_page, problems_only = _verify_table_args()
+    compact = _wants_compact_table()
     try:
-        table = read_fdrs_sync_verify_workbook(
-            source,
+        if sidecar is None:
+            sidecar = artifacts.ensure_verify_rows_sidecar(
+                template_id,
+                source,
+                completed_at=completed_at,
+            )
+        table = read_fdrs_sync_verify_sidecar(
+            sidecar,
             sheet=sheet,
             status=status,
             problems_only=problems_only,
             page=page,
             per_page=per_page,
             search=search,
-            cache_token=_verify_cache_token(template_id, source),
+            compact=compact,
         )
     except Exception as e:
         return handle_json_view_exception(e, GENERIC_ERROR_MESSAGE, status_code=500)
 
-    latest = artifacts.load_verify_latest_meta(template_id) or {}
     table["stats"] = latest.get("stats")
     table["completed_at"] = latest.get("completed_at")
     table["download_url"] = url_for("fdrs.sync_verify_latest_download", template_id=template_id)

@@ -143,6 +143,74 @@ class TestSummarizeErrorHidesInternals:
         assert "temporary database conflict" in summary.lower()
 
 
+class TestProgressStatsKeepYearStatus:
+    def test_partial_stats_do_not_drop_year_status(self):
+        from plugins.fdrs.services.fdrs_data_sync_job import _merge_progress_stats
+
+        merged = _merge_progress_stats(
+            {"inserted": 4, "year_status": [{"year": 2014, "status": "writing"}]},
+            {"updated": 2, "skipped": 1},
+        )
+        assert merged["inserted"] == 4
+        assert merged["updated"] == 2
+        assert merged["year_status"] == [{"year": 2014, "status": "writing"}]
+
+
+class TestFailedYearsMarkJobFailed:
+    def test_failed_years_fail_the_job_and_keep_stats(self, app, db_session, admin_user):
+        import os
+        import sys
+
+        from app.services.imports.async_import_job_store import get_import_job
+        from plugins.fdrs.services.fdrs_data_sync_job import (
+            _process_fdrs_data_sync_item_sync,
+            create_fdrs_data_sync_job,
+        )
+
+        job_id = create_fdrs_data_sync_job(
+            user_id=admin_user.id,
+            template_id=1,
+            dry_run=False,
+            batch_size=1000,
+            fdrs_years=[2017, 2018],
+            test_limit=None,
+            imputed_use_cache=True,
+            sync_documents=True,
+            fdrs_reported_import_states=None,
+            preview_path=None,
+            sync_user_id=admin_user.id,
+        )
+        job = AIJob.query.get(job_id)
+        item = job.items[0]
+        scripts_dir = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "..", "plugins", "fdrs", "scripts")
+        )
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+
+        stats = {
+            "loaded": 10,
+            "inserted": 8,
+            "updated": 2,
+            "failed_years": [2018],
+            "year_status": [
+                {"year": 2017, "status": "done"},
+                {"year": 2018, "status": "failed"},
+            ],
+        }
+        with patch("import_fdrs_form_data.run_import", return_value=stats):
+            _process_fdrs_data_sync_item_sync(app, job_id=job_id, item_id=item.id)
+
+        stored = get_import_job(job_id) or {}
+        db_session.refresh(job)
+        db_session.refresh(item)
+        assert stored.get("status") == "failed"
+        assert stored.get("stats", {}).get("failed_years") == [2018]
+        assert "2018" in (stored.get("error") or "")
+        assert job.status == "failed"
+        assert item.status == "failed"
+
+
 class TestImportReusesRunningApp:
     def test_flask_app_for_import_does_not_create_second_app(self, app):
         import os

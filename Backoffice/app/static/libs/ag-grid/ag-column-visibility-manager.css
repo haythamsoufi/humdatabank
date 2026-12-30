@@ -19,8 +19,8 @@
 }
 
 .ag-grid-header-meta {
-    /* flex-basis 0 so a long subtitle cannot claim the full row and push
-       column/filter controls onto the next line on narrow screens. */
+    /* flex-basis 0 so title/meta can shrink and keep column/filter controls
+       on the same row on narrow screens. */
     flex: 1 1 0%;
     min-width: 0;
 }

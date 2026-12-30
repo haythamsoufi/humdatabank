@@ -19,7 +19,9 @@
 }
 
 .ag-grid-header-meta {
-    flex: 1 1 auto;
+    /* flex-basis 0 so a long subtitle cannot claim the full row and push
+       column/filter controls onto the next line on narrow screens. */
+    flex: 1 1 0%;
     min-width: 0;
 }
 
@@ -631,24 +633,69 @@ button.ag-clear-filters-button i {
     .ag-grid-header-toolbar {
         flex-direction: row !important;
         flex-wrap: wrap !important;
-        align-items: center !important;
+        align-items: flex-start !important;
         gap: 8px !important;
     }
 
     .ag-grid-header-meta {
-        flex: 1 1 auto;
+        flex: 1 1 0% !important;
         min-width: 0;
         width: auto;
     }
 
     .ag-grid-header-actions {
-        flex: 0 0 auto !important;
-        flex-shrink: 0 !important;
+        flex: 0 1 auto !important;
+        flex-shrink: 1 !important;
         width: auto;
-        max-width: none;
+        max-width: 100%;
         margin-inline-start: auto !important;
         justify-content: flex-end !important;
-        flex-wrap: nowrap !important;
+        flex-wrap: wrap !important;
+    }
+
+    /* Flatten action children into the toolbar so filter + column buttons stay
+       on the title line even when extra labeled actions need a second row. */
+    .ag-grid-header-toolbar > .ag-grid-header-actions {
+        display: contents !important;
+    }
+
+    .ag-grid-header-toolbar > .ag-grid-header-meta {
+        order: 1;
+    }
+
+    .ag-grid-header-toolbar .analytics-filter-card-toggle,
+    .ag-grid-header-toolbar [id*="FiltersToggle"],
+    .ag-grid-header-toolbar [id*="filters-toggle"] {
+        order: 2;
+        margin-inline-start: auto;
+    }
+
+    .ag-grid-header-toolbar [id*="column-visibility"],
+    .ag-grid-header-toolbar [id*="ColumnVisibility"],
+    .ag-grid-header-toolbar [id*="colvis"],
+    .ag-grid-header-toolbar [id*="col-vis"],
+    .ag-grid-header-toolbar > .ag-column-visibility-button-container {
+        order: 3;
+    }
+
+    .ag-grid-header-toolbar:not(:has(.analytics-filter-card-toggle)):not(:has([id*="FiltersToggle"])):not(:has([id*="filters-toggle"])) [id*="column-visibility"],
+    .ag-grid-header-toolbar:not(:has(.analytics-filter-card-toggle)):not(:has([id*="FiltersToggle"])):not(:has([id*="filters-toggle"])) [id*="ColumnVisibility"],
+    .ag-grid-header-toolbar:not(:has(.analytics-filter-card-toggle)):not(:has([id*="FiltersToggle"])):not(:has([id*="filters-toggle"])) [id*="colvis"],
+    .ag-grid-header-toolbar:not(:has(.analytics-filter-card-toggle)):not(:has([id*="FiltersToggle"])):not(:has([id*="filters-toggle"])) [id*="col-vis"] {
+        margin-inline-start: auto;
+    }
+
+    .ag-grid-header-toolbar > .ag-grid-header-actions > :not(.analytics-filter-card-toggle):not([id*="FiltersToggle"]):not([id*="filters-toggle"]):not([id*="column-visibility"]):not([id*="ColumnVisibility"]):not([id*="colvis"]):not([id*="col-vis"]):not(.ag-column-visibility-button-container) {
+        order: 4;
+    }
+
+    /* Force extra labeled actions onto the next row so they cannot squeeze the title. */
+    .ag-grid-header-toolbar:has(.ag-grid-header-actions > :not(.analytics-filter-card-toggle):not([id*="FiltersToggle"]):not([id*="filters-toggle"]):not([id*="column-visibility"]):not([id*="ColumnVisibility"]):not([id*="colvis"]):not([id*="col-vis"]):not(.ag-column-visibility-button-container))::after {
+        content: "";
+        order: 3;
+        flex-basis: 100%;
+        height: 0;
+        width: 0;
     }
 
     .ag-grid-toolbar-row,

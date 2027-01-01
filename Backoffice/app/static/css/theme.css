@@ -15,6 +15,12 @@
  *
  * Standard classes: .btn-confirm (green), .btn-cancel (gray), .btn-danger-standard (red).
  */
+/* Backoffice is light-only. Keep native controls (selects, checkboxes, scrollbars)
+   light on phones whose OS is in dark mode. */
+html {
+  color-scheme: light;
+}
+
 :root {
   /* Primary (Save draft, Edit, Reload) – teal */
   --btn-primary: #0f766e; /* WCAG AA 5.47:1 with white text */

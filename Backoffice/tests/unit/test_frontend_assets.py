@@ -255,3 +255,20 @@ def test_layout_defers_only_order_safe_scripts():
         "robot-personality",
     ):
         assert re.search(rf"{name}\.js'\) \}}}}\" defer></script>", layout), name
+
+
+def test_app_css_does_not_follow_os_dark_theme():
+    """The Backoffice UI is light-only; OS dark mode must not restyle popups."""
+    theme = (STATIC / "css" / "theme.css").read_text(encoding="utf-8")
+    assert re.search(r"html\s*\{[^}]*color-scheme:\s*light", theme)
+
+    offenders = []
+    for path in sorted((STATIC / "css").rglob("*.css")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if "prefers-color-scheme" in text:
+            offenders.append(path.relative_to(BACKOFFICE).as_posix())
+    assert not offenders, f"OS dark-theme CSS remains in: {offenders}"
+
+    modal_css = (STATIC / "css" / "modal-editor-style.css").read_text(encoding="utf-8")
+    assert "--modal-editor-bg: #ffffff" in modal_css
+    assert "#0f172a" not in modal_css

@@ -2313,7 +2313,7 @@ export const TransportMixin = {
                 en: 'The Backoffice server could not be reached (connection reset or server not running).'
             };
             const notice = notices[this.preferredLanguage] || notices.en;
-            return `<p class="mb-2 text-amber-700 dark:text-amber-400"><strong>${notice}</strong></p>`;
+            return `<p class="mb-2 text-amber-700"><strong>${notice}</strong></p>`;
         })();
 
         // Handle page-specific requests locally

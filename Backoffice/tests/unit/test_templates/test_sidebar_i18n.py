@@ -17,6 +17,12 @@ def test_sidebar_ai_labels_use_gettext():
     assert "{{ _('AI Dashboard')|forceescape }}" in source
 
 
+def test_sidebar_omits_review_walkthrough():
+    source = _SIDEBAR.read_text(encoding="utf-8")
+    assert "Review walkthrough" not in source
+    assert "chatgpt_plugin_review.review_demo_upload" not in source
+
+
 def test_sidebar_ai_labels_have_catalog_translations():
     for lang in _CATALOG_LANGS:
         po_path = _BACKOFFICE / "translations" / lang / "LC_MESSAGES" / "messages.po"
